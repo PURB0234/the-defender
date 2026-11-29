@@ -67,6 +67,10 @@ static func apply(level: String, target: Node = null) -> String:
 		if sun != null:
 			sun.shadow_enabled = preset != "LOW"
 			sun.directional_shadow_max_distance = 180.0 if preset == "HIGH" else (110.0 if preset == "MEDIUM" else 55.0)
+			if preset == "HIGH":
+				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+			elif preset == "MEDIUM":
+				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 
 		if tree != null:
 			for node in tree.get_nodes_in_group("performance_particles"):
@@ -75,5 +79,7 @@ static func apply(level: String, target: Node = null) -> String:
 					var base_amount := int(particles.get_meta("base_amount", particles.amount))
 					particles.set_meta("base_amount", base_amount)
 					particles.amount = scale_particle_count(base_amount)
+		if target.has_method("apply_graphics_quality"):
+			target.call("apply_graphics_quality", preset)
 		target.set_meta("graphics_preset", preset)
 	return preset
