@@ -30,6 +30,7 @@ func play(sound_name: String, volume_db: float = -6.0, pitch_jitter: float = 0.0
 func _build_all_sounds() -> void:
 	_streams["lmg"] = _make_gunshot(0.11, 180.0, 0.9, 0.25)
 	_streams["minigun"] = _make_gunshot(0.08, 130.0, 1.0, 0.4)
+	_streams["shotgun"] = _make_gunshot(0.24, 90.0, 0.85, 0.8)
 	_streams["cannon"] = _make_explosion(0.45, 75.0, 0.85)
 	_streams["mortar"] = _make_gunshot(0.32, 95.0, 0.7, 0.55)
 	_streams["missile"] = _make_whoosh(0.55)
