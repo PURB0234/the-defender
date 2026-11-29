@@ -108,8 +108,6 @@ func apply_graphics_quality(level: String) -> void:
 
 func set_night_lighting(enabled: bool) -> void:
 	_is_night = enabled
-	if _sky_material != null:
-		_sky_material.set_shader_parameter("day_factor", 0.0 if enabled else 1.0)
 	_refresh_searchlights()
 
 func set_sky_day_factor(value: float) -> void:
