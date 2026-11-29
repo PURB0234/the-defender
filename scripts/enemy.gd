@@ -8,7 +8,7 @@ extends CharacterBody3D
 
 const VFX = preload("res://scripts/vfx.gd")
 
-enum EnemyType { INFANTRY, JEEP, TANK, HELICOPTER }
+enum EnemyType { INFANTRY, JEEP, TANK, HELICOPTER, SCOUT, BOSS }
 
 signal died(enemy: Node3D, reward_coins: int, score_value: int)
 signal attacked_bunker(damage: float)
@@ -69,6 +69,24 @@ func setup(e_type: int, spawn_pos: Vector3, wave_multiplier: float = 1.0) -> voi
 			attack_interval = 3.2
 			reward_coins = 220
 			score_value = 500
+		EnemyType.SCOUT:
+			max_hp = 38.0 * wave_multiplier
+			armor = 0.0
+			move_speed = randf_range(10.5, 13.0)
+			stop_distance = randf_range(10.0, 16.0)
+			attack_damage = 2.8
+			attack_interval = 1.25
+			reward_coins = 55
+			score_value = 140
+		EnemyType.BOSS:
+			max_hp = 1800.0 * wave_multiplier
+			armor = 0.78
+			move_speed = 3.2
+			stop_distance = 36.0
+			attack_damage = 28.0
+			attack_interval = 2.2
+			reward_coins = 1200
+			score_value = 3000
 		EnemyType.HELICOPTER:
 			max_hp = 230.0 * wave_multiplier
 			armor = 0.45
@@ -98,24 +116,28 @@ func _build_mesh_and_collider() -> void:
 	add_child(col)
 
 	match enemy_type:
-		EnemyType.INFANTRY:
+		EnemyType.INFANTRY, EnemyType.SCOUT:
 			var box := BoxShape3D.new()
 			box.size = Vector3(1.2, 2.2, 1.2)
 			col.shape = box
 			col.position = Vector3(0.0, 1.1, 0.0)
 			_build_infantry_visual()
+			if enemy_type == EnemyType.SCOUT:
+				_visual_root.scale = Vector3.ONE * 0.88
 		EnemyType.JEEP:
 			var box := BoxShape3D.new()
 			box.size = Vector3(2.8, 2.1, 4.6)
 			col.shape = box
 			col.position = Vector3(0.0, 1.1, 0.0)
 			_build_jeep_visual()
-		EnemyType.TANK:
+		EnemyType.TANK, EnemyType.BOSS:
 			var box := BoxShape3D.new()
-			box.size = Vector3(4.2, 2.8, 6.2)
+			box.size = Vector3(4.2, 2.8, 6.2) if enemy_type == EnemyType.TANK else Vector3(6.0, 4.0, 8.0)
 			col.shape = box
 			col.position = Vector3(0.0, 1.4, 0.0)
 			_build_tank_visual()
+			if enemy_type == EnemyType.BOSS:
+				_visual_root.scale = Vector3.ONE * 1.45
 		EnemyType.HELICOPTER:
 			var box := BoxShape3D.new()
 			box.size = Vector3(4.8, 3.2, 8.2)
@@ -232,7 +254,7 @@ func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3)
 	if flat_dist > stop_distance:
 		global_position += dir_to_bunker * move_speed * delta
 		global_position.y = 0.0
-		if enemy_type == EnemyType.INFANTRY and _leg_l and _leg_r:
+		if (enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT) and _leg_l and _leg_r:
 			var swing := sin(_anim_time * 11.0) * 0.65
 			_leg_l.rotation.x = swing
 			_leg_r.rotation.x = -swing
@@ -303,6 +325,10 @@ func get_radar_color() -> Color:
 			return Color(1.0, 0.85, 0.15)
 		EnemyType.HELICOPTER:
 			return Color(0.25, 0.88, 1.0)
+		EnemyType.SCOUT:
+			return Color(0.95, 0.35, 0.55)
+		EnemyType.BOSS:
+			return Color(0.95, 0.12, 0.08)
 	return Color.RED
 
 func _add_box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> void:
