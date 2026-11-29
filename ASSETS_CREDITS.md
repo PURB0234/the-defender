@@ -3,7 +3,7 @@
 ## Status repository (29 November 2026)
 
 ### 2D icons
-Kesembilan PNG berikut sudah berada di `res://assets/icons/` dan diintegrasikan ke HUD:
+Kesembilan PNG berikut sudah berada di `res://assets/icons/`. Delapan ikon saat ini digunakan pada HUD/menu; `icon_bazooka.png` disimpan untuk slot bazooka jika senjata itu ditambahkan:
 - `icon_lmg.png`, `icon_minigun.png`, `icon_cannon.png`, `icon_bazooka.png`
 - `icon_missile.png`, `icon_mortar.png`, `icon_pda.png`
 - `icon_repair.png`, `icon_ammo.png`
