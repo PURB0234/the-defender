@@ -5,7 +5,7 @@ const DEFAULT_DATA := {
 	"high_score": 0,
 	"highest_wave": 0,
 	"total_kills": 0,
-	"coins": 0,
+	"coins": 350,
 	"mouse_sensitivity": 0.0024,
 	"upgrades": {
 		"bunker_armor": 0,
