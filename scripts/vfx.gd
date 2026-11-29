@@ -104,6 +104,78 @@ static func spawn_impact(parent: Node, pos: Vector3, normal: Vector3, armored: b
 		root.add_child(spark_light)
 	_free_after(root, 0.9)
 
+static func spawn_enemy_muzzle(parent: Node, pos: Vector3, tint: Color) -> void:
+	var flash := MeshInstance3D.new()
+	var star := BoxMesh.new()
+	star.size = Vector3(0.22, 0.22, 0.48)
+	flash.mesh = star
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = tint
+	material.emission_enabled = true
+	material.emission = tint
+	material.emission_energy_multiplier = 5.0
+	flash.material_override = material
+	parent.add_child(flash)
+	flash.global_position = pos
+	flash.rotation = Vector3(randf(), randf(), randf())
+	var light := OmniLight3D.new()
+	light.light_color = tint
+	light.light_energy = 2.0
+	light.omni_range = 4.0
+	light.shadow_enabled = false
+	flash.add_child(light)
+	_free_after(flash, 0.085)
+
+static func spawn_burning_wreck(parent: Node, pos: Vector3) -> void:
+	var root := Node3D.new()
+	parent.add_child(root)
+	root.global_position = pos
+	var smoke := GPUParticles3D.new()
+	smoke.amount = 22
+	smoke.lifetime = 2.8
+	smoke.emitting = true
+	var smoke_process := ParticleProcessMaterial.new()
+	smoke_process.direction = Vector3.UP
+	smoke_process.spread = 24.0
+	smoke_process.initial_velocity_min = 0.8
+	smoke_process.initial_velocity_max = 2.8
+	smoke_process.gravity = Vector3(0.0, -0.6, 0.0)
+	smoke_process.scale_min = 0.22
+	smoke_process.scale_max = 0.52
+	smoke_process.color = Color(0.12, 0.11, 0.10, 0.66)
+	smoke.process_material = smoke_process
+	var smoke_mesh := SphereMesh.new()
+	smoke_mesh.radius = 0.22
+	smoke_mesh.height = 0.44
+	smoke.draw_pass_1 = smoke_mesh
+	root.add_child(smoke)
+	var fire := GPUParticles3D.new()
+	fire.amount = 14
+	fire.lifetime = 0.8
+	fire.emitting = true
+	var fire_process := ParticleProcessMaterial.new()
+	fire_process.direction = Vector3.UP
+	fire_process.spread = 42.0
+	fire_process.initial_velocity_min = 0.4
+	fire_process.initial_velocity_max = 2.0
+	fire_process.scale_min = 0.10
+	fire_process.scale_max = 0.25
+	fire_process.color = Color(1.0, 0.28, 0.035, 0.9)
+	fire.process_material = fire_process
+	var fire_mesh := SphereMesh.new()
+	fire_mesh.radius = 0.13
+	fire_mesh.height = 0.26
+	fire.draw_pass_1 = fire_mesh
+	root.add_child(fire)
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(1.0, 0.25, 0.06)
+	glow.light_energy = 2.4
+	glow.omni_range = 7.0
+	glow.shadow_enabled = false
+	root.add_child(glow)
+	_free_after(root, 5.2)
+
 static func spawn_smoke_puff(parent: Node, pos: Vector3) -> void:
 	var root := Node3D.new()
 	root.position = pos
