@@ -14,6 +14,7 @@ signal repair_bunker_requested()
 signal restart_requested()
 signal resume_requested()
 signal upgrade_requested(upgrade_id: String)
+signal graphics_quality_requested(level: String)
 
 var radar: Control
 var hp_bar: ProgressBar
@@ -25,6 +26,11 @@ var wave_label: Label
 var timer_label: Label
 var phase_label: Label
 var tactical_hint_label: Label
+var compass_label: Label
+var rangefinder_label: Label
+var crosshair_parts: Array[ColorRect] = []
+var _crosshair_gap: float = 14.0
+var _target_crosshair_gap: float = 14.0
 var upgrade_buttons: Array[Button] = []
 var banner_label: Label
 var reload_label: Label
@@ -49,6 +55,7 @@ func _ready() -> void:
 	_build_overlays()
 	_build_top_hud()
 	_build_crosshair()
+	_build_compass()
 	_build_controls_hint()
 	_build_weapon_grid_menu()
 	_build_pause_menu()
@@ -72,10 +79,40 @@ func _process(delta: float) -> void:
 func _build_overlays() -> void:
 	zoom_overlay = ColorRect.new()
 	zoom_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	zoom_overlay.color = Color(0.05, 0.14, 0.08, 0.22)
+	zoom_overlay.color = Color(0.02, 0.04, 0.03, 0.12)
 	zoom_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	zoom_overlay.visible = false
 	add_child(zoom_overlay)
+	for edge in [Vector4(0, 0, 1, 0.10), Vector4(0, 0.90, 1, 0.10), Vector4(0, 0, 0.12, 1), Vector4(0.88, 0, 0.12, 1)]:
+		var shade := ColorRect.new()
+		shade.anchor_left = edge.x
+		shade.anchor_top = edge.y
+		shade.anchor_right = edge.x + edge.z
+		shade.anchor_bottom = edge.y + edge.w
+		shade.color = Color(0.01, 0.02, 0.015, 0.88)
+		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		zoom_overlay.add_child(shade)
+	var scope_h := ColorRect.new()
+	scope_h.set_anchors_preset(Control.PRESET_CENTER)
+	scope_h.position = Vector2(-110, -1)
+	scope_h.size = Vector2(220, 2)
+	scope_h.color = Color(0.72, 0.92, 0.72, 0.78)
+	zoom_overlay.add_child(scope_h)
+	var scope_v := ColorRect.new()
+	scope_v.set_anchors_preset(Control.PRESET_CENTER)
+	scope_v.position = Vector2(-1, -110)
+	scope_v.size = Vector2(2, 220)
+	scope_v.color = Color(0.72, 0.92, 0.72, 0.78)
+	zoom_overlay.add_child(scope_v)
+	rangefinder_label = Label.new()
+	rangefinder_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	rangefinder_label.position = Vector2(-110, -56)
+	rangefinder_label.size = Vector2(220, 28)
+	rangefinder_label.text = "RANGE  |  MIL-DOT  |  000m"
+	rangefinder_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rangefinder_label.add_theme_color_override("font_color", Color(0.78, 1.0, 0.78))
+	rangefinder_label.add_theme_font_size_override("font_size", 13)
+	zoom_overlay.add_child(rangefinder_label)
 
 	damage_flash = ColorRect.new()
 	damage_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -202,10 +239,10 @@ func _build_crosshair() -> void:
 	add_child(crosshair_root)
 
 	var ch_color := Color(0.35, 1.0, 0.45, 0.92)
-	_add_ch_rect(Vector2(-14, -1), Vector2(9, 2), ch_color)
-	_add_ch_rect(Vector2(5, -1), Vector2(9, 2), ch_color)
-	_add_ch_rect(Vector2(-1, -14), Vector2(2, 9), ch_color)
-	_add_ch_rect(Vector2(-1, 5), Vector2(2, 9), ch_color)
+	crosshair_parts.append(_add_ch_rect(Vector2(-14, -1), Vector2(9, 2), ch_color))
+	crosshair_parts.append(_add_ch_rect(Vector2(5, -1), Vector2(9, 2), ch_color))
+	crosshair_parts.append(_add_ch_rect(Vector2(-1, -14), Vector2(2, 9), ch_color))
+	crosshair_parts.append(_add_ch_rect(Vector2(-1, 5), Vector2(2, 9), ch_color))
 	_add_ch_rect(Vector2(-1.5, -1.5), Vector2(3, 3), Color(1.0, 0.25, 0.2, 0.95))
 
 	hitmarker_label = Label.new()
@@ -216,15 +253,37 @@ func _build_crosshair() -> void:
 	hitmarker_label.visible = false
 	crosshair_root.add_child(hitmarker_label)
 
-func _add_ch_rect(pos: Vector2, sz: Vector2, c: Color) -> void:
+func _add_ch_rect(pos: Vector2, sz: Vector2, c: Color) -> ColorRect:
 	var r := ColorRect.new()
 	r.position = pos
 	r.size = sz
 	r.color = c
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	crosshair_root.add_child(r)
+	return r
 
-func _build_controls_hint() -> void:
+func _build_compass() -> void:
+	compass_label = Label.new()
+	compass_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	compass_label.position = Vector2(-190, 20)
+	compass_label.size = Vector2(380, 28)
+	compass_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	compass_label.text = "W  |  NW  |  N  |  NE  |  E"
+	compass_label.add_theme_font_size_override("font_size", 15)
+	compass_label.add_theme_color_override("font_color", Color(0.75, 1.0, 0.78, 0.92))
+	compass_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
+	compass_label.add_theme_constant_override("shadow_offset_x", 1)
+	compass_label.add_theme_constant_override("shadow_offset_y", 1)
+	add_child(compass_label)
+
+func update_compass(yaw_rad: float) -> void:
+	if compass_label == null:
+		return
+	var degrees := wrapf(rad_to_deg(yaw_rad), 0.0, 360.0)
+	var cardinals := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+	var index := int(round(degrees / 45.0)) % 8
+	var heading: String = cardinals[index]
+	compass_label.text = "%s   |   %03d°   |   %s" % [cardinals[(index + 6) % 8], int(degrees), heading] -> void:
 	var hint := Label.new()
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	hint.offset_left = 18
@@ -323,9 +382,9 @@ func _build_pause_menu() -> void:
 	pause_panel = PanelContainer.new()
 	pause_panel.set_anchors_preset(Control.PRESET_CENTER)
 	pause_panel.offset_left = -170
-	pause_panel.offset_top = -110
-	pause_panel.offset_right = 170
-	pause_panel.offset_bottom = 110
+	pause_panel.offset_top = -145
+	pause_panel.offset_right = 190
+	pause_panel.offset_bottom = 145
 	pause_panel.add_theme_stylebox_override("panel", _make_box_style(Color(0.08, 0.12, 0.10, 0.94), Color(0.45, 0.9, 0.55), 2, 10))
 	pause_panel.visible = false
 	add_child(pause_panel)
@@ -345,6 +404,18 @@ func _build_pause_menu() -> void:
 	btn_resume.custom_minimum_size = Vector2(0, 44)
 	btn_resume.pressed.connect(func(): resume_requested.emit())
 	vb.add_child(btn_resume)
+
+	var quality_label := Label.new()
+	quality_label.text = "KUALITAS GRAFIS"
+	quality_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(quality_label)
+	var quality_option := OptionButton.new()
+	quality_option.add_item("Low")
+	quality_option.add_item("Medium")
+	quality_option.add_item("High")
+	quality_option.select(2)
+	quality_option.item_selected.connect(func(index: int): graphics_quality_requested.emit(quality_option.get_item_text(index)))
+	vb.add_child(quality_option)
 
 	var btn_restart := Button.new()
 	btn_restart.text = "ULANGI MISI"
@@ -460,6 +531,15 @@ func set_reloading(state: bool) -> void:
 
 func set_zoomed(state: bool) -> void:
 	zoom_overlay.visible = state
+
+func update_crosshair(spread: float, zoomed: bool = false) -> void:
+	_target_crosshair_gap = 7.0 if zoomed else clampf(10.0 + spread, 10.0, 34.0)
+	_crosshair_gap = lerpf(_crosshair_gap, _target_crosshair_gap, 0.28)
+	if crosshair_parts.size() >= 4:
+		crosshair_parts[0].position = Vector2(-_crosshair_gap - 9.0, -1.0)
+		crosshair_parts[1].position = Vector2(_crosshair_gap, -1.0)
+		crosshair_parts[2].position = Vector2(-1.0, -_crosshair_gap - 9.0)
+		crosshair_parts[3].position = Vector2(-1.0, _crosshair_gap)
 
 func set_weapon_menu_visible(vis: bool) -> void:
 	weapon_menu_panel.visible = vis
