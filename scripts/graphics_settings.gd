@@ -2,7 +2,7 @@ extends RefCounted
 class_name GraphicsSettings
 
 const PRESETS := ["HIGH", "MEDIUM", "LOW / COMPATIBILITY"]
-static var current_preset: String = "HIGH"
+static var current_preset: String = "MEDIUM"
 
 static func normalize_preset(value: String) -> String:
 	var key := value.strip_edges().to_upper()
@@ -46,7 +46,7 @@ static func apply(level: String, target: Node = null) -> String:
 	if tree != null and tree.root != null:
 		match preset:
 			"HIGH":
-				tree.root.msaa_3d = Viewport.MSAA_4X
+				tree.root.msaa_3d = Viewport.MSAA_2X
 			"MEDIUM":
 				tree.root.msaa_3d = Viewport.MSAA_2X
 			_:
@@ -56,8 +56,8 @@ static func apply(level: String, target: Node = null) -> String:
 		var environment_node := _find_first(target, "WorldEnvironment") as WorldEnvironment
 		if environment_node != null and environment_node.environment != null:
 			var env := environment_node.environment
-			env.ssao_enabled = preset == "HIGH"
-			env.volumetric_fog_enabled = preset == "HIGH"
+			env.ssao_enabled = false
+			env.volumetric_fog_enabled = false
 			env.fog_enabled = preset != "LOW"
 			env.glow_enabled = preset != "LOW"
 			env.glow_bloom = 0.25 if preset == "HIGH" else 0.16
@@ -66,9 +66,9 @@ static func apply(level: String, target: Node = null) -> String:
 		var sun := _find_first(target, "DirectionalLight3D") as DirectionalLight3D
 		if sun != null:
 			sun.shadow_enabled = preset != "LOW"
-			sun.directional_shadow_max_distance = 180.0 if preset == "HIGH" else (110.0 if preset == "MEDIUM" else 55.0)
+			sun.directional_shadow_max_distance = 110.0 if preset == "HIGH" else (85.0 if preset == "MEDIUM" else 45.0)
 			if preset == "HIGH":
-				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 			elif preset == "MEDIUM":
 				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 
