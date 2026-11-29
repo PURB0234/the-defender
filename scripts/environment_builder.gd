@@ -275,6 +275,26 @@ func _build_military_base_props() -> void:
 		crate.rotation.y = randf_range(0.0, TAU)
 		add_child(crate)
 
+	# Drum peledak sebagai cover tambahan; model eksternal opsional.
+	var barrel_positions: Array[Vector3] = [
+		Vector3(34.0, 0.0, -16.0),
+		Vector3(-34.0, 0.0, 18.0),
+		Vector3(42.0, 0.0, 30.0),
+		Vector3(-48.0, 0.0, -34.0)
+	]
+	for barrel_pos in barrel_positions:
+		if _try_add_prop("explosive_barrel", barrel_pos, randf_range(0.0, TAU), 1.0):
+			continue
+		var barrel := MeshInstance3D.new()
+		var barrel_mesh := CylinderMesh.new()
+		barrel_mesh.top_radius = 0.62
+		barrel_mesh.bottom_radius = 0.62
+		barrel_mesh.height = 1.35
+		barrel.mesh = barrel_mesh
+		barrel.material_override = _make_mat(Color(0.42, 0.24, 0.12), 0.78)
+		barrel.position = barrel_pos + Vector3(0.0, 0.68, 0.0)
+		add_child(barrel)
+
 func _create_watchtower(pos: Vector3) -> void:
 	if _try_add_prop("watchtower", pos, 0.0, 1.0):
 		return
