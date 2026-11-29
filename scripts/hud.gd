@@ -358,6 +358,12 @@ func _build_controls_hint() -> void:
 		icon.modulate = Color(1.0, 1.0, 1.0, 0.62)
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell.add_child(icon)
+		var fallback_label := Label.new()
+		fallback_label.text = "SHOTGUN" if strip_ids[i] == "shotgun" else ""
+		fallback_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		fallback_label.add_theme_font_size_override("font_size", 8)
+		fallback_label.add_theme_color_override("font_color", Color(0.82, 0.92, 0.84, 0.72))
+		cell.add_child(fallback_label)
 		weapon_strip_icons.append(icon)
 
 func _build_weapon_grid_menu() -> void:
