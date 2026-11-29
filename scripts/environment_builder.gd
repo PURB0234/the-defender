@@ -278,7 +278,6 @@ func _create_perimeter_wire() -> void:
 		torus.rings = 4
 		torus.ring_segments = 64
 		wire.mesh = torus
-		wire.rotation_degrees.x = 90.0
 		wire.position.y = 0.68 + float(ring_index) * 0.36
 		wire.material_override = wire_mat
 		wire_root.add_child(wire)
