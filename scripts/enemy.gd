@@ -7,6 +7,7 @@ extends CharacterBody3D
 # 4. HELICOPTER: Helikopter tempur terbang mengitari pangkalan
 
 const VFX = preload("res://scripts/vfx.gd")
+const AssetLoader = preload("res://scripts/asset_loader.gd")
 
 enum EnemyType { INFANTRY, JEEP, TANK, HELICOPTER, SCOUT, BOSS }
 
@@ -146,6 +147,8 @@ func _build_mesh_and_collider() -> void:
 			_build_helicopter_visual()
 
 func _build_infantry_visual() -> void:
+	if AssetLoader.try_add_model(_visual_root, "enemies", "infantry", 2.2):
+		return
 	var uniform := _mat(Color(0.24, 0.28, 0.22))
 	var vest := _mat(Color(0.16, 0.18, 0.16))
 	var skin := _mat(Color(0.76, 0.60, 0.48))
@@ -168,6 +171,8 @@ func _build_infantry_visual() -> void:
 	_add_box(_leg_r, Vector3(0.24, 0.82, 0.26), Vector3(0.0, -0.41, 0.0), uniform)
 
 func _build_jeep_visual() -> void:
+	if AssetLoader.try_add_model(_visual_root, "enemies", "jeep", 2.6):
+		return
 	var body_m := _mat(Color(0.34, 0.38, 0.26))
 	var glass_m := _mat(Color(0.18, 0.26, 0.32))
 	var wheel_m := _mat(Color(0.12, 0.12, 0.12))
@@ -180,6 +185,8 @@ func _build_jeep_visual() -> void:
 			_add_box(_visual_root, Vector3(0.45, 0.9, 0.9), Vector3(wx, 0.45, wz), wheel_m)
 
 func _build_tank_visual() -> void:
+	if AssetLoader.try_add_model(_visual_root, "enemies", "tank", 3.2):
+		return
 	var hull_m := _mat(Color(0.28, 0.33, 0.22))
 	var track_m := _mat(Color(0.14, 0.14, 0.14))
 	var turret_m := _mat(Color(0.32, 0.37, 0.25))
@@ -191,6 +198,8 @@ func _build_tank_visual() -> void:
 	_add_box(_visual_root, Vector3(0.34, 0.34, 4.2), Vector3(0.0, 2.08, -2.6), track_m)
 
 func _build_helicopter_visual() -> void:
+	if AssetLoader.try_add_model(_visual_root, "enemies", "helicopter", 3):
+		return
 	var body_m := _mat(Color(0.25, 0.28, 0.26))
 	var cockpit_m := _mat(Color(0.16, 0.34, 0.42))
 	var rotor_m := _mat(Color(0.10, 0.10, 0.10))
