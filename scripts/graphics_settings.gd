@@ -22,9 +22,9 @@ static func use_scorch_quad() -> bool:
 static func particle_scale_factor() -> float:
 	match current_preset:
 		"MEDIUM":
-			return 0.65
+			return 0.50
 		"LOW":
-			return 0.30
+			return 0.20
 		_:
 			return 1.0
 
