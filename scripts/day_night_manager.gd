@@ -18,7 +18,7 @@ const SUN_COLORS := [
 	Color(1.0, 0.57, 0.34),
 	Color(0.35, 0.48, 0.78)
 ]
-const AMBIENT_ENERGY := [0.65, 0.32, 0.18]
+const AMBIENT_ENERGY := [0.82, 0.52, 0.34]
 const SKY_TOP := [Color(0.22, 0.44, 0.72), Color(0.48, 0.24, 0.30), Color(0.025, 0.045, 0.12)]
 const SKY_HORIZON := [Color(0.68, 0.78, 0.87), Color(0.95, 0.48, 0.30), Color(0.09, 0.12, 0.22)]
 
@@ -48,12 +48,15 @@ func _apply_phase() -> void:
 		sun.rotation_degrees.x = [-42.0, -8.0, 18.0][current_phase]
 	if world_environment != null and world_environment.environment != null:
 		world_environment.environment.ambient_light_energy = AMBIENT_ENERGY[current_phase]
-		world_environment.environment.fog_density = [0.0035, 0.0055, 0.0075][current_phase]
-		world_environment.environment.volumetric_fog_density = [0.009, 0.014, 0.020][current_phase]
+		world_environment.environment.ambient_light_color = [Color(0.78, 0.83, 0.91), Color(0.82, 0.62, 0.52), Color(0.28, 0.34, 0.48)][current_phase]
+		world_environment.environment.fog_mode = Environment.FOG_MODE_DEPTH
+		world_environment.environment.fog_depth_begin = 95.0
+		world_environment.environment.fog_depth_end = 280.0
+		world_environment.environment.volumetric_fog_enabled = false
 		world_environment.environment.fog_light_color = [
-			Color(0.68, 0.75, 0.82),
-			Color(0.72, 0.42, 0.34),
-			Color(0.10, 0.16, 0.27)
+			Color(0.78, 0.84, 0.90),
+			Color(0.80, 0.60, 0.52),
+			Color(0.22, 0.30, 0.43)
 		][current_phase]
 		# Shader langit memakai transisi siang, senja, dan malam sendiri.
 		if environment_root != null and environment_root.has_method("set_sky_day_factor"):
