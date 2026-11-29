@@ -315,7 +315,7 @@ func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_u
 		muzzle_point.global_position,
 		forward,
 		w["projectile_speed"],
-		w["damage"],
+		w["damage"] * damage_multiplier,
 		w["splash_radius"],
 		w["armor_pen"],
 		grav,
