@@ -1,102 +1,182 @@
 extends Node3D
 
-# Efek visual prosedural: ledakan, tracer peluru, dan asap roket.
+# Layered short-lived effects. Particle nodes and decals are explicitly bounded.
+static var _scorch_decals: Array[Decal] = []
+static var _scorch_texture: Texture2D
 
 static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> void:
 	var root := Node3D.new()
 	root.position = pos
 	parent.add_child(root)
 
-	# Bola api inti
-	var core := MeshInstance3D.new()
-	var sp := SphereMesh.new()
-	sp.radius = maxf(0.8, radius * 0.25)
-	sp.height = sp.radius * 2.0
-	core.mesh = sp
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(1.0, 0.62, 0.12, 0.95)
-	mat.emission_enabled = true
-	mat.emission = Color(1.0, 0.48, 0.08)
-	mat.emission_energy_multiplier = 3.2
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	core.material_override = mat
-	root.add_child(core)
+	var flash := MeshInstance3D.new()
+	var flash_mesh := SphereMesh.new()
+	flash_mesh.radius = maxf(0.7, radius * 0.20)
+	flash_mesh.height = flash_mesh.radius * 2.0
+	flash.mesh = flash_mesh
+	var flash_mat := StandardMaterial3D.new()
+	flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flash_mat.albedo_color = Color(1.0, 0.82, 0.48, 0.9)
+	flash_mat.emission_enabled = true
+	flash_mat.emission = Color(1.0, 0.48, 0.12)
+	flash_mat.emission_energy_multiplier = 7.0
+	flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	flash.material_override = flash_mat
+	root.add_child(flash)
 
-	# Cincin asap luar
-	var smoke := MeshInstance3D.new()
-	var sp2 := SphereMesh.new()
-	sp2.radius = maxf(1.0, radius * 0.32)
-	sp2.height = sp2.radius * 2.0
-	smoke.mesh = sp2
-	var smat := StandardMaterial3D.new()
-	smat.albedo_color = Color(0.22, 0.20, 0.18, 0.72)
-	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	smoke.material_override = smat
-	root.add_child(smoke)
-
-	# Kilatan cahaya ledakan
 	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.65, 0.25)
-	light.light_energy = 5.5
-	light.omni_range = radius * 2.2
+	light.light_color = Color(1.0, 0.48, 0.16)
+	light.light_energy = 7.5
+	light.omni_range = radius * 3.0
+	light.shadow_enabled = false
 	root.add_child(light)
+
+	_add_particle_layer(root, 38, 0.72, Color(1.0, 0.32, 0.055, 0.95), 2.0, 9.0, 2.6, radius * 0.10, radius * 0.24, 28.0)
+	_add_particle_layer(root, 32, 3.2, Color(0.18, 0.17, 0.16, 0.58), 1.0, 5.5, 1.2, radius * 0.12, radius * 0.38, 18.0)
+	_add_particle_layer(root, 34, 1.05, Color(1.0, 0.76, 0.28, 1.0), 5.0, 16.0, 2.0, 0.035, 0.09, 42.0)
+
+	var shock := MeshInstance3D.new()
+	var ring := TorusMesh.new()
+	ring.inner_radius = maxf(0.25, radius * 0.22)
+	ring.outer_radius = maxf(0.4, radius * 0.28)
+	ring.rings = 4
+	ring.ring_segments = 24
+	shock.mesh = ring
+	shock.position.y = 0.18
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring_mat.albedo_color = Color(1.0, 0.68, 0.28, 0.75)
+	ring_mat.emission_enabled = true
+	ring_mat.emission = Color(1.0, 0.34, 0.08)
+	ring_mat.emission_energy_multiplier = 2.4
+	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shock.material_override = ring_mat
+	root.add_child(shock)
 
 	var tw := root.create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(core, "scale", Vector3.ONE * 2.8, 0.32).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(mat, "albedo_color:a", 0.0, 0.34)
-	tw.tween_property(smoke, "scale", Vector3.ONE * 3.6, 0.58).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(smoke, "position:y", 2.8, 0.58)
-	tw.tween_property(smat, "albedo_color:a", 0.0, 0.62)
-	tw.tween_property(light, "light_energy", 0.0, 0.28)
-	tw.chain().tween_callback(root.queue_free)
+	tw.tween_property(flash, "scale", Vector3.ONE * 2.8, 0.14)
+	tw.tween_property(flash_mat, "albedo_color:a", 0.0, 0.16)
+	tw.tween_property(light, "light_energy", 0.0, 0.34)
+	tw.tween_property(shock, "scale", Vector3.ONE * 3.8, 0.42)
+	tw.tween_property(ring_mat, "albedo_color:a", 0.0, 0.42)
+	_add_scorch_decal(parent, pos, radius)
+	_free_after(root, 3.8)
 
-static func spawn_tracer(parent: Node, from_pos: Vector3, to_pos: Vector3, color: Color = Color(1.0, 0.9, 0.45)) -> void:
+static func spawn_tracer(parent: Node, from_pos: Vector3, to_pos: Vector3, color: Color = Color(1.0, 0.86, 0.35)) -> void:
 	var dist := from_pos.distance_to(to_pos)
 	if dist < 0.2:
 		return
 	var beam := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.055, 0.055, minf(dist, 90.0))
-	beam.mesh = bm
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.008
+	mesh.bottom_radius = 0.026
+	mesh.height = 1.25
+	mesh.radial_segments = 6
+	beam.mesh = mesh
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
 	mat.emission_enabled = true
 	mat.emission = color
-	mat.emission_energy_multiplier = 2.6
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.emission_energy_multiplier = 4.2
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	beam.material_override = mat
 	parent.add_child(beam)
-
-	var mid := from_pos.lerp(to_pos, 0.5)
-	beam.global_position = mid
+	beam.global_position = from_pos
 	var dir := (to_pos - from_pos).normalized()
-	if absf(dir.dot(Vector3.UP)) < 0.99:
-		beam.look_at(to_pos, Vector3.UP)
-
+	beam.look_at(from_pos + dir, Vector3.UP)
+	beam.rotate_object_local(Vector3.RIGHT, PI * 0.5)
 	var tw := beam.create_tween()
-	tw.tween_property(mat, "albedo_color:a", 0.0, 0.07)
+	tw.tween_property(beam, "global_position", to_pos, clampf(dist / 900.0, 0.025, 0.16))
 	tw.tween_callback(beam.queue_free)
 
-static func spawn_smoke_puff(parent: Node, pos: Vector3) -> void:
-	var puff := MeshInstance3D.new()
-	var sp := SphereMesh.new()
-	sp.radius = 0.35
-	sp.height = 0.7
-	puff.mesh = sp
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.75, 0.75, 0.72, 0.55)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	puff.material_override = mat
-	puff.position = pos
-	parent.add_child(puff)
+static func spawn_impact(parent: Node, pos: Vector3, normal: Vector3, armored: bool = false) -> void:
+	var root := Node3D.new()
+	root.global_position = pos
+	parent.add_child(root)
+	var tint := Color(1.0, 0.72, 0.25, 1.0) if armored else Color(0.56, 0.48, 0.34, 0.85)
+	_add_particle_layer(root, 12 if armored else 9, 0.55, tint, 1.5, 6.0, 1.5, 0.035, 0.08, 24.0)
+	if armored:
+		var spark_light := OmniLight3D.new()
+		spark_light.light_color = Color(1.0, 0.54, 0.18)
+		spark_light.light_energy = 1.3
+		spark_light.omni_range = 2.8
+		root.add_child(spark_light)
+	_free_after(root, 0.9)
 
-	var tw := puff.create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(puff, "scale", Vector3.ONE * 2.5, 0.45)
-	tw.tween_property(mat, "albedo_color:a", 0.0, 0.45)
-	tw.chain().tween_callback(puff.queue_free)
+static func spawn_smoke_puff(parent: Node, pos: Vector3) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	parent.add_child(root)
+	_add_particle_layer(root, 8, 0.8, Color(0.68, 0.69, 0.66, 0.42), 0.5, 2.4, 0.8, 0.12, 0.26, 8.0)
+	_free_after(root, 1.1)
+
+static func spawn_muzzle_smoke(parent: Node, pos: Vector3) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	parent.add_child(root)
+	_add_particle_layer(root, 5, 0.55, Color(0.55, 0.57, 0.54, 0.34), 0.25, 1.2, 0.5, 0.06, 0.13, 12.0)
+	_free_after(root, 0.8)
+
+static func _add_particle_layer(parent: Node3D, count: int, life: float, tint: Color, velocity_min: float, velocity_max: float, scale_min: float, scale_max: float, sphere_radius: float, spread_degrees: float) -> void:
+	var particles := GPUParticles3D.new()
+	particles.amount = count
+	particles.lifetime = life
+	particles.one_shot = true
+	particles.explosiveness = 0.92
+	particles.emitting = true
+	particles.draw_order = GPUParticles3D.DRAW_ORDER_LIFETIME
+	var process := ParticleProcessMaterial.new()
+	process.direction = Vector3.UP
+	process.spread = spread_degrees
+	process.initial_velocity_min = velocity_min
+	process.initial_velocity_max = velocity_max
+	process.gravity = Vector3(0.0, -9.8, 0.0)
+	process.scale_min = scale_min
+	process.scale_max = scale_max
+	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	process.emission_sphere_radius = sphere_radius
+	process.color = tint
+	particles.process_material = process
+	var particle_mesh := SphereMesh.new()
+	particle_mesh.radius = 0.13
+	particle_mesh.height = 0.26
+	particle_mesh.radial_segments = 6
+	particle_mesh.rings = 3
+	particles.draw_pass_1 = particle_mesh
+	parent.add_child(particles)
+
+static func _add_scorch_decal(parent: Node, pos: Vector3, radius: float) -> void:
+	if not parent is Node3D:
+		return
+	if _scorch_texture == null:
+		var gradient := Gradient.new()
+		gradient.set_color(0, Color(0.035, 0.03, 0.025, 0.82))
+		gradient.set_color(1, Color(0.035, 0.03, 0.025, 0.0))
+		var texture := GradientTexture2D.new()
+		texture.width = 128
+		texture.height = 128
+		texture.fill = GradientTexture2D.FILL_RADIAL
+		texture.fill_from = Vector2(0.5, 0.5)
+		texture.fill_to = Vector2(0.5, 0.0)
+		texture.gradient = gradient
+		_scorch_texture = texture
+	var decal := Decal.new()
+	decal.size = Vector3(radius * 2.0, 3.0, radius * 2.0)
+	decal.texture_albedo = _scorch_texture
+	decal.modulate = Color(0.6, 0.58, 0.54, 0.82)
+	decal.global_position = pos + Vector3(0.0, 1.2, 0.0)
+	parent.add_child(decal)
+	_scorch_decals.append(decal)
+	while _scorch_decals.size() > 25:
+		var old: Decal = _scorch_decals.pop_front()
+		if is_instance_valid(old):
+			old.queue_free()
+
+static func _free_after(node: Node, seconds: float) -> void:
+	if node == null or not node.is_inside_tree():
+		return
+	node.get_tree().create_timer(seconds).timeout.connect(func():
+		if is_instance_valid(node):
+			node.queue_free()
+	)
