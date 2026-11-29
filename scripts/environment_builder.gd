@@ -30,6 +30,7 @@ func build_arena() -> void:
 	_build_ground_and_runway()
 	_build_sandbag_bunker()
 	_build_military_base_props()
+	_build_natural_environment()
 
 
 func _build_lighting_and_sky() -> void:
@@ -333,6 +334,111 @@ func _build_military_base_props() -> void:
 		barrel.material_override = _make_mat(Color(0.42, 0.24, 0.12), 0.78)
 		barrel.position = barrel_pos + Vector3(0.0, 0.68, 0.0)
 		add_child(barrel)
+
+
+func _build_natural_environment() -> void:
+	# Vegetasi dan batu dibuat dengan MultiMesh agar ratusan objek hanya memakai sedikit draw call.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 731942
+	var tree_positions := _sample_environment_positions(72, 94.0, 198.0, rng, 0.86)
+	var shrub_positions := _sample_environment_positions(145, 88.0, 205.0, rng, 0.78)
+	var grass_positions := _sample_environment_positions(260, 82.0, 210.0, rng, 0.76)
+	var rock_positions := _sample_environment_positions(68, 92.0, 210.0, rng, 0.82)
+
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.16
+	trunk_mesh.bottom_radius = 0.27
+	trunk_mesh.height = 2.5
+	trunk_mesh.radial_segments = 7
+	var trunk_mat := _make_mat(Color(0.22, 0.15, 0.09), 0.96)
+	var canopy_mesh := SphereMesh.new()
+	canopy_mesh.radial_segments = 8
+	canopy_mesh.rings = 5
+	var canopy_mat := _make_mat(Color(0.16, 0.27, 0.13), 0.94)
+	var canopy_light_mat := _make_mat(Color(0.25, 0.34, 0.16), 0.96)
+	var shrub_mesh := SphereMesh.new()
+	shrub_mesh.radial_segments = 7
+	shrub_mesh.rings = 4
+	var shrub_mat := _make_mat(Color(0.20, 0.29, 0.13), 0.98)
+	var grass_mesh := SphereMesh.new()
+	grass_mesh.radial_segments = 5
+	grass_mesh.rings = 3
+	var grass_mat := _make_mat(Color(0.34, 0.39, 0.18), 1.0)
+	var rock_mesh := SphereMesh.new()
+	rock_mesh.radial_segments = 7
+	rock_mesh.rings = 4
+	var rock_mat := PBRMaterials.get_material("rock", Color(0.72, 0.70, 0.63))
+
+	var trunk_transforms: Array[Transform3D] = []
+	var canopy_transforms: Array[Transform3D] = []
+	var canopy_light_transforms: Array[Transform3D] = []
+	for position in tree_positions:
+		var height_scale := rng.randf_range(0.78, 1.28)
+		var yaw := rng.randf_range(0.0, TAU)
+		trunk_transforms.append(_scatter_transform(position + Vector3(0.0, 1.22 * height_scale, 0.0), Vector3(0.9, height_scale, 0.9), yaw))
+		canopy_transforms.append(_scatter_transform(position + Vector3(0.0, 3.05 * height_scale, 0.0), Vector3(1.45, 1.85, 1.45) * height_scale, yaw))
+		canopy_light_transforms.append(_scatter_transform(position + Vector3(0.55, 3.45 * height_scale, -0.18), Vector3(0.92, 1.05, 0.95) * height_scale, yaw + 0.7))
+	_add_scatter_multimesh("TreeTrunks", trunk_mesh, trunk_mat, trunk_transforms)
+	_add_scatter_multimesh("TreeCanopies", canopy_mesh, canopy_mat, canopy_transforms)
+	_add_scatter_multimesh("TreeCanopyHighlights", canopy_mesh, canopy_light_mat, canopy_light_transforms)
+
+	var shrub_transforms: Array[Transform3D] = []
+	for position in shrub_positions:
+		var size := rng.randf_range(0.45, 0.95)
+		shrub_transforms.append(_scatter_transform(position + Vector3(0.0, 0.34 * size, 0.0), Vector3(1.0, 0.72, 0.9) * size, rng.randf_range(0.0, TAU)))
+	_add_scatter_multimesh("ShrubPatches", shrub_mesh, shrub_mat, shrub_transforms)
+
+	var grass_transforms: Array[Transform3D] = []
+	for position in grass_positions:
+		var size := rng.randf_range(0.24, 0.58)
+		grass_transforms.append(_scatter_transform(position + Vector3(0.0, 0.12 * size, 0.0), Vector3(1.0, 0.24, 1.0) * size, rng.randf_range(0.0, TAU)))
+	_add_scatter_multimesh("GrassClumps", grass_mesh, grass_mat, grass_transforms)
+
+	var rock_transforms: Array[Transform3D] = []
+	for position in rock_positions:
+		var size := rng.randf_range(0.45, 1.35)
+		rock_transforms.append(_scatter_transform(position + Vector3(0.0, 0.32 * size, 0.0), Vector3(1.25, 0.72, 0.95) * size, rng.randf_range(0.0, TAU)))
+	_add_scatter_multimesh("ScatteredRocks", rock_mesh, rock_mat, rock_transforms)
+
+func _sample_environment_positions(count: int, min_radius: float, max_radius: float, rng: RandomNumberGenerator, min_normal_y: float) -> Array[Vector3]:
+	var positions: Array[Vector3] = []
+	var attempts := 0
+	while positions.size() < count and attempts < count * 28:
+		attempts += 1
+		var angle := rng.randf_range(0.0, TAU)
+		var radius := sqrt(rng.randf_range(min_radius * min_radius, max_radius * max_radius))
+		var x := cos(angle) * radius
+		var z := sin(angle) * radius
+		# Koridor jalan dan area pangkalan dibiarkan terbuka.
+		if absf(x + 28.0) < 13.0 or absf(z + 46.0) < 13.0:
+			continue
+		if terrain != null and terrain.has_method("get_terrain_normal"):
+			var normal: Vector3 = terrain.call("get_terrain_normal", x, z)
+			if normal.y < min_normal_y:
+				continue
+		var y := float(terrain.call("get_terrain_height", x, z)) if terrain != null else 0.0
+		positions.append(Vector3(x, y, z))
+	return positions
+
+func _scatter_transform(position: Vector3, scale: Vector3, yaw: float) -> Transform3D:
+	var basis := Basis(Vector3.UP, yaw).scaled(scale)
+	return Transform3D(basis, position)
+
+func _add_scatter_multimesh(node_name: String, mesh: Mesh, material: Material, transforms: Array[Transform3D]) -> void:
+	if transforms.is_empty():
+		return
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = mesh
+	multi.instance_count = transforms.size()
+	for index in range(transforms.size()):
+		multi.set_instance_transform(index, transforms[index])
+	var instance := MultiMeshInstance3D.new()
+	instance.name = node_name
+	instance.multimesh = multi
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(instance)
 
 func _create_watchtower(pos: Vector3) -> void:
 	if _try_add_prop("watchtower", pos, 0.0, 1.0):
