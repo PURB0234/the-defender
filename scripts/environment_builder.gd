@@ -348,59 +348,119 @@ func _build_natural_environment() -> void:
 	var rock_positions := _sample_environment_positions(68, 92.0, 210.0, rng, 0.82)
 
 	var trunk_mesh := CylinderMesh.new()
-	trunk_mesh.top_radius = 0.16
-	trunk_mesh.bottom_radius = 0.27
+	trunk_mesh.top_radius = 0.13
+	trunk_mesh.bottom_radius = 0.25
 	trunk_mesh.height = 2.5
 	trunk_mesh.radial_segments = 7
+	var branch_mesh := CylinderMesh.new()
+	branch_mesh.top_radius = 0.055
+	branch_mesh.bottom_radius = 0.11
+	branch_mesh.height = 1.25
+	branch_mesh.radial_segments = 6
 	var trunk_mat := _make_mat(Color(0.22, 0.15, 0.09), 0.96)
-	var canopy_mesh := SphereMesh.new()
-	canopy_mesh.radial_segments = 8
-	canopy_mesh.rings = 5
-	var canopy_mat := _make_mat(Color(0.16, 0.27, 0.13), 0.94)
-	var canopy_light_mat := _make_mat(Color(0.25, 0.34, 0.16), 0.96)
-	var shrub_mesh := SphereMesh.new()
-	shrub_mesh.radial_segments = 7
-	shrub_mesh.rings = 4
+	var canopy_mesh := _create_organic_foliage_mesh()
+	var canopy_mat := _make_mat(Color(0.13, 0.25, 0.11), 0.96)
+	var canopy_light_mat := _make_mat(Color(0.24, 0.34, 0.15), 0.98)
+	var shrub_mesh := _create_organic_foliage_mesh()
 	var shrub_mat := _make_mat(Color(0.20, 0.29, 0.13), 0.98)
-	var grass_mesh := SphereMesh.new()
-	grass_mesh.radial_segments = 5
-	grass_mesh.rings = 3
-	var grass_mat := _make_mat(Color(0.34, 0.39, 0.18), 1.0)
-	var rock_mesh := SphereMesh.new()
-	rock_mesh.radial_segments = 7
-	rock_mesh.rings = 4
+	var grass_mesh := _create_grass_blade_mesh()
+	var grass_mat := _make_mat(Color(0.34, 0.43, 0.17), 1.0)
+	var rock_mesh := _create_rock_mesh()
 	var rock_mat := PBRMaterials.get_material("rock", Color(0.72, 0.70, 0.63))
 
 	var trunk_transforms: Array[Transform3D] = []
+	var branch_transforms: Array[Transform3D] = []
 	var canopy_transforms: Array[Transform3D] = []
 	var canopy_light_transforms: Array[Transform3D] = []
 	for position in tree_positions:
 		var height_scale := rng.randf_range(0.78, 1.28)
 		var yaw := rng.randf_range(0.0, TAU)
 		trunk_transforms.append(_scatter_transform(position + Vector3(0.0, 1.22 * height_scale, 0.0), Vector3(0.9, height_scale, 0.9), yaw))
-		canopy_transforms.append(_scatter_transform(position + Vector3(0.0, 3.05 * height_scale, 0.0), Vector3(1.45, 1.85, 1.45) * height_scale, yaw))
-		canopy_light_transforms.append(_scatter_transform(position + Vector3(0.55, 3.45 * height_scale, -0.18), Vector3(0.92, 1.05, 0.95) * height_scale, yaw + 0.7))
+		for branch_index in range(3):
+			var branch_angle := yaw + float(branch_index) * TAU / 3.0
+			var branch_position := position + Vector3(cos(branch_angle) * 0.38, 2.05 * height_scale, sin(branch_angle) * 0.38)
+			var branch_basis := Basis(Vector3.UP, branch_angle) * Basis(Vector3.RIGHT, -0.72)
+			branch_transforms.append(Transform3D(branch_basis.scaled(Vector3(0.8, 0.8, 0.8) * height_scale), branch_position))
+		canopy_transforms.append(_scatter_transform(position + Vector3(0.0, 3.0 * height_scale, 0.0), Vector3(1.05, 1.22, 1.05) * height_scale, yaw))
+		for crown_index in range(3):
+			var crown_angle := yaw + float(crown_index) * TAU / 3.0
+			var crown_offset := Vector3(cos(crown_angle) * 0.78, 2.85 * height_scale, sin(crown_angle) * 0.78)
+			canopy_light_transforms.append(_scatter_transform(position + crown_offset, Vector3(0.82, 0.92, 0.82) * height_scale, crown_angle))
 	_add_scatter_multimesh("TreeTrunks", trunk_mesh, trunk_mat, trunk_transforms)
+	_add_scatter_multimesh("TreeBranches", branch_mesh, trunk_mat, branch_transforms)
 	_add_scatter_multimesh("TreeCanopies", canopy_mesh, canopy_mat, canopy_transforms)
-	_add_scatter_multimesh("TreeCanopyHighlights", canopy_mesh, canopy_light_mat, canopy_light_transforms)
+	_add_scatter_multimesh("TreeCanopyClusters", canopy_mesh, canopy_light_mat, canopy_light_transforms)
 
 	var shrub_transforms: Array[Transform3D] = []
 	for position in shrub_positions:
 		var size := rng.randf_range(0.45, 0.95)
-		shrub_transforms.append(_scatter_transform(position + Vector3(0.0, 0.34 * size, 0.0), Vector3(1.0, 0.72, 0.9) * size, rng.randf_range(0.0, TAU)))
+		for lobe_index in range(3):
+			var lobe_angle := float(lobe_index) * TAU / 3.0
+			var lobe_offset := Vector3(cos(lobe_angle) * 0.34, 0.28 * size, sin(lobe_angle) * 0.34)
+			shrub_transforms.append(_scatter_transform(position + lobe_offset, Vector3(0.62, 0.58, 0.62) * size, rng.randf_range(0.0, TAU)))
 	_add_scatter_multimesh("ShrubPatches", shrub_mesh, shrub_mat, shrub_transforms)
 
 	var grass_transforms: Array[Transform3D] = []
 	for position in grass_positions:
-		var size := rng.randf_range(0.24, 0.58)
-		grass_transforms.append(_scatter_transform(position + Vector3(0.0, 0.12 * size, 0.0), Vector3(1.0, 0.24, 1.0) * size, rng.randf_range(0.0, TAU)))
+		var size := rng.randf_range(0.65, 1.35)
+		grass_transforms.append(_scatter_transform(position + Vector3(0.0, 0.38 * size, 0.0), Vector3(size, size, size), rng.randf_range(0.0, TAU)))
 	_add_scatter_multimesh("GrassClumps", grass_mesh, grass_mat, grass_transforms)
 
 	var rock_transforms: Array[Transform3D] = []
 	for position in rock_positions:
 		var size := rng.randf_range(0.45, 1.35)
-		rock_transforms.append(_scatter_transform(position + Vector3(0.0, 0.32 * size, 0.0), Vector3(1.25, 0.72, 0.95) * size, rng.randf_range(0.0, TAU)))
+		rock_transforms.append(_scatter_transform(position + Vector3(0.0, 0.34 * size, 0.0), Vector3(1.0, 0.72, 0.9) * size, rng.randf_range(0.0, TAU)))
 	_add_scatter_multimesh("ScatteredRocks", rock_mesh, rock_mat, rock_transforms)
+
+func _create_organic_foliage_mesh() -> ArrayMesh:
+	var sphere := SphereMesh.new()
+	sphere.radial_segments = 10
+	sphere.rings = 6
+	var arrays := sphere.get_mesh_arrays()
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	for index in range(vertices.size()):
+		var vertex := vertices[index]
+		var variation := 1.0 + 0.075 * sin(vertex.x * 17.0 + vertex.z * 11.0) * cos(vertex.y * 13.0)
+		vertices[index] = vertex * variation
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+func _create_grass_blade_mesh() -> ArrayMesh:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for blade_index in range(3):
+		var angle := float(blade_index) * TAU / 3.0
+		var direction := Vector3(cos(angle), 0.0, sin(angle))
+		var side := Vector3(-direction.z, 0.0, direction.x) * 0.11
+		var base := Vector3.ZERO
+		var tip := direction * 0.16 + Vector3(0.0, 0.72 + float(blade_index % 2) * 0.18, 0.0)
+		surface.set_uv(Vector2(0.0, 1.0))
+		surface.add_vertex(base - side)
+		surface.set_uv(Vector2(1.0, 1.0))
+		surface.add_vertex(base + side)
+		surface.set_uv(Vector2(0.5, 0.0))
+		surface.add_vertex(tip)
+	surface.generate_normals()
+	return surface.commit()
+
+func _create_rock_mesh() -> ArrayMesh:
+	var sphere := SphereMesh.new()
+	sphere.radial_segments = 9
+	sphere.rings = 5
+	var arrays := sphere.get_mesh_arrays()
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	for index in range(vertices.size()):
+		var vertex := vertices[index]
+		var variation := 1.0 + 0.13 * sin(vertex.x * 9.0 + vertex.z * 5.0) * cos(vertex.y * 7.0)
+		var shaped := vertex * variation
+		shaped.y = maxf(-0.72, shaped.y * 0.82)
+		vertices[index] = shaped
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 func _sample_environment_positions(count: int, min_radius: float, max_radius: float, rng: RandomNumberGenerator, min_normal_y: float) -> Array[Vector3]:
 	var positions: Array[Vector3] = []
