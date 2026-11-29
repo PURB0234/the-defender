@@ -221,6 +221,37 @@ func select_weapon(index: int) -> void:
 func get_current_weapon() -> Dictionary:
 	return weapons[current_index]
 
+func get_ammo_save_data() -> Dictionary:
+	var ammo_data: Dictionary = {}
+	for weapon in weapons:
+		var weapon_id := str(weapon["id"])
+		ammo_data[weapon_id] = {
+			"ammo_in_mag": int(weapon["ammo_in_mag"]),
+			"reserve_ammo": int(weapon["reserve_ammo"])
+		}
+	return ammo_data
+
+func load_ammo_save_data(ammo_data: Dictionary) -> void:
+	for weapon in weapons:
+		var weapon_id := str(weapon["id"])
+		if not ammo_data.has(weapon_id) or typeof(ammo_data[weapon_id]) != TYPE_DICTIONARY:
+			continue
+		var saved_weapon: Dictionary = ammo_data[weapon_id]
+		weapon["ammo_in_mag"] = clampi(
+			int(saved_weapon.get("ammo_in_mag", weapon["ammo_in_mag"])),
+			0,
+			int(weapon["mag_size"])
+		)
+		if int(weapon["reserve_ammo"]) < 0:
+			weapon["reserve_ammo"] = -1
+		else:
+			weapon["reserve_ammo"] = clampi(
+				int(saved_weapon.get("reserve_ammo", weapon["reserve_ammo"])),
+				0,
+				99999
+			)
+	ammo_changed.emit(weapons[current_index])
+
 func add_ammo(index: int, amount: int) -> void:
 	if index < 0 or index >= weapons.size():
 		return
