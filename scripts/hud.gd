@@ -337,7 +337,7 @@ func _build_controls_hint() -> void:
 	strip.add_theme_constant_override("separation", 8)
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(strip)
-	var strip_ids := ["lmg", "minigun", "cannon", "bazooka", "missile", "mortar", "pda"]
+	var strip_ids := ["lmg", "minigun", "cannon", "missile", "mortar", "pda", "shotgun"]
 	for i in range(strip_ids.size()):
 		var cell := VBoxContainer.new()
 		cell.add_theme_constant_override("separation", 1)
@@ -490,6 +490,7 @@ func _build_weapon_grid_menu() -> void:
 	var ammo_btn := ammo_buy_btn
 	ammo_btn.custom_minimum_size = Vector2(180, 48)
 	ammo_btn.text = "ISI AMUNISI"
+	ammo_btn.icon = _load_action_icon("ammo")
 	ammo_btn.add_theme_stylebox_override("normal", _make_box_style(Color(0.28, 0.22, 0.10, 0.92), Color(1.0, 0.80, 0.30), 2, 8))
 	ammo_btn.add_theme_stylebox_override("hover", _make_box_style(Color(0.40, 0.32, 0.14, 0.98), Color(1.0, 0.92, 0.50), 2, 8))
 	ammo_btn.pressed.connect(func(): buy_ammo_requested.emit(-1))
