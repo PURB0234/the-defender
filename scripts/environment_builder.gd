@@ -37,6 +37,7 @@ func _build_lighting_and_sky() -> void:
 	world_env.name = "WorldEnvironment"
 	var env := Environment.new()
 	var sky := Sky.new()
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	_sky_material = ShaderMaterial.new()
 	_sky_material.shader = load("res://shaders/realistic_sky.gdshader") as Shader
 	_sky_material.set_shader_parameter("day_factor", 1.0)
@@ -51,15 +52,15 @@ func _build_lighting_and_sky() -> void:
 	env.fog_density = 0.0042
 	env.fog_aerial_perspective = true
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.glow_enabled = true
-	env.glow_bloom = 0.25
-	env.glow_hdr_threshold = 1.1
-	env.ssao_enabled = true
-	env.ssao_radius = 2.0
-	env.ssao_intensity = 1.2
-	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.012
-	env.volumetric_fog_length = 180.0
+	env.glow_enabled = false
+	env.glow_bloom = 0.16
+	env.glow_hdr_threshold = 1.2
+	env.ssao_enabled = false
+	env.ssao_radius = 1.5
+	env.ssao_intensity = 0.8
+	env.volumetric_fog_enabled = false
+	env.volumetric_fog_density = 0.006
+	env.volumetric_fog_length = 90.0
 	world_env.environment = env
 	add_child(world_env)
 
@@ -68,8 +69,8 @@ func _build_lighting_and_sky() -> void:
 	sun.light_color = Color(1.0, 0.96, 0.88)
 	sun.light_energy = 1.35
 	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.directional_shadow_max_distance = 180.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 110.0
 	sun.rotation_degrees = Vector3(-42.0, -35.0, 0.0)
 	add_child(sun)
 	apply_graphics_quality(graphics_quality)
@@ -101,12 +102,14 @@ func apply_graphics_quality(level: String) -> void:
 				sun.shadow_enabled = true
 		"high", _:
 			env.glow_enabled = true
-			env.glow_bloom = 0.25
-			env.ssao_enabled = true
-			env.volumetric_fog_enabled = true
+			env.glow_bloom = 0.16
+			env.ssao_enabled = false
+			env.volumetric_fog_enabled = false
 			env.fog_density = 0.0042
 			if sun:
 				sun.shadow_enabled = true
+				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+				sun.directional_shadow_max_distance = 110.0
 
 func set_night_lighting(enabled: bool) -> void:
 	_is_night = enabled
