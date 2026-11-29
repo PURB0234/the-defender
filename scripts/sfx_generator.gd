@@ -44,6 +44,8 @@ func _build_all_sounds() -> void:
 	_streams["empty"] = _make_beep(0.05, 240.0, 0.3)
 	_streams["bunker_hit"] = _make_explosion(0.22, 110.0, 0.7)
 	_streams["wave"] = _make_beep(0.32, 660.0, 0.45)
+	_streams["enemy_fire"] = _make_gunshot(0.095, 245.0, 0.78, 0.22)
+	_streams["switch"] = _make_beep(0.065, 760.0, 0.22)
 	for sound_id in _streams.keys():
 		var external_stream := AssetLoader.load_audio(str(sound_id))
 		if external_stream != null:
