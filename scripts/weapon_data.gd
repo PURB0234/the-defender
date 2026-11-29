@@ -167,4 +167,5 @@ static func get_weapons() -> Array[Dictionary]:
 			"cost_ammo": 180,
 			"ammo_pack": 16,
 			"sfx": "shotgun"
-		},	]
+		}
+	]
