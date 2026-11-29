@@ -174,6 +174,8 @@ func _physics_process(delta: float) -> void:
 	var query := PhysicsRayQueryParameters3D.create(global_position, next_pos, 3)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
+		var hit_collider = hit.get("collider")
+		VFX.spawn_impact(get_parent(), hit.position, hit.get("normal", Vector3.UP), hit_collider != null and hit_collider.is_in_group("enemies"))
 		_detonate(hit.position)
 		return
 
