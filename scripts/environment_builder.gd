@@ -396,11 +396,6 @@ func _build_natural_environment() -> void:
 			shrub_transforms.append(_scatter_transform(position + lobe_offset, Vector3(0.62, 0.58, 0.62) * size, rng.randf_range(0.0, TAU)))
 	_add_scatter_multimesh("ShrubPatches", shrub_mesh, shrub_mat, shrub_transforms)
 
-	var grass_transforms: Array[Transform3D] = []
-	for position in grass_positions:
-		var size := rng.randf_range(0.48, 0.95)
-		grass_transforms.append(_scatter_transform(position + Vector3(0.0, 0.27 * size, 0.0), Vector3(size, size, size), rng.randf_range(0.0, TAU)))
-	_add_scatter_multimesh("GrassClumps", grass_mesh, grass_mat, grass_transforms)
 
 	var rock_transforms: Array[Transform3D] = []
 	for position in rock_positions:
