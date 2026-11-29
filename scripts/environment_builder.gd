@@ -456,6 +456,9 @@ func _try_add_prop(asset_id: String, pos: Vector3, yaw: float = 0.0, model_scale
 func _build_mountains_ring() -> void:
 	# Pegunungan latar dibuat dari mesh berfaset tidak beraturan, bukan cone
 	# sederhana. Mesh ini hanya dekorasi jauh sehingga collision arena tetap datar.
+	var mountain_material := StandardMaterial3D.new()
+	mountain_material.vertex_color_use_as_albedo = true
+	mountain_material.roughness = 0.96
 	var count := 24
 	for i in range(count):
 		var ang := float(i) / float(count) * TAU
@@ -465,6 +468,7 @@ func _build_mountains_ring() -> void:
 		var mountain := MeshInstance3D.new()
 		mountain.name = "DistantMountain_%02d" % i
 		mountain.mesh = _create_mountain_mesh(radius, height, randi())
+		mountain.material_override = mountain_material
 		mountain.position = Vector3(cos(ang) * dist, 0.0, sin(ang) * dist)
 		mountain.rotation.y = randf_range(0.0, TAU)
 		add_child(mountain)
@@ -475,6 +479,7 @@ func _build_mountains_ring() -> void:
 			secondary.name = "MountainPeak_%02d" % i
 			var secondary_radius := radius * randf_range(0.48, 0.68)
 			secondary.mesh = _create_mountain_mesh(secondary_radius, height * randf_range(0.55, 0.78), randi())
+			secondary.material_override = mountain_material
 			secondary.position = mountain.position + Vector3(
 				randf_range(-radius * 0.48, radius * 0.48),
 				0.0,
