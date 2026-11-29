@@ -17,7 +17,7 @@ void vertex() {
 
 void fragment() {
 	vec2 field_uv = world_pos.xz * 0.12;
-	vec2 macro_uv = world_pos.xz * 0.013;
+	vec2 macro_uv = world_pos.xz * 0.006;
 	vec3 field_color = texture(ground_field, field_uv).rgb;
 	vec3 macro_color = texture(ground_macro, macro_uv).rgb;
 	vec3 rock_color = texture(mountain_rock, world_pos.xz * 0.035).rgb;
