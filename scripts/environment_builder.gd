@@ -167,7 +167,7 @@ func _build_ground_and_runway() -> void:
 	terrain.build(_pbr_maps)
 
 	# Jalan mengikuti koridor datar yang sudah disediakan heightmap.
-	var road_mat := PBRMaterials.get_material("asphalt", Color(0.8, 0.82, 0.8))
+	var road_mat := _textured_material("ground_macro.png", Color(0.30, 0.30, 0.28), 0.98)
 	var line_mat := _make_mat(Color(0.72, 0.69, 0.55), 0.88)
 	var road1 := MeshInstance3D.new()
 	var r1_mesh := BoxMesh.new()
@@ -484,7 +484,7 @@ func _create_watchtower(pos: Vector3) -> void:
 	tower.position = pos
 	add_child(tower)
 
-	var concrete := PBRMaterials.get_material("concrete", Color(0.82, 0.82, 0.77))
+	var concrete := _textured_material("wall_concrete_weathered.png", Color.WHITE, 0.96)
 	var dark := _make_mat(Color(0.20, 0.25, 0.28), 0.6)
 	var accent := _make_mat(Color(0.68, 0.22, 0.18), 0.7)
 
@@ -597,9 +597,9 @@ func _create_hangar(pos: Vector3, yaw: float) -> void:
 	hangar.rotation.y = yaw
 	add_child(hangar)
 
-	var wall_mat := PBRMaterials.get_material("concrete", Color(0.86, 0.85, 0.78))
-	var roof_mat := _make_mat(Color(0.45, 0.34, 0.28), 0.85)
-	var door_mat := PBRMaterials.get_material("gunmetal", Color(0.42, 0.45, 0.40))
+	var wall_mat := _textured_material("wall_concrete_weathered.png", Color.WHITE, 0.96)
+	var roof_mat := _textured_material("hangar_metal.png", Color(0.78, 0.77, 0.71), 0.90)
+	var door_mat := _textured_material("hangar_metal.png", Color(0.58, 0.61, 0.58), 0.86)
 
 	var body := MeshInstance3D.new()
 	var bm := BoxMesh.new()
