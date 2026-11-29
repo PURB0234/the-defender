@@ -22,6 +22,7 @@ static func get_material(kind: String, tint: Color = Color.WHITE) -> StandardMat
 		"sandbag":
 			material.roughness = 0.98
 			material.albedo_texture = _texture_or_noise(kind, "albedo", Color(0.32, 0.27, 0.17), Color(0.72, 0.63, 0.43))
+			material.roughness_texture = _texture_or_noise(kind, "roughness", Color(0.72, 0.72, 0.72), Color(1.0, 1.0, 1.0))
 			material.normal_enabled = true
 			material.normal_scale = 0.7
 			material.normal_texture = _texture_or_noise(kind, "normal", Color(0.30, 0.30, 0.30), Color(0.70, 0.70, 0.70), true)
@@ -37,18 +38,21 @@ static func get_material(kind: String, tint: Color = Color.WHITE) -> StandardMat
 			material.metallic = 0.42
 			material.roughness = 0.68
 			material.albedo_texture = _texture_or_noise(kind, "albedo", Color(0.12, 0.16, 0.10), Color(0.38, 0.43, 0.27))
+			material.roughness_texture = _texture_or_noise(kind, "roughness", Color(0.38, 0.38, 0.38), Color(0.82, 0.82, 0.82))
 			material.normal_enabled = true
 			material.normal_scale = 0.32
 			material.normal_texture = _texture_or_noise(kind, "normal", Color(0.40, 0.40, 0.40), Color(0.60, 0.60, 0.60), true)
 		"asphalt":
 			material.roughness = 0.96
 			material.albedo_texture = _texture_or_noise(kind, "albedo", Color(0.07, 0.08, 0.08), Color(0.30, 0.31, 0.29))
+			material.roughness_texture = _texture_or_noise(kind, "roughness", Color(0.74, 0.74, 0.74), Color(1.0, 1.0, 1.0))
 			material.normal_enabled = true
 			material.normal_scale = 0.32
 			material.normal_texture = _texture_or_noise(kind, "normal", Color(0.35, 0.35, 0.35), Color(0.65, 0.65, 0.65), true)
 		"concrete":
 			material.roughness = 0.9
 			material.albedo_texture = _texture_or_noise(kind, "albedo", Color(0.24, 0.25, 0.23), Color(0.58, 0.57, 0.52))
+			material.roughness_texture = _texture_or_noise(kind, "roughness", Color(0.62, 0.62, 0.62), Color(0.98, 0.98, 0.98))
 			material.normal_enabled = true
 			material.normal_scale = 0.28
 			material.normal_texture = _texture_or_noise(kind, "normal", Color(0.38, 0.38, 0.38), Color(0.62, 0.62, 0.62), true)
