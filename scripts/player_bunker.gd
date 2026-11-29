@@ -203,6 +203,9 @@ func select_weapon(index: int) -> void:
 		is_reloading = false
 		reload_state_changed.emit(false)
 	current_index = index
+	var switch_tween := create_tween()
+	switch_tween.tween_property(weapon_mount, "rotation:z", 0.12, 0.08)
+	switch_tween.tween_property(weapon_mount, "rotation:z", 0.0, 0.16)
 	_rebuild_weapon_viewmodel(weapons[current_index])
 	weapon_changed.emit(weapons[current_index], current_index)
 	ammo_changed.emit(weapons[current_index])
@@ -229,6 +232,9 @@ func start_reload() -> void:
 		return
 	is_reloading = true
 	_reload_timer = w["reload_time"] * reload_multiplier
+	var reload_tween := create_tween()
+	reload_tween.tween_property(weapon_mount, "rotation:z", -0.20, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	reload_tween.tween_property(weapon_mount, "rotation:z", 0.0, 0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	reload_state_changed.emit(true)
 	if sfx:
 		sfx.play("reload", -6.0, 0.04)
@@ -412,68 +418,108 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 
 	var metal := StandardMaterial3D.new()
 	metal.albedo_color = w["color"]
-	metal.roughness = 0.55
-	metal.metallic = 0.45
-
+	metal.roughness = 0.42
+	metal.metallic = 0.72
 	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.14, 0.15, 0.16)
-	dark.roughness = 0.65
+	dark.albedo_color = Color(0.075, 0.085, 0.08)
+	dark.roughness = 0.68
+	var rubber := StandardMaterial3D.new()
+	rubber.albedo_color = Color(0.10, 0.11, 0.10)
+	rubber.roughness = 0.92
+	var brass := StandardMaterial3D.new()
+	brass.albedo_color = Color(0.68, 0.48, 0.19)
+	brass.metallic = 0.78
+	brass.roughness = 0.3
 
 	match w["id"]:
 		"lmg":
-			_vm_box(Vector3(0.14, 0.18, 0.72), Vector3(0.0, 0.0, -0.1), metal)
-			_vm_cyl(0.035, 0.85, Vector3(0.0, 0.04, -0.62), dark)
-			_vm_box(Vector3(0.16, 0.22, 0.18), Vector3(-0.08, -0.14, -0.12), dark)
-			muzzle_point.position = Vector3(0.0, 0.04, -1.08)
+			_vm_box(Vector3(0.18, 0.20, 0.72), Vector3(0.0, 0.0, -0.12), metal)
+			_vm_cyl(0.036, 0.94, Vector3(0.0, 0.045, -0.70), dark)
+			_vm_box(Vector3(0.22, 0.26, 0.22), Vector3(-0.10, -0.15, -0.12), dark)
+			_vm_box(Vector3(0.16, 0.22, 0.34), Vector3(0.16, -0.02, -0.02), brass)
+			_vm_box(Vector3(0.11, 0.12, 0.14), Vector3(0.0, 0.16, -0.28), dark)
+			_vm_box(Vector3(0.10, 0.10, 0.12), Vector3(0.0, 0.15, -0.78), dark)
+			for i in range(5):
+				var hole_z := -0.42 - float(i) * 0.10
+				_vm_cyl(0.072, 0.025, Vector3(0.0, 0.045, hole_z), dark)
+			_vm_cyl(0.018, 0.34, Vector3(-0.11, -0.23, -0.42), dark, Vector3(0.0, 0.0, -28.0))
+			_vm_cyl(0.018, 0.34, Vector3(0.11, -0.23, -0.42), dark, Vector3(0.0, 0.0, 28.0))
+			muzzle_point.position = Vector3(0.0, 0.04, -1.18)
 		"minigun":
-			_vm_box(Vector3(0.24, 0.24, 0.45), Vector3(0.0, -0.02, 0.0), dark)
+			_vm_box(Vector3(0.32, 0.30, 0.46), Vector3(0.0, -0.02, 0.06), dark)
+			_vm_cyl(0.19, 0.10, Vector3(0.0, 0.0, -0.25), metal)
 			_minigun_barrel = Node3D.new()
-			_minigun_barrel.position = Vector3(0.0, 0.0, -0.58)
+			_minigun_barrel.position = Vector3(0.0, 0.0, -0.56)
 			weapon_mount.add_child(_minigun_barrel)
+			_minigun_glow = StandardMaterial3D.new()
+			_minigun_glow.albedo_color = Color(0.13, 0.14, 0.13)
+			_minigun_glow.metallic = 0.7
+			_minigun_glow.emission_enabled = true
+			_minigun_glow.emission = Color(1.0, 0.08, 0.01)
+			_minigun_glow.emission_energy_multiplier = 1.2
 			for i in range(6):
 				var ang := float(i) / 6.0 * TAU
-				var b := MeshInstance3D.new()
+				var barrel := MeshInstance3D.new()
 				var cm := CylinderMesh.new()
-				cm.top_radius = 0.024
-				cm.bottom_radius = 0.024
-				cm.height = 0.92
-				b.mesh = cm
-				b.material_override = metal
-				b.rotation_degrees.x = 90.0
-				b.position = Vector3(cos(ang) * 0.075, sin(ang) * 0.075, 0.0)
-				_minigun_barrel.add_child(b)
-				_minigun_glow = StandardMaterial3D.new()
-				_minigun_glow.albedo_color = Color(0.12, 0.13, 0.12)
-				_minigun_glow.emission_enabled = true
-				_minigun_glow.emission = Color(1.0, 0.08, 0.01)
-				_minigun_glow.emission_energy_multiplier = 1.5
-				b.material_override = _minigun_glow
-			muzzle_point.position = Vector3(0.0, 0.0, -1.08)
+				cm.top_radius = 0.027
+				cm.bottom_radius = 0.027
+				cm.height = 1.02
+				cm.radial_segments = 8
+				barrel.mesh = cm
+				barrel.material_override = _minigun_glow
+				barrel.rotation_degrees.x = 90.0
+				barrel.position = Vector3(cos(ang) * 0.095, sin(ang) * 0.095, 0.0)
+				_minigun_barrel.add_child(barrel)
+			_vm_cyl(0.19, 0.075, Vector3(0.0, 0.0, -0.24), metal)
+			_vm_cyl(0.19, 0.075, Vector3(0.0, 0.0, -0.88), metal)
+			_vm_box(Vector3(0.32, 0.10, 0.22), Vector3(0.0, 0.22, 0.08), dark)
+			_vm_box(Vector3(0.12, 0.22, 0.14), Vector3(0.0, -0.24, 0.12), rubber)
+			muzzle_point.position = Vector3(0.0, 0.0, -1.16)
 		"cannon":
-			_vm_box(Vector3(0.32, 0.28, 0.56), Vector3(0.0, -0.06, 0.04), dark)
-			_vm_cyl(0.11, 1.15, Vector3(0.0, 0.06, -0.62), metal)
-			muzzle_point.position = Vector3(0.0, 0.06, -1.25)
+			_vm_box(Vector3(0.42, 0.34, 0.58), Vector3(0.0, -0.08, 0.10), dark)
+			_vm_cyl(0.13, 1.30, Vector3(0.0, 0.06, -0.72), metal)
+			_vm_cyl(0.17, 0.18, Vector3(0.0, 0.06, -1.40), dark)
+			_vm_cyl(0.045, 0.72, Vector3(-0.22, -0.18, -0.35), brass, Vector3(90.0, 0.0, -6.0))
+			_vm_cyl(0.045, 0.72, Vector3(0.22, -0.18, -0.35), brass, Vector3(90.0, 0.0, 6.0))
+			_vm_box(Vector3(0.22, 0.20, 0.30), Vector3(0.0, -0.27, 0.18), rubber)
+			muzzle_point.position = Vector3(0.0, 0.06, -1.52)
 		"missile":
-			_vm_box(Vector3(0.34, 0.30, 0.55), Vector3(-0.08, -0.06, 0.02), dark)
-			_vm_cyl(0.13, 1.05, Vector3(0.05, 0.06, -0.50), metal)
-			muzzle_point.position = Vector3(0.05, 0.06, -1.08)
+			_vm_box(Vector3(0.42, 0.34, 0.72), Vector3(0.0, -0.04, 0.08), dark)
+			for side in [-1.0, 1.0]:
+				_vm_cyl(0.105, 1.0, Vector3(side * 0.13, 0.08, -0.58), metal)
+				_vm_cyl(0.13, 0.13, Vector3(side * 0.13, 0.08, -1.12), dark)
+				_vm_cyl(0.12, 0.22, Vector3(side * 0.13, 0.08, 0.67), brass)
+			_vm_box(Vector3(0.16, 0.18, 0.28), Vector3(-0.28, 0.12, -0.12), rubber)
+			_vm_box(Vector3(0.12, 0.12, 0.18), Vector3(0.0, -0.28, 0.12), dark)
+			muzzle_point.position = Vector3(0.0, 0.08, -1.28)
 		"mortar":
-			_vm_cyl(0.14, 0.95, Vector3(0.0, -0.05, -0.45), metal, Vector3(68.0, 0.0, 0.0))
-			_vm_box(Vector3(0.28, 0.16, 0.36), Vector3(0.0, -0.26, -0.25), dark)
-			muzzle_point.position = Vector3(0.0, 0.22, -0.82)
+			_vm_cyl(0.16, 1.12, Vector3(0.0, 0.04, -0.50), metal, Vector3(68.0, 0.0, 0.0))
+			_vm_box(Vector3(0.38, 0.08, 0.44), Vector3(0.0, -0.34, -0.18), dark)
+			_vm_cyl(0.025, 0.62, Vector3(-0.22, -0.25, -0.32), rubber, Vector3(68.0, 0.0, -22.0))
+			_vm_cyl(0.025, 0.62, Vector3(0.22, -0.25, -0.32), rubber, Vector3(68.0, 0.0, 22.0))
+			_vm_box(Vector3(0.42, 0.06, 0.34), Vector3(0.0, -0.43, 0.0), dark)
+			muzzle_point.position = Vector3(0.0, 0.24, -0.90)
 		"shotgun":
-			_vm_box(Vector3(0.22, 0.20, 0.68), Vector3(0.0, -0.02, -0.12), metal)
-			_vm_cyl(0.055, 0.82, Vector3(0.0, 0.04, -0.72), dark)
-			_vm_box(Vector3(0.20, 0.16, 0.28), Vector3(0.0, -0.14, 0.12), dark)
-			muzzle_point.position = Vector3(0.0, 0.04, -1.15)
+			_vm_box(Vector3(0.24, 0.22, 0.72), Vector3(0.0, -0.02, -0.12), metal)
+			_vm_cyl(0.058, 0.92, Vector3(0.0, 0.05, -0.76), dark)
+			_vm_box(Vector3(0.24, 0.17, 0.34), Vector3(0.0, -0.15, 0.18), rubber)
+			_vm_box(Vector3(0.16, 0.13, 0.36), Vector3(0.0, -0.11, -0.42), dark)
+			_vm_cyl(0.018, 0.42, Vector3(0.16, -0.02, -0.15), brass, Vector3(90.0, 0.0, 90.0))
+			_vm_box(Vector3(0.08, 0.12, 0.10), Vector3(0.0, 0.17, -0.62), dark)
+			muzzle_point.position = Vector3(0.0, 0.05, -1.24)
 		"pda":
-			_vm_box(Vector3(0.34, 0.24, 0.04), Vector3(-0.18, -0.05, -0.1), dark)
+			_vm_box(Vector3(0.40, 0.30, 0.06), Vector3(-0.18, -0.05, -0.10), dark)
 			var screen_m := StandardMaterial3D.new()
-			screen_m.albedo_color = Color(0.16, 0.65, 0.32)
+			screen_m.albedo_color = Color(0.08, 0.46, 0.22)
 			screen_m.emission_enabled = true
-			screen_m.emission = Color(0.12, 0.72, 0.34)
-			screen_m.emission_energy_multiplier = 1.4
-			_vm_box(Vector3(0.28, 0.18, 0.045), Vector3(-0.18, -0.05, -0.105), screen_m)
+			screen_m.emission = Color(0.10, 0.85, 0.32)
+			screen_m.emission_energy_multiplier = 2.2
+			_vm_box(Vector3(0.32, 0.22, 0.018), Vector3(-0.18, -0.05, -0.14), screen_m)
+			for row in range(3):
+				for col in range(4):
+					_vm_box(Vector3(0.045, 0.025, 0.008), Vector3(-0.29 + float(col) * 0.075, -0.10 + float(row) * 0.065, -0.153), screen_m)
+			_vm_cyl(0.012, 0.26, Vector3(0.04, 0.20, -0.08), brass, Vector3(0.0, 0.0, 0.0))
+			_vm_box(Vector3(0.08, 0.06, 0.10), Vector3(-0.18, -0.23, 0.0), rubber)
 			muzzle_point.position = Vector3(0.0, 0.0, -0.6)
 
 func _vm_box(size: Vector3, pos: Vector3, mat: Material) -> void:
