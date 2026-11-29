@@ -270,28 +270,33 @@ func _fire_hitscan(w: Dictionary) -> void:
 	var cam_origin := camera.global_position
 	var forward := -camera.global_transform.basis.z
 	var spread: float = w["spread"] * (0.45 if is_zoomed else 1.0)
-	var dir := (forward + Vector3(
-		randf_range(-spread, spread),
-		randf_range(-spread, spread),
-		randf_range(-spread, spread)
-	)).normalized()
-	var target := cam_origin + dir * 240.0
-
-	var query := PhysicsRayQueryParameters3D.create(cam_origin, target, 3)
-	var result := get_world_3d().direct_space_state.intersect_ray(query)
-	var end_pos := target
-
-	if not result.is_empty():
-		end_pos = result.position
+	var pellet_count := 8 if w["id"] == "shotgun" else 1
+	var any_hit := false
+	var any_kill := false
+	var tracer_end := cam_origin + forward * 110.0
+	for pellet in range(pellet_count):
+		var pellet_dir := (forward + Vector3(
+			randf_range(-spread, spread),
+			randf_range(-spread, spread),
+			randf_range(-spread, spread)
+		)).normalized()
+		var target := cam_origin + pellet_dir * (110.0 if pellet_count > 1 else 240.0)
+		var query := PhysicsRayQueryParameters3D.create(cam_origin, target, 3)
+		var result := get_world_3d().direct_space_state.intersect_ray(query)
+		if result.is_empty():
+			continue
+		tracer_end = result.position
 		var col = result.collider
 		if col != null and col.has_method("take_damage"):
 			var killed: bool = col.take_damage(w["damage"] * damage_multiplier, w["armor_pen"])
-			hit_confirmed.emit(killed)
-			if sfx:
-				sfx.play("kill" if killed else "hit", -7.0, 0.06)
-
+			any_hit = true
+			any_kill = any_kill or killed
 	if world_root:
-		VFX.spawn_tracer(world_root, muzzle_point.global_position, end_pos)
+		VFX.spawn_tracer(world_root, muzzle_point.global_position, tracer_end)
+	if any_hit:
+		hit_confirmed.emit(any_kill)
+		if sfx:
+			sfx.play("kill" if any_kill else "hit", -7.0, 0.06)
 
 func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_up: float = 0.0) -> void:
 	if world_root == null:
