@@ -79,6 +79,7 @@ static func _texture_or_noise(kind: String, map_type: String, dark: Color, light
 	texture.seamless = true
 	texture.noise = noise
 	if normal_map:
+		texture.as_normal_map = true
 		texture.bump_strength = 3.0
 	else:
 		var gradient := Gradient.new()
