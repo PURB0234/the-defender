@@ -155,7 +155,8 @@ func _build_mesh_and_collider() -> void:
 			_build_helicopter_visual()
 
 func _build_infantry_visual() -> void:
-	if AssetLoader.try_add_model(_visual_root, "enemies", "infantry", 2.2):
+	var infantry_asset := "paratrooper" if enemy_type == EnemyType.SCOUT else "infantry"
+	if AssetLoader.try_add_model(_visual_root, "enemies", infantry_asset, 2.2):
 		return
 	var uniform := _mat(Color(0.24, 0.28, 0.22))
 	var vest := _mat(Color(0.16, 0.18, 0.16))
