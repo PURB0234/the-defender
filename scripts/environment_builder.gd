@@ -1,5 +1,9 @@
 extends Node3D
 
+const PBRMaterials = preload("res://scripts/pbr_materials.gd")
+
+var graphics_quality: String = "High"
+
 # Membangun arena pangkalan militer 360 derajat (bunker karung pasir, jalan aspal,
 # menara pengawas, hanggar pesawat, barikade, dan cincin pegunungan) secara prosedural.
 # Semua mesh di sini bisa kamu ganti dengan model 3D (.glb/.gltf) nantinya.
@@ -30,6 +34,16 @@ func _build_lighting_and_sky() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.68, 0.75, 0.82)
 	env.fog_density = 0.0042
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.glow_enabled = true
+	env.glow_bloom = 0.25
+	env.glow_hdr_threshold = 1.1
+	env.ssao_enabled = true
+	env.ssao_radius = 2.0
+	env.ssao_intensity = 1.2
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_density = 0.012
+	env.volumetric_fog_length = 180.0
 	world_env.environment = env
 	add_child(world_env)
 
@@ -38,8 +52,43 @@ func _build_lighting_and_sky() -> void:
 	sun.light_color = Color(1.0, 0.96, 0.88)
 	sun.light_energy = 1.35
 	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 180.0
 	sun.rotation_degrees = Vector3(-42.0, -35.0, 0.0)
 	add_child(sun)
+	apply_graphics_quality(graphics_quality)
+
+func apply_graphics_quality(level: String) -> void:
+	graphics_quality = level
+	var world_env := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	var sun := get_node_or_null("Sun") as DirectionalLight3D
+	if world_env == null or world_env.environment == null:
+		return
+	var env := world_env.environment
+	match level.to_lower():
+		"low":
+			env.glow_enabled = false
+			env.ssao_enabled = false
+			env.volumetric_fog_enabled = false
+			env.fog_density = 0.0025
+			if sun:
+				sun.shadow_enabled = false
+		"medium":
+			env.glow_enabled = true
+			env.glow_bloom = 0.18
+			env.ssao_enabled = true
+			env.volumetric_fog_enabled = false
+			env.fog_density = 0.0035
+			if sun:
+				sun.shadow_enabled = true
+		"high", _:
+			env.glow_enabled = true
+			env.glow_bloom = 0.25
+			env.ssao_enabled = true
+			env.volumetric_fog_enabled = true
+			env.fog_density = 0.0042
+			if sun:
+				sun.shadow_enabled = true
 
 func _build_ground_and_runway() -> void:
 	# Tanah utama + collision (Layer 1)
@@ -60,11 +109,11 @@ func _build_ground_and_runway() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(420.0, 420.0)
 	ground_mesh.mesh = plane
-	ground_mesh.material_override = _make_mat(Color(0.35, 0.36, 0.25), 0.95)
+	ground_mesh.material_override = PBRMaterials.get_material("terrain", Color(0.78, 0.76, 0.62))
 	ground_body.add_child(ground_mesh)
 
 	# Jalan aspal pangkalan (melintang di depan bunker)
-	var road_mat := _make_mat(Color(0.22, 0.23, 0.24), 0.9)
+	var road_mat := PBRMaterials.get_material("asphalt", Color(0.8, 0.82, 0.8))
 	var line_mat := _make_mat(Color(0.85, 0.82, 0.62), 0.8)
 
 	var road1 := MeshInstance3D.new()
@@ -99,10 +148,13 @@ func _build_sandbag_bunker() -> void:
 	bunker.name = "SandbagBunker"
 	add_child(bunker)
 
-	var bag_mat_a := _make_mat(Color(0.68, 0.61, 0.47), 0.95)
-	var bag_mat_b := _make_mat(Color(0.61, 0.54, 0.41), 0.95)
-	var bag_mesh := BoxMesh.new()
-	bag_mesh.size = Vector3(1.18, 0.40, 0.62)
+	var bag_mat_a := PBRMaterials.get_material("sandbag", Color(0.88, 0.80, 0.63))
+	var bag_mat_b := PBRMaterials.get_material("sandbag", Color(0.76, 0.68, 0.52))
+	var bag_mesh := CapsuleMesh.new()
+	bag_mesh.radius = 0.31
+	bag_mesh.height = 1.18
+	bag_mesh.radial_segments = 12
+	bag_mesh.rings = 4
 
 	var radius := 2.95
 	var bags_per_ring := 16
@@ -124,7 +176,7 @@ func _build_sandbag_bunker() -> void:
 	cyl.bottom_radius = 3.1
 	cyl.height = 0.2
 	floor_mesh.mesh = cyl
-	floor_mesh.material_override = _make_mat(Color(0.36, 0.36, 0.34), 0.9)
+	floor_mesh.material_override = PBRMaterials.get_material("concrete", Color(0.78, 0.78, 0.75))
 	floor_mesh.position = Vector3(0.0, 0.08, 0.0)
 	bunker.add_child(floor_mesh)
 
