@@ -3,6 +3,7 @@ extends Node3D
 # Proyektil 3D untuk Meriam (Cannon), Rudal Pencari Target (Homing Missile), dan Mortir (Arc).
 
 const VFX = preload("res://scripts/vfx.gd")
+const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
 
 signal exploded(pos: Vector3, radius: float, damage: float, armor_pen: float)
 
@@ -132,7 +133,9 @@ func _build_visual(color: Color) -> void:
 	add_child(engine_light)
 
 	var trail := GPUParticles3D.new()
-	trail.amount = 28
+	trail.amount = GraphicsSettings.scale_particle_count(28)
+	trail.set_meta("base_amount", 28)
+	trail.add_to_group("performance_particles")
 	trail.lifetime = 1.35
 	trail.emitting = true
 	trail.local_coords = false
