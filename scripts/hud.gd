@@ -291,7 +291,9 @@ func update_compass(yaw_rad: float) -> void:
 	var cardinals := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 	var index := int(round(degrees / 45.0)) % 8
 	var heading: String = cardinals[index]
-	compass_label.text = "%s   %s   [%s %03d°]   %s   %s" % [cardinals[(index + 6) % 8], cardinals[(index + 7) % 8], heading, int(degrees), cardinals[(index + 1) % 8], cardinals[(index + 2) % 8]] -> void:
+	compass_label.text = "%s   %s   [%s %03d°]   %s   %s" % [cardinals[(index + 6) % 8], cardinals[(index + 7) % 8], heading, int(degrees), cardinals[(index + 1) % 8], cardinals[(index + 2) % 8]]
+
+func _build_controls_hint() -> void:
 	var hint := Label.new()
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	hint.offset_left = 18
