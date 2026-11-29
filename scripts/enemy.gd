@@ -309,6 +309,8 @@ func _physics_process(delta: float) -> void:
 		if _damage_fx_timer <= 0.0:
 			_damage_fx_timer = 0.32
 			VFX.spawn_smoke_puff(get_parent(), global_position + Vector3(0.0, 1.8, 0.0))
+			if randf() < 0.28:
+				VFX.spawn_impact(get_parent(), global_position + Vector3(0.0, 1.2, 0.0), Vector3.UP, true)
 
 	var to_bunker := Vector3(-global_position.x, 0.0, -global_position.z)
 	var flat_dist := to_bunker.length()
