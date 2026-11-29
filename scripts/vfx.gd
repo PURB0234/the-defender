@@ -148,6 +148,11 @@ static func spawn_burning_wreck(parent: Node, pos: Vector3) -> void:
 	var smoke_mesh := SphereMesh.new()
 	smoke_mesh.radius = 0.22
 	smoke_mesh.height = 0.44
+	var smoke_material := StandardMaterial3D.new()
+	smoke_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smoke_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smoke_material.albedo_color = Color(0.18, 0.17, 0.16, 0.68)
+	smoke_mesh.material = smoke_material
 	smoke.draw_pass_1 = smoke_mesh
 	root.add_child(smoke)
 	var fire := GPUParticles3D.new()
@@ -166,6 +171,13 @@ static func spawn_burning_wreck(parent: Node, pos: Vector3) -> void:
 	var fire_mesh := SphereMesh.new()
 	fire_mesh.radius = 0.13
 	fire_mesh.height = 0.26
+	var fire_material := StandardMaterial3D.new()
+	fire_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fire_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fire_material.emission_enabled = true
+	fire_material.emission = Color(1.0, 0.22, 0.025)
+	fire_material.emission_energy_multiplier = 2.8
+	fire_mesh.material = fire_material
 	fire.draw_pass_1 = fire_mesh
 	root.add_child(fire)
 	var glow := OmniLight3D.new()
