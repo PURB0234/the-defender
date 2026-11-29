@@ -104,6 +104,14 @@ func _build_overlays() -> void:
 	scope_v.size = Vector2(2, 220)
 	scope_v.color = Color(0.72, 0.92, 0.72, 0.78)
 	zoom_overlay.add_child(scope_v)
+	for dot_index in range(-3, 4):
+		var mil_dot := ColorRect.new()
+		mil_dot.set_anchors_preset(Control.PRESET_CENTER)
+		mil_dot.position = Vector2(float(dot_index) * 18.0 - 1.5, -1.5)
+		mil_dot.size = Vector2(3, 3)
+		mil_dot.color = Color(0.72, 0.96, 0.72, 0.82)
+		mil_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		zoom_overlay.add_child(mil_dot)
 	rangefinder_label = Label.new()
 	rangefinder_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	rangefinder_label.position = Vector2(-110, -56)
@@ -531,6 +539,10 @@ func set_reloading(state: bool) -> void:
 
 func set_zoomed(state: bool) -> void:
 	zoom_overlay.visible = state
+
+func update_scope_range(distance: float) -> void:
+	if rangefinder_label:
+		rangefinder_label.text = "RANGE  |  MIL-DOT  |  %03dm" % int(round(distance))
 
 func update_crosshair(spread: float, zoomed: bool = false) -> void:
 	_target_crosshair_gap = 7.0 if zoomed else clampf(10.0 + spread, 10.0, 34.0)
