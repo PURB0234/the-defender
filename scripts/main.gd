@@ -26,6 +26,7 @@ var bunker_hp: float = 100.0
 var coins: int = 350
 var score: int = 0
 var total_kills: int = 0
+var saved_session_kills: int = 0
 var elapsed_time: float = 0.0
 
 var current_wave: int = 0
@@ -61,6 +62,7 @@ func _setup_scene() -> void:
 	env_builder.build_arena()
 
 	day_night = DayNightScript.new()
+	day_night.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(day_night)
 	day_night.setup(env_builder)
 	day_night.phase_changed.connect(hud_phase_changed)
@@ -346,7 +348,8 @@ func _save_progress() -> void:
 	save_data["coins"] = coins
 	save_data["high_score"] = maxi(int(save_data.get("high_score", 0)), score)
 	save_data["highest_wave"] = maxi(int(save_data.get("highest_wave", 0)), current_wave)
-	save_data["total_kills"] = int(save_data.get("total_kills", 0)) + total_kills
+	save_data["total_kills"] = int(save_data.get("total_kills", 0)) + (total_kills - saved_session_kills)
+	saved_session_kills = total_kills
 	save_data["mouse_sensitivity"] = player.mouse_sensitivity if is_instance_valid(player) else 0.0024
 	save_data["upgrades"] = upgrades.duplicate(true)
 	SaveManager.save_data(save_data)
