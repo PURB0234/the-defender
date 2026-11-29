@@ -342,10 +342,10 @@ func _build_natural_environment() -> void:
 	# Vegetasi dan batu dibuat dengan MultiMesh agar ratusan objek hanya memakai sedikit draw call.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 731942
-	var tree_positions := _sample_environment_positions(72, 94.0, 198.0, rng, 0.86)
-	var shrub_positions := _sample_environment_positions(145, 88.0, 205.0, rng, 0.78)
-	var grass_positions := _sample_environment_positions(260, 82.0, 210.0, rng, 0.76)
-	var rock_positions := _sample_environment_positions(68, 92.0, 210.0, rng, 0.82)
+	var tree_positions := _sample_environment_positions(34, 112.0, 202.0, rng, 0.86)
+	var shrub_positions := _sample_environment_positions(92, 96.0, 208.0, rng, 0.78)
+	var grass_positions := _sample_environment_positions(210, 88.0, 210.0, rng, 0.76)
+	var rock_positions := _sample_environment_positions(54, 104.0, 214.0, rng, 0.82)
 
 	var trunk_mesh := CylinderMesh.new()
 	trunk_mesh.top_radius = 0.13
@@ -359,12 +359,12 @@ func _build_natural_environment() -> void:
 	branch_mesh.radial_segments = 6
 	var trunk_mat := _make_mat(Color(0.22, 0.15, 0.09), 0.96)
 	var canopy_mesh := _create_organic_foliage_mesh()
-	var canopy_mat := _make_mat(Color(0.13, 0.25, 0.11), 0.96)
-	var canopy_light_mat := _make_mat(Color(0.24, 0.34, 0.15), 0.98)
+	var canopy_mat := _make_mat(Color(0.25, 0.27, 0.14), 0.98)
+	var canopy_light_mat := _make_mat(Color(0.38, 0.37, 0.20), 0.98)
 	var shrub_mesh := _create_organic_foliage_mesh()
-	var shrub_mat := _make_mat(Color(0.20, 0.29, 0.13), 0.98)
+	var shrub_mat := _make_mat(Color(0.34, 0.32, 0.17), 0.99)
 	var grass_mesh := _create_grass_blade_mesh()
-	var grass_mat := _make_mat(Color(0.34, 0.43, 0.17), 1.0)
+	var grass_mat := _make_mat(Color(0.43, 0.41, 0.23), 1.0)
 	var rock_mesh := _create_rock_mesh()
 	var rock_mat := PBRMaterials.get_material("rock", Color(0.72, 0.70, 0.63))
 
@@ -373,7 +373,7 @@ func _build_natural_environment() -> void:
 	var canopy_transforms: Array[Transform3D] = []
 	var canopy_light_transforms: Array[Transform3D] = []
 	for position in tree_positions:
-		var height_scale := rng.randf_range(0.78, 1.28)
+		var height_scale := rng.randf_range(0.68, 1.08)
 		var yaw := rng.randf_range(0.0, TAU)
 		trunk_transforms.append(_scatter_transform(position + Vector3(0.0, 1.22 * height_scale, 0.0), Vector3(0.9, height_scale, 0.9), yaw))
 		for branch_index in range(3):
@@ -402,8 +402,8 @@ func _build_natural_environment() -> void:
 
 	var grass_transforms: Array[Transform3D] = []
 	for position in grass_positions:
-		var size := rng.randf_range(0.65, 1.35)
-		grass_transforms.append(_scatter_transform(position + Vector3(0.0, 0.38 * size, 0.0), Vector3(size, size, size), rng.randf_range(0.0, TAU)))
+		var size := rng.randf_range(0.48, 0.95)
+		grass_transforms.append(_scatter_transform(position + Vector3(0.0, 0.27 * size, 0.0), Vector3(size, size, size), rng.randf_range(0.0, TAU)))
 	_add_scatter_multimesh("GrassClumps", grass_mesh, grass_mat, grass_transforms)
 
 	var rock_transforms: Array[Transform3D] = []
@@ -433,9 +433,9 @@ func _create_grass_blade_mesh() -> ArrayMesh:
 	for blade_index in range(3):
 		var angle := float(blade_index) * TAU / 3.0
 		var direction := Vector3(cos(angle), 0.0, sin(angle))
-		var side := Vector3(-direction.z, 0.0, direction.x) * 0.11
+		var side := Vector3(-direction.z, 0.0, direction.x) * 0.085
 		var base := Vector3.ZERO
-		var tip := direction * 0.16 + Vector3(0.0, 0.72 + float(blade_index % 2) * 0.18, 0.0)
+		var tip := direction * 0.16 + Vector3(0.0, 0.46 + float(blade_index % 2) * 0.12, 0.0)
 		surface.set_uv(Vector2(0.0, 1.0))
 		surface.add_vertex(base - side)
 		surface.set_uv(Vector2(1.0, 1.0))
