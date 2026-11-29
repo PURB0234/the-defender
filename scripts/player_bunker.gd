@@ -424,6 +424,9 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 			child.queue_free()
 
 	if AssetLoader.try_add_model(weapon_mount, "weapons", str(w["id"]), 0.35):
+		var external_muzzle := AssetLoader.find_muzzle(weapon_mount)
+		if external_muzzle != null:
+			muzzle_point.position = weapon_mount.to_local(external_muzzle.global_position)
 		return
 
 	var metal := StandardMaterial3D.new()
