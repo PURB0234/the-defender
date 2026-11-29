@@ -2,7 +2,7 @@ extends Node3D
 
 # Layered short-lived effects. Particle nodes and decals are explicitly bounded.
 const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
-static var _scorch_nodes: Array[Node3D] = []
+static var _scorch_nodes: Array[WeakRef] = []
 static var _scorch_texture: Texture2D
 
 static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> void:
@@ -287,12 +287,19 @@ static func _add_scorch_decal(parent: Node, pos: Vector3, radius: float) -> void
 		parent.add_child(decal)
 		decal.global_position = pos + Vector3(0.0, 1.2, 0.0)
 		scorch_node = decal
-	_scorch_nodes.append(scorch_node)
+	# WeakRef prevents the static cache from retaining freed scene nodes.
+	_scorch_nodes.append(weakref(scorch_node))
 	var max_scorches := 12 if GraphicsSettings.current_preset == "MEDIUM" else (25 if GraphicsSettings.current_preset == "LOW" else 40)
+	# Remove expired references first; their targets may already be freed with the parent scene.
+	for i in range(_scorch_nodes.size() - 1, -1, -1):
+		var scorch_ref: WeakRef = _scorch_nodes[i]
+		if scorch_ref.get_ref() == null:
+			_scorch_nodes.remove_at(i)
 	while _scorch_nodes.size() > max_scorches:
-		var old: Node3D = _scorch_nodes.pop_front()
-		if is_instance_valid(old):
-			old.queue_free()
+		var old_ref: WeakRef = _scorch_nodes.pop_front()
+		var old_node: Object = old_ref.get_ref()
+		if is_instance_valid(old_node) and old_node is Node:
+			(old_node as Node).queue_free()
 
 static func _free_after(node: Node, seconds: float) -> void:
 	if node == null or not node.is_inside_tree():
