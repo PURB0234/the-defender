@@ -8,12 +8,18 @@ const EnemyScript = preload("res://scripts/enemy.gd")
 const HUDScript = preload("res://scripts/hud.gd")
 const SFXScript = preload("res://scripts/sfx_generator.gd")
 const VFX = preload("res://scripts/vfx.gd")
+const SaveManager = preload("res://scripts/save_manager.gd")
+const UpgradeManager = preload("res://scripts/upgrade_manager.gd")
+const DayNightScript = preload("res://scripts/day_night_manager.gd")
 
 var world_node: Node3D
 var env_builder: Node3D
 var player: Node3D
 var hud: CanvasLayer
 var sfx: Node
+var day_night: Node
+var save_data: Dictionary = {}
+var upgrades: Dictionary = {}
 
 var max_bunker_hp: float = 100.0
 var bunker_hp: float = 100.0
@@ -34,6 +40,8 @@ var is_game_over: bool = false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	save_data = SaveManager.load_data()
+	upgrades = save_data.get("upgrades", {}).duplicate(true)
 	_setup_scene()
 	_start_new_game()
 
@@ -51,6 +59,11 @@ func _setup_scene() -> void:
 	env_builder = EnvironmentBuilder.new()
 	world_node.add_child(env_builder)
 	env_builder.build_arena()
+
+	day_night = DayNightScript.new()
+	add_child(day_night)
+	day_night.setup(env_builder)
+	day_night.phase_changed.connect(hud_phase_changed)
 
 	player = PlayerBunkerScript.new()
 	player.sfx = sfx
@@ -73,12 +86,14 @@ func _setup_scene() -> void:
 	hud.weapon_button_selected.connect(_on_menu_weapon_selected)
 	hud.buy_ammo_requested.connect(_on_buy_ammo)
 	hud.repair_bunker_requested.connect(_on_repair_bunker)
+	hud.upgrade_requested.connect(_on_upgrade_requested)
 	hud.restart_requested.connect(_restart_scene)
 	hud.resume_requested.connect(_toggle_pause)
 
 func _start_new_game() -> void:
+	max_bunker_hp = 100.0 + float(UpgradeManager.get_level(upgrades, "bunker_armor")) * 15.0
 	bunker_hp = max_bunker_hp
-	coins = 350
+	coins = int(save_data.get("coins", 350))
 	score = 0
 	total_kills = 0
 	elapsed_time = 0.0
@@ -92,6 +107,11 @@ func _start_new_game() -> void:
 	hud.update_coins(coins)
 	hud.update_weapon(player.get_current_weapon())
 	hud.refresh_weapon_grid(player.weapons, player.current_index)
+	player.damage_multiplier = UpgradeManager.get_weapon_multiplier(upgrades)
+	player.reload_multiplier = UpgradeManager.get_reload_multiplier(upgrades)
+	player.mouse_sensitivity = float(save_data.get("mouse_sensitivity", 0.0024))
+	hud.refresh_upgrade_buttons(upgrades, _get_upgrade_costs())
+	hud.update_phase(DayNightScript.PHASE_NAMES[day_night.current_phase])
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_start_next_wave()
 
@@ -135,6 +155,7 @@ func _process(delta: float) -> void:
 			coins += bonus
 			hud.update_coins(coins)
 			hud.show_banner("WAVE %d SELESAI! BONUS +%d KOIN" % [current_wave, bonus], 2.8)
+			_save_progress()
 		else:
 			next_wave_delay -= delta
 			if next_wave_delay <= 0.0:
@@ -145,18 +166,23 @@ func _start_next_wave() -> void:
 	enemies_to_spawn.clear()
 
 	var infantry_count := 6 + current_wave * 3
+	var scout_count := maxi(0, current_wave - 1)
 	var jeep_count := maxi(0, current_wave - 1)
 	var tank_count := maxi(0, (current_wave - 1) / 2)
 	var heli_count := maxi(0, (current_wave - 2) / 2)
 
 	for i in range(infantry_count):
 		enemies_to_spawn.append(EnemyScript.EnemyType.INFANTRY)
+	for i in range(scout_count):
+		enemies_to_spawn.append(EnemyScript.EnemyType.SCOUT)
 	for i in range(jeep_count):
 		enemies_to_spawn.append(EnemyScript.EnemyType.JEEP)
 	for i in range(tank_count):
 		enemies_to_spawn.append(EnemyScript.EnemyType.TANK)
 	for i in range(heli_count):
 		enemies_to_spawn.append(EnemyScript.EnemyType.HELICOPTER)
+	if current_wave % 5 == 0:
+		enemies_to_spawn.append(EnemyScript.EnemyType.BOSS)
 
 	enemies_to_spawn.shuffle()
 	spawn_timer = 0.6
@@ -190,7 +216,8 @@ func _on_enemy_died(_enemy: Node3D, reward_coins: int, score_val: int) -> void:
 func _on_bunker_damaged(dmg: float) -> void:
 	if is_game_over:
 		return
-	bunker_hp = maxf(0.0, bunker_hp - dmg)
+	var reduced_damage := dmg / UpgradeManager.get_bunker_multiplier(upgrades)
+	bunker_hp = maxf(0.0, bunker_hp - reduced_damage)
 	hud.update_hp(bunker_hp, max_bunker_hp)
 	hud.flash_damage()
 	sfx.play("bunker_hit", -8.0, 0.12)
@@ -203,6 +230,7 @@ func _trigger_game_over() -> void:
 	player.controls_enabled = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	hud.show_game_over(current_wave, total_kills, score)
+	_save_progress()
 
 func _on_airstrike_requested(center_pos: Vector3, weapon: Dictionary) -> void:
 	hud.show_banner("SERANGAN UDARA MENUJU TARGET!", 2.0)
@@ -219,7 +247,7 @@ func _on_airstrike_requested(center_pos: Vector3, weapon: Dictionary) -> void:
 			if is_instance_valid(world_node) and not is_game_over:
 				VFX.spawn_explosion(world_node, bomb_pos, weapon["splash_radius"])
 				sfx.play("explosion", -2.0, 0.15)
-				player.apply_splash_damage(bomb_pos, weapon["splash_radius"], weapon["damage"], weapon["armor_pen"])
+				player.apply_splash_damage(bomb_pos, weapon["splash_radius"], weapon["damage"] * player.damage_multiplier, weapon["armor_pen"])
 		)
 
 func _on_weapon_changed(w: Dictionary, idx: int) -> void:
@@ -281,6 +309,47 @@ func _on_repair_bunker() -> void:
 	hud.update_coins(coins)
 	hud.update_hp(bunker_hp, max_bunker_hp)
 	sfx.play("wave", -6.0, 0.05)
+
+func hud_phase_changed(phase_name: String) -> void:
+	hud.update_phase(phase_name)
+	hud.show_banner("PERUBAHAN KONDISI: %s" % phase_name, 2.0)
+
+func _get_upgrade_costs() -> Dictionary:
+	var result := {}
+	for upgrade_id in ["bunker_armor", "weapon_damage", "reload_speed"]:
+		result[upgrade_id] = UpgradeManager.get_cost(upgrades, upgrade_id)
+	return result
+
+func _on_upgrade_requested(upgrade_id: String) -> void:
+	var result: Dictionary = UpgradeManager.purchase(upgrades, upgrade_id, coins)
+	if not result["success"]:
+		if result["reason"] == "MAX":
+			hud.show_banner("UPGRADE SUDAH LEVEL MAKSIMUM!", 1.8)
+		else:
+			hud.show_banner("KOIN TIDAK CUKUP UNTUK UPGRADE!", 1.8)
+		return
+	coins = int(result["coins"])
+	if upgrade_id == "bunker_armor":
+		max_bunker_hp += 15.0
+		bunker_hp = minf(max_bunker_hp, bunker_hp + 15.0)
+		hud.update_hp(bunker_hp, max_bunker_hp)
+	elif upgrade_id == "weapon_damage":
+		player.damage_multiplier = UpgradeManager.get_weapon_multiplier(upgrades)
+	elif upgrade_id == "reload_speed":
+		player.reload_multiplier = UpgradeManager.get_reload_multiplier(upgrades)
+	hud.update_coins(coins)
+	hud.refresh_upgrade_buttons(upgrades, _get_upgrade_costs())
+	hud.show_banner("%s BERHASIL DITINGKATKAN!" % upgrade_id.replace("_", " ").to_upper(), 2.0)
+	_save_progress()
+
+func _save_progress() -> void:
+	save_data["coins"] = coins
+	save_data["high_score"] = maxi(int(save_data.get("high_score", 0)), score)
+	save_data["highest_wave"] = maxi(int(save_data.get("highest_wave", 0)), current_wave)
+	save_data["total_kills"] = int(save_data.get("total_kills", 0)) + total_kills
+	save_data["mouse_sensitivity"] = player.mouse_sensitivity if is_instance_valid(player) else 0.0024
+	save_data["upgrades"] = upgrades.duplicate(true)
+	SaveManager.save_data(save_data)
 
 func _restart_scene() -> void:
 	get_tree().paused = false
