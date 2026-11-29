@@ -183,7 +183,7 @@ func _build_jeep_visual() -> void:
 	if AssetLoader.try_add_model(_visual_root, "enemies", "jeep", 2.6):
 		return
 	var body_m := _mat(Color(0.34, 0.38, 0.26))
-	var glass_m := _mat(Color(0.18, 0.26, 0.32))
+	var glass_m := PBRMaterials.get_material("tinted_glass", Color(0.22, 0.34, 0.39))
 	var wheel_m := _mat(Color(0.12, 0.12, 0.12))
 	var frame_m := PBRMaterials.get_material("gunmetal", Color(0.32, 0.36, 0.29))
 
@@ -225,7 +225,8 @@ func _build_tank_visual() -> void:
 			wheel.position = Vector3(side * 2.28, 0.55, -2.25 + float(i) * 1.12)
 			wheel.material_override = track_m
 			_visual_root.add_child(wheel)
-		_add_box(_visual_root, Vector3(0.42, 0.68, 2.0), Vector3(side * 1.55, 1.75, -1.45), hull_m).rotation_degrees.x = -18.0
+		var angled_plate := _add_box(_visual_root, Vector3(0.42, 0.68, 2.0), Vector3(side * 1.55, 1.75, -1.45), hull_m)
+		angled_plate.rotation_degrees.x = -18.0
 	_add_box(_visual_root, Vector3(0.20, 0.42, 0.22), Vector3(0.9, 2.55, 0.85), track_m)
 	_add_box(_visual_root, Vector3(0.08, 1.2, 0.08), Vector3(-0.95, 2.95, 0.75), track_m)
 	_add_box(_visual_root, Vector3(0.22, 0.20, 0.18), Vector3(-1.25, 1.35, -2.95), _mat(Color(1.0, 0.78, 0.35)))
