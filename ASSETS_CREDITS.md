@@ -51,3 +51,11 @@ Script mencoba mengambil Kenney Blaster Kit, memeriksa integritas ZIP, mencari k
 Script hanya dapat mengisi slot yang benar-benar cocok dengan nama aset dalam paket tersebut. Slot yang tidak ditemukan akan tetap berstatus fallback. ZIP disimpan di direktori sementara dan dihapus otomatis setelah proses selesai.
 
 Simpan file lisensi asli dari setiap paket tambahan yang diunduh manual. Jangan mengklaim slot sebagai terpasang sebelum file benar-benar ada dan lolos inspeksi.
+
+
+### Terrain PBR (fase grafis lingkungan)
+
+- Percobaan pengambilan paket 1K ambientCG dilakukan untuk Grass 001, tetapi pengambilan arsip ZIP tidak berhasil dari lingkungan kerja saat ini.
+- Belum ada tekstur CC0 eksternal yang diklaim sudah terpasang di repository.
+- Sebagai fallback, `scripts/texture_baker.gd` membuat map albedo, normal, dan roughness prosedural 1024×1024 untuk rumput, tanah, batu, dan aspal. Hasil disimpan di cache lokal `user://terrain_texture_cache/`, bukan sebagai file sumber yang di-commit.
+- AmbientCG menyediakan aset dengan lisensi CC0 1.0 Universal; halaman sumber Grass 001: https://ambientcg.com/view?id=Grass001.
