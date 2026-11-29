@@ -13,6 +13,7 @@ const UpgradeManager = preload("res://scripts/upgrade_manager.gd")
 const DayNightScript = preload("res://scripts/day_night_manager.gd")
 const TacticalData = preload("res://scripts/tactical_data.gd")
 const ShellPoolScript = preload("res://scripts/shell_pool.gd")
+const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
 
 var world_node: Node3D
 var env_builder: Node3D
@@ -63,6 +64,7 @@ func _setup_scene() -> void:
 	env_builder = EnvironmentBuilder.new()
 	world_node.add_child(env_builder)
 	env_builder.build_arena()
+	GraphicsSettings.apply(str(save_data.get("graphics_quality", "HIGH")), env_builder)
 
 	shell_pool = ShellPoolScript.new()
 	world_node.add_child(shell_pool)
@@ -96,7 +98,7 @@ func _setup_scene() -> void:
 	hud.buy_ammo_requested.connect(_on_buy_ammo)
 	hud.repair_bunker_requested.connect(_on_repair_bunker)
 	hud.upgrade_requested.connect(_on_upgrade_requested)
-	hud.graphics_quality_requested.connect(env_builder.apply_graphics_quality)
+	hud.graphics_quality_requested.connect(_on_graphics_quality_requested)
 	hud.restart_requested.connect(_restart_scene)
 	hud.resume_requested.connect(_toggle_pause)
 
@@ -292,6 +294,12 @@ func _toggle_pause() -> void:
 	player.controls_enabled = not is_paused
 	hud.set_pause_visible(is_paused)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if is_paused else Input.MOUSE_MODE_CAPTURED
+
+func _on_graphics_quality_requested(level: String) -> void:
+	var applied := GraphicsSettings.apply(level, env_builder)
+	save_data["graphics_quality"] = applied
+	SaveManager.save_data(save_data)
+	hud.show_banner("KUALITAS GRAFIS: %s" % applied, 1.8)
 
 func _on_menu_weapon_selected(index: int) -> void:
 	player.select_weapon(index)
