@@ -21,7 +21,7 @@ float noise2(vec2 p) {
 float fbm(vec2 p) {
 	float value = 0.0;
 	float amplitude = 0.5;
-	for (int i = 0; i < 5; i++) {
+	for (int i = 0; i < 3; i++) {
 		value += noise2(p) * amplitude;
 		p = p * 2.03 + 13.7;
 		amplitude *= 0.5;
@@ -45,9 +45,9 @@ void sky() {
 	float dusk_amount = 1.0 - smoothstep(0.0, 0.22, abs(day_factor - 0.5));
 	sky_color = mix(sky_color, sky_dusk, dusk_amount * 0.68);
 	vec2 cloud_uv = direction.xz / max(direction.y + 0.24, 0.18);
-	cloud_uv = cloud_uv * 0.72 + vec2(TIME * cloud_speed, TIME * cloud_speed * 0.31);
-	float clouds = fbm(cloud_uv * 2.1);
-	float cloud_mask = smoothstep(0.52, 0.72, clouds) * smoothstep(-0.08, 0.16, direction.y);
+	cloud_uv = cloud_uv * 0.55 + vec2(TIME * cloud_speed, TIME * cloud_speed * 0.31);
+	float clouds = fbm(cloud_uv * 1.65);
+	float cloud_mask = smoothstep(0.48, 0.70, clouds) * smoothstep(-0.08, 0.16, direction.y);
 	float sun_light = max(dot(direction, normalize(sun_direction)), 0.0);
 	vec3 cloud_tint = mix(vec3(0.24, 0.29, 0.39), vec3(1.0, 0.96, 0.88), day_factor);
 	cloud_tint += vec3(1.0, 0.32, 0.12) * dusk_amount * 0.28;
