@@ -1,5 +1,7 @@
 extends Node
 
+const AssetLoader = preload("res://scripts/asset_loader.gd")
+
 # Generator efek suara prosedural (tanpa perlu file .wav/.mp3 eksternal).
 # Kamu bisa mengganti stream di sini dengan file audio asli kapan saja.
 
@@ -42,6 +44,10 @@ func _build_all_sounds() -> void:
 	_streams["empty"] = _make_beep(0.05, 240.0, 0.3)
 	_streams["bunker_hit"] = _make_explosion(0.22, 110.0, 0.7)
 	_streams["wave"] = _make_beep(0.32, 660.0, 0.45)
+	for sound_id in _streams.keys():
+		var external_stream := AssetLoader.load_audio(str(sound_id))
+		if external_stream != null:
+			_streams[sound_id] = external_stream
 
 func _create_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
 	var data := PackedByteArray()
