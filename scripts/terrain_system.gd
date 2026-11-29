@@ -84,12 +84,15 @@ func get_terrain_height(x: float, z: float) -> float:
 	var distance := Vector2(x, z).length()
 	if distance <= 10.0:
 		return 0.0
-	var height := _height_noise.get_noise_2d(x, z) * 1.25
-	if distance > 105.0:
-		var ring := clampf((distance - 105.0) / 125.0, 0.0, 1.0)
+
+	# Area tempur tetap relatif datar; kontur bukit baru naik di kejauhan.
+	var height := _height_noise.get_noise_2d(x, z) * 0.48
+	if distance > 128.0:
+		var ring := clampf((distance - 128.0) / 112.0, 0.0, 1.0)
 		var ridge := 1.0 - absf(_ridge_noise.get_noise_2d(x, z))
-		var mountain_profile := pow(smoothstep(0.0, 1.0, ring), 1.35)
-		height += mountain_profile * (34.0 + ridge * 43.0 + _ridge_noise.get_noise_2d(x * 1.8, z * 1.8) * 8.0)
+		var mountain_profile := pow(smoothstep(0.0, 1.0, ring), 1.25)
+		height += mountain_profile * (16.0 + ridge * 19.0 + _ridge_noise.get_noise_2d(x * 1.8, z * 1.8) * 3.0)
+
 	var road_x := 1.0 - smoothstep(6.5, 10.0, absf(x + 28.0))
 	var road_z := 1.0 - smoothstep(6.5, 10.0, absf(z + 46.0))
 	height = lerpf(height, 0.0, maxf(road_x, road_z))
