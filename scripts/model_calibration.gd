@@ -4,22 +4,22 @@ class_name ModelCalibration
 # Runtime AABB fitting; per-asset rotations/offsets remain explicit overrides.
 const CONFIG := {
 	"weapons": {
-		"lmg": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.55},
-		"minigun": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.75},
-		"cannon": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.85},
-		"bazooka": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.65},
-		"missile": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.55},
-		"mortar": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.45},
-		"pda": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 0.65}
+		"lmg": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.55, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
+		"minigun": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.75, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
+		"cannon": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.85, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
+		"bazooka": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.65, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
+		"missile": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.55, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
+		"mortar": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.45, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
+		"pda": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 0.65, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"}
 	},
 	"enemies": {
-		"infantry": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 2.0},
+		"infantry": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 2.0, "run_anim": "run"},
 		"paratrooper": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 2.0},
-		"jeep": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 4.5},
-		"tank": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 5.8},
-		"helicopter": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 7.0},
-		"boss_jet": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 9.0},
-		"boss_tank": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 8.0}
+		"jeep": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 4.5, "run_anim": "idle"},
+		"tank": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 5.8, "turret_node_hint": "turret", "run_anim": "idle"},
+		"helicopter": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 7.0, "rotor_node_hint": "rotor", "run_anim": "fly"},
+		"boss_jet": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 9.0, "run_anim": "fly"},
+		"boss_tank": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 8.0, "turret_node_hint": "turret", "run_anim": "idle"}
 	},
 	"props": {
 		"sandbag": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.6},
@@ -33,7 +33,7 @@ const CONFIG := {
 
 static func get_config(category: String, asset_id: String) -> Dictionary:
 	var group: Dictionary = CONFIG.get(category, {})
-	return group.get(asset_id, {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.0}).duplicate(true)
+	return group.get(asset_id, {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.0, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"}).duplicate(true)
 
 static func measure_bounds(root: Node3D) -> AABB:
 	var result := AABB()
