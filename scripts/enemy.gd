@@ -210,7 +210,8 @@ func _build_jeep_visual() -> void:
 	_add_box(_visual_root, Vector3(0.12, 0.12, 0.16), Vector3(0.82, 1.0, -2.15), _mat(Color(1.0, 0.78, 0.35)))
 
 func _build_tank_visual() -> void:
-	if AssetLoader.try_add_model(_visual_root, "enemies", "tank", 3.2):
+	var tank_asset := "boss_tank" if enemy_type == EnemyType.BOSS else "tank"
+	if AssetLoader.try_add_model(_visual_root, "enemies", tank_asset, 3.2):
 		return
 	var hull_m := PBRMaterials.get_material("tank_armor", Color(0.85, 0.91, 0.72))
 	var track_m := _mat(Color(0.14, 0.14, 0.14))
