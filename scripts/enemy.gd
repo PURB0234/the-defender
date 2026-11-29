@@ -18,6 +18,7 @@ signal died(enemy: Node3D, reward_coins: int, score_value: int)
 signal attacked_bunker(damage: float)
 
 var sfx: Node = null
+var terrain: Node3D = null
 var enemy_type: int = EnemyType.INFANTRY
 var max_hp: float = 60.0
 var hp: float = 60.0
@@ -46,6 +47,19 @@ var _hp_bar_fill: MeshInstance3D
 var _hit_overlay_material: StandardMaterial3D
 var _hit_flash_tween: Tween
 var _is_dead: bool = false
+
+func set_terrain(surface: Node3D) -> void:
+	terrain = surface
+
+func _terrain_height_at(x: float, z: float) -> float:
+	if is_instance_valid(terrain) and terrain.has_method("get_terrain_height"):
+		return float(terrain.call("get_terrain_height", x, z))
+	return 0.0
+
+func _terrain_normal_at(x: float, z: float) -> Vector3:
+	if is_instance_valid(terrain) and terrain.has_method("get_terrain_normal"):
+		return terrain.call("get_terrain_normal", x, z) as Vector3
+	return Vector3.UP
 
 func setup(e_type: int, spawn_pos: Vector3, wave_multiplier: float = 1.0) -> void:
 	enemy_type = e_type
@@ -118,6 +132,8 @@ func setup(e_type: int, spawn_pos: Vector3, wave_multiplier: float = 1.0) -> voi
 	hp = max_hp
 	_attack_timer = randf_range(1.2, attack_interval)
 	global_position = spawn_pos
+	if enemy_type != EnemyType.HELICOPTER:
+		global_position.y = _terrain_height_at(global_position.x, global_position.z)
 	if enemy_type == EnemyType.HELICOPTER:
 		global_position.y = _heli_altitude
 
@@ -359,7 +375,7 @@ func _physics_process(delta: float) -> void:
 func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3) -> void:
 	if flat_dist > stop_distance:
 		global_position += dir_to_bunker * move_speed * delta
-		global_position.y = 0.0
+		global_position.y = _terrain_height_at(global_position.x, global_position.z)
 		if (enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT) and _leg_l and _leg_r:
 			var swing := sin(_anim_time * 11.0) * 0.65
 			_leg_l.rotation.x = swing
@@ -372,6 +388,12 @@ func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3)
 	var target_look := Vector3(0.0, global_position.y, 0.0)
 	if global_position.distance_to(target_look) > 0.5:
 		look_at(target_look, Vector3.UP)
+	if enemy_type == EnemyType.JEEP or enemy_type == EnemyType.TANK or enemy_type == EnemyType.BOSS:
+		var terrain_normal := _terrain_normal_at(global_position.x, global_position.z)
+		var target_pitch := atan2(terrain_normal.z, terrain_normal.y)
+		var target_roll := -atan2(terrain_normal.x, terrain_normal.y)
+		rotation.x = lerp_angle(rotation.x, target_pitch, clampf(delta * 3.5, 0.0, 1.0))
+		rotation.z = lerp_angle(rotation.z, target_roll, clampf(delta * 3.5, 0.0, 1.0))
 
 func _update_helicopter(delta: float, flat_dist: float, dir_to_bunker: Vector3) -> void:
 	if _rotor_node:
@@ -386,7 +408,7 @@ func _update_helicopter(delta: float, flat_dist: float, dir_to_bunker: Vector3) 
 
 	var move_dir := (tangent * 0.85 + dir_to_bunker * radial_push).normalized()
 	global_position += move_dir * move_speed * delta
-	global_position.y = _heli_altitude + sin(_anim_time * 2.2) * 1.4
+	global_position.y = _terrain_height_at(global_position.x, global_position.z) + _heli_altitude + sin(_anim_time * 2.2) * 1.4
 
 	var target_look := Vector3(0.0, global_position.y - 4.0, 0.0)
 	if global_position.distance_to(target_look) > 1.0:
