@@ -532,6 +532,16 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 			_vm_box(Vector3(0.08, 0.06, 0.10), Vector3(-0.18, -0.23, 0.0), rubber)
 			muzzle_point.position = Vector3(0.0, 0.0, -0.6)
 
+func get_crosshair_spread() -> float:
+	return _dynamic_spread
+
+func get_aim_distance() -> float:
+	var origin := camera.global_position
+	var target := origin + (-camera.global_transform.basis.z) * 500.0
+	var query := PhysicsRayQueryParameters3D.create(origin, target, 3)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	return origin.distance_to(hit.position) if not hit.is_empty() else 500.0
+
 func _vm_box(size: Vector3, pos: Vector3, mat: Material) -> void:
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
