@@ -40,24 +40,73 @@ func setup(
 	_build_visual(p_color)
 
 func _build_visual(color: Color) -> void:
+	var armor := StandardMaterial3D.new()
+	armor.albedo_color = Color(0.28, 0.32, 0.25)
+	armor.metallic = 0.68
+	armor.roughness = 0.34
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.09, 0.10, 0.09)
+	dark.metallic = 0.52
+	dark.roughness = 0.48
+
 	var body := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = 0.12
-	cyl.bottom_radius = 0.18
-	cyl.height = 1.15
+	cyl.bottom_radius = 0.17
+	cyl.height = 1.12
+	cyl.radial_segments = 12
 	body.mesh = cyl
 	body.rotation_degrees.x = 90.0
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.28, 0.30, 0.24)
-	body.material_override = mat
+	body.material_override = armor
 	add_child(body)
+
+	var nose := MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.0
+	cone.bottom_radius = 0.14
+	cone.height = 0.34
+	cone.radial_segments = 12
+	nose.mesh = cone
+	nose.rotation_degrees.x = -90.0
+	nose.position.z = -0.70
+	nose.material_override = dark
+	add_child(nose)
+
+	for side in [-1.0, 1.0]:
+		for vertical in [-1.0, 1.0]:
+			var fin := MeshInstance3D.new()
+			var fin_mesh := BoxMesh.new()
+			fin_mesh.size = Vector3(0.035, 0.28, 0.34)
+			fin.mesh = fin_mesh
+			fin.position = Vector3(side * 0.16, vertical * 0.10, 0.40)
+			fin.material_override = dark
+			add_child(fin)
+
+	var thruster := MeshInstance3D.new()
+	var flame_mesh := CylinderMesh.new()
+	flame_mesh.top_radius = 0.03
+	flame_mesh.bottom_radius = 0.17
+	flame_mesh.height = 0.62
+	flame_mesh.radial_segments = 10
+	thruster.mesh = flame_mesh
+	thruster.rotation_degrees.x = -90.0
+	thruster.position.z = 0.82
+	var flame_mat := StandardMaterial3D.new()
+	flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flame_mat.albedo_color = Color(1.0, 0.38, 0.08, 0.85)
+	flame_mat.emission_enabled = true
+	flame_mat.emission = Color(1.0, 0.24, 0.035)
+	flame_mat.emission_energy_multiplier = 5.0
+	flame_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	thruster.material_override = flame_mat
+	add_child(thruster)
 
 	var glow := MeshInstance3D.new()
 	var sp := SphereMesh.new()
-	sp.radius = 0.22
-	sp.height = 0.44
+	sp.radius = 0.10
+	sp.height = 0.20
 	glow.mesh = sp
-	glow.position = Vector3(0.0, 0.0, 0.62)
+	glow.position = Vector3(0.0, 0.0, 0.94)
 	var gmat := StandardMaterial3D.new()
 	gmat.albedo_color = color
 	gmat.emission_enabled = true
@@ -66,6 +115,36 @@ func _build_visual(color: Color) -> void:
 	gmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glow.material_override = gmat
 	add_child(glow)
+
+	var engine_light := OmniLight3D.new()
+	engine_light.position = Vector3(0.0, 0.0, 0.9)
+	engine_light.light_color = Color(1.0, 0.32, 0.08)
+	engine_light.light_energy = 1.8
+	engine_light.omni_range = 5.0
+	engine_light.shadow_enabled = false
+	add_child(engine_light)
+
+	var trail := GPUParticles3D.new()
+	trail.amount = 28
+	trail.lifetime = 1.35
+	trail.emitting = true
+	trail.local_coords = false
+	var trail_process := ParticleProcessMaterial.new()
+	trail_process.direction = Vector3(0.0, 0.0, 1.0)
+	trail_process.spread = 13.0
+	trail_process.initial_velocity_min = 0.5
+	trail_process.initial_velocity_max = 2.0
+	trail_process.gravity = Vector3(0.0, 0.7, 0.0)
+	trail_process.scale_min = 0.10
+	trail_process.scale_max = 0.24
+	trail_process.color = Color(0.34, 0.34, 0.32, 0.42)
+	trail.process_material = trail_process
+	var smoke_mesh := SphereMesh.new()
+	smoke_mesh.radius = 0.15
+	smoke_mesh.height = 0.3
+	trail.draw_pass_1 = smoke_mesh
+	trail.position.z = 0.82
+	add_child(trail)
 
 func _physics_process(delta: float) -> void:
 	if _exploded:
@@ -109,9 +188,6 @@ func _physics_process(delta: float) -> void:
 			look_at(look_target, Vector3.UP)
 
 	_smoke_timer -= delta
-	if _smoke_timer <= 0.0:
-		_smoke_timer = 0.045
-		VFX.spawn_smoke_puff(get_parent(), global_position)
 
 func _detonate(pos: Vector3) -> void:
 	if _exploded:
