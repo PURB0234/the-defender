@@ -33,9 +33,9 @@ static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> 
 	root.add_child(light)
 
 	# Kurangi beban ledakan; detail utama tetap dipertahankan pada semua preset.
-	_add_particle_layer(root, 26, 0.72, Color(1.0, 0.32, 0.055, 0.95), 2.0, 9.0, 0.10, 0.24, radius * 0.10, 28.0)
-	_add_particle_layer(root, 22, 3.2, Color(0.18, 0.17, 0.16, 0.58), 1.0, 5.5, 0.12, 0.38, radius * 0.12, 18.0)
-	_add_particle_layer(root, 24, 1.05, Color(1.0, 0.76, 0.28, 1.0), 5.0, 16.0, 0.035, 0.09, radius * 0.08, 42.0)
+	_add_particle_layer(root, 16, 0.72, Color(1.0, 0.32, 0.055, 0.95), 2.0, 9.0, 0.10, 0.24, radius * 0.10, 28.0)
+	_add_particle_layer(root, 12, 3.2, Color(0.18, 0.17, 0.16, 0.58), 1.0, 5.5, 0.12, 0.38, radius * 0.12, 18.0)
+	_add_particle_layer(root, 14, 1.05, Color(1.0, 0.76, 0.28, 1.0), 5.0, 16.0, 0.035, 0.09, radius * 0.08, 42.0)
 
 	var shock := MeshInstance3D.new()
 	var ring := TorusMesh.new()
