@@ -193,6 +193,15 @@ func _build_top_hud() -> void:
 	active_weapon_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info_row.add_child(active_weapon_icon)
 
+	active_weapon_fallback = Label.new()
+	active_weapon_fallback.custom_minimum_size = Vector2(56, 56)
+	active_weapon_fallback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	active_weapon_fallback.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	active_weapon_fallback.add_theme_font_size_override("font_size", 14)
+	active_weapon_fallback.add_theme_color_override("font_color", Color(0.82, 1.0, 0.84))
+	active_weapon_fallback.visible = false
+	info_row.add_child(active_weapon_fallback)
+
 	weapon_name_label = Label.new()
 	weapon_name_label.text = "[1] LMG"
 	weapon_name_label.add_theme_font_size_override("font_size", 18)
