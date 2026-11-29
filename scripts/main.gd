@@ -32,6 +32,8 @@ var score: int = 0
 var total_kills: int = 0
 var saved_session_kills: int = 0
 var elapsed_time: float = 0.0
+var _hud_refresh_timer: float = 0.0
+var _last_timer_second: int = -1
 
 var current_wave: int = 0
 var enemies_to_spawn: Array[int] = []
@@ -113,6 +115,8 @@ func _start_new_game() -> void:
 	score = 0
 	total_kills = 0
 	elapsed_time = 0.0
+	_hud_refresh_timer = 0.0
+	_last_timer_second = -1
 	current_wave = 0
 	is_game_over = false
 	is_paused = false
@@ -155,11 +159,19 @@ func _process(delta: float) -> void:
 		return
 
 	elapsed_time += delta
-	hud.update_timer(elapsed_time)
-	hud.radar.player_yaw = player.yaw_rad
-	hud.update_compass(player.yaw_rad)
-	hud.update_crosshair(player.get_crosshair_spread(), player.is_zoomed)
-	hud.update_scope_range(player.get_aim_distance())
+	var elapsed_second := int(elapsed_time)
+	if elapsed_second != _last_timer_second:
+		_last_timer_second = elapsed_second
+		hud.update_timer(elapsed_time)
+
+	# Elemen HUD yang dinamis cukup diperbarui 20 kali per detik.
+	_hud_refresh_timer -= delta
+	if _hud_refresh_timer <= 0.0:
+		_hud_refresh_timer = 0.05
+		hud.radar.player_yaw = player.yaw_rad
+		hud.update_compass(player.yaw_rad)
+		hud.update_crosshair(player.get_crosshair_spread(), player.is_zoomed)
+		hud.update_scope_range(player.get_aim_distance())
 
 	# Spawner gelombang musuh
 	if not enemies_to_spawn.is_empty():
