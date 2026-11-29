@@ -6,6 +6,7 @@ extends Node3D
 const WeaponData = preload("res://scripts/weapon_data.gd")
 const ProjectileScript = preload("res://scripts/projectile.gd")
 const VFX = preload("res://scripts/vfx.gd")
+const AssetLoader = preload("res://scripts/asset_loader.gd")
 
 signal weapon_changed(weapon: Dictionary, index: int)
 signal ammo_changed(weapon: Dictionary)
@@ -378,6 +379,9 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	for child in weapon_mount.get_children():
 		if child != muzzle_point:
 			child.queue_free()
+
+	if AssetLoader.try_add_model(weapon_mount, "weapons", str(w["id"]), 0.35):
+		return
 
 	var metal := StandardMaterial3D.new()
 	metal.albedo_color = w["color"]
