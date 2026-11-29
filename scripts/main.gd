@@ -11,6 +11,7 @@ const VFX = preload("res://scripts/vfx.gd")
 const SaveManager = preload("res://scripts/save_manager.gd")
 const UpgradeManager = preload("res://scripts/upgrade_manager.gd")
 const DayNightScript = preload("res://scripts/day_night_manager.gd")
+const TacticalData = preload("res://scripts/tactical_data.gd")
 
 var world_node: Node3D
 var env_builder: Node3D
@@ -193,6 +194,9 @@ func _start_next_wave() -> void:
 	sfx.play("wave", -5.0, 0.02)
 
 func _spawn_enemy(e_type: int) -> void:
+	hud.update_tactical_hint("ANCAMAN TERDETEKSI | REKOMENDASI: %s" % TacticalData.get_recommendation(e_type))
+	if e_type == EnemyScript.EnemyType.BOSS:
+		hud.show_banner("WARNING: ARMORED COMMANDER INCOMING!", 3.5)
 	var ang := randf_range(0.0, TAU)
 	var dist := randf_range(76.0, 102.0)
 	var pos := Vector3(cos(ang) * dist, 0.0, sin(ang) * dist)
