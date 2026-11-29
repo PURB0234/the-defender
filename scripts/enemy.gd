@@ -10,6 +10,7 @@ extends CharacterBody3D
 
 const VFX = preload("res://scripts/vfx.gd")
 const AssetLoader = preload("res://scripts/asset_loader.gd")
+const PBRMaterials = preload("res://scripts/pbr_materials.gd")
 
 enum EnemyType { INFANTRY, JEEP, TANK, HELICOPTER, SCOUT, BOSS }
 
@@ -33,6 +34,9 @@ var _heli_orbit_dir: float = 1.0
 var _heli_altitude: float = 18.0
 var _visual_root: Node3D
 var _rotor_node: Node3D
+var _tail_rotor_node: Node3D
+var _nav_lights: Array[MeshInstance3D] = []
+var _damage_fx_timer: float = 0.0
 var _leg_l: Node3D
 var _leg_r: Node3D
 var _hp_bar_fill: MeshInstance3D
@@ -161,6 +165,9 @@ func _build_infantry_visual() -> void:
 	_add_box(_visual_root, Vector3(0.42, 0.42, 0.42), Vector3(0.0, 1.92, 0.0), skin)
 	_add_box(_visual_root, Vector3(0.48, 0.24, 0.48), Vector3(0.0, 2.08, 0.0), helmet_m)
 	_add_box(_visual_root, Vector3(0.14, 0.16, 1.05), Vector3(0.32, 1.28, -0.45), gun_m)
+	_add_box(_visual_root, Vector3(0.52, 0.66, 0.28), Vector3(0.0, 1.28, 0.31), uniform)
+	_add_box(_visual_root, Vector3(0.22, 0.20, 0.58), Vector3(0.23, 1.45, -0.38), uniform)
+	_add_box(_visual_root, Vector3(0.18, 0.18, 0.54), Vector3(-0.23, 1.43, -0.34), uniform)
 
 	_leg_l = Node3D.new()
 	_leg_l.position = Vector3(-0.18, 0.82, 0.0)
@@ -178,6 +185,7 @@ func _build_jeep_visual() -> void:
 	var body_m := _mat(Color(0.34, 0.38, 0.26))
 	var glass_m := _mat(Color(0.18, 0.26, 0.32))
 	var wheel_m := _mat(Color(0.12, 0.12, 0.12))
+	var frame_m := PBRMaterials.get_material("gunmetal", Color(0.32, 0.36, 0.29))
 
 	_add_box(_visual_root, Vector3(2.4, 1.0, 4.4), Vector3(0.0, 0.9, 0.0), body_m)
 	_add_box(_visual_root, Vector3(2.1, 0.85, 2.0), Vector3(0.0, 1.75, 0.2), glass_m)
@@ -185,11 +193,18 @@ func _build_jeep_visual() -> void:
 	for wx in [-1.25, 1.25]:
 		for wz in [-1.4, 1.4]:
 			_add_box(_visual_root, Vector3(0.45, 0.9, 0.9), Vector3(wx, 0.45, wz), wheel_m)
+	for wx in [-0.95, 0.95]:
+		_add_box(_visual_root, Vector3(0.12, 1.35, 0.12), Vector3(wx, 1.85, -0.55), frame_m)
+		_add_box(_visual_root, Vector3(0.12, 1.35, 0.12), Vector3(wx, 1.85, 0.85), frame_m)
+		_add_box(_visual_root, Vector3(0.12, 0.12, 1.55), Vector3(wx, 2.5, 0.15), frame_m)
+	_add_box(_visual_root, Vector3(0.18, 0.24, 1.6), Vector3(0.0, 2.65, -0.2), frame_m)
+	_add_box(_visual_root, Vector3(0.12, 0.12, 0.16), Vector3(-0.82, 1.0, -2.15), _mat(Color(1.0, 0.78, 0.35)))
+	_add_box(_visual_root, Vector3(0.12, 0.12, 0.16), Vector3(0.82, 1.0, -2.15), _mat(Color(1.0, 0.78, 0.35)))
 
 func _build_tank_visual() -> void:
 	if AssetLoader.try_add_model(_visual_root, "enemies", "tank", 3.2):
 		return
-	var hull_m := _mat(Color(0.28, 0.33, 0.22))
+	var hull_m := PBRMaterials.get_material("tank_armor", Color(0.85, 0.91, 0.72))
 	var track_m := _mat(Color(0.14, 0.14, 0.14))
 	var turret_m := _mat(Color(0.32, 0.37, 0.25))
 
@@ -198,16 +213,37 @@ func _build_tank_visual() -> void:
 	_add_box(_visual_root, Vector3(0.7, 1.0, 6.0), Vector3(1.95, 0.55, 0.0), track_m)
 	_add_box(_visual_root, Vector3(2.5, 1.05, 2.8), Vector3(0.0, 2.05, 0.15), turret_m)
 	_add_box(_visual_root, Vector3(0.34, 0.34, 4.2), Vector3(0.0, 2.08, -2.6), track_m)
+	for side in [-1.0, 1.0]:
+		for i in range(5):
+			var wheel := MeshInstance3D.new()
+			var wheel_mesh := CylinderMesh.new()
+			wheel_mesh.top_radius = 0.34
+			wheel_mesh.bottom_radius = 0.34
+			wheel_mesh.height = 0.18
+			wheel.mesh = wheel_mesh
+			wheel.rotation_degrees.z = 90.0
+			wheel.position = Vector3(side * 2.28, 0.55, -2.25 + float(i) * 1.12)
+			wheel.material_override = track_m
+			_visual_root.add_child(wheel)
+		_add_box(_visual_root, Vector3(0.42, 0.68, 2.0), Vector3(side * 1.55, 1.75, -1.45), hull_m).rotation_degrees.x = -18.0
+	_add_box(_visual_root, Vector3(0.20, 0.42, 0.22), Vector3(0.9, 2.55, 0.85), track_m)
+	_add_box(_visual_root, Vector3(0.08, 1.2, 0.08), Vector3(-0.95, 2.95, 0.75), track_m)
+	_add_box(_visual_root, Vector3(0.22, 0.20, 0.18), Vector3(-1.25, 1.35, -2.95), _mat(Color(1.0, 0.78, 0.35)))
+	_add_box(_visual_root, Vector3(0.22, 0.20, 0.18), Vector3(1.25, 1.35, -2.95), _mat(Color(1.0, 0.78, 0.35)))
 
 func _build_helicopter_visual() -> void:
 	if AssetLoader.try_add_model(_visual_root, "enemies", "helicopter", 3):
 		return
 	var body_m := _mat(Color(0.25, 0.28, 0.26))
-	var cockpit_m := _mat(Color(0.16, 0.34, 0.42))
+	var cockpit_m := PBRMaterials.get_material("tinted_glass", Color(0.24, 0.42, 0.52))
 	var rotor_m := _mat(Color(0.10, 0.10, 0.10))
 
 	_add_box(_visual_root, Vector3(2.4, 2.0, 5.2), Vector3(0.0, 0.5, 0.0), body_m)
 	_add_box(_visual_root, Vector3(2.0, 1.2, 1.8), Vector3(0.0, 0.65, -2.5), cockpit_m)
+	_add_box(_visual_root, Vector3(0.42, 0.46, 1.4), Vector3(-1.38, 0.0, -0.6), body_m)
+	_add_box(_visual_root, Vector3(0.42, 0.46, 1.4), Vector3(1.38, 0.0, -0.6), body_m)
+	_add_box(_visual_root, Vector3(0.18, 0.18, 2.8), Vector3(-1.38, -0.15, -0.6), rotor_m)
+	_add_box(_visual_root, Vector3(0.18, 0.18, 2.8), Vector3(1.38, -0.15, -0.6), rotor_m)
 	_add_box(_visual_root, Vector3(0.75, 0.75, 4.8), Vector3(0.0, 0.85, 4.6), body_m)
 	_add_box(_visual_root, Vector3(4.6, 0.3, 1.1), Vector3(0.0, 0.25, -0.4), body_m)
 
@@ -216,6 +252,26 @@ func _build_helicopter_visual() -> void:
 	_visual_root.add_child(_rotor_node)
 	_add_box(_rotor_node, Vector3(10.5, 0.1, 0.4), Vector3.ZERO, rotor_m)
 	_add_box(_rotor_node, Vector3(0.4, 0.1, 10.5), Vector3.ZERO, rotor_m)
+	_tail_rotor_node = Node3D.new()
+	_tail_rotor_node.position = Vector3(0.0, 0.85, 6.8)
+	_visual_root.add_child(_tail_rotor_node)
+	_add_box(_tail_rotor_node, Vector3(0.12, 2.2, 0.18), Vector3.ZERO, rotor_m)
+	_add_box(_tail_rotor_node, Vector3(1.8, 0.12, 0.18), Vector3.ZERO, rotor_m)
+	for side in [-1.0, 1.0]:
+		var nav := MeshInstance3D.new()
+		var nav_mesh := SphereMesh.new()
+		nav_mesh.radius = 0.12
+		nav_mesh.height = 0.24
+		nav.mesh = nav_mesh
+		var nav_mat := StandardMaterial3D.new()
+		nav_mat.albedo_color = Color(1.0, 0.04, 0.025) if side < 0.0 else Color(0.08, 1.0, 0.22)
+		nav_mat.emission_enabled = true
+		nav_mat.emission = nav_mat.albedo_color
+		nav_mat.emission_energy_multiplier = 2.8
+		nav.material_override = nav_mat
+		nav.position = Vector3(side * 2.5, 0.7, 0.0)
+		_visual_root.add_child(nav)
+		_nav_lights.append(nav)
 
 func _build_hp_bar() -> void:
 	var bar_y := 2.7
@@ -242,6 +298,16 @@ func _physics_process(delta: float) -> void:
 	if _is_dead:
 		return
 	_anim_time += delta
+	if enemy_type == EnemyType.HELICOPTER:
+		if _tail_rotor_node:
+			_tail_rotor_node.rotation.z += 32.0 * delta
+		for nav_light in _nav_lights:
+			nav_light.visible = fmod(_anim_time, 0.8) < 0.4
+	if enemy_type != EnemyType.INFANTRY and enemy_type != EnemyType.SCOUT and hp / max_hp < 0.45:
+		_damage_fx_timer -= delta
+		if _damage_fx_timer <= 0.0:
+			_damage_fx_timer = 0.32
+			VFX.spawn_smoke_puff(get_parent(), global_position + Vector3(0.0, 1.8, 0.0))
 
 	var to_bunker := Vector3(-global_position.x, 0.0, -global_position.z)
 	var flat_dist := to_bunker.length()
@@ -302,6 +368,7 @@ func _update_helicopter(delta: float, flat_dist: float, dir_to_bunker: Vector3) 
 func _fire_at_bunker() -> void:
 	var muzzle := global_position + Vector3(0.0, 1.5, 0.0)
 	var bunker_pos := Vector3(randf_range(-1.8, 1.8), randf_range(0.8, 1.6), randf_range(-1.8, 1.8))
+	VFX.spawn_enemy_muzzle(get_parent(), muzzle, Color(1.0, 0.30, 0.12))
 	VFX.spawn_tracer(get_parent(), muzzle, bunker_pos, Color(1.0, 0.32, 0.18))
 	attacked_bunker.emit(attack_damage)
 
@@ -316,17 +383,60 @@ func take_damage(raw_damage: float, armor_pen: float = 0.5) -> bool:
 	var ratio := clampf(hp / max_hp, 0.02, 1.0)
 	_hp_bar_fill.scale.x = ratio
 
+	_flash_hit_overlay()
 	if hp <= 0.0:
 		_die()
 		return true
 	return false
 
+func _flash_hit_overlay() -> void:
+	var overlay := StandardMaterial3D.new()
+	overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	overlay.albedo_color = Color(1.0, 1.0, 1.0, 0.72)
+	_apply_overlay_recursive(_visual_root, overlay)
+	var tween := create_tween()
+	tween.tween_property(overlay, "albedo_color:a", 0.0, 0.075)
+	tween.tween_callback(func(): _clear_overlay_recursive(_visual_root))
+
+func _apply_overlay_recursive(node: Node, overlay: Material) -> void:
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).material_overlay = overlay
+	for child in node.get_children():
+		_apply_overlay_recursive(child, overlay)
+
+func _clear_overlay_recursive(node: Node) -> void:
+	if not is_instance_valid(node):
+		return
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).material_overlay = null
+	for child in node.get_children():
+		_clear_overlay_recursive(child)
+
 func _die() -> void:
 	_is_dead = true
-	if enemy_type != EnemyType.INFANTRY:
-		VFX.spawn_explosion(get_parent(), global_position + Vector3(0.0, 1.2, 0.0), 6.5)
+	collision_layer = 0
+	collision_mask = 0
+	var collider := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if collider:
+		collider.set_deferred("disabled", true)
 	died.emit(self, reward_coins, score_value)
-	queue_free()
+	if enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT:
+		queue_free()
+		return
+	VFX.spawn_explosion(get_parent(), global_position + Vector3(0.0, 1.2, 0.0), 6.5)
+	VFX.spawn_burning_wreck(get_parent(), global_position + Vector3(0.0, 1.0, 0.0))
+	var charred := StandardMaterial3D.new()
+	charred.albedo_color = Color(0.075, 0.07, 0.06)
+	charred.roughness = 0.98
+	charred.metallic = 0.15
+	_apply_overlay_recursive(_visual_root, charred)
+	var wreck_tween := create_tween()
+	wreck_tween.tween_interval(4.3)
+	wreck_tween.set_parallel(true)
+	wreck_tween.tween_property(_visual_root, "position:y", -2.0, 0.8)
+	wreck_tween.tween_property(_visual_root, "scale", Vector3.ONE * 0.72, 0.8)
+	wreck_tween.chain().tween_callback(queue_free)
 
 func get_radar_color() -> Color:
 	match enemy_type:
