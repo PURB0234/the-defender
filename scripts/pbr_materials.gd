@@ -3,6 +3,7 @@ class_name PBRMaterials
 
 # Cached procedural PBR material library. External PNGs override generated maps.
 static var _cache: Dictionary = {}
+static var _texture_cache: Dictionary = {}
 
 static func get_material(kind: String, tint: Color = Color.WHITE) -> StandardMaterial3D:
 	var key := "%s_%s" % [kind, tint.to_html(false)]
@@ -68,9 +69,14 @@ static func get_material(kind: String, tint: Color = Color.WHITE) -> StandardMat
 	return material
 
 static func _texture_or_noise(kind: String, map_type: String, dark: Color, light: Color, normal_map: bool = false) -> Texture2D:
+	var cache_key := "%s_%s" % [kind, map_type]
+	if _texture_cache.has(cache_key):
+		return _texture_cache[cache_key] as Texture2D
 	var base_path := "res://assets/textures/%s_%s.png" % [kind, map_type]
 	if ResourceLoader.exists(base_path):
-		return load(base_path) as Texture2D
+		var external_texture := load(base_path) as Texture2D
+		_texture_cache[cache_key] = external_texture
+		return external_texture
 	var noise := FastNoiseLite.new()
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	noise.frequency = 0.035 if kind == "terrain" or kind == "asphalt" else 0.09
@@ -92,4 +98,5 @@ static func _texture_or_noise(kind: String, map_type: String, dark: Color, light
 		var ramp := GradientTexture1D.new()
 		ramp.gradient = gradient
 		texture.color_ramp = ramp
+	_texture_cache[cache_key] = texture
 	return texture
