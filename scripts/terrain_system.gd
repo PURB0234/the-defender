@@ -132,7 +132,7 @@ func _mountain_height(angle: float, radial_t: float) -> float:
 	broad += sin(angle * 9.0 + 2.1) * 0.11
 	var noise_value := _ridge_noise.get_noise_2d(cos(angle) * 190.0, sin(angle) * 190.0)
 	var ridge_profile := clampf(0.62 + broad + noise_value * 0.34, 0.0, 1.0)
-	var radial_profile := lerpf(0.18, 1.0, smoothstep(0.0, 0.22, radial_t))
+	var radial_profile := smoothstep(0.0, 0.20, radial_t)
 	radial_profile *= lerpf(1.0, 0.72, smoothstep(0.72, 1.0, radial_t))
 	return lerpf(0.0, 18.0 + ridge_profile * 34.0, radial_profile)
 
