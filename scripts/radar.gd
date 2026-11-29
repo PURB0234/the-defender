@@ -6,10 +6,14 @@ extends Control
 var player_yaw: float = 0.0
 var radar_range: float = 115.0
 var _sweep_angle: float = 0.0
+var _redraw_timer: float = 0.0
 
 func _process(delta: float) -> void:
 	_sweep_angle = fmod(_sweep_angle + delta * 2.2, TAU)
-	queue_redraw()
+	_redraw_timer -= delta
+	if _redraw_timer <= 0.0:
+		_redraw_timer = 0.08
+		queue_redraw()
 
 func _draw() -> void:
 	var rect := Rect2(Vector2.ZERO, size)
