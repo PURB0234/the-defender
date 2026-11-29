@@ -6,6 +6,8 @@ const Calibration = preload("res://scripts/model_calibration.gd")
 static func try_add_model(parent: Node3D, category: String, asset_id: String, model_scale: float = 1.0) -> bool:
 	var path := "res://assets/models/%s/%s.glb" % [category, asset_id]
 	if not ResourceLoader.exists(path):
+		path = "res://assets/models/%s/%s.gltf" % [category, asset_id]
+	if not ResourceLoader.exists(path):
 		return false
 	var packed := load(path) as PackedScene
 	if packed == null:
@@ -22,9 +24,17 @@ static func try_add_model(parent: Node3D, category: String, asset_id: String, mo
 	if category == "weapons" and bounds.size.length() > 0.001:
 		var muzzle := Marker3D.new()
 		muzzle.name = "MuzzlePoint"
-		muzzle.position = Vector3(bounds.position.x + bounds.size.x * 0.5, bounds.position.y + bounds.size.y * 0.5, bounds.position.z - bounds.size.z * 0.035)
+		var config := Calibration.get_config(category, asset_id)
+		var configured_offset: Vector3 = config.get("muzzle_offset", Vector3.ZERO)
+		if configured_offset.length() > 0.001:
+			muzzle.position = configured_offset
+		else:
+			muzzle.position = Vector3(bounds.position.x + bounds.size.x * 0.5, bounds.position.y + bounds.size.y * 0.5, bounds.position.z - bounds.size.z * 0.035)
 		instance.add_child(muzzle)
-	play_anim_fuzzy(instance, ["run", "walk", "move", "idle", "fly", "hover", "spin"])
+	if category == "enemies":
+		var config := Calibration.get_config(category, asset_id)
+		var run_hint := str(config.get("run_anim", "run"))
+		play_anim_fuzzy(instance, [run_hint, "walk", "move", "idle", "fly", "hover"])
 	return true
 
 static func _fit_parent_collision(model_parent: Node3D, bounds: AABB, instance: Node3D) -> void:
@@ -44,7 +54,7 @@ static func play_anim_fuzzy(root: Node, hints: Array[String]) -> bool:
 	for node in root.find_children("*", "AnimationPlayer", true, false):
 		var player := node as AnimationPlayer
 		for animation_name in player.get_animation_list():
-			var key := animation_name.to_lower()
+			var key := str(animation_name).to_lower()
 			for hint in hints:
 				if key.contains(hint.to_lower()):
 					player.play(animation_name)
@@ -54,7 +64,7 @@ static func play_anim_fuzzy(root: Node, hints: Array[String]) -> bool:
 static func rotate_model_components(root: Node, delta: float) -> void:
 	for node in root.find_children("*", "Node3D", true, false):
 		var key := node.name.to_lower()
-		if key.contains("rotor") or key.contains("blade") or key.contains("propeller") or key == "prop":
+		if key.contains("rotor") or key.contains("blade") or key.contains("prop"):
 			(node as Node3D).rotate_y(delta * 24.0)
 
 static func find_muzzle(root: Node) -> Marker3D:
