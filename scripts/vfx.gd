@@ -133,7 +133,9 @@ static func spawn_burning_wreck(parent: Node, pos: Vector3) -> void:
 	parent.add_child(root)
 	root.global_position = pos
 	var smoke := GPUParticles3D.new()
-	smoke.amount = 22
+	smoke.amount = GraphicsSettings.scale_particle_count(22)
+	smoke.set_meta("base_amount", 22)
+	smoke.add_to_group("performance_particles")
 	smoke.lifetime = 2.8
 	smoke.emitting = true
 	var smoke_process := ParticleProcessMaterial.new()
@@ -157,7 +159,9 @@ static func spawn_burning_wreck(parent: Node, pos: Vector3) -> void:
 	smoke.draw_pass_1 = smoke_mesh
 	root.add_child(smoke)
 	var fire := GPUParticles3D.new()
-	fire.amount = 14
+	fire.amount = GraphicsSettings.scale_particle_count(14)
+	fire.set_meta("base_amount", 14)
+	fire.add_to_group("performance_particles")
 	fire.lifetime = 0.8
 	fire.emitting = true
 	var fire_process := ParticleProcessMaterial.new()
@@ -205,7 +209,7 @@ static func spawn_muzzle_smoke(parent: Node, pos: Vector3) -> void:
 
 static func _add_particle_layer(parent: Node3D, count: int, life: float, tint: Color, velocity_min: float, velocity_max: float, scale_min: float, scale_max: float, sphere_radius: float, spread_degrees: float) -> void:
 	var particles := GPUParticles3D.new()
-	particles.amount = count
+	particles.amount = GraphicsSettings.scale_particle_count(count)
 	particles.set_meta("base_amount", count)
 	particles.add_to_group("performance_particles")
 	particles.lifetime = life
@@ -260,7 +264,7 @@ static func _add_scorch_decal(parent: Node, pos: Vector3, radius: float) -> void
 		texture.gradient = gradient
 		_scorch_texture = texture
 	var scorch_node: Node3D
-	if GraphicsSettings.current_preset == "LOW":
+	if GraphicsSettings.use_scorch_quad():
 		var quad := MeshInstance3D.new()
 		var plane := PlaneMesh.new()
 		plane.size = Vector2(radius * 2.0, radius * 2.0)
@@ -284,7 +288,7 @@ static func _add_scorch_decal(parent: Node, pos: Vector3, radius: float) -> void
 		decal.global_position = pos + Vector3(0.0, 1.2, 0.0)
 		scorch_node = decal
 	_scorch_nodes.append(scorch_node)
-	var max_scorches := 12 if GraphicsSettings.current_preset == "MEDIUM" else 25
+	var max_scorches := 12 if GraphicsSettings.current_preset == "MEDIUM" else (25 if GraphicsSettings.current_preset == "LOW" else 40)
 	while _scorch_nodes.size() > max_scorches:
 		var old := _scorch_nodes.pop_front()
 		if is_instance_valid(old):
