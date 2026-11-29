@@ -24,6 +24,7 @@ var weapon_name_label: Label
 var wave_label: Label
 var timer_label: Label
 var phase_label: Label
+var tactical_hint_label: Label
 var upgrade_buttons: Array[Button] = []
 var banner_label: Label
 var reload_label: Label
@@ -299,12 +300,12 @@ Senjata Aktif
 	ammo_btn.pressed.connect(func(): buy_ammo_requested.emit(-1))
 	grid.add_child(ammo_btn)
 
-	var tip := Label.new()
-	tip.text = "Tip: Gunakan Cannon/Missile/Mortar untuk Tank & Helikopter. PDA Strike memanggil bom udara di arah bidikan!"
-	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tip.add_theme_font_size_override("font_size", 12)
-	tip.add_theme_color_override("font_color", Color(0.82, 0.92, 0.84))
-	vbox.add_child(tip)
+	tactical_hint_label = Label.new()
+	tactical_hint_label.text = "Tip: Gunakan Cannon/Missile/Mortar untuk Tank & Helikopter. PDA Strike memanggil bom udara di arah bidikan!"
+	tactical_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tactical_hint_label.add_theme_font_size_override("font_size", 12)
+	tactical_hint_label.add_theme_color_override("font_color", Color(0.82, 0.92, 0.84))
+	vbox.add_child(tactical_hint_label)
 
 	var upgrade_row := HBoxContainer.new()
 	upgrade_row.add_theme_constant_override("separation", 8)
@@ -415,6 +416,10 @@ Peluru: %d/%s
 			ammo_buy_btn.text = "ISI AMUNISI\n%s\n(Tak Terbatas)" % aw["name"]
 		else:
 			ammo_buy_btn.text = "ISI AMUNISI\n+%d %s\n(%d Koin)" % [aw["ammo_pack"], aw["name"], aw["cost_ammo"]]
+
+func update_tactical_hint(message: String) -> void:
+	if tactical_hint_label:
+		tactical_hint_label.text = message
 
 func update_phase(phase_name: String) -> void:
 	if phase_label:
