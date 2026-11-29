@@ -62,7 +62,6 @@ func build() -> void:
 			surface.add_index(b)
 			surface.add_index(c)
 			surface.add_index(d)
-	surface.index()
 	surface.generate_normals()
 	surface.generate_tangents()
 	var terrain_mesh := surface.commit()
