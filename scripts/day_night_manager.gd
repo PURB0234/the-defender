@@ -18,6 +18,8 @@ const SUN_COLORS := [
 	Color(0.35, 0.48, 0.78)
 ]
 const AMBIENT_ENERGY := [0.65, 0.32, 0.18]
+const SKY_TOP := [Color(0.22, 0.44, 0.72), Color(0.48, 0.24, 0.30), Color(0.025, 0.045, 0.12)]
+const SKY_HORIZON := [Color(0.68, 0.78, 0.87), Color(0.95, 0.48, 0.30), Color(0.09, 0.12, 0.22)]
 
 func setup(environment_root: Node) -> void:
 	sun = environment_root.get_node_or_null("Sun") as DirectionalLight3D
@@ -49,3 +51,8 @@ func _apply_phase() -> void:
 			Color(0.72, 0.42, 0.34),
 			Color(0.10, 0.16, 0.27)
 		][current_phase]
+		var sky := world_environment.environment.sky
+		if sky != null and sky.sky_material is ProceduralSkyMaterial:
+			var sky_material := sky.sky_material as ProceduralSkyMaterial
+			sky_material.sky_top_color = SKY_TOP[current_phase]
+			sky_material.sky_horizon_color = SKY_HORIZON[current_phase]
