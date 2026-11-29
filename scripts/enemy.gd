@@ -17,6 +17,7 @@ enum EnemyType { INFANTRY, JEEP, TANK, HELICOPTER, SCOUT, BOSS }
 signal died(enemy: Node3D, reward_coins: int, score_value: int)
 signal attacked_bunker(damage: float)
 
+var sfx: Node = null
 var enemy_type: int = EnemyType.INFANTRY
 var max_hp: float = 60.0
 var hp: float = 60.0
@@ -401,6 +402,8 @@ func _fire_at_bunker() -> void:
 		arm_tween.tween_property(_arm_l, "rotation:x", 0.0, 0.12)
 		arm_tween.parallel().tween_property(_arm_r, "rotation:x", 0.0, 0.12)
 	VFX.spawn_enemy_muzzle(get_parent(), muzzle, Color(1.0, 0.30, 0.12))
+	if is_instance_valid(sfx):
+		sfx.play("enemy_fire", -16.0, 0.18)
 	VFX.spawn_tracer(get_parent(), muzzle, bunker_pos, Color(1.0, 0.32, 0.18))
 	attacked_bunker.emit(attack_damage)
 
