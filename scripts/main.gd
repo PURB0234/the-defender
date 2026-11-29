@@ -1,0 +1,287 @@
+extends Node3D
+
+# Pengendali utama game The Last Defender 3D (Wave, Ekonomi Koin, HP Bunker, Airstrike, Pause/Menu).
+
+const EnvironmentBuilder = preload("res://scripts/environment_builder.gd")
+const PlayerBunkerScript = preload("res://scripts/player_bunker.gd")
+const EnemyScript = preload("res://scripts/enemy.gd")
+const HUDScript = preload("res://scripts/hud.gd")
+const SFXScript = preload("res://scripts/sfx_generator.gd")
+const VFX = preload("res://scripts/vfx.gd")
+
+var world_node: Node3D
+var env_builder: Node3D
+var player: Node3D
+var hud: CanvasLayer
+var sfx: Node
+
+var max_bunker_hp: float = 100.0
+var bunker_hp: float = 100.0
+var coins: int = 350
+var score: int = 0
+var total_kills: int = 0
+var elapsed_time: float = 0.0
+
+var current_wave: int = 0
+var enemies_to_spawn: Array[int] = []
+var active_enemies: int = 0
+var spawn_timer: float = 0.0
+var next_wave_delay: float = 0.0
+
+var is_weapon_menu_open: bool = false
+var is_paused: bool = false
+var is_game_over: bool = false
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_setup_scene()
+	_start_new_game()
+
+func _setup_scene() -> void:
+	# Semua objek gameplay berada di dalam world_node agar otomatis berhenti saat game di-pause (ESC / TAB)
+	world_node = Node3D.new()
+	world_node.name = "World"
+	world_node.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(world_node)
+
+	sfx = SFXScript.new()
+	sfx.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(sfx)
+
+	env_builder = EnvironmentBuilder.new()
+	world_node.add_child(env_builder)
+	env_builder.build_arena()
+
+	player = PlayerBunkerScript.new()
+	player.sfx = sfx
+	player.world_root = world_node
+	world_node.add_child(player)
+
+	hud = HUDScript.new()
+	hud.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(hud)
+
+	# Hubungkan sinyal Player -> HUD / Main
+	player.weapon_changed.connect(_on_weapon_changed)
+	player.ammo_changed.connect(_on_ammo_changed)
+	player.hit_confirmed.connect(hud.show_hitmarker)
+	player.reload_state_changed.connect(hud.set_reloading)
+	player.zoom_changed.connect(hud.set_zoomed)
+	player.airstrike_requested.connect(_on_airstrike_requested)
+
+	# Hubungkan sinyal HUD -> Main
+	hud.weapon_button_selected.connect(_on_menu_weapon_selected)
+	hud.buy_ammo_requested.connect(_on_buy_ammo)
+	hud.repair_bunker_requested.connect(_on_repair_bunker)
+	hud.restart_requested.connect(_restart_scene)
+	hud.resume_requested.connect(_toggle_pause)
+
+func _start_new_game() -> void:
+	bunker_hp = max_bunker_hp
+	coins = 350
+	score = 0
+	total_kills = 0
+	elapsed_time = 0.0
+	current_wave = 0
+	is_game_over = false
+	is_paused = false
+	is_weapon_menu_open = false
+	get_tree().paused = false
+
+	hud.update_hp(bunker_hp, max_bunker_hp)
+	hud.update_coins(coins)
+	hud.update_weapon(player.get_current_weapon())
+	hud.refresh_weapon_grid(player.weapons, player.current_index)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_start_next_wave()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if is_game_over:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE:
+			if is_weapon_menu_open:
+				_toggle_weapon_menu()
+			else:
+				_toggle_pause()
+		elif event.keycode == KEY_TAB or event.keycode == KEY_Q:
+			if not is_paused:
+				_toggle_weapon_menu()
+
+	# Klik kiri saat cursor belum terkunci (misal setelah alt-tab) untuk menangkap mouse lagi
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if not is_paused and not is_weapon_menu_open and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _process(delta: float) -> void:
+	if is_game_over or is_paused or is_weapon_menu_open:
+		return
+
+	elapsed_time += delta
+	hud.update_timer(elapsed_time)
+	hud.radar.player_yaw = player.yaw_rad
+
+	# Spawner gelombang musuh
+	if not enemies_to_spawn.is_empty():
+		spawn_timer -= delta
+		if spawn_timer <= 0.0:
+			var next_type: int = enemies_to_spawn.pop_front()
+			_spawn_enemy(next_type)
+			spawn_timer = maxf(0.45, 1.85 - float(current_wave) * 0.1)
+	elif active_enemies <= 0:
+		if next_wave_delay <= 0.0:
+			next_wave_delay = 3.2
+			var bonus := 150 + current_wave * 60
+			coins += bonus
+			hud.update_coins(coins)
+			hud.show_banner("WAVE %d SELESAI! BONUS +%d KOIN" % [current_wave, bonus], 2.8)
+		else:
+			next_wave_delay -= delta
+			if next_wave_delay <= 0.0:
+				_start_next_wave()
+
+func _start_next_wave() -> void:
+	current_wave += 1
+	enemies_to_spawn.clear()
+
+	var infantry_count := 6 + current_wave * 3
+	var jeep_count := maxi(0, current_wave - 1)
+	var tank_count := maxi(0, (current_wave - 1) / 2)
+	var heli_count := maxi(0, (current_wave - 2) / 2)
+
+	for i in range(infantry_count):
+		enemies_to_spawn.append(EnemyScript.EnemyType.INFANTRY)
+	for i in range(jeep_count):
+		enemies_to_spawn.append(EnemyScript.EnemyType.JEEP)
+	for i in range(tank_count):
+		enemies_to_spawn.append(EnemyScript.EnemyType.TANK)
+	for i in range(heli_count):
+		enemies_to_spawn.append(EnemyScript.EnemyType.HELICOPTER)
+
+	enemies_to_spawn.shuffle()
+	spawn_timer = 0.6
+	hud.update_wave(current_wave, enemies_to_spawn.size() + active_enemies)
+	hud.show_banner("WAVE %d DIMULAI!" % current_wave, 2.4)
+	sfx.play("wave", -5.0, 0.02)
+
+func _spawn_enemy(e_type: int) -> void:
+	var ang := randf_range(0.0, TAU)
+	var dist := randf_range(76.0, 102.0)
+	var pos := Vector3(cos(ang) * dist, 0.0, sin(ang) * dist)
+	var mult := 1.0 + float(current_wave - 1) * 0.14
+
+	var enemy := EnemyScript.new()
+	world_node.add_child(enemy)
+	enemy.setup(e_type, pos, mult)
+	enemy.died.connect(_on_enemy_died)
+	enemy.attacked_bunker.connect(_on_bunker_damaged)
+
+	active_enemies += 1
+	hud.update_wave(current_wave, enemies_to_spawn.size() + active_enemies)
+
+func _on_enemy_died(_enemy: Node3D, reward_coins: int, score_val: int) -> void:
+	active_enemies = maxi(0, active_enemies - 1)
+	total_kills += 1
+	coins += reward_coins
+	score += score_val
+	hud.update_coins(coins)
+	hud.update_wave(current_wave, enemies_to_spawn.size() + active_enemies)
+
+func _on_bunker_damaged(dmg: float) -> void:
+	if is_game_over:
+		return
+	bunker_hp = maxf(0.0, bunker_hp - dmg)
+	hud.update_hp(bunker_hp, max_bunker_hp)
+	hud.flash_damage()
+	sfx.play("bunker_hit", -8.0, 0.12)
+	if bunker_hp <= 0.0:
+		_trigger_game_over()
+
+func _trigger_game_over() -> void:
+	is_game_over = true
+	get_tree().paused = true
+	player.controls_enabled = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	hud.show_game_over(current_wave, total_kills, score)
+
+func _on_airstrike_requested(center_pos: Vector3, weapon: Dictionary) -> void:
+	hud.show_banner("SERANGAN UDARA MENUJU TARGET!", 2.0)
+	var fwd := Vector3(-player.camera.global_transform.basis.z.x, 0.0, -player.camera.global_transform.basis.z.z).normalized()
+	var right := Vector3(-fwd.z, 0.0, fwd.x)
+
+	# 5 bom jatuh beruntun membentuk karpet bom
+	for i in range(5):
+		var offset_side := (float(i) - 2.0) * 8.5
+		var bomb_pos := center_pos + right * offset_side + fwd * randf_range(-4.0, 4.0)
+		bomb_pos.y = 0.2
+		var delay := 0.45 + float(i) * 0.22
+		get_tree().create_timer(delay, false).timeout.connect(func():
+			if is_instance_valid(world_node) and not is_game_over:
+				VFX.spawn_explosion(world_node, bomb_pos, weapon["splash_radius"])
+				sfx.play("explosion", -2.0, 0.15)
+				player.apply_splash_damage(bomb_pos, weapon["splash_radius"], weapon["damage"], weapon["armor_pen"])
+		)
+
+func _on_weapon_changed(w: Dictionary, idx: int) -> void:
+	hud.update_weapon(w)
+	hud.refresh_weapon_grid(player.weapons, idx)
+
+func _on_ammo_changed(w: Dictionary) -> void:
+	hud.update_weapon(w)
+	if is_weapon_menu_open:
+		hud.refresh_weapon_grid(player.weapons, player.current_index)
+
+func _toggle_weapon_menu() -> void:
+	is_weapon_menu_open = not is_weapon_menu_open
+	get_tree().paused = is_weapon_menu_open
+	player.controls_enabled = not is_weapon_menu_open
+	hud.set_weapon_menu_visible(is_weapon_menu_open)
+	if is_weapon_menu_open:
+		hud.refresh_weapon_grid(player.weapons, player.current_index)
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _toggle_pause() -> void:
+	is_paused = not is_paused
+	get_tree().paused = is_paused
+	player.controls_enabled = not is_paused
+	hud.set_pause_visible(is_paused)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if is_paused else Input.MOUSE_MODE_CAPTURED
+
+func _on_menu_weapon_selected(index: int) -> void:
+	player.select_weapon(index)
+	_toggle_weapon_menu()
+
+func _on_buy_ammo(target_idx: int) -> void:
+	var idx: int = player.current_index if target_idx < 0 else target_idx
+	var w: Dictionary = player.weapons[idx]
+	if w["cost_ammo"] <= 0:
+		hud.show_banner("AMUNISI LMG SUDAH TAK TERBATAS!", 1.8)
+		return
+	if coins < w["cost_ammo"]:
+		hud.show_banner("KOIN TIDAK CUKUP! BUTUH %d KOIN" % w["cost_ammo"], 1.8)
+		return
+	coins -= w["cost_ammo"]
+	player.add_ammo(idx, w["ammo_pack"])
+	hud.update_coins(coins)
+	hud.refresh_weapon_grid(player.weapons, player.current_index)
+	sfx.play("reload", -5.0, 0.05)
+
+func _on_repair_bunker() -> void:
+	var cost := 250
+	if bunker_hp >= max_bunker_hp:
+		hud.show_banner("HP BUNKER SUDAH PENUH!", 1.8)
+		return
+	if coins < cost:
+		hud.show_banner("KOIN TIDAK CUKUP! BUTUH %d KOIN" % cost, 1.8)
+		return
+	coins -= cost
+	bunker_hp = minf(max_bunker_hp, bunker_hp + 35.0)
+	hud.update_coins(coins)
+	hud.update_hp(bunker_hp, max_bunker_hp)
+	sfx.play("wave", -6.0, 0.05)
+
+func _restart_scene() -> void:
+	get_tree().paused = false
+	get_tree().reload_current_scene()

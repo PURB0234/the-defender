@@ -1,0 +1,449 @@
+extends CanvasLayer
+
+# Antarmuka (HUD) bergaya The Last Defender:
+# - Kiri atas: Bar HP merah, Koin emas, Peluru, Wave
+# - Kanan atas: Radar Minimap 360 derajat + Timer
+# - Tengah: Crosshair dinamis, Hitmarker, Efek Zoom
+# - Overlay TAB: Menu Grid 2x4 Senjata + Tombol Beli Amunisi & Perbaiki Bunker
+
+const RadarScript = preload("res://scripts/radar.gd")
+
+signal weapon_button_selected(index: int)
+signal buy_ammo_requested(index: int)
+signal repair_bunker_requested()
+signal restart_requested()
+signal resume_requested()
+
+var radar: Control
+var hp_bar: ProgressBar
+var hp_label: Label
+var coin_label: Label
+var ammo_label: Label
+var weapon_name_label: Label
+var wave_label: Label
+var timer_label: Label
+var banner_label: Label
+var reload_label: Label
+
+var crosshair_root: Control
+var hitmarker_label: Label
+var zoom_overlay: ColorRect
+var damage_flash: ColorRect
+
+var weapon_menu_panel: PanelContainer
+var weapon_menu_buttons: Array[Button] = []
+var ammo_buy_btn: Button
+var pause_panel: PanelContainer
+var game_over_panel: PanelContainer
+var game_over_stats: Label
+
+var _hitmarker_timer: float = 0.0
+var _banner_timer: float = 0.0
+var _damage_flash_alpha: float = 0.0
+
+func _ready() -> void:
+	_build_overlays()
+	_build_top_hud()
+	_build_crosshair()
+	_build_controls_hint()
+	_build_weapon_grid_menu()
+	_build_pause_menu()
+	_build_game_over_menu()
+
+func _process(delta: float) -> void:
+	if _hitmarker_timer > 0.0:
+		_hitmarker_timer -= delta
+		if _hitmarker_timer <= 0.0:
+			hitmarker_label.visible = false
+
+	if _banner_timer > 0.0:
+		_banner_timer -= delta
+		if _banner_timer <= 0.0:
+			banner_label.visible = false
+
+	if _damage_flash_alpha > 0.0:
+		_damage_flash_alpha = maxf(0.0, _damage_flash_alpha - delta * 2.2)
+		damage_flash.color = Color(0.85, 0.08, 0.05, _damage_flash_alpha)
+
+func _build_overlays() -> void:
+	zoom_overlay = ColorRect.new()
+	zoom_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	zoom_overlay.color = Color(0.05, 0.14, 0.08, 0.22)
+	zoom_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	zoom_overlay.visible = false
+	add_child(zoom_overlay)
+
+	damage_flash = ColorRect.new()
+	damage_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	damage_flash.color = Color(0.85, 0.08, 0.05, 0.0)
+	damage_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(damage_flash)
+
+func _build_top_hud() -> void:
+	# Panel status Kiri Atas
+	var left_box := VBoxContainer.new()
+	left_box.position = Vector2(20, 16)
+	left_box.add_theme_constant_override("separation", 6)
+	add_child(left_box)
+
+	# Bar HP merah
+	var hp_row := HBoxContainer.new()
+	left_box.add_child(hp_row)
+
+	hp_bar = ProgressBar.new()
+	hp_bar.custom_minimum_size = Vector2(260, 24)
+	hp_bar.max_value = 100.0
+	hp_bar.value = 100.0
+	hp_bar.show_percentage = false
+	hp_bar.add_theme_stylebox_override("background", _make_box_style(Color(0.12, 0.14, 0.12, 0.85), Color(0.42, 0.85, 0.45)))
+	hp_bar.add_theme_stylebox_override("fill", _make_box_style(Color(0.82, 0.16, 0.16, 0.95), Color(0.95, 0.3, 0.3), 0))
+	hp_row.add_child(hp_bar)
+
+	hp_label = Label.new()
+	hp_label.text = "  100 / 100 HP"
+	hp_label.add_theme_font_size_override("font_size", 16)
+	hp_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.92))
+	hp_row.add_child(hp_label)
+
+	# Baris Koin & Amunisi (gaya hijau-emas di screenshot)
+	var info_panel := PanelContainer.new()
+	info_panel.add_theme_stylebox_override("panel", _make_box_style(Color(0.10, 0.18, 0.13, 0.78), Color(0.36, 0.82, 0.46)))
+	left_box.add_child(info_panel)
+
+	var info_row := HBoxContainer.new()
+	info_row.add_theme_constant_override("separation", 18)
+	info_panel.add_child(info_row)
+
+	coin_label = Label.new()
+	coin_label.text = "KOIN: 000300"
+	coin_label.add_theme_font_size_override("font_size", 18)
+	coin_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.25))
+	info_row.add_child(coin_label)
+
+	weapon_name_label = Label.new()
+	weapon_name_label.text = "[1] LMG"
+	weapon_name_label.add_theme_font_size_override("font_size", 18)
+	weapon_name_label.add_theme_color_override("font_color", Color(0.55, 1.0, 0.62))
+	info_row.add_child(weapon_name_label)
+
+	ammo_label = Label.new()
+	ammo_label.text = "45 / INF"
+	ammo_label.add_theme_font_size_override("font_size", 18)
+	ammo_label.add_theme_color_override("font_color", Color(0.95, 1.0, 0.95))
+	info_row.add_child(ammo_label)
+
+	wave_label = Label.new()
+	wave_label.text = "WAVE 1  |  MUSUH TERSISA: 0"
+	wave_label.add_theme_font_size_override("font_size", 15)
+	wave_label.add_theme_color_override("font_color", Color(0.85, 0.96, 0.88))
+	left_box.add_child(wave_label)
+
+	# Kanan Atas: Radar Minimap 360 derajat + Timer
+	var radar_holder := VBoxContainer.new()
+	radar_holder.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	radar_holder.offset_left = -182
+	radar_holder.offset_top = 16
+	radar_holder.offset_right = -16
+	radar_holder.offset_bottom = 212
+	add_child(radar_holder)
+
+	radar = RadarScript.new()
+	radar.custom_minimum_size = Vector2(166, 166)
+	radar_holder.add_child(radar)
+
+	timer_label = Label.new()
+	timer_label.text = "00:00"
+	timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	timer_label.add_theme_font_size_override("font_size", 16)
+	timer_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.35))
+	radar_holder.add_child(timer_label)
+
+	# Banner tengah atas untuk pengumuman Wave
+	banner_label = Label.new()
+	banner_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	banner_label.offset_left = -260
+	banner_label.offset_top = 86
+	banner_label.offset_right = 260
+	banner_label.offset_bottom = 136
+	banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner_label.add_theme_font_size_override("font_size", 30)
+	banner_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.38))
+	banner_label.visible = false
+	add_child(banner_label)
+
+	reload_label = Label.new()
+	reload_label.set_anchors_preset(Control.PRESET_CENTER)
+	reload_label.offset_left = -100
+	reload_label.offset_top = 42
+	reload_label.offset_right = 100
+	reload_label.offset_bottom = 72
+	reload_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	reload_label.text = "RELOADING..."
+	reload_label.add_theme_font_size_override("font_size", 16)
+	reload_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.28))
+	reload_label.visible = false
+	add_child(reload_label)
+
+func _build_crosshair() -> void:
+	crosshair_root = Control.new()
+	crosshair_root.set_anchors_preset(Control.PRESET_CENTER)
+	crosshair_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(crosshair_root)
+
+	var ch_color := Color(0.35, 1.0, 0.45, 0.92)
+	_add_ch_rect(Vector2(-14, -1), Vector2(9, 2), ch_color)
+	_add_ch_rect(Vector2(5, -1), Vector2(9, 2), ch_color)
+	_add_ch_rect(Vector2(-1, -14), Vector2(2, 9), ch_color)
+	_add_ch_rect(Vector2(-1, 5), Vector2(2, 9), ch_color)
+	_add_ch_rect(Vector2(-1.5, -1.5), Vector2(3, 3), Color(1.0, 0.25, 0.2, 0.95))
+
+	hitmarker_label = Label.new()
+	hitmarker_label.text = "X"
+	hitmarker_label.position = Vector2(-9, -15)
+	hitmarker_label.add_theme_font_size_override("font_size", 24)
+	hitmarker_label.add_theme_color_override("font_color", Color(1.0, 0.25, 0.2))
+	hitmarker_label.visible = false
+	crosshair_root.add_child(hitmarker_label)
+
+func _add_ch_rect(pos: Vector2, sz: Vector2, c: Color) -> void:
+	var r := ColorRect.new()
+	r.position = pos
+	r.size = sz
+	r.color = c
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	crosshair_root.add_child(r)
+
+func _build_controls_hint() -> void:
+	var hint := Label.new()
+	hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	hint.offset_left = 18
+	hint.offset_top = -36
+	hint.offset_right = 880
+	hint.offset_bottom = -10
+	hint.text = "[Mouse] Bidik 360°  |  [Klik Kiri] Tembak  |  [Klik Kanan] Zoom  |  [1-6 / Scroll] Senjata  |  [R] Reload  |  [TAB] Menu Senjata & Toko  |  [ESC] Pause"
+	hint.add_theme_font_size_override("font_size", 13)
+	hint.add_theme_color_override("font_color", Color(0.86, 0.94, 0.86, 0.85))
+	add_child(hint)
+
+func _build_weapon_grid_menu() -> void:
+	# Panel Grid 2x4 transparan hijau militer (mirip persis dengan screenshot user!)
+	weapon_menu_panel = PanelContainer.new()
+	weapon_menu_panel.set_anchors_preset(Control.PRESET_CENTER)
+	weapon_menu_panel.offset_left = -330
+	weapon_menu_panel.offset_top = -175
+	weapon_menu_panel.offset_right = 330
+	weapon_menu_panel.offset_bottom = 175
+	weapon_menu_panel.add_theme_stylebox_override("panel", _make_box_style(Color(0.09, 0.17, 0.14, 0.88), Color(0.42, 0.90, 0.60), 2, 12))
+	weapon_menu_panel.visible = false
+	add_child(weapon_menu_panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 12)
+	weapon_menu_panel.add_child(vbox)
+
+	var title := Label.new()
+	title.text = "ARSENAL & DUKUNGAN BUNKER  (Tekan TAB untuk kembali)"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 18)
+	title.add_theme_color_override("font_color", Color(0.75, 1.0, 0.82))
+	vbox.add_child(title)
+
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	vbox.add_child(grid)
+
+	# 6 Slot Senjata
+	for i in range(6):
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(148, 96)
+		btn.add_theme_stylebox_override("normal", _make_box_style(Color(0.14, 0.24, 0.20, 0.92), Color(0.38, 0.72, 0.55), 2, 8))
+		btn.add_theme_stylebox_override("hover", _make_box_style(Color(0.20, 0.36, 0.28, 0.98), Color(0.60, 1.0, 0.75), 2, 8))
+		btn.add_theme_font_size_override("font_size", 13)
+		var idx := i
+		btn.pressed.connect(func(): weapon_button_selected.emit(idx))
+		grid.add_child(btn)
+		weapon_menu_buttons.append(btn)
+
+	# Slot 7: Perbaiki Bunker (+35 HP)
+	var repair_btn := Button.new()
+	repair_btn.custom_minimum_size = Vector2(148, 96)
+	repair_btn.text = "REPAIR BUNKER
++35 HP
+(250 Koin)"
+	repair_btn.add_theme_stylebox_override("normal", _make_box_style(Color(0.18, 0.26, 0.14, 0.92), Color(0.55, 0.95, 0.45), 2, 8))
+	repair_btn.add_theme_stylebox_override("hover", _make_box_style(Color(0.26, 0.40, 0.20, 0.98), Color(0.75, 1.0, 0.65), 2, 8))
+	repair_btn.pressed.connect(func(): repair_bunker_requested.emit())
+	grid.add_child(repair_btn)
+
+	# Slot 8: Beli Amunisi Senjata Aktif
+	ammo_buy_btn = Button.new()
+	var ammo_btn := ammo_buy_btn
+	ammo_btn.custom_minimum_size = Vector2(148, 96)
+	ammo_btn.text = "ISI AMUNISI
+Senjata Aktif
+(Lihat Harga)"
+	ammo_btn.add_theme_stylebox_override("normal", _make_box_style(Color(0.28, 0.22, 0.10, 0.92), Color(1.0, 0.80, 0.30), 2, 8))
+	ammo_btn.add_theme_stylebox_override("hover", _make_box_style(Color(0.40, 0.32, 0.14, 0.98), Color(1.0, 0.92, 0.50), 2, 8))
+	ammo_btn.pressed.connect(func(): buy_ammo_requested.emit(-1))
+	grid.add_child(ammo_btn)
+
+	var tip := Label.new()
+	tip.text = "Tip: Gunakan Cannon/Missile/Mortar untuk Tank & Helikopter. PDA Strike memanggil bom udara di arah bidikan!"
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tip.add_theme_font_size_override("font_size", 12)
+	tip.add_theme_color_override("font_color", Color(0.82, 0.92, 0.84))
+	vbox.add_child(tip)
+
+func _build_pause_menu() -> void:
+	pause_panel = PanelContainer.new()
+	pause_panel.set_anchors_preset(Control.PRESET_CENTER)
+	pause_panel.offset_left = -170
+	pause_panel.offset_top = -110
+	pause_panel.offset_right = 170
+	pause_panel.offset_bottom = 110
+	pause_panel.add_theme_stylebox_override("panel", _make_box_style(Color(0.08, 0.12, 0.10, 0.94), Color(0.45, 0.9, 0.55), 2, 10))
+	pause_panel.visible = false
+	add_child(pause_panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	pause_panel.add_child(vb)
+
+	var lbl := Label.new()
+	lbl.text = "GAME DIJEDA"
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 24)
+	vb.add_child(lbl)
+
+	var btn_resume := Button.new()
+	btn_resume.text = "LANJUTKAN (ESC)"
+	btn_resume.custom_minimum_size = Vector2(0, 44)
+	btn_resume.pressed.connect(func(): resume_requested.emit())
+	vb.add_child(btn_resume)
+
+	var btn_restart := Button.new()
+	btn_restart.text = "ULANGI MISI"
+	btn_restart.custom_minimum_size = Vector2(0, 44)
+	btn_restart.pressed.connect(func(): restart_requested.emit())
+	vb.add_child(btn_restart)
+
+func _build_game_over_menu() -> void:
+	game_over_panel = PanelContainer.new()
+	game_over_panel.set_anchors_preset(Control.PRESET_CENTER)
+	game_over_panel.offset_left = -220
+	game_over_panel.offset_top = -130
+	game_over_panel.offset_right = 220
+	game_over_panel.offset_bottom = 130
+	game_over_panel.add_theme_stylebox_override("panel", _make_box_style(Color(0.16, 0.06, 0.06, 0.94), Color(0.95, 0.30, 0.25), 2, 10))
+	game_over_panel.visible = false
+	add_child(game_over_panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	game_over_panel.add_child(vb)
+
+	var lbl := Label.new()
+	lbl.text = "BUNKER HANCUR - GAME OVER"
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 24)
+	lbl.add_theme_color_override("font_color", Color(1.0, 0.4, 0.35))
+	vb.add_child(lbl)
+
+	game_over_stats = Label.new()
+	game_over_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	game_over_stats.add_theme_font_size_override("font_size", 16)
+	vb.add_child(game_over_stats)
+
+	var btn_retry := Button.new()
+	btn_retry.text = "MAIN LAGI"
+	btn_retry.custom_minimum_size = Vector2(0, 46)
+	btn_retry.pressed.connect(func(): restart_requested.emit())
+	vb.add_child(btn_retry)
+
+func update_hp(cur: float, maximum: float) -> void:
+	hp_bar.max_value = maximum
+	hp_bar.value = cur
+	hp_label.text = "  %d / %d HP" % [int(ceilf(cur)), int(maximum)]
+
+func update_coins(coins: int) -> void:
+	coin_label.text = "KOIN: %06d" % coins
+
+func update_weapon(w: Dictionary) -> void:
+	weapon_name_label.text = "[%d] %s" % [w["key"], w["name"]]
+	var res_str := "INF" if w["reserve_ammo"] < 0 else str(w["reserve_ammo"])
+	ammo_label.text = "%d / %s" % [w["ammo_in_mag"], res_str]
+
+func refresh_weapon_grid(weapons: Array[Dictionary], active_idx: int) -> void:
+	for i in range(mini(weapons.size(), weapon_menu_buttons.size())):
+		var w: Dictionary = weapons[i]
+		var res_str := "INF" if w["reserve_ammo"] < 0 else str(w["reserve_ammo"])
+		var cost_str := "Gratis" if w["cost_ammo"] == 0 else ("+%d: %d Koin" % [w["ammo_pack"], w["cost_ammo"]])
+		weapon_menu_buttons[i].text = "[%d] %s
+Peluru: %d/%s
+%s" % [w["key"], w["name"], w["ammo_in_mag"], res_str, cost_str]
+		if i == active_idx:
+			weapon_menu_buttons[i].add_theme_stylebox_override("normal", _make_box_style(Color(0.18, 0.42, 0.32, 0.96), Color(0.55, 1.0, 0.72), 3, 8))
+		else:
+			weapon_menu_buttons[i].add_theme_stylebox_override("normal", _make_box_style(Color(0.12, 0.22, 0.18, 0.90), Color(0.35, 0.65, 0.48), 2, 8))
+	if ammo_buy_btn and active_idx >= 0 and active_idx < weapons.size():
+		var aw: Dictionary = weapons[active_idx]
+		if aw["cost_ammo"] <= 0:
+			ammo_buy_btn.text = "ISI AMUNISI\n%s\n(Tak Terbatas)" % aw["name"]
+		else:
+			ammo_buy_btn.text = "ISI AMUNISI\n+%d %s\n(%d Koin)" % [aw["ammo_pack"], aw["name"], aw["cost_ammo"]]
+
+func update_wave(wave: int, remaining: int) -> void:
+	wave_label.text = "WAVE %d  |  MUSUH TERSISA: %d" % [wave, remaining]
+
+func update_timer(seconds: float) -> void:
+	var mins := int(seconds) / 60
+	var secs := int(seconds) % 60
+	timer_label.text = "%02d:%02d" % [mins, secs]
+
+func show_hitmarker(is_kill: bool) -> void:
+	hitmarker_label.visible = true
+	hitmarker_label.add_theme_color_override("font_color", Color(1.0, 0.2, 0.15) if is_kill else Color(1.0, 1.0, 1.0))
+	_hitmarker_timer = 0.14 if is_kill else 0.08
+
+func flash_damage() -> void:
+	_damage_flash_alpha = 0.42
+
+func show_banner(msg: String, duration: float = 2.6) -> void:
+	banner_label.text = msg
+	banner_label.visible = true
+	_banner_timer = duration
+
+func set_reloading(state: bool) -> void:
+	reload_label.visible = state
+
+func set_zoomed(state: bool) -> void:
+	zoom_overlay.visible = state
+
+func set_weapon_menu_visible(vis: bool) -> void:
+	weapon_menu_panel.visible = vis
+	crosshair_root.visible = not vis
+
+func set_pause_visible(vis: bool) -> void:
+	pause_panel.visible = vis
+	crosshair_root.visible = not vis
+
+func show_game_over(wave: int, kills: int, score: int) -> void:
+	game_over_stats.text = "Bertahan sampai Wave %d
+Total Musuh Tumbang: %d
+Skor Akhir: %d" % [wave, kills, score]
+	game_over_panel.visible = true
+	crosshair_root.visible = false
+
+func _make_box_style(bg: Color, border: Color, border_w: int = 2, radius: int = 6) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(border_w)
+	sb.set_corner_radius_all(radius)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
+	return sb

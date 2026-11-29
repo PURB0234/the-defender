@@ -1,0 +1,250 @@
+extends Node3D
+
+# Membangun arena pangkalan militer 360 derajat (bunker karung pasir, jalan aspal,
+# menara pengawas, hanggar pesawat, barikade, dan cincin pegunungan) secara prosedural.
+# Semua mesh di sini bisa kamu ganti dengan model 3D (.glb/.gltf) nantinya.
+
+func build_arena() -> void:
+	_build_lighting_and_sky()
+	_build_ground_and_runway()
+	_build_sandbag_bunker()
+	_build_military_base_props()
+	_build_mountains_ring()
+
+func _build_lighting_and_sky() -> void:
+	var world_env := WorldEnvironment.new()
+	var env := Environment.new()
+	var sky := Sky.new()
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.22, 0.44, 0.72)
+	sky_mat.sky_horizon_color = Color(0.68, 0.78, 0.87)
+	sky_mat.ground_bottom_color = Color(0.24, 0.25, 0.19)
+	sky_mat.ground_horizon_color = Color(0.56, 0.60, 0.52)
+	sky.sky_material = sky_mat
+
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.65
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.68, 0.75, 0.82)
+	env.fog_density = 0.0042
+	world_env.environment = env
+	add_child(world_env)
+
+	var sun := DirectionalLight3D.new()
+	sun.light_color = Color(1.0, 0.96, 0.88)
+	sun.light_energy = 1.35
+	sun.shadow_enabled = true
+	sun.rotation_degrees = Vector3(-42.0, -35.0, 0.0)
+	add_child(sun)
+
+func _build_ground_and_runway() -> void:
+	# Tanah utama + collision (Layer 1)
+	var ground_body := StaticBody3D.new()
+	ground_body.name = "Ground"
+	ground_body.collision_layer = 1
+	ground_body.collision_mask = 0
+	add_child(ground_body)
+
+	var col := CollisionShape3D.new()
+	var box_shape := BoxShape3D.new()
+	box_shape.size = Vector3(420.0, 2.0, 420.0)
+	col.shape = box_shape
+	col.position = Vector3(0.0, -1.0, 0.0)
+	ground_body.add_child(col)
+
+	var ground_mesh := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(420.0, 420.0)
+	ground_mesh.mesh = plane
+	ground_mesh.material_override = _make_mat(Color(0.35, 0.36, 0.25), 0.95)
+	ground_body.add_child(ground_mesh)
+
+	# Jalan aspal pangkalan (melintang di depan bunker)
+	var road_mat := _make_mat(Color(0.22, 0.23, 0.24), 0.9)
+	var line_mat := _make_mat(Color(0.85, 0.82, 0.62), 0.8)
+
+	var road1 := MeshInstance3D.new()
+	var r1_mesh := BoxMesh.new()
+	r1_mesh.size = Vector3(14.0, 0.06, 260.0)
+	road1.mesh = r1_mesh
+	road1.material_override = road_mat
+	road1.position = Vector3(-28.0, 0.02, 0.0)
+	add_child(road1)
+
+	var road2 := MeshInstance3D.new()
+	var r2_mesh := BoxMesh.new()
+	r2_mesh.size = Vector3(260.0, 0.06, 14.0)
+	road2.mesh = r2_mesh
+	road2.material_override = road_mat
+	road2.position = Vector3(0.0, 0.02, -46.0)
+	add_child(road2)
+
+	# Marka jalan putus-putus
+	for i in range(-10, 11):
+		var dash := MeshInstance3D.new()
+		var dm := BoxMesh.new()
+		dm.size = Vector3(0.5, 0.08, 4.5)
+		dash.mesh = dm
+		dash.material_override = line_mat
+		dash.position = Vector3(-28.0, 0.03, float(i) * 11.0)
+		add_child(dash)
+
+func _build_sandbag_bunker() -> void:
+	# Benteng karung pasir melingkar 360 derajat mengelilingi pemain
+	var bunker := Node3D.new()
+	bunker.name = "SandbagBunker"
+	add_child(bunker)
+
+	var bag_mat_a := _make_mat(Color(0.68, 0.61, 0.47), 0.95)
+	var bag_mat_b := _make_mat(Color(0.61, 0.54, 0.41), 0.95)
+	var bag_mesh := BoxMesh.new()
+	bag_mesh.size = Vector3(1.18, 0.40, 0.62)
+
+	var radius := 2.95
+	var bags_per_ring := 16
+	for row in range(3):
+		var angle_offset := 0.5 * (TAU / float(bags_per_ring)) if (row % 2 == 1) else 0.0
+		for i in range(bags_per_ring):
+			var ang := float(i) / float(bags_per_ring) * TAU + angle_offset
+			var bag := MeshInstance3D.new()
+			bag.mesh = bag_mesh
+			bag.material_override = bag_mat_a if ((i + row) % 2 == 0) else bag_mat_b
+			bag.position = Vector3(cos(ang) * radius, 0.22 + float(row) * 0.38, sin(ang) * radius)
+			bag.rotation.y = -ang + PI * 0.5
+			bunker.add_child(bag)
+
+	# Lantai beton bunker
+	var floor_mesh := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 2.9
+	cyl.bottom_radius = 3.1
+	cyl.height = 0.2
+	floor_mesh.mesh = cyl
+	floor_mesh.material_override = _make_mat(Color(0.36, 0.36, 0.34), 0.9)
+	floor_mesh.position = Vector3(0.0, 0.08, 0.0)
+	bunker.add_child(floor_mesh)
+
+func _build_military_base_props() -> void:
+	# Menara Pengawas (seperti di screenshot The Last Defender)
+	_create_watchtower(Vector3(-8.0, 0.0, -58.0))
+	_create_watchtower(Vector3(64.0, 0.0, 48.0))
+
+	# Hanggar pesawat di sisi kanan
+	_create_hangar(Vector3(52.0, 0.0, -36.0), 0.35)
+	_create_hangar(Vector3(-62.0, 0.0, 28.0), -0.4)
+
+	# Peti amunisi & barikade di sekitar arena
+	var crate_positions: Array[Vector3] = [
+		Vector3(16.0, 0.0, -18.0),
+		Vector3(-19.0, 0.0, -24.0),
+		Vector3(24.0, 0.0, 14.0),
+		Vector3(-22.0, 0.0, 26.0),
+		Vector3(8.0, 0.0, 32.0),
+		Vector3(-36.0, 0.0, -8.0)
+	]
+	var crate_mat := _make_mat(Color(0.32, 0.37, 0.24), 0.85)
+	for pos in crate_positions:
+		var crate := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(2.4, 1.5, 2.0)
+		crate.mesh = bm
+		crate.material_override = crate_mat
+		crate.position = pos + Vector3(0.0, 0.75, 0.0)
+		crate.rotation.y = randf_range(0.0, TAU)
+		add_child(crate)
+
+func _create_watchtower(pos: Vector3) -> void:
+	var tower := Node3D.new()
+	tower.position = pos
+	add_child(tower)
+
+	var concrete := _make_mat(Color(0.68, 0.69, 0.66), 0.85)
+	var dark := _make_mat(Color(0.20, 0.25, 0.28), 0.6)
+	var accent := _make_mat(Color(0.68, 0.22, 0.18), 0.7)
+
+	var shaft := MeshInstance3D.new()
+	var sm := BoxMesh.new()
+	sm.size = Vector3(4.5, 20.0, 4.5)
+	shaft.mesh = sm
+	shaft.material_override = concrete
+	shaft.position = Vector3(0.0, 10.0, 0.0)
+	tower.add_child(shaft)
+
+	var cabin := MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3(7.2, 3.6, 7.2)
+	cabin.mesh = cm
+	cabin.material_override = dark
+	cabin.position = Vector3(0.0, 21.8, 0.0)
+	tower.add_child(cabin)
+
+	var roof := MeshInstance3D.new()
+	var rm := BoxMesh.new()
+	rm.size = Vector3(8.0, 0.7, 8.0)
+	roof.mesh = rm
+	roof.material_override = accent
+	roof.position = Vector3(0.0, 23.9, 0.0)
+	tower.add_child(roof)
+
+func _create_hangar(pos: Vector3, yaw: float) -> void:
+	var hangar := Node3D.new()
+	hangar.position = pos
+	hangar.rotation.y = yaw
+	add_child(hangar)
+
+	var wall_mat := _make_mat(Color(0.55, 0.56, 0.53), 0.85)
+	var roof_mat := _make_mat(Color(0.45, 0.34, 0.28), 0.85)
+	var door_mat := _make_mat(Color(0.16, 0.17, 0.18), 0.9)
+
+	var body := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(24.0, 10.0, 18.0)
+	body.mesh = bm
+	body.material_override = wall_mat
+	body.position = Vector3(0.0, 5.0, 0.0)
+	hangar.add_child(body)
+
+	var roof := MeshInstance3D.new()
+	var rm := BoxMesh.new()
+	rm.size = Vector3(25.2, 1.4, 19.2)
+	roof.mesh = rm
+	roof.material_override = roof_mat
+	roof.position = Vector3(0.0, 10.6, 0.0)
+	hangar.add_child(roof)
+
+	var door := MeshInstance3D.new()
+	var dm := BoxMesh.new()
+	dm.size = Vector3(16.0, 7.2, 0.4)
+	door.mesh = dm
+	door.material_override = door_mat
+	door.position = Vector3(0.0, 3.6, 9.05)
+	hangar.add_child(door)
+
+func _build_mountains_ring() -> void:
+	var mt_mat := _make_mat(Color(0.32, 0.38, 0.31), 0.95)
+	var count := 28
+	for i in range(count):
+		var ang := float(i) / float(count) * TAU
+		var dist := randf_range(135.0, 165.0)
+		var height := randf_range(26.0, 58.0)
+		var rad := randf_range(22.0, 38.0)
+
+		var mt := MeshInstance3D.new()
+		var cone := CylinderMesh.new()
+		cone.top_radius = rad * 0.15
+		cone.bottom_radius = rad
+		cone.height = height
+		cone.radial_segments = 7
+		mt.mesh = cone
+		mt.material_override = mt_mat
+		mt.position = Vector3(cos(ang) * dist, height * 0.45, sin(ang) * dist)
+		mt.rotation.y = randf_range(0.0, TAU)
+		add_child(mt)
+
+func _make_mat(color: Color, roughness: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = roughness
+	return m
