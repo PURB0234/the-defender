@@ -108,6 +108,10 @@ func setup(e_type: int, spawn_pos: Vector3, wave_multiplier: float = 1.0) -> voi
 			_heli_orbit_dir = -1.0 if randf() < 0.5 else 1.0
 			_heli_altitude = randf_range(16.0, 24.0)
 
+	# HP meningkat 14% per wave dari Main; damage naik lebih landai agar
+	# musuh makin berbahaya tanpa membuat bunker cepat hancur.
+	attack_damage *= 1.0 + maxf(0.0, wave_multiplier - 1.0) * 0.35
+
 	hp = max_hp
 	_attack_timer = randf_range(1.2, attack_interval)
 	global_position = spawn_pos
