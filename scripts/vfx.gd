@@ -1,7 +1,8 @@
 extends Node3D
 
 # Layered short-lived effects. Particle nodes and decals are explicitly bounded.
-static var _scorch_decals: Array[Decal] = []
+const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
+static var _scorch_nodes: Array[Node3D] = []
 static var _scorch_texture: Texture2D
 
 static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> void:
@@ -205,6 +206,8 @@ static func spawn_muzzle_smoke(parent: Node, pos: Vector3) -> void:
 static func _add_particle_layer(parent: Node3D, count: int, life: float, tint: Color, velocity_min: float, velocity_max: float, scale_min: float, scale_max: float, sphere_radius: float, spread_degrees: float) -> void:
 	var particles := GPUParticles3D.new()
 	particles.amount = count
+	particles.set_meta("base_amount", count)
+	particles.add_to_group("performance_particles")
 	particles.lifetime = life
 	particles.one_shot = true
 	particles.explosiveness = 0.92
@@ -256,15 +259,34 @@ static func _add_scorch_decal(parent: Node, pos: Vector3, radius: float) -> void
 		texture.fill_to = Vector2(0.5, 0.0)
 		texture.gradient = gradient
 		_scorch_texture = texture
-	var decal := Decal.new()
-	decal.size = Vector3(radius * 2.0, 3.0, radius * 2.0)
-	decal.texture_albedo = _scorch_texture
-	decal.modulate = Color(0.6, 0.58, 0.54, 0.82)
-	parent.add_child(decal)
-	decal.global_position = pos + Vector3(0.0, 1.2, 0.0)
-	_scorch_decals.append(decal)
-	while _scorch_decals.size() > 25:
-		var old: Decal = _scorch_decals.pop_front()
+	var scorch_node: Node3D
+	if GraphicsSettings.current_preset == "LOW":
+		var quad := MeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(radius * 2.0, radius * 2.0)
+		quad.mesh = plane
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		material.albedo_texture = _scorch_texture
+		material.albedo_color = Color(0.58, 0.55, 0.50, 0.86)
+		quad.material_override = material
+		parent.add_child(quad)
+		quad.global_position = pos + Vector3(0.0, 0.04, 0.0)
+		scorch_node = quad
+	else:
+		var decal := Decal.new()
+		decal.size = Vector3(radius * 2.0, 3.0, radius * 2.0)
+		decal.texture_albedo = _scorch_texture
+		decal.modulate = Color(0.6, 0.58, 0.54, 0.82)
+		parent.add_child(decal)
+		decal.global_position = pos + Vector3(0.0, 1.2, 0.0)
+		scorch_node = decal
+	_scorch_nodes.append(scorch_node)
+	var max_scorches := 12 if GraphicsSettings.current_preset == "MEDIUM" else 25
+	while _scorch_nodes.size() > max_scorches:
+		var old := _scorch_nodes.pop_front()
 		if is_instance_valid(old):
 			old.queue_free()
 
