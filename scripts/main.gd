@@ -376,7 +376,8 @@ func _save_progress() -> void:
 	saved_session_kills = total_kills
 	save_data["mouse_sensitivity"] = player.mouse_sensitivity if is_instance_valid(player) else 0.0024
 	save_data["upgrades"] = upgrades.duplicate(true)
-	SaveManager.save_data(save_data)
+	if SaveManager.save_data(save_data):
+		saved_session_kills = total_kills
 
 func _restart_scene() -> void:
 	get_tree().paused = false
