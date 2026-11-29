@@ -426,7 +426,7 @@ func _build_weapon_grid_menu() -> void:
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		icon.texture = _load_weapon_icon(str(["lmg", "minigun", "cannon", "bazooka", "missile", "mortar", "pda"][idx]))
+		icon.texture = _load_weapon_icon(str(["lmg", "minigun", "cannon", "missile", "mortar", "pda", "shotgun"][idx]))
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(icon)
 		var weapon_title := Label.new()
