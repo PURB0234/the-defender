@@ -265,7 +265,7 @@ func _on_airstrike_requested(center_pos: Vector3, weapon: Dictionary) -> void:
 			if is_instance_valid(world_node) and not is_game_over:
 				VFX.spawn_explosion(world_node, bomb_pos, weapon["splash_radius"])
 				sfx.play("explosion", -2.0, 0.15)
-				player.apply_splash_damage(bomb_pos, weapon["splash_radius"], weapon["damage"] * player.damage_multiplier, weapon["armor_pen"])
+				player.apply_splash_damage(bomb_pos, weapon["splash_radius"], (weapon["damage"] * player.damage_multiplier) / 5.0, weapon["armor_pen"])
 		)
 
 func _on_weapon_changed(w: Dictionary, idx: int) -> void:
