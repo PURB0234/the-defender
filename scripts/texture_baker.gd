@@ -11,7 +11,7 @@ static func get_or_bake() -> Dictionary:
 	else:
 		dir.make_dir_recursive("terrain_texture_cache")
 	var maps: Dictionary = {}
-	for material_name in ["grass", "dirt", "rock", "asphalt"]:
+	for material_name in ["grass", "dirt", "rock", "asphalt", "concrete", "burlap", "corrugated_metal"]:
 		for map_name in ["albedo", "normal", "roughness"]:
 			var path := CACHE_DIR + material_name + "_" + map_name + ".png"
 			var image := Image.new()
@@ -62,6 +62,12 @@ static func _base_color(kind: String, height: float, detail: float) -> Color:
 			return Color(0.20, 0.13, 0.075).lerp(Color(0.43, 0.31, 0.19), height) * value
 		"rock":
 			return Color(0.22, 0.23, 0.22).lerp(Color(0.52, 0.49, 0.43), height) * value
+		"concrete":
+			return Color(0.24, 0.25, 0.24).lerp(Color(0.57, 0.56, 0.51), height) * value
+		"burlap":
+			return Color(0.22, 0.17, 0.10).lerp(Color(0.55, 0.43, 0.27), height) * value
+		"corrugated_metal":
+			return Color(0.10, 0.13, 0.14).lerp(Color(0.43, 0.46, 0.43), height) * value
 		_:
 			return Color(0.13, 0.14, 0.14).lerp(Color(0.31, 0.32, 0.30), height) * value
 
@@ -70,4 +76,7 @@ static func _roughness(kind: String) -> float:
 		"grass": return 0.94
 		"dirt": return 0.91
 		"rock": return 0.88
+		"concrete": return 0.92
+		"burlap": return 0.98
+		"corrugated_metal": return 0.68
 		_: return 0.82
