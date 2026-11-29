@@ -43,6 +43,10 @@ var is_weapon_menu_open: bool = false
 var is_paused: bool = false
 var is_game_over: bool = false
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_save_progress()
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	save_data = SaveManager.load_data()
@@ -122,6 +126,7 @@ func _start_new_game() -> void:
 	player.damage_multiplier = UpgradeManager.get_weapon_multiplier(upgrades)
 	player.reload_multiplier = UpgradeManager.get_reload_multiplier(upgrades)
 	player.mouse_sensitivity = float(save_data.get("mouse_sensitivity", 0.0024))
+	player.load_ammo_save_data(save_data.get("weapon_ammo", {}))
 	hud.refresh_upgrade_buttons(upgrades, _get_upgrade_costs())
 	hud.update_phase(DayNightScript.PHASE_NAMES[day_night.current_phase])
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -377,6 +382,7 @@ func _save_progress() -> void:
 	pending_save["total_kills"] = int(save_data.get("total_kills", 0)) + (total_kills - saved_session_kills)
 	pending_save["mouse_sensitivity"] = player.mouse_sensitivity if is_instance_valid(player) else 0.0024
 	pending_save["upgrades"] = upgrades.duplicate(true)
+	pending_save["weapon_ammo"] = player.get_ammo_save_data()
 	if SaveManager.save_data(pending_save):
 		save_data = pending_save
 		saved_session_kills = total_kills
