@@ -341,9 +341,9 @@ func _build_natural_environment() -> void:
 	# Vegetasi dan batu dibuat dengan MultiMesh agar ratusan objek hanya memakai sedikit draw call.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 731942
-	var tree_positions := _sample_environment_positions(34, 112.0, 202.0, rng, 0.86)
-	var shrub_positions := _sample_environment_positions(92, 96.0, 208.0, rng, 0.78)
-	var rock_positions := _sample_environment_positions(54, 104.0, 214.0, rng, 0.82)
+	var tree_positions := _sample_environment_positions(8, 118.0, 202.0, rng, 0.86)
+	var shrub_positions := _sample_environment_positions(16, 104.0, 210.0, rng, 0.78)
+	var rock_positions := _sample_environment_positions(24, 112.0, 218.0, rng, 0.82)
 
 	var trunk_mesh := CylinderMesh.new()
 	trunk_mesh.top_radius = 0.13
@@ -405,8 +405,8 @@ func _build_natural_environment() -> void:
 
 func _create_organic_foliage_mesh() -> ArrayMesh:
 	var sphere := SphereMesh.new()
-	sphere.radial_segments = 10
-	sphere.rings = 6
+	sphere.radial_segments = 8
+	sphere.rings = 4
 	var arrays := sphere.get_mesh_arrays()
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	for index in range(vertices.size()):
@@ -421,8 +421,8 @@ func _create_organic_foliage_mesh() -> ArrayMesh:
 
 func _create_rock_mesh() -> ArrayMesh:
 	var sphere := SphereMesh.new()
-	sphere.radial_segments = 9
-	sphere.rings = 5
+	sphere.radial_segments = 8
+	sphere.rings = 4
 	var arrays := sphere.get_mesh_arrays()
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	for index in range(vertices.size()):
