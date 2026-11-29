@@ -565,27 +565,65 @@ func _create_hangar(pos: Vector3, yaw: float) -> void:
 
 	var body := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	bm.size = Vector3(24.0, 10.0, 18.0)
+	bm.size = Vector3(24.0, 5.2, 18.0)
 	body.mesh = bm
 	body.material_override = wall_mat
-	body.position = Vector3(0.0, 5.0, 0.0)
+	body.position = Vector3(0.0, 2.6, 0.0)
 	hangar.add_child(body)
 
+	# Atap lengkung semi-silinder memberi siluet hanggar pesawat, bukan balok datar.
 	var roof := MeshInstance3D.new()
-	var rm := BoxMesh.new()
-	rm.size = Vector3(25.2, 1.4, 19.2)
-	roof.mesh = rm
+	roof.mesh = _create_hangar_roof_mesh()
 	roof.material_override = roof_mat
-	roof.position = Vector3(0.0, 10.6, 0.0)
 	hangar.add_child(roof)
+
+	# Garis rangka pada fasad untuk memecah bidang beton yang terlalu polos.
+	var trim_mat := PBRMaterials.get_material("gunmetal", Color(0.28, 0.32, 0.29))
+	for side in [-1.0, 1.0]:
+		var trim := MeshInstance3D.new()
+		var trim_mesh := BoxMesh.new()
+		trim_mesh.size = Vector3(0.28, 5.4, 0.34)
+		trim.mesh = trim_mesh
+		trim.material_override = trim_mat
+		trim.position = Vector3(side * 11.6, 2.7, 8.95)
+		hangar.add_child(trim)
 
 	var door := MeshInstance3D.new()
 	var dm := BoxMesh.new()
-	dm.size = Vector3(16.0, 7.2, 0.4)
+	dm.size = Vector3(16.0, 5.0, 0.4)
 	door.mesh = dm
 	door.material_override = door_mat
-	door.position = Vector3(0.0, 3.6, 9.05)
+	door.position = Vector3(0.0, 2.5, 9.05)
 	hangar.add_child(door)
+
+
+func _create_hangar_roof_mesh() -> ArrayMesh:
+	var length_segments := 24
+	var arc_segments := 20
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for x_index in range(length_segments + 1):
+		var x := -12.6 + 25.2 * float(x_index) / float(length_segments)
+		for arc_index in range(arc_segments + 1):
+			var angle := PI * float(arc_index) / float(arc_segments)
+			var y := 5.15 + sin(angle) * 6.1
+			var z := cos(angle) * 9.55
+			surface.set_uv(Vector2(float(x_index) / float(length_segments), float(arc_index) / float(arc_segments)))
+			surface.add_vertex(Vector3(x, y, z))
+	for x_index in range(length_segments):
+		for arc_index in range(arc_segments):
+			var a := x_index * (arc_segments + 1) + arc_index
+			var b := a + 1
+			var d := a + arc_segments + 1
+			var cc := d + 1
+			surface.add_index(a)
+			surface.add_index(d)
+			surface.add_index(b)
+			surface.add_index(b)
+			surface.add_index(d)
+			surface.add_index(cc)
+	surface.generate_normals()
+	return surface.commit()
 
 func _try_add_prop(asset_id: String, pos: Vector3, yaw: float = 0.0, model_scale: float = 1.0) -> bool:
 	var holder := Node3D.new()
