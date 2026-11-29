@@ -56,6 +56,7 @@ var weapon_menu_icons: Array[TextureRect] = []
 var weapon_menu_names: Array[Label] = []
 var weapon_menu_ammo: Array[Label] = []
 var active_weapon_icon: TextureRect
+var active_weapon_fallback: Label
 var weapon_strip_icons: Array[TextureRect] = []
 var ammo_buy_btn: Button
 var pause_panel: PanelContainer
@@ -620,6 +621,8 @@ func update_weapon(w: Dictionary) -> void:
 	var weapon_id := str(w.get("id", ""))
 	active_weapon_icon.texture = _load_weapon_icon(weapon_id)
 	active_weapon_icon.visible = active_weapon_icon.texture != null
+	active_weapon_fallback.text = "SG" if weapon_id == "shotgun" else weapon_id.to_upper().substr(0, 3)
+	active_weapon_fallback.visible = active_weapon_icon.texture == null
 	for i in range(weapon_strip_icons.size()):
 		weapon_strip_icons[i].modulate = Color.WHITE if i == int(w.get("key", 1)) - 1 else Color(1.0, 1.0, 1.0, 0.48)
 
