@@ -125,28 +125,6 @@ static func get_weapons() -> Array[Dictionary]:
 		},
 
 		{
-			"id": "shotgun",
-			"key": 7,
-			"name": "SHOTGUN",
-			"subtitle": "Shotgun Taktis Jarak Dekat",
-			"fire_type": FireType.HITSCAN,
-			"damage": 13.0,
-			"fire_rate": 0.72,
-			"spread": 0.065,
-			"mag_size": 8,
-			"ammo_in_mag": 8,
-			"reserve_ammo": 48,
-			"reload_time": 2.15,
-			"recoil": 0.065,
-			"splash_radius": 0.0,
-			"projectile_speed": 0.0,
-			"armor_pen": 0.25,
-			"color": Color(0.48, 0.34, 0.22),
-			"cost_ammo": 180,
-			"ammo_pack": 16,
-			"sfx": "shotgun"
-		},
-		{
 			"id": "pda",
 			"key": 6,
 			"name": "PDA STRIKE",
@@ -168,4 +146,26 @@ static func get_weapons() -> Array[Dictionary]:
 			"ammo_pack": 1,
 			"sfx": "airstrike"
 		}
-	]
+
+		{
+			"id": "shotgun",
+			"key": 7,
+			"name": "SHOTGUN",
+			"subtitle": "Shotgun Taktis Jarak Dekat",
+			"fire_type": FireType.HITSCAN,
+			"damage": 13.0,
+			"fire_rate": 0.72,
+			"spread": 0.065,
+			"mag_size": 8,
+			"ammo_in_mag": 8,
+			"reserve_ammo": 48,
+			"reload_time": 2.15,
+			"recoil": 0.065,
+			"splash_radius": 0.0,
+			"projectile_speed": 0.0,
+			"armor_pen": 0.25,
+			"color": Color(0.48, 0.34, 0.22),
+			"cost_ammo": 180,
+			"ammo_pack": 16,
+			"sfx": "shotgun"
+		},	]
