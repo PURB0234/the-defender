@@ -42,6 +42,8 @@ var _leg_r: Node3D
 var _arm_l: Node3D
 var _arm_r: Node3D
 var _hp_bar_fill: MeshInstance3D
+var _hit_overlay_material: StandardMaterial3D
+var _hit_flash_tween: Tween
 var _is_dead: bool = false
 
 func setup(e_type: int, spawn_pos: Vector3, wave_multiplier: float = 1.0) -> void:
@@ -120,6 +122,12 @@ func setup(e_type: int, spawn_pos: Vector3, wave_multiplier: float = 1.0) -> voi
 
 	_build_mesh_and_collider()
 	_build_hp_bar()
+	# Siapkan overlay sekali; hit berikutnya cukup mengubah alpha material.
+	_hit_overlay_material = StandardMaterial3D.new()
+	_hit_overlay_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_hit_overlay_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_hit_overlay_material.albedo_color = Color(1.0, 1.0, 1.0, 0.0)
+	_apply_overlay_recursive(_visual_root, _hit_overlay_material)
 
 func _build_mesh_and_collider() -> void:
 	_visual_root = Node3D.new()
@@ -414,17 +422,13 @@ func take_damage(raw_damage: float, armor_pen: float = 0.5) -> bool:
 	return false
 
 func _flash_hit_overlay() -> void:
-	var overlay := StandardMaterial3D.new()
-	overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	overlay.albedo_color = Color(1.0, 1.0, 1.0, 0.72)
-	_apply_overlay_recursive(_visual_root, overlay)
-	var tween := create_tween()
-	tween.tween_property(overlay, "albedo_color:a", 0.0, 0.075)
-	tween.tween_callback(func():
-		if not _is_dead:
-			_clear_overlay_recursive(_visual_root)
-	)
+	if _hit_overlay_material == null:
+		return
+	if _hit_flash_tween != null and _hit_flash_tween.is_running():
+		_hit_flash_tween.kill()
+	_hit_overlay_material.albedo_color.a = 0.72
+	_hit_flash_tween = create_tween()
+	_hit_flash_tween.tween_property(_hit_overlay_material, "albedo_color:a", 0.0, 0.075)
 
 func _apply_overlay_recursive(node: Node, overlay: Material) -> void:
 	if node is MeshInstance3D:
