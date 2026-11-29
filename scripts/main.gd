@@ -235,8 +235,8 @@ func _trigger_game_over() -> void:
 	get_tree().paused = true
 	player.controls_enabled = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	hud.show_game_over(current_wave, total_kills, score)
 	_save_progress()
+	hud.show_game_over(current_wave, total_kills, score, int(save_data.get("high_score", score)), int(save_data.get("total_kills", total_kills)))
 
 func _on_airstrike_requested(center_pos: Vector3, weapon: Dictionary) -> void:
 	hud.show_banner("SERANGAN UDARA MENUJU TARGET!", 2.0)
