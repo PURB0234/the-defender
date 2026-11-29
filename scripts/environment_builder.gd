@@ -1,6 +1,7 @@
 extends Node3D
 
 const PBRMaterials = preload("res://scripts/pbr_materials.gd")
+const AssetLoader = preload("res://scripts/asset_loader.gd")
 
 var graphics_quality: String = "HIGH"
 var _searchlight_pivots: Array[Node3D] = []
@@ -217,11 +218,15 @@ func _build_sandbag_bunker() -> void:
 		var angle_offset := 0.5 * (TAU / float(bags_per_ring)) if (row % 2 == 1) else 0.0
 		for i in range(bags_per_ring):
 			var ang := float(i) / float(bags_per_ring) * TAU + angle_offset
+			var bag_position := Vector3(cos(ang) * radius, 0.22 + float(row) * 0.38, sin(ang) * radius)
+			var bag_yaw := -ang + PI * 0.5
+			if _try_add_prop("sandbag", bag_position, bag_yaw, 0.9):
+				continue
 			var bag := MeshInstance3D.new()
 			bag.mesh = bag_mesh
 			bag.material_override = bag_mat_a if ((i + row) % 2 == 0) else bag_mat_b
-			bag.position = Vector3(cos(ang) * radius, 0.22 + float(row) * 0.38, sin(ang) * radius)
-			bag.rotation = Vector3(PI * 0.5, -ang + PI * 0.5, 0.0)
+			bag.position = bag_position
+			bag.rotation = Vector3(PI * 0.5, bag_yaw, 0.0)
 			bunker.add_child(bag)
 
 	# Lantai beton bunker
@@ -256,7 +261,11 @@ func _build_military_base_props() -> void:
 		Vector3(-36.0, 0.0, -8.0)
 	]
 	var crate_mat := _make_mat(Color(0.32, 0.37, 0.24), 0.85)
-	for pos in crate_positions:
+	for crate_index in range(crate_positions.size()):
+		var pos := crate_positions[crate_index]
+		var crate_asset := "supply_crate" if crate_index % 2 == 1 else "crate"
+		if _try_add_prop(crate_asset, pos, randf_range(0.0, TAU), 1.0):
+			continue
 		var crate := MeshInstance3D.new()
 		var bm := BoxMesh.new()
 		bm.size = Vector3(2.4, 1.5, 2.0)
@@ -267,6 +276,8 @@ func _build_military_base_props() -> void:
 		add_child(crate)
 
 func _create_watchtower(pos: Vector3) -> void:
+	if _try_add_prop("watchtower", pos, 0.0, 1.0):
+		return
 	var tower := Node3D.new()
 	tower.position = pos
 	add_child(tower)
@@ -376,6 +387,8 @@ func _create_radar_dish() -> void:
 	_radar_pivot.add_child(dish)
 
 func _create_hangar(pos: Vector3, yaw: float) -> void:
+	if _try_add_prop("hangar", pos, yaw, 1.0):
+		return
 	var hangar := Node3D.new()
 	hangar.position = pos
 	hangar.rotation.y = yaw
@@ -408,6 +421,17 @@ func _create_hangar(pos: Vector3, yaw: float) -> void:
 	door.material_override = door_mat
 	door.position = Vector3(0.0, 3.6, 9.05)
 	hangar.add_child(door)
+
+func _try_add_prop(asset_id: String, pos: Vector3, yaw: float = 0.0, model_scale: float = 1.0) -> bool:
+	var holder := Node3D.new()
+	holder.name = "ExternalProp_" + asset_id
+	holder.position = pos
+	holder.rotation.y = yaw
+	add_child(holder)
+	if AssetLoader.try_add_model(holder, "props", asset_id, model_scale):
+		return true
+	holder.queue_free()
+	return false
 
 func _build_mountains_ring() -> void:
 	var mt_mat := _make_mat(Color(0.32, 0.38, 0.31), 0.95)
