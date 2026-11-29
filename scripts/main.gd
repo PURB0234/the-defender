@@ -152,6 +152,7 @@ func _process(delta: float) -> void:
 	hud.radar.player_yaw = player.yaw_rad
 	hud.update_compass(player.yaw_rad)
 	hud.update_crosshair(player.get_crosshair_spread(), player.is_zoomed)
+	hud.update_scope_range(player.get_aim_distance())
 
 	# Spawner gelombang musuh
 	if not enemies_to_spawn.is_empty():
