@@ -57,7 +57,7 @@ func _apply_phase() -> void:
 		][current_phase]
 		# Shader langit memakai transisi siang, senja, dan malam sendiri.
 		if environment_root != null and environment_root.has_method("set_sky_day_factor"):
-			var sky_factor := [1.0, 0.5, 0.0][current_phase]
+			var sky_factor: float = float([1.0, 0.5, 0.0][current_phase])
 			environment_root.call("set_sky_day_factor", sky_factor)
 	if environment_root and environment_root.has_method("set_night_lighting"):
 		environment_root.call("set_night_lighting", current_phase == Phase.NIGHT)
