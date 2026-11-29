@@ -48,7 +48,7 @@ static func apply(level: String, target: Node = null) -> String:
 			"HIGH":
 				tree.root.msaa_3d = Viewport.MSAA_2X
 			"MEDIUM":
-				tree.root.msaa_3d = Viewport.MSAA_DISABLED
+				tree.root.msaa_3d = Viewport.MSAA_2X
 			_:
 				tree.root.msaa_3d = Viewport.MSAA_DISABLED
 
@@ -57,14 +57,11 @@ static func apply(level: String, target: Node = null) -> String:
 		if environment_node != null and environment_node.environment != null:
 			var env := environment_node.environment
 			env.ssao_enabled = false
-			env.ssr_enabled = false
 			env.volumetric_fog_enabled = false
-			env.glow_enabled = false
-			env.fog_enabled = true
-			env.fog_mode = Environment.FOG_MODE_DEPTH
-			env.fog_depth_begin = 95.0
-			env.fog_depth_end = 280.0
-			env.fog_light_color = Color("#C8D6E5")
+			env.fog_enabled = preset != "LOW"
+			env.glow_enabled = preset != "LOW"
+			env.glow_bloom = 0.25 if preset == "HIGH" else 0.16
+			env.fog_density = 0.0042 if preset == "HIGH" else (0.0035 if preset == "MEDIUM" else 0.0)
 
 		var sun := _find_first(target, "DirectionalLight3D") as DirectionalLight3D
 		if sun != null:
