@@ -3,10 +3,18 @@ extends Node3D
 const PBRMaterials = preload("res://scripts/pbr_materials.gd")
 
 var graphics_quality: String = "High"
+var _searchlight_pivots: Array[Node3D] = []
+var _radar_pivot: Node3D
 
 # Membangun arena pangkalan militer 360 derajat (bunker karung pasir, jalan aspal,
 # menara pengawas, hanggar pesawat, barikade, dan cincin pegunungan) secara prosedural.
 # Semua mesh di sini bisa kamu ganti dengan model 3D (.glb/.gltf) nantinya.
+
+func _process(delta: float) -> void:
+	for pivot in _searchlight_pivots:
+		pivot.rotation.y += delta * 0.22
+	if _radar_pivot:
+		_radar_pivot.rotation.y += delta * 1.6
 
 func build_arena() -> void:
 	_build_lighting_and_sky()
@@ -188,6 +196,8 @@ func _build_military_base_props() -> void:
 	# Hanggar pesawat di sisi kanan
 	_create_hangar(Vector3(52.0, 0.0, -36.0), 0.35)
 	_create_hangar(Vector3(-62.0, 0.0, 28.0), -0.4)
+	_create_perimeter_wire()
+	_create_radar_dish()
 
 	# Peti amunisi & barikade di sekitar arena
 	var crate_positions: Array[Vector3] = [
@@ -214,7 +224,7 @@ func _create_watchtower(pos: Vector3) -> void:
 	tower.position = pos
 	add_child(tower)
 
-	var concrete := _make_mat(Color(0.68, 0.69, 0.66), 0.85)
+	var concrete := PBRMaterials.get_material("concrete", Color(0.82, 0.82, 0.77))
 	var dark := _make_mat(Color(0.20, 0.25, 0.28), 0.6)
 	var accent := _make_mat(Color(0.68, 0.22, 0.18), 0.7)
 
@@ -242,15 +252,92 @@ func _create_watchtower(pos: Vector3) -> void:
 	roof.position = Vector3(0.0, 23.9, 0.0)
 	tower.add_child(roof)
 
+	var search_pivot := Node3D.new()
+	search_pivot.position = Vector3(0.0, 22.8, 0.0)
+	tower.add_child(search_pivot)
+	var searchlight := SpotLight3D.new()
+	searchlight.light_color = Color(0.86, 0.94, 0.78)
+	searchlight.light_energy = 4.2
+	searchlight.spot_range = 105.0
+	searchlight.spot_angle = 34.0
+	searchlight.shadow_enabled = false
+	searchlight.rotation_degrees.x = -28.0
+	search_pivot.add_child(searchlight)
+	_searchlight_pivots.append(search_pivot)
+
+func _create_perimeter_wire() -> void:
+	var wire_root := Node3D.new()
+	wire_root.name = "BarbedWirePerimeter"
+	add_child(wire_root)
+	var wire_mat := PBRMaterials.get_material("gunmetal", Color(0.36, 0.39, 0.34))
+	for ring_index in range(3):
+		var wire := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 11.45 + float(ring_index) * 0.10
+		torus.outer_radius = 11.53 + float(ring_index) * 0.10
+		torus.rings = 4
+		torus.ring_segments = 64
+		wire.mesh = torus
+		wire.rotation_degrees.x = 90.0
+		wire.position.y = 0.68 + float(ring_index) * 0.36
+		wire.material_override = wire_mat
+		wire_root.add_child(wire)
+	for i in range(24):
+		var angle := float(i) / 24.0 * TAU
+		var post := MeshInstance3D.new()
+		var post_mesh := CylinderMesh.new()
+		post_mesh.top_radius = 0.035
+		post_mesh.bottom_radius = 0.055
+		post_mesh.height = 1.65
+		post.mesh = post_mesh
+		post.position = Vector3(cos(angle) * 11.55, 0.82, sin(angle) * 11.55)
+		post.material_override = wire_mat
+		wire_root.add_child(post)
+
+func _create_radar_dish() -> void:
+	var base := Node3D.new()
+	base.name = "RadarAntenna"
+	base.position = Vector3(-12.0, 0.0, -12.0)
+	add_child(base)
+	var pole := MeshInstance3D.new()
+	var pole_mesh := CylinderMesh.new()
+	pole_mesh.top_radius = 0.12
+	pole_mesh.bottom_radius = 0.18
+	pole_mesh.height = 5.8
+	pole.mesh = pole_mesh
+	pole.position.y = 2.9
+	pole.material_override = PBRMaterials.get_material("gunmetal", Color(0.32, 0.36, 0.32))
+	base.add_child(pole)
+	_radar_pivot = Node3D.new()
+	_radar_pivot.position.y = 5.8
+	base.add_child(_radar_pivot)
+	var arm := MeshInstance3D.new()
+	var arm_mesh := BoxMesh.new()
+	arm_mesh.size = Vector3(3.8, 0.12, 0.16)
+	arm.mesh = arm_mesh
+	arm.material_override = pole.material_override
+	_radar_pivot.add_child(arm)
+	var dish := MeshInstance3D.new()
+	var dish_mesh := CylinderMesh.new()
+	dish_mesh.top_radius = 0.0
+	dish_mesh.bottom_radius = 1.05
+	dish_mesh.height = 0.18
+	dish_mesh.radial_segments = 24
+	dish.mesh = dish_mesh
+	dish.rotation_degrees.x = -65.0
+	dish.position = Vector3(1.45, 0.0, 0.0)
+	dish.material_override = PBRMaterials.get_material("gunmetal", Color(0.58, 0.62, 0.54))
+	_radar_pivot.add_child(dish)
+
 func _create_hangar(pos: Vector3, yaw: float) -> void:
 	var hangar := Node3D.new()
 	hangar.position = pos
 	hangar.rotation.y = yaw
 	add_child(hangar)
 
-	var wall_mat := _make_mat(Color(0.55, 0.56, 0.53), 0.85)
+	var wall_mat := PBRMaterials.get_material("concrete", Color(0.86, 0.85, 0.78))
 	var roof_mat := _make_mat(Color(0.45, 0.34, 0.28), 0.85)
-	var door_mat := _make_mat(Color(0.16, 0.17, 0.18), 0.9)
+	var door_mat := PBRMaterials.get_material("gunmetal", Color(0.42, 0.45, 0.40))
 
 	var body := MeshInstance3D.new()
 	var bm := BoxMesh.new()
