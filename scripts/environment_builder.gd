@@ -196,11 +196,7 @@ func _build_sandbag_bunker() -> void:
 
 	var bag_mat_a := PBRMaterials.get_material("sandbag", Color(0.88, 0.80, 0.63))
 	var bag_mat_b := PBRMaterials.get_material("sandbag", Color(0.76, 0.68, 0.52))
-	var bag_mesh := CapsuleMesh.new()
-	bag_mesh.radius = 0.31
-	bag_mesh.height = 1.18
-	bag_mesh.radial_segments = 12
-	bag_mesh.rings = 4
+	var bag_mesh := _create_sandbag_mesh()
 
 	var radius := 2.95
 	var bags_per_ring := 16
@@ -216,7 +212,7 @@ func _build_sandbag_bunker() -> void:
 			bag.mesh = bag_mesh
 			bag.material_override = bag_mat_a if ((i + row) % 2 == 0) else bag_mat_b
 			bag.position = bag_position
-			bag.rotation = Vector3(PI * 0.5, bag_yaw, 0.0)
+			bag.rotation.y = bag_yaw
 			bunker.add_child(bag)
 
 	# Lantai beton bunker
@@ -229,6 +225,45 @@ func _build_sandbag_bunker() -> void:
 	floor_mesh.material_override = PBRMaterials.get_material("concrete", Color(0.78, 0.78, 0.75))
 	floor_mesh.position = Vector3(0.0, 0.08, 0.0)
 	bunker.add_child(floor_mesh)
+
+func _create_sandbag_mesh() -> ArrayMesh:
+	# Karung memanjang dengan badan menggembung, ujung terjepit, dan bagian bawah sedikit slump.
+	var length_segments := 20
+	var radial_segments := 12
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for x_index in range(length_segments + 1):
+		var along := float(x_index) / float(length_segments) * 2.0 - 1.0
+		var end_shape := pow(maxf(0.0, 1.0 - pow(absf(along), 3.4)), 0.58)
+		var center_drop := -0.035 * (1.0 - along * along)
+		for ring_index in range(radial_segments + 1):
+			var angle := float(ring_index) / float(radial_segments) * TAU
+			var vertical_radius := 0.255 * end_shape
+			var depth_radius := 0.285 * end_shape
+			var seam_pinched := 1.0 - 0.08 * absf(along)
+			var organic := 1.0 + 0.025 * sin(along * 19.0 + angle * 3.0) * sin(angle * 2.0)
+			var vertex := Vector3(
+				along * 0.59,
+				0.27 + center_drop + sin(angle) * vertical_radius * seam_pinched * organic,
+				cos(angle) * depth_radius * organic
+			)
+			surface.set_uv(Vector2(float(x_index) / float(length_segments), float(ring_index) / float(radial_segments)))
+			surface.add_vertex(vertex)
+	for x_index in range(length_segments):
+		for ring_index in range(radial_segments):
+			var a := x_index * (radial_segments + 1) + ring_index
+			var b := a + 1
+			var c := a + radial_segments + 1
+			var d := c + 1
+			surface.add_index(a)
+			surface.add_index(c)
+			surface.add_index(b)
+			surface.add_index(b)
+			surface.add_index(c)
+			surface.add_index(d)
+	surface.generate_normals()
+	surface.generate_tangents()
+	return surface.commit()
 
 func _build_military_base_props() -> void:
 	# Menara Pengawas (seperti di screenshot The Last Defender)
