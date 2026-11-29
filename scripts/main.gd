@@ -386,6 +386,9 @@ func _save_progress() -> void:
 	if SaveManager.save_data(pending_save):
 		save_data = pending_save
 		saved_session_kills = total_kills
+
 func _restart_scene() -> void:
+	# Simpan ammo dan progres terakhir sebelum scene dibuat ulang.
+	_save_progress()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
