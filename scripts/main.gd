@@ -86,7 +86,7 @@ func _setup_scene() -> void:
 	env_builder = EnvironmentBuilder.new()
 	world_node.add_child(env_builder)
 	env_builder.build_arena()
-	GraphicsSettings.apply(str(save_data.get("graphics_quality", "HIGH")), env_builder)
+	GraphicsSettings.apply(str(save_data.get("graphics_quality", "MEDIUM")), env_builder)
 
 	shell_pool = ShellPoolScript.new()
 	world_node.add_child(shell_pool)
@@ -127,7 +127,7 @@ func _setup_scene() -> void:
 func _setup_main_menu() -> void:
 	main_menu = MainMenuScript.new()
 	add_child(main_menu)
-	main_menu.setup(str(save_data.get("graphics_quality", "HIGH")))
+	main_menu.setup(str(save_data.get("graphics_quality", "MEDIUM")))
 	main_menu.start_requested.connect(_on_start_game_requested)
 	main_menu.graphics_quality_requested.connect(_on_graphics_quality_requested)
 	main_menu.quit_requested.connect(func(): get_tree().quit())
