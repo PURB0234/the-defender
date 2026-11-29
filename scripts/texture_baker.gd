@@ -5,24 +5,38 @@ const SIZE := 1024
 const CACHE_DIR := "user://terrain_texture_cache/"
 
 static func get_or_bake() -> Dictionary:
-	var dir := DirAccess.open("user://")
-	if dir == null:
-		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(CACHE_DIR))
+	var root := DirAccess.open("user://")
+	if root != null:
+		root.make_dir_recursive("terrain_texture_cache")
 	else:
-		dir.make_dir_recursive("terrain_texture_cache")
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(CACHE_DIR))
 	var maps: Dictionary = {}
 	for material_name in ["grass", "dirt", "rock", "asphalt", "concrete", "burlap", "corrugated_metal"]:
-		for map_name in ["albedo", "normal", "roughness"]:
-			var path := CACHE_DIR + material_name + "_" + map_name + ".png"
+		var paths := {
+			"albedo": CACHE_DIR + material_name + "_albedo.png",
+			"normal": CACHE_DIR + material_name + "_normal.png",
+			"roughness": CACHE_DIR + material_name + "_roughness.png"
+		}
+		var images: Dictionary = {}
+		var needs_bake := false
+		for map_name in paths:
 			var image := Image.new()
-			if image.load(path) != OK or image.get_width() != SIZE or image.get_height() != SIZE:
-				image = _generate_map(material_name, map_name)
-				image.save_png(path)
-			maps[material_name + "_" + map_name] = ImageTexture.create_from_image(image)
+			if image.load(paths[map_name]) != OK or image.get_width() != SIZE or image.get_height() != SIZE:
+				needs_bake = true
+				break
+			images[map_name] = image
+		if needs_bake:
+			images = _generate_material_maps(material_name)
+			for map_name in paths:
+				(images[map_name] as Image).save_png(paths[map_name])
+		for map_name in paths:
+			maps[material_name + "_" + map_name] = ImageTexture.create_from_image(images[map_name])
 	return maps
 
-static func _generate_map(material_name: String, map_name: String) -> Image:
-	var image := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
+static func _generate_material_maps(material_name: String) -> Dictionary:
+	var albedo := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
+	var normal_map := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
+	var roughness_map := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
 	var noise := FastNoiseLite.new()
 	noise.seed = abs(material_name.hash())
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
@@ -34,24 +48,22 @@ static func _generate_map(material_name: String, map_name: String) -> Image:
 	fine.seed = noise.seed + 77
 	fine.frequency = 0.11
 	fine.fractal_octaves = 3
+	var rough_base := _roughness(material_name)
 	for y in range(SIZE):
 		for x in range(SIZE):
-			var broad := noise.get_noise_2d(float(x), float(y))
-			var detail := fine.get_noise_2d(float(x), float(y))
+			var px := float(x)
+			var py := float(y)
+			var broad := noise.get_noise_2d(px, py)
+			var detail := fine.get_noise_2d(px, py)
 			var height := clampf(0.5 + broad * 0.28 + detail * 0.12, 0.0, 1.0)
-			var color := _base_color(material_name, height, detail)
-			match map_name:
-				"albedo":
-					image.set_pixel(x, y, color)
-				"roughness":
-					var rough := _roughness(material_name) + broad * 0.035 + detail * 0.025
-					image.set_pixel(x, y, Color(clampf(rough, 0.0, 1.0), clampf(rough, 0.0, 1.0), clampf(rough, 0.0, 1.0), 1.0))
-				"normal":
-					var dx := fine.get_noise_2d(float(x + 1), float(y)) - fine.get_noise_2d(float(x - 1), float(y))
-					var dy := fine.get_noise_2d(float(x), float(y + 1)) - fine.get_noise_2d(float(x), float(y - 1))
-					var normal := Vector3(-dx * 2.4, -dy * 2.4, 1.0).normalized()
-					image.set_pixel(x, y, Color(normal.x * 0.5 + 0.5, normal.y * 0.5 + 0.5, normal.z * 0.5 + 0.5, 1.0))
-	return image
+			albedo.set_pixel(x, y, _base_color(material_name, height, detail))
+			var rough := clampf(rough_base + broad * 0.035 + detail * 0.025, 0.0, 1.0)
+			roughness_map.set_pixel(x, y, Color(rough, rough, rough, 1.0))
+			var dx := fine.get_noise_2d(px + 1.0, py) - fine.get_noise_2d(px - 1.0, py)
+			var dy := fine.get_noise_2d(px, py + 1.0) - fine.get_noise_2d(px, py - 1.0)
+			var normal := Vector3(-dx * 2.4, -dy * 2.4, 1.0).normalized()
+			normal_map.set_pixel(x, y, Color(normal.x * 0.5 + 0.5, normal.y * 0.5 + 0.5, normal.z * 0.5 + 0.5, 1.0))
+	return {"albedo": albedo, "normal": normal_map, "roughness": roughness_map}
 
 static func _base_color(kind: String, height: float, detail: float) -> Color:
 	var value := 0.78 + detail * 0.16
