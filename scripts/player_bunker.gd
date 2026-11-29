@@ -1,7 +1,7 @@
 extends Node3D
 
 # Kontrol Bunker 360 derajat khusus PC (Mouse untuk membidik, Klik Kiri tembak,
-# Klik Kanan zoom, tombol 1-6 ganti senjata, R reload).
+# Klik Kanan zoom, tombol 1-7 ganti senjata, R reload).
 
 const WeaponData = preload("res://scripts/weapon_data.gd")
 const ProjectileScript = preload("res://scripts/projectile.gd")
