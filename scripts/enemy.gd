@@ -1,10 +1,12 @@
 extends CharacterBody3D
 
-# 4 tipe musuh ala The Last Defender:
+# 6 tipe musuh ala The Last Defender:
 # 1. INFANTRY  : Tentara berlari mendekat dan menembak
 # 2. JEEP      : Kendaraan lapis baja ringan & cepat
 # 3. TANK      : Tank berat (kebal sebagian peluru biasa, lemah terhadap Cannon/Missile/Mortar)
 # 4. HELICOPTER: Helikopter tempur terbang mengitari pangkalan
+# 5. SCOUT      : Infanteri ringan yang bergerak cepat
+# 6. BOSS       : Tank komandan berlapis baja, muncul tiap 5 wave
 
 const VFX = preload("res://scripts/vfx.gd")
 const AssetLoader = preload("res://scripts/asset_loader.gd")
