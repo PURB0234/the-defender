@@ -454,7 +454,7 @@ func get_radar_color() -> Color:
 			return Color(0.95, 0.12, 0.08)
 	return Color.RED
 
-func _add_box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> void:
+func _add_box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = size
@@ -462,6 +462,7 @@ func _add_box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> voi
 	mi.material_override = mat
 	mi.position = pos
 	parent.add_child(mi)
+	return mi
 
 func _mat(c: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
