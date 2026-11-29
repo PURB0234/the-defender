@@ -211,6 +211,8 @@ func select_weapon(index: int) -> void:
 		is_reloading = false
 		reload_state_changed.emit(false)
 	current_index = index
+	if is_instance_valid(sfx):
+		sfx.play("switch", -10.0, 0.05)
 	var switch_tween := create_tween()
 	switch_tween.tween_property(weapon_mount, "rotation:z", 0.12, 0.08)
 	switch_tween.tween_property(weapon_mount, "rotation:z", 0.0, 0.16)
