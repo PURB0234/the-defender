@@ -290,7 +290,7 @@ static func _add_scorch_decal(parent: Node, pos: Vector3, radius: float) -> void
 	_scorch_nodes.append(scorch_node)
 	var max_scorches := 12 if GraphicsSettings.current_preset == "MEDIUM" else (25 if GraphicsSettings.current_preset == "LOW" else 40)
 	while _scorch_nodes.size() > max_scorches:
-		var old := _scorch_nodes.pop_front()
+		var old: Node3D = _scorch_nodes.pop_front()
 		if is_instance_valid(old):
 			old.queue_free()
 
