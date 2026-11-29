@@ -17,6 +17,10 @@ var speed: float = 60.0
 var lifetime: float = 6.0
 var _smoke_timer: float = 0.0
 var _exploded: bool = false
+var _thruster_flame: MeshInstance3D
+var _flame_material: StandardMaterial3D
+var _engine_light: OmniLight3D
+var _flame_clock: float = 0.0
 
 func setup(
 	start_pos: Vector3,
@@ -99,6 +103,8 @@ func _build_visual(color: Color) -> void:
 	flame_mat.emission_energy_multiplier = 5.0
 	flame_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	thruster.material_override = flame_mat
+	_thruster_flame = thruster
+	_flame_material = flame_mat
 	add_child(thruster)
 
 	var glow := MeshInstance3D.new()
@@ -122,6 +128,7 @@ func _build_visual(color: Color) -> void:
 	engine_light.light_energy = 1.8
 	engine_light.omni_range = 5.0
 	engine_light.shadow_enabled = false
+	_engine_light = engine_light
 	add_child(engine_light)
 
 	var trail := GPUParticles3D.new()
@@ -138,10 +145,21 @@ func _build_visual(color: Color) -> void:
 	trail_process.scale_min = 0.10
 	trail_process.scale_max = 0.24
 	trail_process.color = Color(0.34, 0.34, 0.32, 0.42)
+	var trail_fade := Gradient.new()
+	trail_fade.set_color(0, Color(1.0, 1.0, 1.0, 0.42))
+	trail_fade.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+	var trail_ramp := GradientTexture1D.new()
+	trail_ramp.gradient = trail_fade
+	trail_process.color_ramp = trail_ramp
 	trail.process_material = trail_process
 	var smoke_mesh := SphereMesh.new()
 	smoke_mesh.radius = 0.15
 	smoke_mesh.height = 0.3
+	var trail_material := StandardMaterial3D.new()
+	trail_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	trail_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	trail_material.albedo_color = Color(0.55, 0.55, 0.52, 0.4)
+	smoke_mesh.material = trail_material
 	trail.draw_pass_1 = smoke_mesh
 	trail.position.z = 0.82
 	add_child(trail)
@@ -149,6 +167,12 @@ func _build_visual(color: Color) -> void:
 func _physics_process(delta: float) -> void:
 	if _exploded:
 		return
+	_flame_clock += delta
+	if _thruster_flame and _flame_material and _engine_light:
+		var flicker := randf_range(0.86, 1.14)
+		_thruster_flame.scale = Vector3(1.0, 1.0, flicker)
+		_flame_material.emission_energy_multiplier = 4.0 + flicker * 1.8
+		_engine_light.light_energy = 1.2 + flicker * 0.8
 	lifetime -= delta
 	if lifetime <= 0.0:
 		_detonate(global_position)
