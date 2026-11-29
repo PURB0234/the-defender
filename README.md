@@ -38,12 +38,19 @@ Proyek game 3D Bunker Defense FPS bergaya *The Last Defender* / *Beach Head 2000
 - `scripts/upgrade_manager.gd` — Upgrade permanen armor bunker, damage senjata, dan kecepatan reload
 - `scripts/day_night_manager.gd` — Siklus Day/Dusk/Night dengan perubahan pencahayaan, langit, dan fog
 - `scripts/tactical_data.gd` — Briefing dan rekomendasi senjata berdasarkan tipe ancaman
+- `scripts/asset_loader.gd` — Loader opsional model GLB dan audio eksternal, dengan fallback prosedural
 - `scripts/vfx.gd` — Efek ledakan, tracer peluru, dan asap roket
 
 ## Tips Pengembangan Lanjutan
 - **Mengganti Model 3D:** Kamu bisa mengimpor file `.glb` atau `.gltf` (dari Kenney, Sketchfab, atau Blender) lalu mengganti fungsi `_build_*_visual()` di `scripts/enemy.gd` dan `_rebuild_weapon_viewmodel()` di `scripts/player_bunker.gd`.
 - **Menyeimbangkan Game:** Ubah damage, harga amunisi, atau fire rate langsung di `scripts/weapon_data.gd`.
 
+
+## Asset Eksternal (Opsional)
+- Model musuh: `res://assets/models/enemies/infantry.glb`, `jeep.glb`, `tank.glb`, `helicopter.glb`.
+- Model senjata: `res://assets/models/weapons/<weapon_id>.glb` (contoh `shotgun.glb`).
+- Audio: `res://assets/audio/<sound_id>.ogg`, `.wav`, atau `.mp3`.
+- Jika file belum tersedia, game otomatis memakai model dan audio prosedural bawaan. Asset GLB sebaiknya menggunakan orientasi forward -Z dan pivot yang sesuai.
 
 ## Sistem Pengembangan Lanjutan
 - Arsenal memiliki 7 senjata, termasuk Shotgun 8-pellet untuk jarak dekat.
