@@ -40,7 +40,7 @@ func setup(
 	splash_radius = p_splash
 	armor_pen = p_armor_pen
 	gravity_scale = p_gravity
-	homing_target = p_homing_target
+	homing_target = p_homing_target if is_instance_valid(p_homing_target) else null
 	_build_visual(p_color)
 
 func _build_visual(color: Color) -> void:
@@ -168,7 +168,7 @@ func _physics_process(delta: float) -> void:
 	if _exploded:
 		return
 	_flame_clock += delta
-	if _thruster_flame and _flame_material and _engine_light:
+	if is_instance_valid(_thruster_flame) and is_instance_valid(_flame_material) and is_instance_valid(_engine_light):
 		var flicker := randf_range(0.86, 1.14)
 		_thruster_flame.scale = Vector3(1.0, 1.0, flicker)
 		_flame_material.emission_energy_multiplier = 4.0 + flicker * 1.8
@@ -179,7 +179,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	# Homing tracking untuk Rudal
-	if homing_target != null and is_instance_valid(homing_target):
+	if is_instance_valid(homing_target):
 		var target_pos: Vector3 = homing_target.global_position + Vector3(0.0, 1.2, 0.0)
 		var desired_dir := (target_pos - global_position).normalized()
 		var cur_dir := velocity.normalized()
@@ -219,6 +219,8 @@ func _detonate(pos: Vector3) -> void:
 	if _exploded:
 		return
 	_exploded = true
-	VFX.spawn_explosion(get_parent(), pos, splash_radius)
+	var effect_parent := get_parent()
+	if is_instance_valid(effect_parent):
+		VFX.spawn_explosion(effect_parent, pos, splash_radius)
 	exploded.emit(pos, splash_radius, damage, armor_pen)
 	queue_free()
