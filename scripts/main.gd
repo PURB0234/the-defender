@@ -269,6 +269,7 @@ func _spawn_enemy(e_type: int) -> void:
 
 	var enemy := EnemyScript.new()
 	world_node.add_child(enemy)
+	enemy.sfx = sfx
 	enemy.setup(e_type, pos, mult)
 	enemy.died.connect(_on_enemy_died)
 	enemy.attacked_bunker.connect(_on_bunker_damaged)
