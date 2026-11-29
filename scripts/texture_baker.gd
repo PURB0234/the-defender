@@ -24,9 +24,9 @@ static func get_or_bake() -> Dictionary:
 		albedo_noise.generate_mipmaps = true
 		albedo_noise.noise = noise
 		var albedo_ramp := Gradient.new()
-		var colors := _colors(material_name)
-		albedo_ramp.set_color(0, colors.x)
-		albedo_ramp.set_color(1, colors.y)
+		var colors: Array[Color] = _colors(material_name)
+		albedo_ramp.set_color(0, colors[0])
+		albedo_ramp.set_color(1, colors[1])
 		albedo_noise.color_ramp = albedo_ramp
 		maps[material_name + "_albedo"] = albedo_noise
 
@@ -44,18 +44,18 @@ static func get_or_bake() -> Dictionary:
 			maps["burlap_roughness"] = _solid_texture(Color(0.96, 0.96, 0.96, 1.0))
 	return maps
 
-static func _colors(kind: String) -> Vector2:
+static func _colors(kind: String) -> Array[Color]:
 	match kind:
 		"grass":
-			return Vector2(Color(0.16, 0.22, 0.11), Color(0.40, 0.43, 0.25))
+			return [Color(0.16, 0.22, 0.11), Color(0.40, 0.43, 0.25)]
 		"dirt":
-			return Vector2(Color(0.18, 0.12, 0.07), Color(0.44, 0.31, 0.18))
+			return [Color(0.18, 0.12, 0.07), Color(0.44, 0.31, 0.18)]
 		"rock":
-			return Vector2(Color(0.20, 0.21, 0.20), Color(0.55, 0.52, 0.46))
+			return [Color(0.20, 0.21, 0.20), Color(0.55, 0.52, 0.46)]
 		"asphalt":
-			return Vector2(Color(0.10, 0.11, 0.11), Color(0.32, 0.33, 0.31))
+			return [Color(0.10, 0.11, 0.11), Color(0.32, 0.33, 0.31)]
 		_:
-			return Vector2(Color(0.22, 0.17, 0.10), Color(0.58, 0.45, 0.28))
+			return [Color(0.22, 0.17, 0.10), Color(0.58, 0.45, 0.28)]
 
 static func _solid_texture(color: Color) -> Texture2D:
 	var image := Image.create(1, 1, false, Image.FORMAT_RGBA8)
