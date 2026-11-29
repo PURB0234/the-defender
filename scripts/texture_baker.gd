@@ -12,7 +12,7 @@ static func get_or_bake() -> Dictionary:
 		var noise := FastNoiseLite.new()
 		noise.seed = abs(material_name.hash())
 		noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-		noise.frequency = 0.055 if material_name == "grass" or material_name == "asphalt" else 0.085
+		noise.frequency = 0.035 if material_name == "grass" or material_name == "asphalt" else 0.075
 		noise.fractal_octaves = 3
 		noise.fractal_lacunarity = 2.0
 		noise.fractal_gain = 0.52
@@ -47,14 +47,13 @@ static func get_or_bake() -> Dictionary:
 static func _colors(kind: String) -> Array[Color]:
 	match kind:
 		"grass":
-			# Rumput kering/olive seperti medan perang semi-arid.
-			return [Color(0.25, 0.25, 0.14), Color(0.52, 0.48, 0.30)]
+			return [Color(0.16, 0.22, 0.11), Color(0.40, 0.43, 0.25)]
 		"dirt":
-			return [Color(0.25, 0.17, 0.10), Color(0.57, 0.42, 0.26)]
+			return [Color(0.18, 0.12, 0.07), Color(0.44, 0.31, 0.18)]
 		"rock":
-			return [Color(0.27, 0.25, 0.21), Color(0.62, 0.56, 0.43)]
+			return [Color(0.20, 0.21, 0.20), Color(0.55, 0.52, 0.46)]
 		"asphalt":
-			return [Color(0.12, 0.12, 0.11), Color(0.34, 0.33, 0.29)]
+			return [Color(0.10, 0.11, 0.11), Color(0.32, 0.33, 0.31)]
 		_:
 			return [Color(0.22, 0.17, 0.10), Color(0.58, 0.45, 0.28)]
 
