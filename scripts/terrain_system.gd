@@ -25,8 +25,9 @@ func _ready() -> void:
 	_ridge_noise.fractal_lacunarity = 2.0
 	_ridge_noise.fractal_gain = 0.52
 
-func build() -> void:
-	var generated_maps: Dictionary = TextureBaker.get_or_bake()
+func build(generated_maps: Dictionary = {}) -> void:
+	if generated_maps.is_empty():
+		generated_maps = TextureBaker.get_or_bake()
 	_terrain_material = ShaderMaterial.new()
 	_terrain_material.shader = load("res://shaders/terrain.gdshader") as Shader
 	_terrain_material.set_shader_parameter("grass_albedo", generated_maps["grass_albedo"])
