@@ -1,6 +1,6 @@
 # The Last Defender 3D (Godot 4 Project)
 
-Proyek game 3D Bunker Defense FPS bergaya *The Last Defender* / *Beach Head 2000* untuk **PC (Keyboard & Mouse)**, dibangun dengan **Godot 4 (4.2 / 4.3 / 4.4+)**.
+Proyek game 3D Bunker Defense FPS bergaya *The Last Defender* / *Beach Head 2000* untuk **PC (Keyboard & Mouse)**, dibangun dengan **Godot 4.2+ (Forward+)**.
 
 ## Cara Membuka & Menjalankan
 1. Ekstrak file `.zip` ini ke folder mana saja di PC kamu.
@@ -27,11 +27,11 @@ Proyek game 3D Bunker Defense FPS bergaya *The Last Defender* / *Beach Head 2000
 ## Struktur File
 - `scenes/main.tscn` — Scene utama game
 - `scripts/main.gd` — Pengendali wave musuh, koin, HP bunker, dan serangan udara
-- `scripts/player_bunker.gd` — Kamera 360°, sistem 6 senjata, recoil, dan viewmodel 3D
+- `scripts/player_bunker.gd` — Kamera 360°, 7 viewmodel senjata, sway, recoil, reload animation, dan shell ejection
 - `scripts/weapon_data.gd` — Daftar statistik seluruh senjata (mudah diubah-ubah)
-- `scripts/enemy.gd` — AI 4 jenis musuh (Infanteri, Jeep, Tank, Helikopter)
-- `scripts/projectile.gd` — Fisika peluru meriam, mortir, dan rudal *homing*
-- `scripts/environment_builder.gd` — Pangkalan militer 360°, bunker karung pasir, menara, hanggar, dan gunung
+- `scripts/enemy.gd` — AI 6 tipe musuh (Infanteri, Scout, Jeep, Tank, Boss, Helikopter)
+- `scripts/projectile.gd` — Fisika proyektil, model roket bersirip, thruster, dan smoke trail
+- `scripts/environment_builder.gd` — Pangkalan militer, PBR environment, radar, searchlight, dan perimeter wire
 - `scripts/hud.gd` & `scripts/radar.gd` — HUD, menu senjata grid 4 kolom, dan Radar Minimap 360°
 - `scripts/sfx_generator.gd` — Efek suara tembakan & ledakan prosedural
 - `scripts/save_manager.gd` — Save/load koin, statistik, sensitivitas, dan upgrade ke `user://the_last_defender_save.json`
@@ -39,7 +39,9 @@ Proyek game 3D Bunker Defense FPS bergaya *The Last Defender* / *Beach Head 2000
 - `scripts/day_night_manager.gd` — Siklus Day/Dusk/Night dengan perubahan pencahayaan, langit, dan fog
 - `scripts/tactical_data.gd` — Briefing dan rekomendasi senjata berdasarkan tipe ancaman
 - `scripts/asset_loader.gd` — Loader opsional model GLB dan audio eksternal, dengan fallback prosedural
-- `scripts/vfx.gd` — Efek ledakan, tracer peluru, dan asap roket
+- `scripts/vfx.gd` — Ledakan multi-layer, particle, scorch decal FIFO, impact, muzzle flash, dan wreck effects
+- `scripts/pbr_materials.gd` — Material PBR procedural dengan cache dan external texture override
+- `scripts/shell_pool.gd` — Pool selongsong peluru kuningan yang dipakai ulang
 
 ## Tips Pengembangan Lanjutan
 - **Mengganti Model 3D:** Kamu bisa mengimpor file `.glb` atau `.gltf` (dari Kenney, Sketchfab, atau Blender) lalu mengganti fungsi `_build_*_visual()` di `scripts/enemy.gd` dan `_rebuild_weapon_viewmodel()` di `scripts/player_bunker.gd`.
@@ -60,3 +62,18 @@ Proyek game 3D Bunker Defense FPS bergaya *The Last Defender* / *Beach Head 2000
 - Upgrade permanen memiliki 5 level: Bunker Armor (+15 max HP dan pengurangan damage), Weapon Damage (+8% damage per level), dan Reload Speed (-7% waktu reload per level).
 - Progres disimpan lokal pada perangkat pemain. Save berisi koin, high score, wave tertinggi, total kill, sensitivitas mouse, dan level upgrade.
 - Menu TAB sekarang memuat 7 senjata, repair, refill ammo, dan 3 jalur upgrade.
+
+
+## Rendering & Kualitas Grafis
+- Renderer desktop menggunakan **Forward+**, MSAA 3D 4x, directional shadow 4096, dan shadow atlas 4096.
+- WorldEnvironment memakai ACES Filmic, Bloom/Glow, SSAO, Volumetric Fog, dan directional shadow PSSM 4-split.
+- Tekan **ESC** lalu pilih kualitas grafis **Low / Medium / High**. Low mematikan shadow, SSAO, Glow, dan Volumetric Fog; Medium memakai shadow, SSAO, dan Glow; High mengaktifkan seluruh efek.
+- Siklus Day/Dusk/Night menyesuaikan pencahayaan, warna langit, dan kabut.
+
+## PBR Texture Override
+Letakkan tekstur opsional di `res://assets/textures/` dengan pola nama:
+- `<material>_albedo.png`
+- `<material>_roughness.png`
+- `<material>_normal.png`
+
+Material yang tersedia: `terrain`, `sandbag`, `gunmetal`, `tank_armor`, `asphalt`, `concrete`, dan `tinted_glass`. Jika file tekstur tidak ditemukan, generator memakai NoiseTexture2D + FastNoiseLite.
