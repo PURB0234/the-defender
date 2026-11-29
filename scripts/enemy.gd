@@ -39,6 +39,8 @@ var _nav_lights: Array[MeshInstance3D] = []
 var _damage_fx_timer: float = 0.0
 var _leg_l: Node3D
 var _leg_r: Node3D
+var _arm_l: Node3D
+var _arm_r: Node3D
 var _hp_bar_fill: MeshInstance3D
 var _is_dead: bool = false
 
@@ -166,8 +168,14 @@ func _build_infantry_visual() -> void:
 	_add_box(_visual_root, Vector3(0.48, 0.24, 0.48), Vector3(0.0, 2.08, 0.0), helmet_m)
 	_add_box(_visual_root, Vector3(0.14, 0.16, 1.05), Vector3(0.32, 1.28, -0.45), gun_m)
 	_add_box(_visual_root, Vector3(0.52, 0.66, 0.28), Vector3(0.0, 1.28, 0.31), uniform)
-	_add_box(_visual_root, Vector3(0.22, 0.20, 0.58), Vector3(0.23, 1.45, -0.38), uniform)
-	_add_box(_visual_root, Vector3(0.18, 0.18, 0.54), Vector3(-0.23, 1.43, -0.34), uniform)
+	_arm_l = Node3D.new()
+	_arm_l.position = Vector3(-0.38, 1.62, -0.04)
+	_visual_root.add_child(_arm_l)
+	_add_box(_arm_l, Vector3(0.18, 0.18, 0.62), Vector3(0.0, -0.10, -0.24), uniform)
+	_arm_r = Node3D.new()
+	_arm_r.position = Vector3(0.38, 1.62, -0.04)
+	_visual_root.add_child(_arm_r)
+	_add_box(_arm_r, Vector3(0.18, 0.18, 0.62), Vector3(0.0, -0.10, -0.24), uniform)
 
 	_leg_l = Node3D.new()
 	_leg_l.position = Vector3(-0.18, 0.82, 0.0)
@@ -371,6 +379,13 @@ func _update_helicopter(delta: float, flat_dist: float, dir_to_bunker: Vector3) 
 func _fire_at_bunker() -> void:
 	var muzzle := global_position + Vector3(0.0, 1.5, 0.0)
 	var bunker_pos := Vector3(randf_range(-1.8, 1.8), randf_range(0.8, 1.6), randf_range(-1.8, 1.8))
+	if (enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT) and _arm_l and _arm_r:
+		var arm_tween := create_tween()
+		arm_tween.set_parallel(true)
+		arm_tween.tween_property(_arm_l, "rotation:x", -0.12, 0.06)
+		arm_tween.tween_property(_arm_r, "rotation:x", -0.12, 0.06)
+		arm_tween.chain().tween_property(_arm_l, "rotation:x", 0.0, 0.12)
+		arm_tween.tween_property(_arm_r, "rotation:x", 0.0, 0.12)
 	VFX.spawn_enemy_muzzle(get_parent(), muzzle, Color(1.0, 0.30, 0.12))
 	VFX.spawn_tracer(get_parent(), muzzle, bunker_pos, Color(1.0, 0.32, 0.18))
 	attacked_bunker.emit(attack_damage)
