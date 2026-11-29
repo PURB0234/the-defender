@@ -308,6 +308,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_anim_time += delta
 	if enemy_type == EnemyType.HELICOPTER:
+		AssetLoader.rotate_model_components(_visual_root, delta)
 		if _tail_rotor_node:
 			_tail_rotor_node.rotation.z += 32.0 * delta
 		for nav_light in _nav_lights:
