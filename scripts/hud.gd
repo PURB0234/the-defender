@@ -407,6 +407,7 @@ func _build_weapon_grid_menu() -> void:
 		var hotkey := Label.new()
 		hotkey.text = "[%d]" % (idx + 1)
 		hotkey.position = Vector2(7, 4)
+		hotkey.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hotkey.add_theme_font_size_override("font_size", 11)
 		hotkey.add_theme_color_override("font_color", Color(0.82, 1.0, 0.84, 0.9))
 		card.add_child(hotkey)
@@ -429,6 +430,7 @@ func _build_weapon_grid_menu() -> void:
 		weapon_title.offset_right = -5
 		weapon_title.offset_bottom = -18
 		weapon_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		weapon_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		weapon_title.add_theme_font_size_override("font_size", 12)
 		weapon_title.add_theme_color_override("font_color", Color(0.94, 1.0, 0.94))
 		card.add_child(weapon_title)
@@ -439,6 +441,7 @@ func _build_weapon_grid_menu() -> void:
 		weapon_ammo.offset_right = -5
 		weapon_ammo.offset_bottom = -2
 		weapon_ammo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		weapon_ammo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		weapon_ammo.add_theme_font_size_override("font_size", 10)
 		weapon_ammo.add_theme_color_override("font_color", Color(0.72, 0.88, 0.76))
 		card.add_child(weapon_ammo)
