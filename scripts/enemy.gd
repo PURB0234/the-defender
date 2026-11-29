@@ -397,7 +397,10 @@ func _flash_hit_overlay() -> void:
 	_apply_overlay_recursive(_visual_root, overlay)
 	var tween := create_tween()
 	tween.tween_property(overlay, "albedo_color:a", 0.0, 0.075)
-	tween.tween_callback(func(): _clear_overlay_recursive(_visual_root))
+	tween.tween_callback(func():
+		if not _is_dead:
+			_clear_overlay_recursive(_visual_root)
+	)
 
 func _apply_overlay_recursive(node: Node, overlay: Material) -> void:
 	if node is MeshInstance3D:
