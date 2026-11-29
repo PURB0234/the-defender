@@ -32,9 +32,10 @@ static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> 
 	light.shadow_enabled = false
 	root.add_child(light)
 
-	_add_particle_layer(root, 38, 0.72, Color(1.0, 0.32, 0.055, 0.95), 2.0, 9.0, 0.10, 0.24, radius * 0.10, 28.0)
-	_add_particle_layer(root, 32, 3.2, Color(0.18, 0.17, 0.16, 0.58), 1.0, 5.5, 0.12, 0.38, radius * 0.12, 18.0)
-	_add_particle_layer(root, 34, 1.05, Color(1.0, 0.76, 0.28, 1.0), 5.0, 16.0, 0.035, 0.09, radius * 0.08, 42.0)
+	# Kurangi beban ledakan; detail utama tetap dipertahankan pada semua preset.
+	_add_particle_layer(root, 26, 0.72, Color(1.0, 0.32, 0.055, 0.95), 2.0, 9.0, 0.10, 0.24, radius * 0.10, 28.0)
+	_add_particle_layer(root, 22, 3.2, Color(0.18, 0.17, 0.16, 0.58), 1.0, 5.5, 0.12, 0.38, radius * 0.12, 18.0)
+	_add_particle_layer(root, 24, 1.05, Color(1.0, 0.76, 0.28, 1.0), 5.0, 16.0, 0.035, 0.09, radius * 0.08, 42.0)
 
 	var shock := MeshInstance3D.new()
 	var ring := TorusMesh.new()
@@ -289,7 +290,7 @@ static func _add_scorch_decal(parent: Node, pos: Vector3, radius: float) -> void
 		scorch_node = decal
 	# WeakRef prevents the static cache from retaining freed scene nodes.
 	_scorch_nodes.append(weakref(scorch_node))
-	var max_scorches := 12 if GraphicsSettings.current_preset == "MEDIUM" else (25 if GraphicsSettings.current_preset == "LOW" else 40)
+	var max_scorches := 8 if GraphicsSettings.current_preset == "LOW" else (12 if GraphicsSettings.current_preset == "MEDIUM" else 40)
 	# Remove expired references first; their targets may already be freed with the parent scene.
 	for i in range(_scorch_nodes.size() - 1, -1, -1):
 		var scorch_ref: WeakRef = _scorch_nodes[i]
