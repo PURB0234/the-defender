@@ -60,11 +60,17 @@ func _ready() -> void:
 	save_data = SaveManager.load_data()
 	upgrades = save_data.get("upgrades", {}).duplicate(true)
 	_setup_scene()
-	_setup_main_menu()
-	player.controls_enabled = false
-	hud.visible = false
-	get_tree().paused = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if get_tree().has_meta("restart_gameplay"):
+		get_tree().remove_meta("restart_gameplay")
+		is_main_menu_open = false
+		hud.visible = true
+		_start_new_game()
+	else:
+		_setup_main_menu()
+		player.controls_enabled = false
+		hud.visible = false
+		get_tree().paused = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _setup_scene() -> void:
 	# Semua objek gameplay berada di dalam world_node agar otomatis berhenti saat game di-pause (ESC / TAB)
@@ -430,7 +436,8 @@ func _save_progress() -> void:
 		saved_session_kills = total_kills
 
 func _restart_scene() -> void:
-	# Simpan ammo dan progres terakhir sebelum scene dibuat ulang.
+	# Simpan progres lalu lewati Main Menu saat mengulang misi.
 	_save_progress()
+	get_tree().set_meta("restart_gameplay", true)
 	get_tree().paused = false
 	get_tree().reload_current_scene()
