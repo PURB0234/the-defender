@@ -58,7 +58,8 @@ func _terrain_height_at(x: float, z: float) -> float:
 
 func _terrain_normal_at(x: float, z: float) -> Vector3:
 	if is_instance_valid(terrain) and terrain.has_method("get_terrain_normal"):
-		return terrain.call("get_terrain_normal", x, z) as Vector3
+		var normal: Vector3 = terrain.call("get_terrain_normal", x, z)
+		return normal
 	return Vector3.UP
 
 func setup(e_type: int, spawn_pos: Vector3, wave_multiplier: float = 1.0) -> void:
