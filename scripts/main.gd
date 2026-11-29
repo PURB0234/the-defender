@@ -15,6 +15,9 @@ const TacticalData = preload("res://scripts/tactical_data.gd")
 const ShellPoolScript = preload("res://scripts/shell_pool.gd")
 const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
 
+# Batasi musuh aktif agar beban AI, animasi, radar, dan physics tetap terkendali.
+const MAX_ACTIVE_ENEMIES := 48
+
 var world_node: Node3D
 var env_builder: Node3D
 var player: Node3D
@@ -175,11 +178,15 @@ func _process(delta: float) -> void:
 
 	# Spawner gelombang musuh
 	if not enemies_to_spawn.is_empty():
-		spawn_timer -= delta
-		if spawn_timer <= 0.0:
-			var next_type: int = enemies_to_spawn.pop_front()
-			_spawn_enemy(next_type)
-			spawn_timer = maxf(0.45, 1.85 - float(current_wave) * 0.1)
+		if active_enemies >= MAX_ACTIVE_ENEMIES:
+			# Tahan antrean sampai ada musuh yang dikalahkan.
+			spawn_timer = 0.25
+		else:
+			spawn_timer -= delta
+			if spawn_timer <= 0.0:
+				var next_type: int = enemies_to_spawn.pop_front()
+				_spawn_enemy(next_type)
+				spawn_timer = maxf(0.45, 1.85 - float(current_wave) * 0.1)
 	elif active_enemies <= 0:
 		if next_wave_delay <= 0.0:
 			next_wave_delay = 3.2
