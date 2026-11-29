@@ -31,9 +31,9 @@ static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> 
 	light.shadow_enabled = false
 	root.add_child(light)
 
-	_add_particle_layer(root, 38, 0.72, Color(1.0, 0.32, 0.055, 0.95), 2.0, 9.0, 2.6, radius * 0.10, radius * 0.24, 28.0)
-	_add_particle_layer(root, 32, 3.2, Color(0.18, 0.17, 0.16, 0.58), 1.0, 5.5, 1.2, radius * 0.12, radius * 0.38, 18.0)
-	_add_particle_layer(root, 34, 1.05, Color(1.0, 0.76, 0.28, 1.0), 5.0, 16.0, 2.0, 0.035, 0.09, 42.0)
+	_add_particle_layer(root, 38, 0.72, Color(1.0, 0.32, 0.055, 0.95), 2.0, 9.0, 0.10, 0.24, radius * 0.10, 28.0)
+	_add_particle_layer(root, 32, 3.2, Color(0.18, 0.17, 0.16, 0.58), 1.0, 5.5, 0.12, 0.38, radius * 0.12, 18.0)
+	_add_particle_layer(root, 34, 1.05, Color(1.0, 0.76, 0.28, 1.0), 5.0, 16.0, 0.035, 0.09, radius * 0.08, 42.0)
 
 	var shock := MeshInstance3D.new()
 	var ring := TorusMesh.new()
@@ -92,10 +92,10 @@ static func spawn_tracer(parent: Node, from_pos: Vector3, to_pos: Vector3, color
 
 static func spawn_impact(parent: Node, pos: Vector3, normal: Vector3, armored: bool = false) -> void:
 	var root := Node3D.new()
-	root.global_position = pos
 	parent.add_child(root)
+	root.global_position = pos
 	var tint := Color(1.0, 0.72, 0.25, 1.0) if armored else Color(0.56, 0.48, 0.34, 0.85)
-	_add_particle_layer(root, 12 if armored else 9, 0.55, tint, 1.5, 6.0, 1.5, 0.035, 0.08, 24.0)
+	_add_particle_layer(root, 12 if armored else 9, 0.55, tint, 1.5, 6.0, 0.035, 0.08, 0.12, 24.0)
 	if armored:
 		var spark_light := OmniLight3D.new()
 		spark_light.light_color = Color(1.0, 0.54, 0.18)
@@ -108,14 +108,14 @@ static func spawn_smoke_puff(parent: Node, pos: Vector3) -> void:
 	var root := Node3D.new()
 	root.position = pos
 	parent.add_child(root)
-	_add_particle_layer(root, 8, 0.8, Color(0.68, 0.69, 0.66, 0.42), 0.5, 2.4, 0.8, 0.12, 0.26, 8.0)
+	_add_particle_layer(root, 8, 0.8, Color(0.68, 0.69, 0.66, 0.42), 0.5, 2.4, 0.12, 0.26, 0.08, 8.0)
 	_free_after(root, 1.1)
 
 static func spawn_muzzle_smoke(parent: Node, pos: Vector3) -> void:
 	var root := Node3D.new()
 	root.position = pos
 	parent.add_child(root)
-	_add_particle_layer(root, 5, 0.55, Color(0.55, 0.57, 0.54, 0.34), 0.25, 1.2, 0.5, 0.06, 0.13, 12.0)
+	_add_particle_layer(root, 5, 0.55, Color(0.55, 0.57, 0.54, 0.34), 0.25, 1.2, 0.06, 0.13, 0.04, 12.0)
 	_free_after(root, 0.8)
 
 static func _add_particle_layer(parent: Node3D, count: int, life: float, tint: Color, velocity_min: float, velocity_max: float, scale_min: float, scale_max: float, sphere_radius: float, spread_degrees: float) -> void:
@@ -165,8 +165,8 @@ static func _add_scorch_decal(parent: Node, pos: Vector3, radius: float) -> void
 	decal.size = Vector3(radius * 2.0, 3.0, radius * 2.0)
 	decal.texture_albedo = _scorch_texture
 	decal.modulate = Color(0.6, 0.58, 0.54, 0.82)
-	decal.global_position = pos + Vector3(0.0, 1.2, 0.0)
 	parent.add_child(decal)
+	decal.global_position = pos + Vector3(0.0, 1.2, 0.0)
 	_scorch_decals.append(decal)
 	while _scorch_decals.size() > 25:
 		var old: Decal = _scorch_decals.pop_front()
