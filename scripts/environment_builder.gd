@@ -2,7 +2,7 @@ extends Node3D
 
 const PBRMaterials = preload("res://scripts/pbr_materials.gd")
 
-var graphics_quality: String = "High"
+var graphics_quality: String = "HIGH"
 var _searchlight_pivots: Array[Node3D] = []
 var _radar_pivot: Node3D
 var _is_night: bool = false
@@ -89,7 +89,7 @@ func apply_graphics_quality(level: String) -> void:
 		"medium":
 			env.glow_enabled = true
 			env.glow_bloom = 0.18
-			env.ssao_enabled = true
+			env.ssao_enabled = false
 			env.volumetric_fog_enabled = false
 			env.fog_density = 0.0035
 			if sun:
@@ -117,6 +117,8 @@ func _build_ambient_dust() -> void:
 	var dust := GPUParticles3D.new()
 	dust.name = "AmbientBattlefieldDust"
 	dust.amount = 34
+	dust.set_meta("base_amount", 34)
+	dust.add_to_group("performance_particles")
 	dust.lifetime = 6.0
 	dust.emitting = true
 	dust.position = Vector3(0.0, 2.0, 0.0)
