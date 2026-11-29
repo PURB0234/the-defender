@@ -303,6 +303,7 @@ func _build_military_base_props() -> void:
 	var crate_mat := _make_mat(Color(0.32, 0.37, 0.24), 0.85)
 	for crate_index in range(crate_positions.size()):
 		var pos := crate_positions[crate_index]
+		pos.y = _get_ground_height(pos.x, pos.z)
 		var crate_asset := "supply_crate" if crate_index % 2 == 1 else "crate"
 		if _try_add_prop(crate_asset, pos, randf_range(0.0, TAU), 1.0):
 			continue
@@ -323,7 +324,8 @@ func _build_military_base_props() -> void:
 		Vector3(-48.0, 0.0, -34.0)
 	]
 	for barrel_pos in barrel_positions:
-		if _try_add_prop("explosive_barrel", barrel_pos, randf_range(0.0, TAU), 1.0):
+		var grounded_pos := Vector3(barrel_pos.x, _get_ground_height(barrel_pos.x, barrel_pos.z), barrel_pos.z)
+		if _try_add_prop("explosive_barrel", grounded_pos, randf_range(0.0, TAU), 1.0):
 			continue
 		var barrel := MeshInstance3D.new()
 		var barrel_mesh := CylinderMesh.new()
@@ -332,7 +334,7 @@ func _build_military_base_props() -> void:
 		barrel_mesh.height = 1.35
 		barrel.mesh = barrel_mesh
 		barrel.material_override = _make_mat(Color(0.42, 0.24, 0.12), 0.78)
-		barrel.position = barrel_pos + Vector3(0.0, 0.68, 0.0)
+		barrel.position = grounded_pos + Vector3(0.0, 0.68, 0.0)
 		add_child(barrel)
 
 
@@ -441,6 +443,7 @@ func _add_scatter_multimesh(node_name: String, mesh: Mesh, material: Material, t
 	add_child(instance)
 
 func _create_watchtower(pos: Vector3) -> void:
+	pos.y = _get_ground_height(pos.x, pos.z)
 	if _try_add_prop("watchtower", pos, 0.0, 1.0):
 		return
 	var tower := Node3D.new()
@@ -519,7 +522,7 @@ func _create_perimeter_wire() -> void:
 func _create_radar_dish() -> void:
 	var base := Node3D.new()
 	base.name = "RadarAntenna"
-	base.position = Vector3(-12.0, 0.0, -12.0)
+	base.position = Vector3(-12.0, _get_ground_height(-12.0, -12.0), -12.0)
 	add_child(base)
 	var pole := MeshInstance3D.new()
 	var pole_mesh := CylinderMesh.new()
@@ -552,6 +555,7 @@ func _create_radar_dish() -> void:
 	_radar_pivot.add_child(dish)
 
 func _create_hangar(pos: Vector3, yaw: float) -> void:
+	pos.y = _get_ground_height(pos.x, pos.z)
 	if _try_add_prop("hangar", pos, yaw, 1.0):
 		return
 	var hangar := Node3D.new()
@@ -636,6 +640,11 @@ func _try_add_prop(asset_id: String, pos: Vector3, yaw: float = 0.0, model_scale
 	holder.queue_free()
 	return false
 
+
+func _get_ground_height(x: float, z: float) -> float:
+	if terrain != null and terrain.has_method("get_terrain_height"):
+		return float(terrain.call("get_terrain_height", x, z))
+	return 0.0
 
 func _make_mat(color: Color, roughness: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
