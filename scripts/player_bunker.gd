@@ -45,6 +45,7 @@ var _shake_strength: float = 0.0
 var _muzzle_flash_timer: float = 0.0
 var _minigun_barrel: Node3D = null
 var _minigun_glow: StandardMaterial3D = null
+var _minigun_heat: float = 0.0
 var _dynamic_spread: float = 0.0
 var _sway_target: Vector2 = Vector2.ZERO
 var _sway_offset: Vector2 = Vector2.ZERO
@@ -81,10 +82,9 @@ func _ready() -> void:
 	muzzle_point.add_child(muzzle_light)
 
 	muzzle_flash = MeshInstance3D.new()
-	var sp := SphereMesh.new()
-	sp.radius = 0.16
-	sp.height = 0.32
-	muzzle_flash.mesh = sp
+	var flash_mesh := BoxMesh.new()
+	flash_mesh.size = Vector3(0.09, 0.09, 0.56)
+	muzzle_flash.mesh = flash_mesh
 	var fmat := StandardMaterial3D.new()
 	fmat.albedo_color = Color(1.0, 0.85, 0.3)
 	fmat.emission_enabled = true
@@ -94,6 +94,14 @@ func _ready() -> void:
 	muzzle_flash.material_override = fmat
 	muzzle_flash.visible = false
 	muzzle_point.add_child(muzzle_flash)
+	for axis in [Vector3(0.0, 0.0, PI * 0.5), Vector3(PI * 0.5, 0.0, 0.0)]:
+		var flare_spoke := MeshInstance3D.new()
+		var spoke_mesh := BoxMesh.new()
+		spoke_mesh.size = Vector3(0.07, 0.07, 0.50)
+		flare_spoke.mesh = spoke_mesh
+		flare_spoke.rotation = axis
+		flare_spoke.material_override = fmat
+		muzzle_flash.add_child(flare_spoke)
 
 	select_weapon(0)
 
@@ -281,6 +289,8 @@ func _try_fire() -> void:
 
 	if sfx:
 		sfx.play(w["sfx"], -5.0, 0.09)
+	if world_root and float(w["fire_rate"]) <= 0.12 and randf() < 0.22:
+		VFX.spawn_muzzle_smoke(world_root, muzzle_point.global_position)
 
 	match w["fire_type"]:
 		WeaponData.FireType.HITSCAN:
