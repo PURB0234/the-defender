@@ -51,15 +51,19 @@ func _process(delta: float) -> void:
 			continue
 		var shell := _shells[i]
 		_lifetimes[i] -= delta
-		_velocities[i].y -= 9.8 * delta
-		shell.global_position += _velocities[i] * delta
+		var velocity: Vector3 = _velocities[i]
+		velocity.y -= 9.8 * delta
+		_velocities[i] = velocity
+		shell.global_position += velocity * delta
 		shell.rotation += _rotations[i] * delta
 		if shell.global_position.y <= 0.06:
 			shell.global_position.y = 0.06
 			if not _bounced[i]:
-				_velocities[i].y = absf(_velocities[i].y) * 0.28
-				_velocities[i].x *= 0.48
-				_velocities[i].z *= 0.48
+				velocity = _velocities[i]
+				velocity.y = absf(velocity.y) * 0.28
+				velocity.x *= 0.48
+				velocity.z *= 0.48
+				_velocities[i] = velocity
 				_bounced[i] = true
 			else:
 				_velocities[i] = Vector3.ZERO
