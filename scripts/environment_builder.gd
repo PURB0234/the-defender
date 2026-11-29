@@ -3,6 +3,7 @@ extends Node3D
 const PBRMaterials = preload("res://scripts/pbr_materials.gd")
 const AssetLoader = preload("res://scripts/asset_loader.gd")
 const TerrainSystemScript = preload("res://scripts/terrain_system.gd")
+const TextureBaker = preload("res://scripts/texture_baker.gd")
 
 var graphics_quality: String = "HIGH"
 var _searchlight_pivots: Array[Node3D] = []
@@ -11,6 +12,7 @@ var _is_night: bool = false
 var _quality_allows_searchlights: bool = true
 var terrain: Node3D
 var _sky_material: ShaderMaterial
+var _pbr_maps: Dictionary = {}
 
 # Membangun arena pangkalan militer 360 derajat (bunker karung pasir, jalan aspal,
 # menara pengawas, hanggar pesawat, barikade, dan cincin pegunungan) secara prosedural.
@@ -154,10 +156,11 @@ func _build_ambient_dust() -> void:
 
 func _build_ground_and_runway() -> void:
 	# Heightmap 460 m dengan collision mesh menggantikan plane datar dan box collider.
+	_pbr_maps = TextureBaker.get_or_bake()
 	terrain = TerrainSystemScript.new()
 	terrain.name = "TerrainSystem"
 	add_child(terrain)
-	terrain.build()
+	terrain.build(_pbr_maps)
 
 	# Jalan mengikuti koridor datar yang sudah disediakan heightmap.
 	var road_mat := PBRMaterials.get_material("asphalt", Color(0.8, 0.82, 0.8))
@@ -194,8 +197,16 @@ func _build_sandbag_bunker() -> void:
 	bunker.name = "SandbagBunker"
 	add_child(bunker)
 
-	var bag_mat_a := PBRMaterials.get_material("sandbag", Color(0.88, 0.80, 0.63))
-	var bag_mat_b := PBRMaterials.get_material("sandbag", Color(0.76, 0.68, 0.52))
+	var burlap_material := StandardMaterial3D.new()
+	burlap_material.albedo_texture = _pbr_maps.get("burlap_albedo") as Texture2D
+	burlap_material.normal_enabled = true
+	burlap_material.normal_texture = _pbr_maps.get("burlap_normal") as Texture2D
+	burlap_material.roughness_texture = _pbr_maps.get("burlap_roughness") as Texture2D
+	burlap_material.roughness = 0.95
+	var bag_mat_a := burlap_material.duplicate() as StandardMaterial3D
+	bag_mat_a.albedo_color = Color(0.95, 0.87, 0.70)
+	var bag_mat_b := burlap_material.duplicate() as StandardMaterial3D
+	bag_mat_b.albedo_color = Color(0.80, 0.72, 0.56)
 	var bag_mesh := _create_sandbag_mesh()
 
 	var radius := 2.95
