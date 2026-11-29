@@ -18,6 +18,7 @@ func _process(delta: float) -> void:
 
 func build_arena() -> void:
 	_build_lighting_and_sky()
+	_build_ambient_dust()
 	_build_ground_and_runway()
 	_build_sandbag_bunker()
 	_build_military_base_props()
@@ -98,6 +99,36 @@ func apply_graphics_quality(level: String) -> void:
 			if sun:
 				sun.shadow_enabled = true
 
+func _build_ambient_dust() -> void:
+	var dust := GPUParticles3D.new()
+	dust.name = "AmbientBattlefieldDust"
+	dust.amount = 34
+	dust.lifetime = 6.0
+	dust.emitting = true
+	dust.position = Vector3(0.0, 2.0, 0.0)
+	var process := ParticleProcessMaterial.new()
+	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	process.emission_box_extents = Vector3(22.0, 5.0, 22.0)
+	process.direction = Vector3(0.2, 0.45, 0.1)
+	process.spread = 55.0
+	process.initial_velocity_min = 0.05
+	process.initial_velocity_max = 0.32
+	process.gravity = Vector3(0.0, -0.08, 0.0)
+	process.scale_min = 0.018
+	process.scale_max = 0.045
+	process.color = Color(0.72, 0.68, 0.56, 0.28)
+	dust.process_material = process
+	var particle_mesh := SphereMesh.new()
+	particle_mesh.radius = 0.10
+	particle_mesh.height = 0.20
+	var particle_mat := StandardMaterial3D.new()
+	particle_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	particle_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	particle_mat.albedo_color = Color(0.72, 0.68, 0.56, 0.24)
+	particle_mesh.material = particle_mat
+	dust.draw_pass_1 = particle_mesh
+	add_child(dust)
+
 func _build_ground_and_runway() -> void:
 	# Tanah utama + collision (Layer 1)
 	var ground_body := StaticBody3D.new()
@@ -174,7 +205,7 @@ func _build_sandbag_bunker() -> void:
 			bag.mesh = bag_mesh
 			bag.material_override = bag_mat_a if ((i + row) % 2 == 0) else bag_mat_b
 			bag.position = Vector3(cos(ang) * radius, 0.22 + float(row) * 0.38, sin(ang) * radius)
-			bag.rotation.y = -ang + PI * 0.5
+			bag.rotation = Vector3(PI * 0.5, -ang + PI * 0.5, 0.0)
 			bunker.add_child(bag)
 
 	# Lantai beton bunker
