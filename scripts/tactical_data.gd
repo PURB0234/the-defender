@@ -19,5 +19,7 @@ static func get_recommendation(enemy_type: int) -> String:
 		3:
 			return "MISSILE / CANNON"
 		4:
+			return "LMG / SHOTGUN"
+		5:
 			return "CANNON / MORTAR / PDA"
 	return "Pilih senjata sesuai ancaman."
