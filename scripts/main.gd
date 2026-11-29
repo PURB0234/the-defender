@@ -14,6 +14,7 @@ const DayNightScript = preload("res://scripts/day_night_manager.gd")
 const TacticalData = preload("res://scripts/tactical_data.gd")
 const ShellPoolScript = preload("res://scripts/shell_pool.gd")
 const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
+const MainMenuScript = preload("res://scripts/main_menu.gd")
 
 # Batasi musuh aktif agar beban AI, animasi, radar, dan physics tetap terkendali.
 const MAX_ACTIVE_ENEMIES := 48
@@ -22,6 +23,7 @@ var world_node: Node3D
 var env_builder: Node3D
 var player: Node3D
 var hud: CanvasLayer
+var main_menu: CanvasLayer
 var sfx: Node
 var day_night: Node
 var shell_pool: Node3D
@@ -44,6 +46,7 @@ var active_enemies: int = 0
 var spawn_timer: float = 0.0
 var next_wave_delay: float = 0.0
 
+var is_main_menu_open: bool = true
 var is_weapon_menu_open: bool = false
 var is_paused: bool = false
 var is_game_over: bool = false
@@ -57,7 +60,11 @@ func _ready() -> void:
 	save_data = SaveManager.load_data()
 	upgrades = save_data.get("upgrades", {}).duplicate(true)
 	_setup_scene()
-	_start_new_game()
+	_setup_main_menu()
+	player.controls_enabled = false
+	hud.visible = false
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _setup_scene() -> void:
 	# Semua objek gameplay berada di dalam world_node agar otomatis berhenti saat game di-pause (ESC / TAB)
@@ -111,6 +118,21 @@ func _setup_scene() -> void:
 	hud.restart_requested.connect(_restart_scene)
 	hud.resume_requested.connect(_toggle_pause)
 
+func _setup_main_menu() -> void:
+	main_menu = MainMenuScript.new()
+	add_child(main_menu)
+	main_menu.setup(str(save_data.get("graphics_quality", "HIGH")))
+	main_menu.start_requested.connect(_on_start_game_requested)
+	main_menu.graphics_quality_requested.connect(_on_graphics_quality_requested)
+	main_menu.quit_requested.connect(func(): get_tree().quit())
+
+func _on_start_game_requested() -> void:
+	is_main_menu_open = false
+	main_menu.visible = false
+	hud.visible = true
+	get_tree().paused = false
+	_start_new_game()
+
 func _start_new_game() -> void:
 	max_bunker_hp = 100.0 + float(UpgradeManager.get_level(upgrades, "bunker_armor")) * 15.0
 	bunker_hp = max_bunker_hp
@@ -123,6 +145,7 @@ func _start_new_game() -> void:
 	current_wave = 0
 	is_game_over = false
 	is_paused = false
+	player.controls_enabled = true
 	is_weapon_menu_open = false
 	get_tree().paused = false
 
@@ -140,7 +163,7 @@ func _start_new_game() -> void:
 	_start_next_wave()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if is_game_over:
+	if is_main_menu_open or is_game_over:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
@@ -158,7 +181,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _process(delta: float) -> void:
-	if is_game_over or is_paused or is_weapon_menu_open:
+	if is_main_menu_open or is_game_over or is_paused or is_weapon_menu_open:
 		return
 
 	elapsed_time += delta
