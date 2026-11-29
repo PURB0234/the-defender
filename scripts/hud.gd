@@ -264,7 +264,7 @@ func _build_weapon_grid_menu() -> void:
 	grid.add_theme_constant_override("v_separation", 10)
 	vbox.add_child(grid)
 
-	# 6 Slot Senjata
+	# 7 Slot Senjata
 	for i in range(7):
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(148, 96)
@@ -276,7 +276,7 @@ func _build_weapon_grid_menu() -> void:
 		grid.add_child(btn)
 		weapon_menu_buttons.append(btn)
 
-	# Slot 7: Perbaiki Bunker (+35 HP)
+	# Slot 8: Perbaiki Bunker (+35 HP)
 	var repair_btn := Button.new()
 	repair_btn.custom_minimum_size = Vector2(148, 96)
 	repair_btn.text = "REPAIR BUNKER
@@ -310,10 +310,11 @@ Senjata Aktif
 	upgrade_row.add_theme_constant_override("separation", 8)
 	vbox.add_child(upgrade_row)
 	for upgrade_id in ["bunker_armor", "weapon_damage", "reload_speed"]:
+		var upgrade_key := str(upgrade_id)
 		var upgrade_btn := Button.new()
 		upgrade_btn.custom_minimum_size = Vector2(220, 44)
 		upgrade_btn.add_theme_font_size_override("font_size", 12)
-		upgrade_btn.pressed.connect(func(): upgrade_requested.emit(upgrade_id))
+		upgrade_btn.pressed.connect(func(): upgrade_requested.emit(upgrade_key))
 		upgrade_row.add_child(upgrade_btn)
 		upgrade_buttons.append(upgrade_btn)
 
