@@ -2,12 +2,15 @@ extends Node3D
 
 const PBRMaterials = preload("res://scripts/pbr_materials.gd")
 const AssetLoader = preload("res://scripts/asset_loader.gd")
+const TerrainSystemScript = preload("res://scripts/terrain_system.gd")
 
 var graphics_quality: String = "HIGH"
 var _searchlight_pivots: Array[Node3D] = []
 var _radar_pivot: Node3D
 var _is_night: bool = false
 var _quality_allows_searchlights: bool = true
+var terrain: Node3D
+var _sky_material: ShaderMaterial
 
 # Membangun arena pangkalan militer 360 derajat (bunker karung pasir, jalan aspal,
 # menara pengawas, hanggar pesawat, barikade, dan cincin pegunungan) secara prosedural.
@@ -25,19 +28,17 @@ func build_arena() -> void:
 	_build_ground_and_runway()
 	_build_sandbag_bunker()
 	_build_military_base_props()
-	_build_mountains_ring()
+
 
 func _build_lighting_and_sky() -> void:
 	var world_env := WorldEnvironment.new()
 	world_env.name = "WorldEnvironment"
 	var env := Environment.new()
 	var sky := Sky.new()
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.22, 0.44, 0.72)
-	sky_mat.sky_horizon_color = Color(0.68, 0.78, 0.87)
-	sky_mat.ground_bottom_color = Color(0.24, 0.25, 0.19)
-	sky_mat.ground_horizon_color = Color(0.56, 0.60, 0.52)
-	sky.sky_material = sky_mat
+	_sky_material = ShaderMaterial.new()
+	_sky_material.shader = load("res://shaders/realistic_sky.gdshader") as Shader
+	_sky_material.set_shader_parameter("day_factor", 1.0)
+	sky.sky_material = _sky_material
 
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
@@ -46,6 +47,7 @@ func _build_lighting_and_sky() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.68, 0.75, 0.82)
 	env.fog_density = 0.0042
+	env.fog_aerial_perspective = true
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.glow_enabled = true
 	env.glow_bloom = 0.25
@@ -106,7 +108,13 @@ func apply_graphics_quality(level: String) -> void:
 
 func set_night_lighting(enabled: bool) -> void:
 	_is_night = enabled
+	if _sky_material != null:
+		_sky_material.set_shader_parameter("day_factor", 0.0 if enabled else 1.0)
 	_refresh_searchlights()
+
+func set_sky_day_factor(value: float) -> void:
+	if _sky_material != null:
+		_sky_material.set_shader_parameter("day_factor", clampf(value, 0.0, 1.0))
 
 func _refresh_searchlights() -> void:
 	for pivot in _searchlight_pivots:
@@ -147,55 +155,39 @@ func _build_ambient_dust() -> void:
 	add_child(dust)
 
 func _build_ground_and_runway() -> void:
-	# Tanah utama + collision (Layer 1)
-	var ground_body := StaticBody3D.new()
-	ground_body.name = "Ground"
-	ground_body.collision_layer = 1
-	ground_body.collision_mask = 0
-	add_child(ground_body)
+	# Heightmap 460 m dengan collision mesh menggantikan plane datar dan box collider.
+	terrain = TerrainSystemScript.new()
+	terrain.name = "TerrainSystem"
+	add_child(terrain)
+	terrain.build()
 
-	var col := CollisionShape3D.new()
-	var box_shape := BoxShape3D.new()
-	box_shape.size = Vector3(420.0, 2.0, 420.0)
-	col.shape = box_shape
-	col.position = Vector3(0.0, -1.0, 0.0)
-	ground_body.add_child(col)
-
-	var ground_mesh := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(420.0, 420.0)
-	ground_mesh.mesh = plane
-	ground_mesh.material_override = PBRMaterials.get_material("terrain", Color(0.78, 0.76, 0.62))
-	ground_body.add_child(ground_mesh)
-
-	# Jalan aspal pangkalan (melintang di depan bunker)
+	# Jalan mengikuti koridor datar yang sudah disediakan heightmap.
 	var road_mat := PBRMaterials.get_material("asphalt", Color(0.8, 0.82, 0.8))
-	var line_mat := _make_mat(Color(0.85, 0.82, 0.62), 0.8)
-
+	var line_mat := _make_mat(Color(0.72, 0.69, 0.55), 0.88)
 	var road1 := MeshInstance3D.new()
 	var r1_mesh := BoxMesh.new()
-	r1_mesh.size = Vector3(14.0, 0.06, 260.0)
+	r1_mesh.size = Vector3(14.0, 0.045, 260.0)
 	road1.mesh = r1_mesh
 	road1.material_override = road_mat
-	road1.position = Vector3(-28.0, 0.02, 0.0)
+	road1.position = Vector3(-28.0, 0.015, 0.0)
 	add_child(road1)
 
 	var road2 := MeshInstance3D.new()
 	var r2_mesh := BoxMesh.new()
-	r2_mesh.size = Vector3(260.0, 0.06, 14.0)
+	r2_mesh.size = Vector3(260.0, 0.045, 14.0)
 	road2.mesh = r2_mesh
 	road2.material_override = road_mat
-	road2.position = Vector3(0.0, 0.02, -46.0)
+	road2.position = Vector3(0.0, 0.015, -46.0)
 	add_child(road2)
 
-	# Marka jalan putus-putus
+	# Marka jalan dibuat tipis agar tidak tampak seperti balok tebal.
 	for i in range(-10, 11):
 		var dash := MeshInstance3D.new()
 		var dm := BoxMesh.new()
-		dm.size = Vector3(0.5, 0.08, 4.5)
+		dm.size = Vector3(0.16, 0.012, 4.5)
 		dash.mesh = dm
 		dash.material_override = line_mat
-		dash.position = Vector3(-28.0, 0.03, float(i) * 11.0)
+		dash.position = Vector3(-28.0, 0.043, float(i) * 11.0)
 		add_child(dash)
 
 func _build_sandbag_bunker() -> void:
@@ -453,100 +445,6 @@ func _try_add_prop(asset_id: String, pos: Vector3, yaw: float = 0.0, model_scale
 	holder.queue_free()
 	return false
 
-func _build_mountains_ring() -> void:
-	# Pegunungan latar dibuat dari mesh berfaset tidak beraturan, bukan cone
-	# sederhana. Mesh ini hanya dekorasi jauh sehingga collision arena tetap datar.
-	var mountain_material := StandardMaterial3D.new()
-	mountain_material.vertex_color_use_as_albedo = true
-	mountain_material.roughness = 0.96
-	var count := 24
-	for i in range(count):
-		var ang := float(i) / float(count) * TAU
-		var dist := randf_range(142.0, 168.0)
-		var height := randf_range(32.0, 62.0)
-		var radius := randf_range(24.0, 40.0)
-		var mountain := MeshInstance3D.new()
-		mountain.name = "DistantMountain_%02d" % i
-		mountain.mesh = _create_mountain_mesh(radius, height, randi())
-		mountain.material_override = mountain_material
-		mountain.position = Vector3(cos(ang) * dist, 0.0, sin(ang) * dist)
-		mountain.rotation.y = randf_range(0.0, TAU)
-		add_child(mountain)
-
-		# Puncak tambahan di sebagian gunung membentuk siluet pegunungan bertingkat.
-		if i % 3 == 0:
-			var secondary := MeshInstance3D.new()
-			secondary.name = "MountainPeak_%02d" % i
-			var secondary_radius := radius * randf_range(0.48, 0.68)
-			secondary.mesh = _create_mountain_mesh(secondary_radius, height * randf_range(0.55, 0.78), randi())
-			secondary.material_override = mountain_material
-			secondary.position = mountain.position + Vector3(
-				randf_range(-radius * 0.48, radius * 0.48),
-				0.0,
-				randf_range(-radius * 0.48, radius * 0.48)
-			)
-			secondary.rotation.y = randf_range(0.0, TAU)
-			add_child(secondary)
-
-func _create_mountain_mesh(radius: float, height: float, seed_value: int) -> ArrayMesh:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
-	var segments := 11
-	var ring_count := 4
-	var ring_vertices: Array[PackedVector3Array] = []
-	var ring_heights := [0.0, 0.16, 0.43, 0.76]
-	var ring_radii := [1.0, 0.84, 0.59, 0.31]
-
-	for ring in range(ring_count):
-		var vertices := PackedVector3Array()
-		for segment in range(segments):
-			var angle := float(segment) / float(segments) * TAU
-			var variation := rng.randf_range(0.82, 1.18)
-			var local_radius: float = radius * ring_radii[ring] * variation
-			var local_height: float = height * ring_heights[ring] + rng.randf_range(-height * 0.035, height * 0.035)
-			vertices.append(Vector3(cos(angle) * local_radius, maxf(0.0, local_height), sin(angle) * local_radius))
-		ring_vertices.append(vertices)
-
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	surface.set_smooth_group(-1)
-	for ring in range(ring_count - 1):
-		for segment in range(segments):
-			var next_segment := (segment + 1) % segments
-			var a: Vector3 = ring_vertices[ring][segment]
-			var b: Vector3 = ring_vertices[ring][next_segment]
-			var c: Vector3 = ring_vertices[ring + 1][segment]
-			var d: Vector3 = ring_vertices[ring + 1][next_segment]
-			var average_height := (a.y + b.y + c.y + d.y) * 0.25 / maxf(height, 0.001)
-			var facet_color := _mountain_facet_color(average_height, rng.randf())
-			_add_mountain_triangle(surface, a, c, b, facet_color)
-			_add_mountain_triangle(surface, b, c, d, facet_color)
-
-	var peak := Vector3(rng.randf_range(-radius * 0.12, radius * 0.12), height, rng.randf_range(-radius * 0.12, radius * 0.12))
-	for segment in range(segments):
-		var next_segment := (segment + 1) % segments
-		var a: Vector3 = ring_vertices[ring_count - 1][segment]
-		var b: Vector3 = ring_vertices[ring_count - 1][next_segment]
-		var facet_color := _mountain_facet_color(0.84, rng.randf())
-		_add_mountain_triangle(surface, a, peak, b, facet_color)
-
-	surface.generate_normals()
-	var mesh := surface.commit()
-	return mesh
-
-func _add_mountain_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
-	surface.set_color(color)
-	surface.add_vertex(a)
-	surface.set_color(color)
-	surface.add_vertex(b)
-	surface.set_color(color)
-	surface.add_vertex(c)
-
-func _mountain_facet_color(height_ratio: float, variation: float) -> Color:
-	var base := Color(0.25, 0.30, 0.25).lerp(Color(0.48, 0.47, 0.39), clampf(height_ratio, 0.0, 1.0))
-	if height_ratio > 0.72:
-		base = base.lerp(Color(0.67, 0.67, 0.61), clampf((height_ratio - 0.72) * 1.8, 0.0, 0.55))
-	return base * lerpf(0.82, 1.12, variation)
 
 func _make_mat(color: Color, roughness: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
