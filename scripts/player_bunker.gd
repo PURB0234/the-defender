@@ -26,6 +26,7 @@ var muzzle_flash: MeshInstance3D
 var weapons: Array[Dictionary] = []
 var current_index: int = 0
 var sfx: Node = null
+var shell_pool: Node = null
 var world_root: Node3D = null
 
 var yaw_rad: float = 0.0
@@ -43,6 +44,11 @@ var _recoil_offset: float = 0.0
 var _shake_strength: float = 0.0
 var _muzzle_flash_timer: float = 0.0
 var _minigun_barrel: Node3D = null
+var _minigun_glow: StandardMaterial3D = null
+var _dynamic_spread: float = 0.0
+var _sway_target: Vector2 = Vector2.ZERO
+var _sway_offset: Vector2 = Vector2.ZERO
+var _breathing_time: float = 0.0
 
 func _ready() -> void:
 	position = Vector3(0.0, 1.85, 0.0)
@@ -98,6 +104,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sens := mouse_sensitivity * (0.45 if is_zoomed else 1.0)
 		yaw_rad -= event.relative.x * sens
+		_sway_target.x = clampf(-event.relative.x * 0.00065, -0.09, 0.09)
+		_sway_target.y = clampf(event.relative.y * 0.0005, -0.06, 0.06)
 		pitch_rad = clampf(pitch_rad - event.relative.y * sens, deg_to_rad(-22.0), deg_to_rad(68.0))
 		yaw_pivot.rotation.y = yaw_rad
 		pitch_pivot.rotation.x = pitch_rad
@@ -126,6 +134,14 @@ func _physics_process(delta: float) -> void:
 	# Zoom FOV halus
 	var target_fov := 32.0 if is_zoomed else 72.0
 	camera.fov = lerpf(camera.fov, target_fov, delta * 12.0)
+
+	# Weapon sway elastis, breathing idle, dan recovery crosshair
+	_breathing_time += delta
+	_sway_offset = _sway_offset.lerp(_sway_target, delta * 7.0)
+	_sway_target = _sway_target.lerp(Vector2.ZERO, delta * 3.0)
+	_dynamic_spread = lerpf(_dynamic_spread, 0.0, delta * 3.8)
+	weapon_mount.position.x = 0.42 + _sway_offset.x + sin(_breathing_time * 1.4) * 0.006
+	weapon_mount.position.y = -0.34 + _sway_offset.y + cos(_breathing_time * 1.4) * 0.005
 
 	# Efek recoil kembali ke posisi normal
 	_recoil_offset = lerpf(_recoil_offset, 0.0, delta * 14.0)
@@ -173,6 +189,10 @@ func _physics_process(delta: float) -> void:
 	if firing:
 		if _minigun_barrel and weapons[current_index]["id"] == "minigun":
 			_minigun_barrel.rotation.z += 28.0 * delta
+			if _minigun_glow:
+				var heat := clampf(_fire_cooldown / maxf(float(weapons[current_index]["fire_rate"]), 0.01), 0.0, 1.0)
+				_minigun_glow.emission = Color(1.0, 0.12 + heat * 0.28, 0.015)
+				_minigun_glow.emission_energy_multiplier = 1.5 + heat * 4.5
 		if _fire_cooldown <= 0.0 and not is_reloading:
 			_try_fire()
 
@@ -240,6 +260,10 @@ func _try_fire() -> void:
 	w["ammo_in_mag"] -= 1
 	_fire_cooldown = w["fire_rate"]
 	_recoil_offset = minf(_recoil_offset + w["recoil"], 0.14)
+	_dynamic_spread = minf(_dynamic_spread + float(w["spread"]) * 150.0 + float(w["recoil"]) * 32.0, 28.0)
+	if shell_pool and (w["id"] == "lmg" or w["id"] == "minigun" or w["id"] == "cannon"):
+		var eject_pos := weapon_mount.global_position + camera.global_transform.basis.x * 0.22 + camera.global_transform.basis.y * 0.04
+		shell_pool.eject(eject_pos, camera.global_transform.basis.x, w["id"] == "cannon")
 	_shake_strength = maxf(_shake_strength, w["recoil"] * 1.4)
 	ammo_changed.emit(w)
 
@@ -288,6 +312,8 @@ func _fire_hitscan(w: Dictionary) -> void:
 			continue
 		tracer_end = result.position
 		var col = result.collider
+		if world_root:
+			VFX.spawn_impact(world_root, result.position, result.normal, col != null and col.is_in_group("enemies"))
 		if col != null and col.has_method("take_damage"):
 			var killed: bool = col.take_damage(w["damage"] * damage_multiplier, w["armor_pen"])
 			any_hit = true
@@ -376,6 +402,7 @@ func _find_best_homing_target() -> Node3D:
 
 func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	_minigun_barrel = null
+	_minigun_glow = null
 	for child in weapon_mount.get_children():
 		if child != muzzle_point:
 			child.queue_free()
@@ -415,6 +442,12 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 				b.rotation_degrees.x = 90.0
 				b.position = Vector3(cos(ang) * 0.075, sin(ang) * 0.075, 0.0)
 				_minigun_barrel.add_child(b)
+				_minigun_glow = StandardMaterial3D.new()
+				_minigun_glow.albedo_color = Color(0.12, 0.13, 0.12)
+				_minigun_glow.emission_enabled = true
+				_minigun_glow.emission = Color(1.0, 0.08, 0.01)
+				_minigun_glow.emission_energy_multiplier = 1.5
+				b.material_override = _minigun_glow
 			muzzle_point.position = Vector3(0.0, 0.0, -1.08)
 		"cannon":
 			_vm_box(Vector3(0.32, 0.28, 0.56), Vector3(0.0, -0.06, 0.04), dark)
