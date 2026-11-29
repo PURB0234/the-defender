@@ -369,16 +369,17 @@ func _on_upgrade_requested(upgrade_id: String) -> void:
 	_save_progress()
 
 func _save_progress() -> void:
-	save_data["coins"] = coins
-	save_data["high_score"] = maxi(int(save_data.get("high_score", 0)), score)
-	save_data["highest_wave"] = maxi(int(save_data.get("highest_wave", 0)), current_wave)
-	save_data["total_kills"] = int(save_data.get("total_kills", 0)) + (total_kills - saved_session_kills)
-	saved_session_kills = total_kills
-	save_data["mouse_sensitivity"] = player.mouse_sensitivity if is_instance_valid(player) else 0.0024
-	save_data["upgrades"] = upgrades.duplicate(true)
-	if SaveManager.save_data(save_data):
+	# Simpan ke salinan agar progres kill tidak dianggap tersimpan jika penulisan gagal.
+	var pending_save: Dictionary = save_data.duplicate(true)
+	pending_save["coins"] = coins
+	pending_save["high_score"] = maxi(int(save_data.get("high_score", 0)), score)
+	pending_save["highest_wave"] = maxi(int(save_data.get("highest_wave", 0)), current_wave)
+	pending_save["total_kills"] = int(save_data.get("total_kills", 0)) + (total_kills - saved_session_kills)
+	pending_save["mouse_sensitivity"] = player.mouse_sensitivity if is_instance_valid(player) else 0.0024
+	pending_save["upgrades"] = upgrades.duplicate(true)
+	if SaveManager.save_data(pending_save):
+		save_data = pending_save
 		saved_session_kills = total_kills
-
 func _restart_scene() -> void:
 	get_tree().paused = false
 	get_tree().reload_current_scene()
