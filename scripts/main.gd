@@ -318,6 +318,7 @@ func _on_buy_ammo(target_idx: int) -> void:
 	player.add_ammo(idx, w["ammo_pack"])
 	hud.update_coins(coins)
 	hud.refresh_weapon_grid(player.weapons, player.current_index)
+	_save_progress()
 	sfx.play("reload", -5.0, 0.05)
 
 func _on_repair_bunker() -> void:
@@ -332,6 +333,7 @@ func _on_repair_bunker() -> void:
 	bunker_hp = minf(max_bunker_hp, bunker_hp + 35.0)
 	hud.update_coins(coins)
 	hud.update_hp(bunker_hp, max_bunker_hp)
+	_save_progress()
 	sfx.play("wave", -6.0, 0.05)
 
 func hud_phase_changed(phase_name: String) -> void:
