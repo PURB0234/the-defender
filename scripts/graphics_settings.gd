@@ -48,7 +48,7 @@ static func apply(level: String, target: Node = null) -> String:
 			"HIGH":
 				tree.root.msaa_3d = Viewport.MSAA_2X
 			"MEDIUM":
-				tree.root.msaa_3d = Viewport.MSAA_2X
+				tree.root.msaa_3d = Viewport.MSAA_DISABLED
 			_:
 				tree.root.msaa_3d = Viewport.MSAA_DISABLED
 
