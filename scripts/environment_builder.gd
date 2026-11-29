@@ -11,7 +11,8 @@ var _radar_pivot: Node3D
 var _is_night: bool = false
 var _quality_allows_searchlights: bool = true
 var terrain: Node3D
-var _sky_material: ShaderMaterial
+var _sky_material: PanoramaSkyMaterial
+var _sky_textures: Array[Texture2D] = []
 var _pbr_maps: Dictionary = {}
 
 # Membangun arena pangkalan militer 360 derajat (bunker karung pasir, jalan aspal,
@@ -26,7 +27,6 @@ func _process(delta: float) -> void:
 
 func build_arena() -> void:
 	_build_lighting_and_sky()
-	_build_ambient_dust()
 	_build_ground_and_runway()
 	_build_sandbag_bunker()
 	_build_military_base_props()
@@ -38,40 +38,44 @@ func _build_lighting_and_sky() -> void:
 	world_env.name = "WorldEnvironment"
 	var env := Environment.new()
 	var sky := Sky.new()
-	sky.radiance_size = Sky.RADIANCE_SIZE_128
-	_sky_material = ShaderMaterial.new()
-	_sky_material.shader = load("res://shaders/realistic_sky.gdshader") as Shader
-	_sky_material.set_shader_parameter("day_factor", 1.0)
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
+	_sky_textures = [
+		load("res://assets/textures/terrain/sky_clouds_day.png") as Texture2D,
+		load("res://assets/textures/terrain/sky_clouds_dusk.png") as Texture2D,
+		load("res://assets/textures/terrain/sky_clouds_night.png") as Texture2D
+	]
+	_sky_material = PanoramaSkyMaterial.new()
+	_sky_material.panorama = _sky_textures[0]
+	_sky_material.energy_multiplier = 1.0
 	sky.sky_material = _sky_material
 
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.65
+	env.ambient_light_color = Color(0.78, 0.83, 0.91)
+	env.ambient_light_energy = 0.82
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.68, 0.75, 0.82)
-	env.fog_density = 0.0042
-	env.fog_aerial_perspective = true
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_begin = 95.0
+	env.fog_depth_end = 280.0
+	env.fog_light_color = Color("#C8D6E5")
+	env.fog_sun_scatter = 0.0
+	env.fog_aerial_perspective = false
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.glow_enabled = false
-	env.glow_bloom = 0.16
-	env.glow_hdr_threshold = 1.2
 	env.ssao_enabled = false
-	env.ssao_radius = 1.5
-	env.ssao_intensity = 0.8
+	env.ssr_enabled = false
 	env.volumetric_fog_enabled = false
-	env.volumetric_fog_density = 0.006
-	env.volumetric_fog_length = 90.0
 	world_env.environment = env
 	add_child(world_env)
 
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.light_color = Color(1.0, 0.96, 0.88)
-	sun.light_energy = 1.35
+	sun.light_color = Color(1.0, 0.94, 0.82)
+	sun.light_energy = 1.15
 	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 110.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 90.0
 	sun.rotation_degrees = Vector3(-42.0, -35.0, 0.0)
 	add_child(sun)
 	apply_graphics_quality(graphics_quality)
@@ -85,40 +89,37 @@ func apply_graphics_quality(level: String) -> void:
 	if world_env == null or world_env.environment == null:
 		return
 	var env := world_env.environment
-	match level.to_lower():
-		"low":
-			env.glow_enabled = false
-			env.ssao_enabled = false
-			env.volumetric_fog_enabled = false
-			env.fog_density = 0.0025
-			if sun:
-				sun.shadow_enabled = false
-		"medium":
-			env.glow_enabled = true
-			env.glow_bloom = 0.18
-			env.ssao_enabled = false
-			env.volumetric_fog_enabled = false
-			env.fog_density = 0.0035
-			if sun:
-				sun.shadow_enabled = true
-		"high", _:
-			env.glow_enabled = true
-			env.glow_bloom = 0.16
-			env.ssao_enabled = false
-			env.volumetric_fog_enabled = false
-			env.fog_density = 0.0042
-			if sun:
-				sun.shadow_enabled = true
-				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-				sun.directional_shadow_max_distance = 110.0
+	env.glow_enabled = false
+	env.ssao_enabled = false
+	env.ssr_enabled = false
+	env.volumetric_fog_enabled = false
+	env.fog_enabled = level.to_lower() != "low"
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_begin = 95.0
+	env.fog_depth_end = 280.0
+	env.fog_light_color = Color("#C8D6E5")
+	if sun:
+		sun.shadow_enabled = level.to_lower() != "low"
+		sun.directional_shadow_max_distance = 90.0 if level.to_lower() == "high" else 65.0
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 
 func set_night_lighting(enabled: bool) -> void:
 	_is_night = enabled
 	_refresh_searchlights()
 
 func set_sky_day_factor(value: float) -> void:
-	if _sky_material != null:
-		_sky_material.set_shader_parameter("day_factor", clampf(value, 0.0, 1.0))
+	if _sky_material == null or _sky_textures.size() < 3:
+		return
+	var factor := clampf(value, 0.0, 1.0)
+	if factor >= 0.75:
+		_sky_material.panorama = _sky_textures[0]
+		_sky_material.energy_multiplier = 1.0
+	elif factor >= 0.25:
+		_sky_material.panorama = _sky_textures[1]
+		_sky_material.energy_multiplier = 0.9
+	else:
+		_sky_material.panorama = _sky_textures[2]
+		_sky_material.energy_multiplier = 0.72
 
 func _refresh_searchlights() -> void:
 	for pivot in _searchlight_pivots:
@@ -287,7 +288,9 @@ func _build_military_base_props() -> void:
 
 	# Hanggar pesawat di sisi kanan
 	_create_hangar(Vector3(52.0, 0.0, -36.0), 0.35)
-	_create_hangar(Vector3(-62.0, 0.0, 28.0), -0.4)
+	_create_barracks(Vector3(-62.0, 0.0, -28.0), 0.10)
+	_create_barracks(Vector3(-74.0, 0.0, -8.0), -0.08)
+	_create_silo_cluster(Vector3(76.0, 0.0, -26.0))
 	_create_perimeter_wire()
 	_create_radar_dish()
 
@@ -660,6 +663,104 @@ func _create_hangar(pos: Vector3, yaw: float) -> void:
 	door.position = Vector3(0.0, 2.5, 9.05)
 	hangar.add_child(door)
 
+
+
+func _create_barracks(pos: Vector3, yaw: float) -> void:
+	pos.y = _get_ground_height(pos.x, pos.z) - 0.15
+	var root := Node3D.new()
+	root.name = "WeatheredBarracks"
+	root.position = pos
+	root.rotation.y = yaw
+	add_child(root)
+	var wall := _textured_material("wall_concrete_weathered.png", Color.WHITE, 0.94)
+	var metal := _textured_material("hangar_metal.png", Color.WHITE, 0.82)
+	var body := MeshInstance3D.new()
+	var body_mesh := BoxMesh.new()
+	body_mesh.size = Vector3(22.0, 5.2, 11.0)
+	body.mesh = body_mesh
+	body.material_override = wall
+	body.position.y = 2.6
+	root.add_child(body)
+
+	# Jendela berupa bukaan gelap dengan bibir beton sederhana.
+	var window_mat := _make_mat(Color(0.045, 0.065, 0.075), 0.96)
+	for x_offset in [-7.0, -2.4, 2.4, 7.0]:
+		var opening := MeshInstance3D.new()
+		var opening_mesh := BoxMesh.new()
+		opening_mesh.size = Vector3(2.0, 1.35, 0.10)
+		opening.mesh = opening_mesh
+		opening.material_override = window_mat
+		opening.position = Vector3(x_offset, 3.15, 5.56)
+		root.add_child(opening)
+	var door := MeshInstance3D.new()
+	var door_mesh := BoxMesh.new()
+	door_mesh.size = Vector3(2.1, 3.4, 0.16)
+	door.mesh = door_mesh
+	door.material_override = metal
+	door.position = Vector3(-9.0, 1.7, 5.58)
+	root.add_child(door)
+
+	var tarp_material := _textured_material("tarp_red_white.png", Color.WHITE, 0.98)
+	var tarp := MeshInstance3D.new()
+	var tarp_surface := SurfaceTool.new()
+	tarp_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tarp_surface.set_uv(Vector2(0.0, 0.0))
+	tarp_surface.add_vertex(Vector3(-10.0, 4.2, 5.8))
+	tarp_surface.set_uv(Vector2(1.0, 0.0))
+	tarp_surface.add_vertex(Vector3(10.0, 4.2, 5.8))
+	tarp_surface.set_uv(Vector2(0.0, 1.0))
+	tarp_surface.add_vertex(Vector3(-10.0, 2.4, 9.8))
+	tarp_surface.set_uv(Vector2(1.0, 1.0))
+	tarp_surface.add_vertex(Vector3(10.0, 2.4, 9.8))
+	tarp_surface.add_index(0)
+	tarp_surface.add_index(2)
+	tarp_surface.add_index(1)
+	tarp_surface.add_index(1)
+	tarp_surface.add_index(2)
+	tarp_surface.add_index(3)
+	tarp_surface.generate_normals()
+	tarp.mesh = tarp_surface.commit()
+	tarp.material_override = tarp_material
+	root.add_child(tarp)
+
+func _create_silo_cluster(origin: Vector3) -> void:
+	var silo_material := _textured_material("silo_metal.png", Color.WHITE, 0.76)
+	for index in range(3):
+		var silo := Node3D.new()
+		silo.name = "DistantStorageSilo"
+		var offset := Vector3(float(index) * 8.5, 0.0, (0.0 if index == 1 else 3.0))
+		var base := origin + offset
+		base.y = _get_ground_height(base.x, base.z) - 0.15
+		silo.position = base
+		add_child(silo)
+		var tank := MeshInstance3D.new()
+		var tank_mesh := CylinderMesh.new()
+		tank_mesh.top_radius = 3.6
+		tank_mesh.bottom_radius = 3.8
+		tank_mesh.height = 11.0
+		tank_mesh.radial_segments = 12
+		tank.mesh = tank_mesh
+		tank.material_override = silo_material
+		tank.position.y = 5.5
+		silo.add_child(tank)
+		var dome := MeshInstance3D.new()
+		var dome_mesh := SphereMesh.new()
+		dome_mesh.radial_segments = 12
+		dome_mesh.rings = 6
+		dome_mesh.radius = 3.65
+		dome_mesh.height = 2.0
+		dome.mesh = dome_mesh
+		dome.material_override = silo_material
+		dome.position.y = 11.0
+		silo.add_child(dome)
+
+func _textured_material(file_name: String, tint: Color, roughness: float) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_texture = load("res://assets/textures/terrain/" + file_name) as Texture2D
+	material.albedo_color = tint
+	material.roughness = roughness
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	return material
 
 func _create_hangar_roof_mesh() -> ArrayMesh:
 	var length_segments := 24
