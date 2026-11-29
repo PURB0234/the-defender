@@ -469,10 +469,8 @@ func set_pause_visible(vis: bool) -> void:
 	pause_panel.visible = vis
 	crosshair_root.visible = not vis
 
-func show_game_over(wave: int, kills: int, score: int) -> void:
-	game_over_stats.text = "Bertahan sampai Wave %d
-Total Musuh Tumbang: %d
-Skor Akhir: %d" % [wave, kills, score]
+func show_game_over(wave: int, kills: int, score: int, record_score: int = 0, lifetime_kills: int = 0) -> void:
+	game_over_stats.text = "Bertahan sampai Wave %d\nKill sesi ini: %d\nSkor Akhir: %d\nRekor Skor: %d\nTotal Kill Sepanjang Waktu: %d" % [wave, kills, score, record_score, lifetime_kills]
 	game_over_panel.visible = true
 	crosshair_root.visible = false
 
