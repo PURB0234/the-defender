@@ -13,6 +13,7 @@ signal buy_ammo_requested(index: int)
 signal repair_bunker_requested()
 signal restart_requested()
 signal resume_requested()
+signal upgrade_requested(upgrade_id: String)
 
 var radar: Control
 var hp_bar: ProgressBar
@@ -22,6 +23,8 @@ var ammo_label: Label
 var weapon_name_label: Label
 var wave_label: Label
 var timer_label: Label
+var phase_label: Label
+var upgrade_buttons: Array[Button] = []
 var banner_label: Label
 var reload_label: Label
 
@@ -158,6 +161,13 @@ func _build_top_hud() -> void:
 	timer_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.35))
 	radar_holder.add_child(timer_label)
 
+	phase_label = Label.new()
+	phase_label.text = "DAY OPERATIONS"
+	phase_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	phase_label.add_theme_font_size_override("font_size", 13)
+	phase_label.add_theme_color_override("font_color", Color(0.75, 1.0, 0.78))
+	radar_holder.add_child(phase_label)
+
 	# Banner tengah atas untuk pengumuman Wave
 	banner_label = Label.new()
 	banner_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -220,7 +230,7 @@ func _build_controls_hint() -> void:
 	hint.offset_top = -36
 	hint.offset_right = 880
 	hint.offset_bottom = -10
-	hint.text = "[Mouse] Bidik 360°  |  [Klik Kiri] Tembak  |  [Klik Kanan] Zoom  |  [1-6 / Scroll] Senjata  |  [R] Reload  |  [TAB] Menu Senjata & Toko  |  [ESC] Pause"
+	hint.text = "[Mouse] Bidik 360°  |  [Klik Kiri] Tembak  |  [Klik Kanan] Zoom  |  [1-7 / Scroll] Senjata  |  [R] Reload  |  [TAB] Menu Senjata & Toko  |  [ESC] Pause"
 	hint.add_theme_font_size_override("font_size", 13)
 	hint.add_theme_color_override("font_color", Color(0.86, 0.94, 0.86, 0.85))
 	add_child(hint)
@@ -229,10 +239,10 @@ func _build_weapon_grid_menu() -> void:
 	# Panel Grid 2x4 transparan hijau militer (mirip persis dengan screenshot user!)
 	weapon_menu_panel = PanelContainer.new()
 	weapon_menu_panel.set_anchors_preset(Control.PRESET_CENTER)
-	weapon_menu_panel.offset_left = -330
-	weapon_menu_panel.offset_top = -175
-	weapon_menu_panel.offset_right = 330
-	weapon_menu_panel.offset_bottom = 175
+	weapon_menu_panel.offset_left = -380
+	weapon_menu_panel.offset_top = -230
+	weapon_menu_panel.offset_right = 380
+	weapon_menu_panel.offset_bottom = 230
 	weapon_menu_panel.add_theme_stylebox_override("panel", _make_box_style(Color(0.09, 0.17, 0.14, 0.88), Color(0.42, 0.90, 0.60), 2, 12))
 	weapon_menu_panel.visible = false
 	add_child(weapon_menu_panel)
@@ -255,7 +265,7 @@ func _build_weapon_grid_menu() -> void:
 	vbox.add_child(grid)
 
 	# 6 Slot Senjata
-	for i in range(6):
+	for i in range(7):
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(148, 96)
 		btn.add_theme_stylebox_override("normal", _make_box_style(Color(0.14, 0.24, 0.20, 0.92), Color(0.38, 0.72, 0.55), 2, 8))
@@ -295,6 +305,17 @@ Senjata Aktif
 	tip.add_theme_font_size_override("font_size", 12)
 	tip.add_theme_color_override("font_color", Color(0.82, 0.92, 0.84))
 	vbox.add_child(tip)
+
+	var upgrade_row := HBoxContainer.new()
+	upgrade_row.add_theme_constant_override("separation", 8)
+	vbox.add_child(upgrade_row)
+	for upgrade_id in ["bunker_armor", "weapon_damage", "reload_speed"]:
+		var upgrade_btn := Button.new()
+		upgrade_btn.custom_minimum_size = Vector2(220, 44)
+		upgrade_btn.add_theme_font_size_override("font_size", 12)
+		upgrade_btn.pressed.connect(func(): upgrade_requested.emit(upgrade_id))
+		upgrade_row.add_child(upgrade_btn)
+		upgrade_buttons.append(upgrade_btn)
 
 func _build_pause_menu() -> void:
 	pause_panel = PanelContainer.new()
@@ -393,6 +414,19 @@ Peluru: %d/%s
 			ammo_buy_btn.text = "ISI AMUNISI\n%s\n(Tak Terbatas)" % aw["name"]
 		else:
 			ammo_buy_btn.text = "ISI AMUNISI\n+%d %s\n(%d Koin)" % [aw["ammo_pack"], aw["name"], aw["cost_ammo"]]
+
+func update_phase(phase_name: String) -> void:
+	if phase_label:
+		phase_label.text = phase_name + " OPERATIONS"
+
+func refresh_upgrade_buttons(upgrades: Dictionary, costs: Dictionary) -> void:
+	var ids := ["bunker_armor", "weapon_damage", "reload_speed"]
+	for i in range(mini(ids.size(), upgrade_buttons.size())):
+		var upgrade_id: String = ids[i]
+		var level := int(upgrades.get(upgrade_id, 0))
+		var cost := int(costs.get(upgrade_id, -1))
+		var cost_text := "MAX LEVEL" if cost < 0 else "%d COINS" % cost
+		upgrade_buttons[i].text = "%s  LV.%d/%d\n%s" % [upgrade_id.replace("_", " ").to_upper(), level, 5, cost_text]
 
 func update_wave(wave: int, remaining: int) -> void:
 	wave_label.text = "WAVE %d  |  MUSUH TERSISA: %d" % [wave, remaining]
