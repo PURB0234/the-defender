@@ -208,7 +208,9 @@ func _build_helicopter_visual() -> void:
 
 func _build_hp_bar() -> void:
 	var bar_y := 2.7
-	if enemy_type == EnemyType.TANK:
+	if enemy_type == EnemyType.BOSS:
+		bar_y = 5.2
+	elif enemy_type == EnemyType.TANK:
 		bar_y = 3.5
 	elif enemy_type == EnemyType.HELICOPTER:
 		bar_y = 2.8
@@ -259,7 +261,7 @@ func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3)
 			_leg_l.rotation.x = swing
 			_leg_r.rotation.x = -swing
 	else:
-		if enemy_type == EnemyType.INFANTRY and _leg_l and _leg_r:
+		if (enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT) and _leg_l and _leg_r:
 			_leg_l.rotation.x = 0.0
 			_leg_r.rotation.x = 0.0
 
