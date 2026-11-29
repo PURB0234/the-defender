@@ -12,13 +12,14 @@ Proyek game 3D Bunker Defense FPS bergaya *The Last Defender* / *Beach Head 2000
 - **Mouse** : Putar bidikan 360° (atas, bawah, kiri, kanan)
 - **Klik Kiri / Spasi** : Menembak
 - **Klik Kanan (Tahan)** : Zoom / Bidik presisi
-- **Angka 1–6 / Scroll Mouse** : Ganti senjata
+- **Angka 1–7 / Scroll Mouse** : Ganti senjata
   - `[1]` **LMG** — Peluru tak terbatas, akurat untuk infanteri
   - `[2]` **Minigun** — Laju tembak super cepat, laras berputar
   - `[3]` **Cannon** — Meriam peluru peledak, ampuh untuk Tank & Jeep
   - `[4]` **Missile** — Rudal pencari target otomatis (*homing*), cocok untuk Helikopter & Tank
   - `[5]` **Mortar** — Artileri melengkung dengan ledakan area sangat luas
   - `[6]` **PDA Strike** — Memanggil 5 bom serangan udara beruntun di lokasi bidikan
+  - `[7]` **Shotgun** — Delapan pellet untuk pertempuran jarak dekat
 - **R** : Reload peluru
 - **TAB / Q** : Buka Menu Grid Senjata & Toko (isi amunisi / perbaikan bunker pakai Koin)
 - **ESC** : Pause / Keluar dari menu
@@ -33,8 +34,22 @@ Proyek game 3D Bunker Defense FPS bergaya *The Last Defender* / *Beach Head 2000
 - `scripts/environment_builder.gd` — Pangkalan militer 360°, bunker karung pasir, menara, hanggar, dan gunung
 - `scripts/hud.gd` & `scripts/radar.gd` — HUD, menu senjata grid 2x4, dan Radar Minimap 360°
 - `scripts/sfx_generator.gd` — Efek suara tembakan & ledakan prosedural
+- `scripts/save_manager.gd` — Save/load koin, statistik, sensitivitas, dan upgrade ke `user://the_last_defender_save.json`
+- `scripts/upgrade_manager.gd` — Upgrade permanen armor bunker, damage senjata, dan kecepatan reload
+- `scripts/day_night_manager.gd` — Siklus Day/Dusk/Night dengan perubahan pencahayaan, langit, dan fog
+- `scripts/tactical_data.gd` — Briefing dan rekomendasi senjata berdasarkan tipe ancaman
 - `scripts/vfx.gd` — Efek ledakan, tracer peluru, dan asap roket
 
 ## Tips Pengembangan Lanjutan
 - **Mengganti Model 3D:** Kamu bisa mengimpor file `.glb` atau `.gltf` (dari Kenney, Sketchfab, atau Blender) lalu mengganti fungsi `_build_*_visual()` di `scripts/enemy.gd` dan `_rebuild_weapon_viewmodel()` di `scripts/player_bunker.gd`.
 - **Menyeimbangkan Game:** Ubah damage, harga amunisi, atau fire rate langsung di `scripts/weapon_data.gd`.
+
+
+## Sistem Pengembangan Lanjutan
+- Arsenal memiliki 7 senjata, termasuk Shotgun 8-pellet untuk jarak dekat.
+- Scout menjadi unit cepat yang mulai muncul pada wave berikutnya.
+- Boss tank muncul setiap wave ke-5 dengan armor, HP, damage, reward, dan skor khusus.
+- Siklus Day/Dusk/Night berlangsung otomatis (4 menit per siklus).
+- Upgrade permanen memiliki 5 level: Bunker Armor (+15 max HP dan pengurangan damage), Weapon Damage (+8% damage per level), dan Reload Speed (-7% waktu reload per level).
+- Progres disimpan lokal pada perangkat pemain. Save berisi koin, high score, wave tertinggi, total kill, sensitivitas mouse, dan level upgrade.
+- Menu TAB sekarang memuat 7 senjata, repair, refill ammo, dan 3 jalur upgrade.
