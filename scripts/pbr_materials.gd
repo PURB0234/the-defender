@@ -95,8 +95,6 @@ static func _texture_or_noise(kind: String, map_type: String, dark: Color, light
 		var gradient := Gradient.new()
 		gradient.set_color(0, dark)
 		gradient.set_color(1, light)
-		var ramp := GradientTexture1D.new()
-		ramp.gradient = gradient
-		texture.color_ramp = ramp
+		texture.color_ramp = gradient
 	_texture_cache[cache_key] = texture
 	return texture
