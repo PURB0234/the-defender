@@ -209,12 +209,23 @@ static func _add_particle_layer(parent: Node3D, count: int, life: float, tint: C
 	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
 	process.emission_sphere_radius = sphere_radius
 	process.color = tint
+	var fade_gradient := Gradient.new()
+	fade_gradient.set_color(0, Color(1.0, 1.0, 1.0, tint.a))
+	fade_gradient.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+	var fade_texture := GradientTexture1D.new()
+	fade_texture.gradient = fade_gradient
+	process.color_ramp = fade_texture
 	particles.process_material = process
 	var particle_mesh := SphereMesh.new()
 	particle_mesh.radius = 0.13
 	particle_mesh.height = 0.26
 	particle_mesh.radial_segments = 6
 	particle_mesh.rings = 3
+	var particle_material := StandardMaterial3D.new()
+	particle_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	particle_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	particle_material.albedo_color = Color.WHITE
+	particle_mesh.material = particle_material
 	particles.draw_pass_1 = particle_mesh
 	parent.add_child(particles)
 
