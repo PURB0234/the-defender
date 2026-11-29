@@ -477,7 +477,7 @@ func _add_scatter_multimesh(node_name: String, mesh: Mesh, material: Material, t
 	add_child(instance)
 
 func _create_watchtower(pos: Vector3) -> void:
-	pos.y = _get_ground_height(pos.x, pos.z)
+	pos.y = _get_ground_height(pos.x, pos.z) - 0.15
 	if _try_add_prop("watchtower", pos, 0.0, 1.0):
 		return
 	var tower := Node3D.new()
@@ -589,7 +589,7 @@ func _create_radar_dish() -> void:
 	_radar_pivot.add_child(dish)
 
 func _create_hangar(pos: Vector3, yaw: float) -> void:
-	pos.y = _get_ground_height(pos.x, pos.z)
+	pos.y = _get_ground_height(pos.x, pos.z) - 0.15
 	if _try_add_prop("hangar", pos, yaw, 1.0):
 		return
 	var hangar := Node3D.new()
