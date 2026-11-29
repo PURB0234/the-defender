@@ -5,6 +5,8 @@ const PBRMaterials = preload("res://scripts/pbr_materials.gd")
 var graphics_quality: String = "High"
 var _searchlight_pivots: Array[Node3D] = []
 var _radar_pivot: Node3D
+var _is_night: bool = false
+var _quality_allows_searchlights: bool = true
 
 # Membangun arena pangkalan militer 360 derajat (bunker karung pasir, jalan aspal,
 # menara pengawas, hanggar pesawat, barikade, dan cincin pegunungan) secara prosedural.
@@ -69,6 +71,8 @@ func _build_lighting_and_sky() -> void:
 
 func apply_graphics_quality(level: String) -> void:
 	graphics_quality = level
+	_quality_allows_searchlights = level.to_lower() != "low"
+	_refresh_searchlights()
 	var world_env := get_node_or_null("WorldEnvironment") as WorldEnvironment
 	var sun := get_node_or_null("Sun") as DirectionalLight3D
 	if world_env == null or world_env.environment == null:
@@ -98,6 +102,16 @@ func apply_graphics_quality(level: String) -> void:
 			env.fog_density = 0.0042
 			if sun:
 				sun.shadow_enabled = true
+
+func set_night_lighting(enabled: bool) -> void:
+	_is_night = enabled
+	_refresh_searchlights()
+
+func _refresh_searchlights() -> void:
+	for pivot in _searchlight_pivots:
+		for child in pivot.get_children():
+			if child is SpotLight3D:
+				(child as SpotLight3D).light_energy = 4.2 if _is_night and _quality_allows_searchlights else 0.0
 
 func _build_ambient_dust() -> void:
 	var dust := GPUParticles3D.new()
@@ -288,7 +302,7 @@ func _create_watchtower(pos: Vector3) -> void:
 	tower.add_child(search_pivot)
 	var searchlight := SpotLight3D.new()
 	searchlight.light_color = Color(0.86, 0.94, 0.78)
-	searchlight.light_energy = 4.2
+	searchlight.light_energy = 0.0
 	searchlight.spot_range = 105.0
 	searchlight.spot_angle = 34.0
 	searchlight.shadow_enabled = false
