@@ -128,8 +128,8 @@ func _refresh_searchlights() -> void:
 func _build_ambient_dust() -> void:
 	var dust := GPUParticles3D.new()
 	dust.name = "AmbientBattlefieldDust"
-	dust.amount = 34
-	dust.set_meta("base_amount", 34)
+	dust.amount = 12
+	dust.set_meta("base_amount", 12)
 	dust.add_to_group("performance_particles")
 	dust.lifetime = 6.0
 	dust.emitting = true
