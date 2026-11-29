@@ -30,6 +30,8 @@ var world_root: Node3D = null
 var yaw_rad: float = 0.0
 var pitch_rad: float = 0.0
 var mouse_sensitivity: float = 0.0024
+var damage_multiplier: float = 1.0
+var reload_multiplier: float = 1.0
 var is_zoomed: bool = false
 var is_reloading: bool = false
 var controls_enabled: bool = true
@@ -116,6 +118,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_4: select_weapon(3)
 			KEY_5: select_weapon(4)
 			KEY_6: select_weapon(5)
+			KEY_7: select_weapon(6)
 			KEY_R: start_reload()
 
 func _physics_process(delta: float) -> void:
@@ -204,7 +207,7 @@ func start_reload() -> void:
 	if w["reserve_ammo"] == 0:
 		return
 	is_reloading = true
-	_reload_timer = w["reload_time"]
+	_reload_timer = w["reload_time"] * reload_multiplier
 	reload_state_changed.emit(true)
 	if sfx:
 		sfx.play("reload", -6.0, 0.04)
@@ -282,7 +285,7 @@ func _fire_hitscan(w: Dictionary) -> void:
 		end_pos = result.position
 		var col = result.collider
 		if col != null and col.has_method("take_damage"):
-			var killed: bool = col.take_damage(w["damage"], w["armor_pen"])
+			var killed: bool = col.take_damage(w["damage"] * damage_multiplier, w["armor_pen"])
 			hit_confirmed.emit(killed)
 			if sfx:
 				sfx.play("kill" if killed else "hit", -7.0, 0.06)
@@ -416,6 +419,11 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 			_vm_cyl(0.14, 0.95, Vector3(0.0, -0.05, -0.45), metal, Vector3(68.0, 0.0, 0.0))
 			_vm_box(Vector3(0.28, 0.16, 0.36), Vector3(0.0, -0.26, -0.25), dark)
 			muzzle_point.position = Vector3(0.0, 0.22, -0.82)
+		"shotgun":
+			_vm_box(Vector3(0.22, 0.20, 0.68), Vector3(0.0, -0.02, -0.12), metal)
+			_vm_cyl(0.055, 0.82, Vector3(0.0, 0.04, -0.72), dark)
+			_vm_box(Vector3(0.20, 0.16, 0.28), Vector3(0.0, -0.14, 0.12), dark)
+			muzzle_point.position = Vector3(0.0, 0.04, -1.15)
 		"pda":
 			_vm_box(Vector3(0.34, 0.24, 0.04), Vector3(-0.18, -0.05, -0.1), dark)
 			var screen_m := StandardMaterial3D.new()
