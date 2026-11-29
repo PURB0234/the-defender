@@ -12,6 +12,7 @@ const SaveManager = preload("res://scripts/save_manager.gd")
 const UpgradeManager = preload("res://scripts/upgrade_manager.gd")
 const DayNightScript = preload("res://scripts/day_night_manager.gd")
 const TacticalData = preload("res://scripts/tactical_data.gd")
+const ShellPoolScript = preload("res://scripts/shell_pool.gd")
 
 var world_node: Node3D
 var env_builder: Node3D
@@ -19,6 +20,7 @@ var player: Node3D
 var hud: CanvasLayer
 var sfx: Node
 var day_night: Node
+var shell_pool: Node3D
 var save_data: Dictionary = {}
 var upgrades: Dictionary = {}
 
@@ -62,6 +64,9 @@ func _setup_scene() -> void:
 	world_node.add_child(env_builder)
 	env_builder.build_arena()
 
+	shell_pool = ShellPoolScript.new()
+	world_node.add_child(shell_pool)
+
 	day_night = DayNightScript.new()
 	day_night.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(day_night)
@@ -70,6 +75,7 @@ func _setup_scene() -> void:
 
 	player = PlayerBunkerScript.new()
 	player.sfx = sfx
+	player.shell_pool = shell_pool
 	player.world_root = world_node
 	world_node.add_child(player)
 
@@ -90,6 +96,7 @@ func _setup_scene() -> void:
 	hud.buy_ammo_requested.connect(_on_buy_ammo)
 	hud.repair_bunker_requested.connect(_on_repair_bunker)
 	hud.upgrade_requested.connect(_on_upgrade_requested)
+	hud.graphics_quality_requested.connect(env_builder.apply_graphics_quality)
 	hud.restart_requested.connect(_restart_scene)
 	hud.resume_requested.connect(_toggle_pause)
 
@@ -143,6 +150,8 @@ func _process(delta: float) -> void:
 	elapsed_time += delta
 	hud.update_timer(elapsed_time)
 	hud.radar.player_yaw = player.yaw_rad
+	hud.update_compass(player.yaw_rad)
+	hud.update_crosshair(player.get_crosshair_spread(), player.is_zoomed)
 
 	# Spawner gelombang musuh
 	if not enemies_to_spawn.is_empty():
