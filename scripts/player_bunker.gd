@@ -194,15 +194,15 @@ func _physics_process(delta: float) -> void:
 
 	# Tembak selama Klik Kiri atau Spasi ditahan
 	var firing := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_key_pressed(KEY_SPACE)
-	if firing:
-		if _minigun_barrel and weapons[current_index]["id"] == "minigun":
+	if _minigun_barrel and weapons[current_index]["id"] == "minigun":
+		_minigun_heat = clampf(_minigun_heat + delta * (0.95 if firing else -0.32), 0.0, 1.0)
+		if firing:
 			_minigun_barrel.rotation.z += 28.0 * delta
-			if _minigun_glow:
-				var heat := clampf(_fire_cooldown / maxf(float(weapons[current_index]["fire_rate"]), 0.01), 0.0, 1.0)
-				_minigun_glow.emission = Color(1.0, 0.12 + heat * 0.28, 0.015)
-				_minigun_glow.emission_energy_multiplier = 1.5 + heat * 4.5
-		if _fire_cooldown <= 0.0 and not is_reloading:
-			_try_fire()
+		if _minigun_glow:
+			_minigun_glow.emission = Color(1.0, 0.08 + _minigun_heat * 0.34, 0.01)
+			_minigun_glow.emission_energy_multiplier = 1.0 + _minigun_heat * 5.0
+	if firing and _fire_cooldown <= 0.0 and not is_reloading:
+		_try_fire()
 
 func select_weapon(index: int) -> void:
 	if index < 0 or index >= weapons.size():
