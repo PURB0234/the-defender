@@ -3,6 +3,7 @@ extends Node3D
 const PBRMaterials = preload("res://scripts/pbr_materials.gd")
 const AssetLoader = preload("res://scripts/asset_loader.gd")
 const TerrainSystemScript = preload("res://scripts/terrain_system.gd")
+const TextureBaker = preload("res://scripts/texture_baker.gd")
 
 var graphics_quality: String = "HIGH"
 var _searchlight_pivots: Array[Node3D] = []
@@ -10,8 +11,7 @@ var _radar_pivot: Node3D
 var _is_night: bool = false
 var _quality_allows_searchlights: bool = true
 var terrain: Node3D
-var _sky_material: PanoramaSkyMaterial
-var _sky_textures: Array[Texture2D] = []
+var _sky_material: ShaderMaterial
 var _pbr_maps: Dictionary = {}
 
 # Membangun arena pangkalan militer 360 derajat (bunker karung pasir, jalan aspal,
@@ -26,6 +26,7 @@ func _process(delta: float) -> void:
 
 func build_arena() -> void:
 	_build_lighting_and_sky()
+	_build_ambient_dust()
 	_build_ground_and_runway()
 	_build_sandbag_bunker()
 	_build_military_base_props()
@@ -37,44 +38,40 @@ func _build_lighting_and_sky() -> void:
 	world_env.name = "WorldEnvironment"
 	var env := Environment.new()
 	var sky := Sky.new()
-	sky.radiance_size = Sky.RADIANCE_SIZE_64
-	_sky_textures = [
-		load("res://assets/textures/terrain/sky_clouds_day.png") as Texture2D,
-		load("res://assets/textures/terrain/sky_clouds_dusk.png") as Texture2D,
-		load("res://assets/textures/terrain/sky_clouds_night.png") as Texture2D
-	]
-	_sky_material = PanoramaSkyMaterial.new()
-	_sky_material.panorama = _sky_textures[0]
-	_sky_material.energy_multiplier = 1.0
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	_sky_material = ShaderMaterial.new()
+	_sky_material.shader = load("res://shaders/realistic_sky.gdshader") as Shader
+	_sky_material.set_shader_parameter("day_factor", 1.0)
 	sky.sky_material = _sky_material
 
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_color = Color(0.78, 0.83, 0.91)
-	env.ambient_light_energy = 0.82
+	env.ambient_light_energy = 0.65
 	env.fog_enabled = true
-	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_depth_begin = 95.0
-	env.fog_depth_end = 280.0
-	env.fog_light_color = Color("#C8D6E5")
-	env.fog_sun_scatter = 0.0
-	env.fog_aerial_perspective = false
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.fog_light_color = Color(0.68, 0.75, 0.82)
+	env.fog_density = 0.0042
+	env.fog_aerial_perspective = true
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.glow_enabled = false
+	env.glow_bloom = 0.16
+	env.glow_hdr_threshold = 1.2
 	env.ssao_enabled = false
-	env.ssr_enabled = false
+	env.ssao_radius = 1.5
+	env.ssao_intensity = 0.8
 	env.volumetric_fog_enabled = false
+	env.volumetric_fog_density = 0.006
+	env.volumetric_fog_length = 90.0
 	world_env.environment = env
 	add_child(world_env)
 
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.light_color = Color(1.0, 0.94, 0.82)
-	sun.light_energy = 1.15
+	sun.light_color = Color(1.0, 0.96, 0.88)
+	sun.light_energy = 1.35
 	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 90.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 110.0
 	sun.rotation_degrees = Vector3(-42.0, -35.0, 0.0)
 	add_child(sun)
 	apply_graphics_quality(graphics_quality)
@@ -88,37 +85,40 @@ func apply_graphics_quality(level: String) -> void:
 	if world_env == null or world_env.environment == null:
 		return
 	var env := world_env.environment
-	env.glow_enabled = false
-	env.ssao_enabled = false
-	env.ssr_enabled = false
-	env.volumetric_fog_enabled = false
-	env.fog_enabled = level.to_lower() != "low"
-	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_depth_begin = 95.0
-	env.fog_depth_end = 280.0
-	env.fog_light_color = Color("#C8D6E5")
-	if sun:
-		sun.shadow_enabled = level.to_lower() != "low"
-		sun.directional_shadow_max_distance = 90.0 if level.to_lower() == "high" else 65.0
-		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	match level.to_lower():
+		"low":
+			env.glow_enabled = false
+			env.ssao_enabled = false
+			env.volumetric_fog_enabled = false
+			env.fog_density = 0.0025
+			if sun:
+				sun.shadow_enabled = false
+		"medium":
+			env.glow_enabled = true
+			env.glow_bloom = 0.18
+			env.ssao_enabled = false
+			env.volumetric_fog_enabled = false
+			env.fog_density = 0.0035
+			if sun:
+				sun.shadow_enabled = true
+		"high", _:
+			env.glow_enabled = true
+			env.glow_bloom = 0.16
+			env.ssao_enabled = false
+			env.volumetric_fog_enabled = false
+			env.fog_density = 0.0042
+			if sun:
+				sun.shadow_enabled = true
+				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+				sun.directional_shadow_max_distance = 110.0
 
 func set_night_lighting(enabled: bool) -> void:
 	_is_night = enabled
 	_refresh_searchlights()
 
 func set_sky_day_factor(value: float) -> void:
-	if _sky_material == null or _sky_textures.size() < 3:
-		return
-	var factor := clampf(value, 0.0, 1.0)
-	if factor >= 0.75:
-		_sky_material.panorama = _sky_textures[0]
-		_sky_material.energy_multiplier = 1.0
-	elif factor >= 0.25:
-		_sky_material.panorama = _sky_textures[1]
-		_sky_material.energy_multiplier = 0.9
-	else:
-		_sky_material.panorama = _sky_textures[2]
-		_sky_material.energy_multiplier = 0.72
+	if _sky_material != null:
+		_sky_material.set_shader_parameter("day_factor", clampf(value, 0.0, 1.0))
 
 func _refresh_searchlights() -> void:
 	for pivot in _searchlight_pivots:
@@ -160,18 +160,18 @@ func _build_ambient_dust() -> void:
 
 func _build_ground_and_runway() -> void:
 	# Heightmap 460 m dengan collision mesh menggantikan plane datar dan box collider.
-	_pbr_maps = {}
+	_pbr_maps = TextureBaker.get_or_bake()
 	terrain = TerrainSystemScript.new()
 	terrain.name = "TerrainSystem"
 	add_child(terrain)
 	terrain.build(_pbr_maps)
 
 	# Jalan mengikuti koridor datar yang sudah disediakan heightmap.
-	var road_mat := _textured_material("ground_macro.png", Color(0.30, 0.30, 0.28), 0.98)
+	var road_mat := PBRMaterials.get_material("asphalt", Color(0.8, 0.82, 0.8))
 	var line_mat := _make_mat(Color(0.72, 0.69, 0.55), 0.88)
 	var road1 := MeshInstance3D.new()
 	var r1_mesh := BoxMesh.new()
-	r1_mesh.size = Vector3(14.0, 0.045, 220.0)
+	r1_mesh.size = Vector3(14.0, 0.045, 260.0)
 	road1.mesh = r1_mesh
 	road1.material_override = road_mat
 	road1.position = Vector3(-28.0, 0.015, 0.0)
@@ -179,7 +179,7 @@ func _build_ground_and_runway() -> void:
 
 	var road2 := MeshInstance3D.new()
 	var r2_mesh := BoxMesh.new()
-	r2_mesh.size = Vector3(200.0, 0.045, 14.0)
+	r2_mesh.size = Vector3(260.0, 0.045, 14.0)
 	road2.mesh = r2_mesh
 	road2.material_override = road_mat
 	road2.position = Vector3(0.0, 0.015, -46.0)
@@ -202,8 +202,11 @@ func _build_sandbag_bunker() -> void:
 	add_child(bunker)
 
 	var burlap_material := StandardMaterial3D.new()
-	burlap_material.albedo_color = Color(0.68, 0.60, 0.43)
-	burlap_material.roughness = 0.98
+	burlap_material.albedo_texture = _pbr_maps.get("burlap_albedo") as Texture2D
+	burlap_material.normal_enabled = true
+	burlap_material.normal_texture = _pbr_maps.get("burlap_normal") as Texture2D
+	burlap_material.roughness_texture = _pbr_maps.get("burlap_roughness") as Texture2D
+	burlap_material.roughness = 0.95
 	var bag_mat_a := burlap_material.duplicate() as StandardMaterial3D
 	bag_mat_a.albedo_color = Color(0.95, 0.87, 0.70)
 	var bag_mat_b := burlap_material.duplicate() as StandardMaterial3D
@@ -284,9 +287,7 @@ func _build_military_base_props() -> void:
 
 	# Hanggar pesawat di sisi kanan
 	_create_hangar(Vector3(52.0, 0.0, -36.0), 0.35)
-	_create_barracks(Vector3(-62.0, 0.0, -28.0), 0.10)
-	_create_barracks(Vector3(-74.0, 0.0, -8.0), -0.08)
-	_create_silo_cluster(Vector3(76.0, 0.0, -26.0))
+	_create_hangar(Vector3(-62.0, 0.0, 28.0), -0.4)
 	_create_perimeter_wire()
 	_create_radar_dish()
 
@@ -341,9 +342,10 @@ func _build_natural_environment() -> void:
 	# Vegetasi dan batu dibuat dengan MultiMesh agar ratusan objek hanya memakai sedikit draw call.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 731942
-	var tree_positions := _sample_environment_positions(8, 118.0, 202.0, rng, 0.86)
-	var shrub_positions := _sample_environment_positions(16, 104.0, 210.0, rng, 0.78)
-	var rock_positions := _sample_environment_positions(24, 112.0, 218.0, rng, 0.82)
+	var tree_positions := _sample_environment_positions(72, 94.0, 198.0, rng, 0.86)
+	var shrub_positions := _sample_environment_positions(145, 88.0, 205.0, rng, 0.78)
+	var grass_positions := _sample_environment_positions(260, 82.0, 210.0, rng, 0.76)
+	var rock_positions := _sample_environment_positions(68, 92.0, 210.0, rng, 0.82)
 
 	var trunk_mesh := CylinderMesh.new()
 	trunk_mesh.top_radius = 0.13
@@ -357,10 +359,12 @@ func _build_natural_environment() -> void:
 	branch_mesh.radial_segments = 6
 	var trunk_mat := _make_mat(Color(0.22, 0.15, 0.09), 0.96)
 	var canopy_mesh := _create_organic_foliage_mesh()
-	var canopy_mat := _make_mat(Color(0.25, 0.27, 0.14), 0.98)
-	var canopy_light_mat := _make_mat(Color(0.38, 0.37, 0.20), 0.98)
+	var canopy_mat := _make_mat(Color(0.13, 0.25, 0.11), 0.96)
+	var canopy_light_mat := _make_mat(Color(0.24, 0.34, 0.15), 0.98)
 	var shrub_mesh := _create_organic_foliage_mesh()
-	var shrub_mat := _make_mat(Color(0.34, 0.32, 0.17), 0.99)
+	var shrub_mat := _make_mat(Color(0.20, 0.29, 0.13), 0.98)
+	var grass_mesh := _create_grass_blade_mesh()
+	var grass_mat := _make_mat(Color(0.34, 0.43, 0.17), 1.0)
 	var rock_mesh := _create_rock_mesh()
 	var rock_mat := PBRMaterials.get_material("rock", Color(0.72, 0.70, 0.63))
 
@@ -369,7 +373,7 @@ func _build_natural_environment() -> void:
 	var canopy_transforms: Array[Transform3D] = []
 	var canopy_light_transforms: Array[Transform3D] = []
 	for position in tree_positions:
-		var height_scale := rng.randf_range(0.68, 1.08)
+		var height_scale := rng.randf_range(0.78, 1.28)
 		var yaw := rng.randf_range(0.0, TAU)
 		trunk_transforms.append(_scatter_transform(position + Vector3(0.0, 1.22 * height_scale, 0.0), Vector3(0.9, height_scale, 0.9), yaw))
 		for branch_index in range(3):
@@ -396,6 +400,11 @@ func _build_natural_environment() -> void:
 			shrub_transforms.append(_scatter_transform(position + lobe_offset, Vector3(0.62, 0.58, 0.62) * size, rng.randf_range(0.0, TAU)))
 	_add_scatter_multimesh("ShrubPatches", shrub_mesh, shrub_mat, shrub_transforms)
 
+	var grass_transforms: Array[Transform3D] = []
+	for position in grass_positions:
+		var size := rng.randf_range(0.65, 1.35)
+		grass_transforms.append(_scatter_transform(position + Vector3(0.0, 0.38 * size, 0.0), Vector3(size, size, size), rng.randf_range(0.0, TAU)))
+	_add_scatter_multimesh("GrassClumps", grass_mesh, grass_mat, grass_transforms)
 
 	var rock_transforms: Array[Transform3D] = []
 	for position in rock_positions:
@@ -405,8 +414,8 @@ func _build_natural_environment() -> void:
 
 func _create_organic_foliage_mesh() -> ArrayMesh:
 	var sphere := SphereMesh.new()
-	sphere.radial_segments = 8
-	sphere.rings = 4
+	sphere.radial_segments = 10
+	sphere.rings = 6
 	var arrays := sphere.get_mesh_arrays()
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	for index in range(vertices.size()):
@@ -418,11 +427,28 @@ func _create_organic_foliage_mesh() -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
 
+func _create_grass_blade_mesh() -> ArrayMesh:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for blade_index in range(3):
+		var angle := float(blade_index) * TAU / 3.0
+		var direction := Vector3(cos(angle), 0.0, sin(angle))
+		var side := Vector3(-direction.z, 0.0, direction.x) * 0.11
+		var base := Vector3.ZERO
+		var tip := direction * 0.16 + Vector3(0.0, 0.72 + float(blade_index % 2) * 0.18, 0.0)
+		surface.set_uv(Vector2(0.0, 1.0))
+		surface.add_vertex(base - side)
+		surface.set_uv(Vector2(1.0, 1.0))
+		surface.add_vertex(base + side)
+		surface.set_uv(Vector2(0.5, 0.0))
+		surface.add_vertex(tip)
+	surface.generate_normals()
+	return surface.commit()
 
 func _create_rock_mesh() -> ArrayMesh:
 	var sphere := SphereMesh.new()
-	sphere.radial_segments = 8
-	sphere.rings = 4
+	sphere.radial_segments = 9
+	sphere.rings = 5
 	var arrays := sphere.get_mesh_arrays()
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	for index in range(vertices.size()):
@@ -477,14 +503,14 @@ func _add_scatter_multimesh(node_name: String, mesh: Mesh, material: Material, t
 	add_child(instance)
 
 func _create_watchtower(pos: Vector3) -> void:
-	pos.y = _get_ground_height(pos.x, pos.z) - 0.15
+	pos.y = _get_ground_height(pos.x, pos.z)
 	if _try_add_prop("watchtower", pos, 0.0, 1.0):
 		return
 	var tower := Node3D.new()
 	tower.position = pos
 	add_child(tower)
 
-	var concrete := _textured_material("wall_concrete_weathered.png", Color.WHITE, 0.96)
+	var concrete := PBRMaterials.get_material("concrete", Color(0.82, 0.82, 0.77))
 	var dark := _make_mat(Color(0.20, 0.25, 0.28), 0.6)
 	var accent := _make_mat(Color(0.68, 0.22, 0.18), 0.7)
 
@@ -589,7 +615,7 @@ func _create_radar_dish() -> void:
 	_radar_pivot.add_child(dish)
 
 func _create_hangar(pos: Vector3, yaw: float) -> void:
-	pos.y = _get_ground_height(pos.x, pos.z) - 0.15
+	pos.y = _get_ground_height(pos.x, pos.z)
 	if _try_add_prop("hangar", pos, yaw, 1.0):
 		return
 	var hangar := Node3D.new()
@@ -597,9 +623,9 @@ func _create_hangar(pos: Vector3, yaw: float) -> void:
 	hangar.rotation.y = yaw
 	add_child(hangar)
 
-	var wall_mat := _textured_material("wall_concrete_weathered.png", Color.WHITE, 0.96)
-	var roof_mat := _textured_material("hangar_metal.png", Color(0.78, 0.77, 0.71), 0.90)
-	var door_mat := _textured_material("hangar_metal.png", Color(0.58, 0.61, 0.58), 0.86)
+	var wall_mat := PBRMaterials.get_material("concrete", Color(0.86, 0.85, 0.78))
+	var roof_mat := _make_mat(Color(0.45, 0.34, 0.28), 0.85)
+	var door_mat := PBRMaterials.get_material("gunmetal", Color(0.42, 0.45, 0.40))
 
 	var body := MeshInstance3D.new()
 	var bm := BoxMesh.new()
@@ -634,104 +660,6 @@ func _create_hangar(pos: Vector3, yaw: float) -> void:
 	door.position = Vector3(0.0, 2.5, 9.05)
 	hangar.add_child(door)
 
-
-
-func _create_barracks(pos: Vector3, yaw: float) -> void:
-	pos.y = _get_ground_height(pos.x, pos.z) - 0.15
-	var root := Node3D.new()
-	root.name = "WeatheredBarracks"
-	root.position = pos
-	root.rotation.y = yaw
-	add_child(root)
-	var wall := _textured_material("wall_concrete_weathered.png", Color.WHITE, 0.94)
-	var metal := _textured_material("hangar_metal.png", Color.WHITE, 0.82)
-	var body := MeshInstance3D.new()
-	var body_mesh := BoxMesh.new()
-	body_mesh.size = Vector3(22.0, 5.2, 11.0)
-	body.mesh = body_mesh
-	body.material_override = wall
-	body.position.y = 2.6
-	root.add_child(body)
-
-	# Jendela berupa bukaan gelap dengan bibir beton sederhana.
-	var window_mat := _make_mat(Color(0.045, 0.065, 0.075), 0.96)
-	for x_offset in [-7.0, -2.4, 2.4, 7.0]:
-		var opening := MeshInstance3D.new()
-		var opening_mesh := BoxMesh.new()
-		opening_mesh.size = Vector3(2.0, 1.35, 0.10)
-		opening.mesh = opening_mesh
-		opening.material_override = window_mat
-		opening.position = Vector3(x_offset, 3.15, 5.56)
-		root.add_child(opening)
-	var door := MeshInstance3D.new()
-	var door_mesh := BoxMesh.new()
-	door_mesh.size = Vector3(2.1, 3.4, 0.16)
-	door.mesh = door_mesh
-	door.material_override = metal
-	door.position = Vector3(-9.0, 1.7, 5.58)
-	root.add_child(door)
-
-	var tarp_material := _textured_material("tarp_red_white.png", Color.WHITE, 0.98)
-	var tarp := MeshInstance3D.new()
-	var tarp_surface := SurfaceTool.new()
-	tarp_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	tarp_surface.set_uv(Vector2(0.0, 0.0))
-	tarp_surface.add_vertex(Vector3(-10.0, 4.2, 5.8))
-	tarp_surface.set_uv(Vector2(1.0, 0.0))
-	tarp_surface.add_vertex(Vector3(10.0, 4.2, 5.8))
-	tarp_surface.set_uv(Vector2(0.0, 1.0))
-	tarp_surface.add_vertex(Vector3(-10.0, 2.4, 9.8))
-	tarp_surface.set_uv(Vector2(1.0, 1.0))
-	tarp_surface.add_vertex(Vector3(10.0, 2.4, 9.8))
-	tarp_surface.add_index(0)
-	tarp_surface.add_index(2)
-	tarp_surface.add_index(1)
-	tarp_surface.add_index(1)
-	tarp_surface.add_index(2)
-	tarp_surface.add_index(3)
-	tarp_surface.generate_normals()
-	tarp.mesh = tarp_surface.commit()
-	tarp.material_override = tarp_material
-	root.add_child(tarp)
-
-func _create_silo_cluster(origin: Vector3) -> void:
-	var silo_material := _textured_material("silo_metal.png", Color.WHITE, 0.76)
-	for index in range(3):
-		var silo := Node3D.new()
-		silo.name = "DistantStorageSilo"
-		var offset := Vector3(float(index) * 8.5, 0.0, (0.0 if index == 1 else 3.0))
-		var base := origin + offset
-		base.y = _get_ground_height(base.x, base.z) - 0.15
-		silo.position = base
-		add_child(silo)
-		var tank := MeshInstance3D.new()
-		var tank_mesh := CylinderMesh.new()
-		tank_mesh.top_radius = 3.6
-		tank_mesh.bottom_radius = 3.8
-		tank_mesh.height = 11.0
-		tank_mesh.radial_segments = 12
-		tank.mesh = tank_mesh
-		tank.material_override = silo_material
-		tank.position.y = 5.5
-		silo.add_child(tank)
-		var dome := MeshInstance3D.new()
-		var dome_mesh := SphereMesh.new()
-		dome_mesh.radial_segments = 12
-		dome_mesh.rings = 6
-		dome_mesh.radius = 3.65
-		dome_mesh.height = 2.0
-		dome.mesh = dome_mesh
-		dome.material_override = silo_material
-		dome.position.y = 11.0
-		silo.add_child(dome)
-
-func _textured_material(file_name: String, tint: Color, roughness: float) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_texture = load("res://assets/textures/terrain/" + file_name) as Texture2D
-	material.albedo_color = tint
-	material.roughness = roughness
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	return material
 
 func _create_hangar_roof_mesh() -> ArrayMesh:
 	var length_segments := 24
