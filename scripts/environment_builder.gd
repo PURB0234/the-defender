@@ -171,7 +171,7 @@ func _build_ground_and_runway() -> void:
 	var line_mat := _make_mat(Color(0.72, 0.69, 0.55), 0.88)
 	var road1 := MeshInstance3D.new()
 	var r1_mesh := BoxMesh.new()
-	r1_mesh.size = Vector3(14.0, 0.045, 260.0)
+	r1_mesh.size = Vector3(14.0, 0.045, 220.0)
 	road1.mesh = r1_mesh
 	road1.material_override = road_mat
 	road1.position = Vector3(-28.0, 0.015, 0.0)
@@ -179,7 +179,7 @@ func _build_ground_and_runway() -> void:
 
 	var road2 := MeshInstance3D.new()
 	var r2_mesh := BoxMesh.new()
-	r2_mesh.size = Vector3(260.0, 0.045, 14.0)
+	r2_mesh.size = Vector3(200.0, 0.045, 14.0)
 	road2.mesh = r2_mesh
 	road2.material_override = road_mat
 	road2.position = Vector3(0.0, 0.015, -46.0)
