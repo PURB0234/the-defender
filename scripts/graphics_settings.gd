@@ -2,6 +2,7 @@ extends RefCounted
 class_name GraphicsSettings
 
 const PRESETS := ["HIGH", "MEDIUM", "LOW / COMPATIBILITY"]
+static var current_preset: String = "HIGH"
 
 static func normalize_preset(value: String) -> String:
 	var key := value.strip_edges().to_upper()
@@ -13,6 +14,7 @@ static func normalize_preset(value: String) -> String:
 
 static func apply(level: String, target: Node = null) -> String:
 	var preset := normalize_preset(level)
+	current_preset = preset
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree != null and tree.root != null:
 		match preset:
