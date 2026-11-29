@@ -32,7 +32,7 @@ Proyek game 3D Bunker Defense FPS bergaya *The Last Defender* / *Beach Head 2000
 - `scripts/enemy.gd` — AI 4 jenis musuh (Infanteri, Jeep, Tank, Helikopter)
 - `scripts/projectile.gd` — Fisika peluru meriam, mortir, dan rudal *homing*
 - `scripts/environment_builder.gd` — Pangkalan militer 360°, bunker karung pasir, menara, hanggar, dan gunung
-- `scripts/hud.gd` & `scripts/radar.gd` — HUD, menu senjata grid 2x4, dan Radar Minimap 360°
+- `scripts/hud.gd` & `scripts/radar.gd` — HUD, menu senjata grid 4 kolom, dan Radar Minimap 360°
 - `scripts/sfx_generator.gd` — Efek suara tembakan & ledakan prosedural
 - `scripts/save_manager.gd` — Save/load koin, statistik, sensitivitas, dan upgrade ke `user://the_last_defender_save.json`
 - `scripts/upgrade_manager.gd` — Upgrade permanen armor bunker, damage senjata, dan kecepatan reload
