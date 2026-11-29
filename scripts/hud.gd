@@ -7,6 +7,16 @@ extends CanvasLayer
 # - Overlay TAB: Menu Grid 2x4 Senjata + Tombol Beli Amunisi & Perbaiki Bunker
 
 const RadarScript = preload("res://scripts/radar.gd")
+const ICON_ROOT := "res://assets/icons/"
+const WEAPON_ICON_FILES := {
+	"lmg": "icon_lmg.png",
+	"minigun": "icon_minigun.png",
+	"cannon": "icon_cannon.png",
+	"bazooka": "icon_bazooka.png",
+	"missile": "icon_missile.png",
+	"mortar": "icon_mortar.png",
+	"pda": "icon_pda.png"
+}
 
 signal weapon_button_selected(index: int)
 signal buy_ammo_requested(index: int)
@@ -42,6 +52,11 @@ var damage_flash: ColorRect
 
 var weapon_menu_panel: PanelContainer
 var weapon_menu_buttons: Array[Button] = []
+var weapon_menu_icons: Array[TextureRect] = []
+var weapon_menu_names: Array[Label] = []
+var weapon_menu_ammo: Array[Label] = []
+var active_weapon_icon: TextureRect
+var weapon_strip_icons: Array[TextureRect] = []
 var ammo_buy_btn: Button
 var pause_panel: PanelContainer
 var game_over_panel: PanelContainer
@@ -168,6 +183,14 @@ func _build_top_hud() -> void:
 	coin_label.add_theme_font_size_override("font_size", 18)
 	coin_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.25))
 	info_row.add_child(coin_label)
+
+	active_weapon_icon = TextureRect.new()
+	active_weapon_icon.custom_minimum_size = Vector2(56, 56)
+	active_weapon_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	active_weapon_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	active_weapon_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	active_weapon_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_row.add_child(active_weapon_icon)
 
 	weapon_name_label = Label.new()
 	weapon_name_label.text = "[1] LMG"
@@ -305,6 +328,38 @@ func _build_controls_hint() -> void:
 	hint.add_theme_color_override("font_color", Color(0.86, 0.94, 0.86, 0.85))
 	add_child(hint)
 
+	var strip := HBoxContainer.new()
+	strip.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	strip.offset_left = -224
+	strip.offset_top = -66
+	strip.offset_right = 224
+	strip.offset_bottom = -8
+	strip.add_theme_constant_override("separation", 8)
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(strip)
+	var strip_ids := ["lmg", "minigun", "cannon", "bazooka", "missile", "mortar", "pda"]
+	for i in range(strip_ids.size()):
+		var cell := VBoxContainer.new()
+		cell.add_theme_constant_override("separation", 1)
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		strip.add_child(cell)
+		var key_label := Label.new()
+		key_label.text = str(i + 1)
+		key_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		key_label.add_theme_font_size_override("font_size", 10)
+		key_label.add_theme_color_override("font_color", Color(0.82, 1.0, 0.84, 0.72))
+		cell.add_child(key_label)
+		var icon := TextureRect.new()
+		icon.custom_minimum_size = Vector2(48, 44)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		icon.texture = _load_weapon_icon(strip_ids[i])
+		icon.modulate = Color(1.0, 1.0, 1.0, 0.62)
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_child(icon)
+		weapon_strip_icons.append(icon)
+
 func _build_weapon_grid_menu() -> void:
 	# Panel Grid 2x4 transparan hijau militer (mirip persis dengan screenshot user!)
 	weapon_menu_panel = PanelContainer.new()
@@ -338,13 +393,62 @@ func _build_weapon_grid_menu() -> void:
 	for i in range(7):
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(148, 96)
+		btn.text = ""
+		btn.clip_contents = true
 		btn.add_theme_stylebox_override("normal", _make_box_style(Color(0.14, 0.24, 0.20, 0.92), Color(0.38, 0.72, 0.55), 2, 8))
 		btn.add_theme_stylebox_override("hover", _make_box_style(Color(0.20, 0.36, 0.28, 0.98), Color(0.60, 1.0, 0.75), 2, 8))
 		btn.add_theme_font_size_override("font_size", 13)
 		var idx := i
 		btn.pressed.connect(func(): weapon_button_selected.emit(idx))
+		var card := Control.new()
+		card.set_anchors_preset(Control.PRESET_FULL_RECT)
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(card)
+		var hotkey := Label.new()
+		hotkey.text = "[%d]" % (idx + 1)
+		hotkey.position = Vector2(7, 4)
+		hotkey.add_theme_font_size_override("font_size", 11)
+		hotkey.add_theme_color_override("font_color", Color(0.82, 1.0, 0.84, 0.9))
+		card.add_child(hotkey)
+		var icon := TextureRect.new()
+		icon.set_anchors_preset(Control.PRESET_CENTER)
+		icon.offset_left = -27
+		icon.offset_top = -34
+		icon.offset_right = 27
+		icon.offset_bottom = 20
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		icon.texture = _load_weapon_icon(str(["lmg", "minigun", "cannon", "bazooka", "missile", "mortar", "pda"][idx]))
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(icon)
+		var weapon_title := Label.new()
+		weapon_title.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		weapon_title.offset_left = 5
+		weapon_title.offset_top = -34
+		weapon_title.offset_right = -5
+		weapon_title.offset_bottom = -18
+		weapon_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		weapon_title.add_theme_font_size_override("font_size", 12)
+		weapon_title.add_theme_color_override("font_color", Color(0.94, 1.0, 0.94))
+		card.add_child(weapon_title)
+		var weapon_ammo := Label.new()
+		weapon_ammo.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		weapon_ammo.offset_left = 5
+		weapon_ammo.offset_top = -18
+		weapon_ammo.offset_right = -5
+		weapon_ammo.offset_bottom = -2
+		weapon_ammo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		weapon_ammo.add_theme_font_size_override("font_size", 10)
+		weapon_ammo.add_theme_color_override("font_color", Color(0.72, 0.88, 0.76))
+		card.add_child(weapon_ammo)
+		btn.mouse_entered.connect(func(): _animate_card(btn, Vector2(1.035, 1.035)))
+		btn.mouse_exited.connect(func(): _animate_card(btn, Vector2.ONE))
 		grid.add_child(btn)
 		weapon_menu_buttons.append(btn)
+		weapon_menu_icons.append(icon)
+		weapon_menu_names.append(weapon_title)
+		weapon_menu_ammo.append(weapon_ammo)
 
 	# Slot 8: Perbaiki Bunker (+35 HP)
 	var repair_btn := Button.new()
@@ -354,20 +458,45 @@ func _build_weapon_grid_menu() -> void:
 (250 Koin)"
 	repair_btn.add_theme_stylebox_override("normal", _make_box_style(Color(0.18, 0.26, 0.14, 0.92), Color(0.55, 0.95, 0.45), 2, 8))
 	repair_btn.add_theme_stylebox_override("hover", _make_box_style(Color(0.26, 0.40, 0.20, 0.98), Color(0.75, 1.0, 0.65), 2, 8))
+	repair_btn.text = ""
 	repair_btn.pressed.connect(func(): repair_bunker_requested.emit())
+	var repair_icon := TextureRect.new()
+	repair_icon.set_anchors_preset(Control.PRESET_CENTER)
+	repair_icon.offset_left = -26
+	repair_icon.offset_top = -34
+	repair_icon.offset_right = 26
+	repair_icon.offset_bottom = 18
+	repair_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	repair_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	repair_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	repair_icon.texture = _load_action_icon("repair")
+	repair_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	repair_btn.add_child(repair_icon)
+	var repair_text := Label.new()
+	repair_text.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	repair_text.offset_left = 4
+	repair_text.offset_top = -34
+	repair_text.offset_right = -4
+	repair_text.offset_bottom = -3
+	repair_text.text = "REPAIR BUNKER\n+35 HP | 250 KOIN"
+	repair_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	repair_text.add_theme_font_size_override("font_size", 11)
+	repair_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	repair_btn.add_child(repair_text)
 	grid.add_child(repair_btn)
 
-	# Slot 8: Beli Amunisi Senjata Aktif
+	# Restock dipisahkan di bawah grid agar susunan arsenal tetap 2 x 4.
 	ammo_buy_btn = Button.new()
 	var ammo_btn := ammo_buy_btn
-	ammo_btn.custom_minimum_size = Vector2(148, 96)
-	ammo_btn.text = "ISI AMUNISI
-Senjata Aktif
-(Lihat Harga)"
+	ammo_btn.custom_minimum_size = Vector2(180, 48)
+	ammo_btn.text = "ISI AMUNISI"
 	ammo_btn.add_theme_stylebox_override("normal", _make_box_style(Color(0.28, 0.22, 0.10, 0.92), Color(1.0, 0.80, 0.30), 2, 8))
 	ammo_btn.add_theme_stylebox_override("hover", _make_box_style(Color(0.40, 0.32, 0.14, 0.98), Color(1.0, 0.92, 0.50), 2, 8))
 	ammo_btn.pressed.connect(func(): buy_ammo_requested.emit(-1))
-	grid.add_child(ammo_btn)
+	var action_row := HBoxContainer.new()
+	action_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	action_row.add_child(ammo_btn)
+	vbox.add_child(action_row)
 
 	tactical_hint_label = Label.new()
 	tactical_hint_label.text = "Tip: Gunakan Cannon/Missile/Mortar untuk Tank & Helikopter. PDA Strike memanggil bom udara di arah bidikan!"
@@ -478,15 +607,20 @@ func update_weapon(w: Dictionary) -> void:
 	weapon_name_label.text = "[%d] %s" % [w["key"], w["name"]]
 	var res_str := "INF" if w["reserve_ammo"] < 0 else str(w["reserve_ammo"])
 	ammo_label.text = "%d / %s" % [w["ammo_in_mag"], res_str]
+	var weapon_id := str(w.get("id", ""))
+	active_weapon_icon.texture = _load_weapon_icon(weapon_id)
+	active_weapon_icon.visible = active_weapon_icon.texture != null
+	for i in range(weapon_strip_icons.size()):
+		weapon_strip_icons[i].modulate = Color.WHITE if i == int(w.get("key", 1)) - 1 else Color(1.0, 1.0, 1.0, 0.48)
 
 func refresh_weapon_grid(weapons: Array[Dictionary], active_idx: int) -> void:
 	for i in range(mini(weapons.size(), weapon_menu_buttons.size())):
 		var w: Dictionary = weapons[i]
 		var res_str := "INF" if w["reserve_ammo"] < 0 else str(w["reserve_ammo"])
 		var cost_str := "Gratis" if w["cost_ammo"] == 0 else ("+%d: %d Koin" % [w["ammo_pack"], w["cost_ammo"]])
-		weapon_menu_buttons[i].text = "[%d] %s
-Peluru: %d/%s
-%s" % [w["key"], w["name"], w["ammo_in_mag"], res_str, cost_str]
+		weapon_menu_names[i].text = str(w["name"])
+		weapon_menu_ammo[i].text = "%d/%s  |  %s" % [w["ammo_in_mag"], res_str, cost_str]
+		weapon_menu_icons[i].texture = _load_weapon_icon(str(w.get("id", "")))
 		if i == active_idx:
 			weapon_menu_buttons[i].add_theme_stylebox_override("normal", _make_box_style(Color(0.18, 0.42, 0.32, 0.96), Color(0.55, 1.0, 0.72), 3, 8))
 		else:
@@ -567,6 +701,25 @@ func show_game_over(wave: int, kills: int, score: int, record_score: int = 0, li
 	game_over_stats.text = "Bertahan sampai Wave %d\nKill sesi ini: %d\nSkor Akhir: %d\nRekor Skor: %d\nTotal Kill Sepanjang Waktu: %d" % [wave, kills, score, record_score, lifetime_kills]
 	game_over_panel.visible = true
 	crosshair_root.visible = false
+
+func _load_weapon_icon(weapon_id: String) -> Texture2D:
+	var file_name := str(WEAPON_ICON_FILES.get(weapon_id, ""))
+	if file_name.is_empty():
+		return null
+	var path := ICON_ROOT + file_name
+	if not ResourceLoader.exists(path):
+		return null
+	return load(path) as Texture2D
+
+func _load_action_icon(action_id: String) -> Texture2D:
+	var path := ICON_ROOT + ("icon_repair.png" if action_id == "repair" else "icon_ammo.png")
+	if not ResourceLoader.exists(path):
+		return null
+	return load(path) as Texture2D
+
+func _animate_card(card: Control, target_scale: Vector2) -> void:
+	var tween := create_tween()
+	tween.tween_property(card, "scale", target_scale, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func _make_box_style(bg: Color, border: Color, border_w: int = 2, radius: int = 6) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
