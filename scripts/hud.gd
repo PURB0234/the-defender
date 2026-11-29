@@ -320,9 +320,9 @@ func _build_controls_hint() -> void:
 	var hint := Label.new()
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	hint.offset_left = 18
-	hint.offset_top = -36
+	hint.offset_top = -25
 	hint.offset_right = 880
-	hint.offset_bottom = -10
+	hint.offset_bottom = -5
 	hint.text = "[Mouse] Bidik 360°  |  [Klik Kiri] Tembak  |  [Klik Kanan] Zoom  |  [1-7 / Scroll] Senjata  |  [R] Reload  |  [TAB] Menu Senjata & Toko  |  [ESC] Pause"
 	hint.add_theme_font_size_override("font_size", 13)
 	hint.add_theme_color_override("font_color", Color(0.86, 0.94, 0.86, 0.85))
@@ -331,9 +331,9 @@ func _build_controls_hint() -> void:
 	var strip := HBoxContainer.new()
 	strip.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	strip.offset_left = -224
-	strip.offset_top = -66
+	strip.offset_top = -88
 	strip.offset_right = 224
-	strip.offset_bottom = -8
+	strip.offset_bottom = -30
 	strip.add_theme_constant_override("separation", 8)
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(strip)
