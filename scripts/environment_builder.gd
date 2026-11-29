@@ -13,6 +13,7 @@ func build_arena() -> void:
 
 func _build_lighting_and_sky() -> void:
 	var world_env := WorldEnvironment.new()
+	world_env.name = "WorldEnvironment"
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
@@ -33,6 +34,7 @@ func _build_lighting_and_sky() -> void:
 	add_child(world_env)
 
 	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
 	sun.light_color = Color(1.0, 0.96, 0.88)
 	sun.light_energy = 1.35
 	sun.shadow_enabled = true
