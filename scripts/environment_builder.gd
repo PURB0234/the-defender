@@ -3,7 +3,6 @@ extends Node3D
 const PBRMaterials = preload("res://scripts/pbr_materials.gd")
 const AssetLoader = preload("res://scripts/asset_loader.gd")
 const TerrainSystemScript = preload("res://scripts/terrain_system.gd")
-const TextureBaker = preload("res://scripts/texture_baker.gd")
 
 var graphics_quality: String = "HIGH"
 var _searchlight_pivots: Array[Node3D] = []
@@ -161,7 +160,7 @@ func _build_ambient_dust() -> void:
 
 func _build_ground_and_runway() -> void:
 	# Heightmap 460 m dengan collision mesh menggantikan plane datar dan box collider.
-	_pbr_maps = TextureBaker.get_or_bake()
+	_pbr_maps = {}
 	terrain = TerrainSystemScript.new()
 	terrain.name = "TerrainSystem"
 	add_child(terrain)
@@ -203,11 +202,8 @@ func _build_sandbag_bunker() -> void:
 	add_child(bunker)
 
 	var burlap_material := StandardMaterial3D.new()
-	burlap_material.albedo_texture = _pbr_maps.get("burlap_albedo") as Texture2D
-	burlap_material.normal_enabled = true
-	burlap_material.normal_texture = _pbr_maps.get("burlap_normal") as Texture2D
-	burlap_material.roughness_texture = _pbr_maps.get("burlap_roughness") as Texture2D
-	burlap_material.roughness = 0.95
+	burlap_material.albedo_color = Color(0.68, 0.60, 0.43)
+	burlap_material.roughness = 0.98
 	var bag_mat_a := burlap_material.duplicate() as StandardMaterial3D
 	bag_mat_a.albedo_color = Color(0.95, 0.87, 0.70)
 	var bag_mat_b := burlap_material.duplicate() as StandardMaterial3D
@@ -347,7 +343,6 @@ func _build_natural_environment() -> void:
 	rng.seed = 731942
 	var tree_positions := _sample_environment_positions(34, 112.0, 202.0, rng, 0.86)
 	var shrub_positions := _sample_environment_positions(92, 96.0, 208.0, rng, 0.78)
-	var grass_positions := _sample_environment_positions(210, 88.0, 210.0, rng, 0.76)
 	var rock_positions := _sample_environment_positions(54, 104.0, 214.0, rng, 0.82)
 
 	var trunk_mesh := CylinderMesh.new()
@@ -366,8 +361,6 @@ func _build_natural_environment() -> void:
 	var canopy_light_mat := _make_mat(Color(0.38, 0.37, 0.20), 0.98)
 	var shrub_mesh := _create_organic_foliage_mesh()
 	var shrub_mat := _make_mat(Color(0.34, 0.32, 0.17), 0.99)
-	var grass_mesh := _create_grass_blade_mesh()
-	var grass_mat := _make_mat(Color(0.43, 0.41, 0.23), 1.0)
 	var rock_mesh := _create_rock_mesh()
 	var rock_mat := PBRMaterials.get_material("rock", Color(0.72, 0.70, 0.63))
 
@@ -430,23 +423,6 @@ func _create_organic_foliage_mesh() -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
 
-func _create_grass_blade_mesh() -> ArrayMesh:
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for blade_index in range(3):
-		var angle := float(blade_index) * TAU / 3.0
-		var direction := Vector3(cos(angle), 0.0, sin(angle))
-		var side := Vector3(-direction.z, 0.0, direction.x) * 0.085
-		var base := Vector3.ZERO
-		var tip := direction * 0.16 + Vector3(0.0, 0.46 + float(blade_index % 2) * 0.12, 0.0)
-		surface.set_uv(Vector2(0.0, 1.0))
-		surface.add_vertex(base - side)
-		surface.set_uv(Vector2(1.0, 1.0))
-		surface.add_vertex(base + side)
-		surface.set_uv(Vector2(0.5, 0.0))
-		surface.add_vertex(tip)
-	surface.generate_normals()
-	return surface.commit()
 
 func _create_rock_mesh() -> ArrayMesh:
 	var sphere := SphereMesh.new()
