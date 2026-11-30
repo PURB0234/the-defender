@@ -271,7 +271,6 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 			var clu_body_mat := MP.make_missile_clu_body()
 			var clu_screen_mat := MP.make_missile_clu_screen()
 			var missile_polymer := MP.make_polymer(Color(0.78, 0.80, 0.72))
-			var missile_olive := MP.make_olive_armor(Color(0.82, 0.86, 0.76), 0.26, 0.70)
 			var missile_dark := MP.make_gunmetal(Color(0.24, 0.28, 0.27), 0.72, 0.48)
 			var missile_steel := MP.make_receiver_metal(Color(0.86, 0.89, 0.84))
 			var missile_brass := MP.make_solid(Color(0.78, 0.58, 0.22), 0.28, 0.82)
