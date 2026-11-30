@@ -63,6 +63,7 @@ var _ammo_belt_kick: float = 0.0
 var _base_mount_pos: Vector3 = Vector3(0.40, -0.33, -0.66)
 var _minigun_vibration: float = 0.0
 var _minigun_vibration_time: float = 0.0
+var _cannon_camera_kick: float = 0.0
 
 # Homing Missile Lock-On tracker
 var _lock_target: Node3D = null
@@ -167,6 +168,8 @@ func _physics_process(delta: float) -> void:
 	# Zoom FOV halus
 	var target_fov := 32.0 if is_zoomed else 72.0
 	camera.fov = lerpf(camera.fov, target_fov, delta * 12.0)
+	_cannon_camera_kick = lerpf(_cannon_camera_kick, 0.0, delta * 11.0)
+	pitch_pivot.rotation.x = pitch_rad + _cannon_camera_kick
 
 	# Weapon sway elastis, breathing idle, dan recovery crosshair
 	_breathing_time += delta
@@ -176,13 +179,18 @@ func _physics_process(delta: float) -> void:
 	var current_weapon_id := str(weapons[current_index]["id"]) if not weapons.is_empty() else ""
 	var mount_zoom_offset := Vector3.ZERO
 	if is_zoomed and absf(_base_mount_pos.x) < 0.05:
-		mount_zoom_offset = Vector3(0.0, -0.02, -0.06)
+		mount_zoom_offset = Vector3(0.0, -0.03 if current_weapon_id == "cannon" else -0.02, -0.06)
 	_minigun_vibration = lerpf(_minigun_vibration, 0.0, delta * 9.0)
 	_minigun_vibration_time += delta * 52.0
 	var turret_x := sin(_minigun_vibration_time * 1.17) * _minigun_vibration * 0.0025 if current_weapon_id == "minigun" else 0.0
 	var turret_y := cos(_minigun_vibration_time * 0.93) * _minigun_vibration * 0.0020 if current_weapon_id == "minigun" else 0.0
-	weapon_mount.position.x = _base_mount_pos.x + mount_zoom_offset.x + _sway_offset.x * (0.35 if current_weapon_id == "minigun" else 1.0) + turret_x + sin(_breathing_time * 1.4) * 0.003
-	weapon_mount.position.y = _base_mount_pos.y + mount_zoom_offset.y + _sway_offset.y * (0.35 if current_weapon_id == "minigun" else 1.0) + turret_y + cos(_breathing_time * 1.4) * 0.003
+	if current_weapon_id == "cannon":
+		# Keep the heavy cannon locked to exact screen center on X.
+		weapon_mount.position.x = _base_mount_pos.x
+		weapon_mount.position.y = _base_mount_pos.y + mount_zoom_offset.y + _sway_offset.y * 0.18 + cos(_breathing_time * 1.4) * 0.0015
+	else:
+		weapon_mount.position.x = _base_mount_pos.x + mount_zoom_offset.x + _sway_offset.x * (0.35 if current_weapon_id == "minigun" else 1.0) + turret_x + sin(_breathing_time * 1.4) * 0.003
+		weapon_mount.position.y = _base_mount_pos.y + mount_zoom_offset.y + _sway_offset.y * (0.35 if current_weapon_id == "minigun" else 1.0) + turret_y + cos(_breathing_time * 1.4) * 0.003
 
 	# Efek recoil kembali ke posisi normal
 	_recoil_offset = lerpf(_recoil_offset, 0.0, delta * 14.0)
@@ -200,7 +208,8 @@ func _physics_process(delta: float) -> void:
 
 	# Animasi slide kickback khusus Cannon & Mortar
 	if is_instance_valid(_recoil_slide):
-		_recoil_slide_offset = lerpf(_recoil_slide_offset, 0.0, delta * 8.5)
+		var slide_return_speed := 5.0 if current_weapon_id == "cannon" else 8.5
+		_recoil_slide_offset = lerpf(_recoil_slide_offset, 0.0, delta * slide_return_speed)
 		_recoil_slide.position.z = _recoil_slide_offset
 
 	# Animasi sapuan layar radar PDA
@@ -420,7 +429,9 @@ func _try_fire() -> void:
 
 	# Animasi mekanik senjata per-tipe
 	if is_instance_valid(_recoil_slide):
-		_recoil_slide_offset = 0.22
+		_recoil_slide_offset = 0.34 if str(w["id"]) == "cannon" else 0.22
+	if str(w["id"]) == "cannon":
+		_cannon_camera_kick = 0.035
 	if is_instance_valid(_bolt_carrier):
 		_bolt_carrier.position.z = _bolt_base_z + 0.075
 	if is_instance_valid(_ammo_belt):
@@ -434,13 +445,22 @@ func _try_fire() -> void:
 	if shell_pool and (w["id"] == "lmg" or w["id"] == "minigun" or w["id"] == "cannon" or w["id"] == "shotgun"):
 		var eject_pos: Vector3
 		var eject_direction: Vector3 = camera.global_transform.basis.x
-		if str(w["id"]) == "minigun":
+		if str(w["id"]) == "cannon":
+			# Large brass artillery case leaves the rear-right breech at the audio clunk.
+			var cannon_eject_pos := weapon_mount.global_position + camera.global_transform.basis.x * 0.16 - camera.global_transform.basis.y * 0.08
+			var cannon_eject_direction := (camera.global_transform.basis.x - camera.global_transform.basis.y * 0.32).normalized()
+			var delayed_shell_pool: Node = shell_pool
+			get_tree().create_timer(0.17, false).timeout.connect(func() -> void:
+				if is_instance_valid(self) and is_instance_valid(delayed_shell_pool):
+					delayed_shell_pool.call("eject", cannon_eject_pos, cannon_eject_direction, true)
+			)
+		elif str(w["id"]) == "minigun":
 			eject_pos = weapon_mount.global_position + camera.global_transform.basis.x * 0.24 - camera.global_transform.basis.y * 0.04
 			eject_direction = (camera.global_transform.basis.x - camera.global_transform.basis.y * 0.28).normalized()
 		else:
 			eject_pos = weapon_mount.global_position + camera.global_transform.basis.x * 0.20 + camera.global_transform.basis.y * 0.04
-		shell_pool.eject(eject_pos, eject_direction, w["id"] == "cannon")
-	_shake_strength = maxf(_shake_strength, w["recoil"] * 1.4)
+			shell_pool.eject(eject_pos, eject_direction, false)
+	_shake_strength = maxf(_shake_strength, 0.085 if str(w["id"]) == "cannon" else float(w["recoil"]) * 1.4)
 	ammo_changed.emit(w)
 
 	if w["fire_type"] != WeaponData.FireType.AIRSTRIKE_PDA:
@@ -590,7 +610,7 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 		if child != muzzle_point:
 			child.queue_free()
 
-	_base_mount_pos = Vector3(0.0, -0.45, -0.78) if str(w["id"]) == "minigun" else Vector3(0.40, -0.33, -0.66)
+	_base_mount_pos = Vector3(0.0, -0.45, -0.78) if str(w["id"]) == "minigun" else (Vector3(0.0, -0.46, -0.80) if str(w["id"]) == "cannon" else Vector3(0.40, -0.33, -0.66))
 	weapon_mount.position = _base_mount_pos
 	if AssetLoader.try_add_model(weapon_mount, "weapons", str(w["id"]), 0.35):
 		var external_muzzle := AssetLoader.find_muzzle(weapon_mount)
