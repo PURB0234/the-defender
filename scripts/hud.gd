@@ -40,6 +40,8 @@ var phase_label: Label
 var tactical_hint_label: Label
 var compass_label: Label
 var rangefinder_label: Label
+var mortar_range_label: Label
+var _mortar_mode: bool = false
 var crosshair_parts: Array[ColorRect] = []
 var _crosshair_gap: float = 14.0
 var _target_crosshair_gap: float = 14.0
@@ -164,6 +166,21 @@ func _build_overlays() -> void:
 	rangefinder_label.add_theme_color_override("font_color", Color(0.78, 1.0, 0.78))
 	rangefinder_label.add_theme_font_size_override("font_size", 13)
 	zoom_overlay.add_child(rangefinder_label)
+
+	mortar_range_label = Label.new()
+	mortar_range_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	mortar_range_label.position = Vector2(-360, -126)
+	mortar_range_label.size = Vector2(720, 26)
+	mortar_range_label.text = "MORTAR ARTILLERY  |  JARAK: 048m  (Mouse Atas/Bawah Atur Jarak)"
+	mortar_range_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mortar_range_label.add_theme_font_size_override("font_size", 14)
+	mortar_range_label.add_theme_color_override("font_color", Color(0.78, 1.0, 0.48, 0.96))
+	mortar_range_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.95))
+	mortar_range_label.add_theme_constant_override("shadow_offset_x", 1)
+	mortar_range_label.add_theme_constant_override("shadow_offset_y", 1)
+	mortar_range_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mortar_range_label.visible = false
+	add_child(mortar_range_label)
 
 	damage_flash = ColorRect.new()
 	damage_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -655,6 +672,11 @@ func update_weapon(w: Dictionary) -> void:
 	var res_str := "INF" if w["reserve_ammo"] < 0 else str(w["reserve_ammo"])
 	ammo_label.text = "%d / %s" % [w["ammo_in_mag"], res_str]
 	var weapon_id := str(w.get("id", ""))
+	_mortar_mode = weapon_id == "mortar"
+	if is_instance_valid(crosshair_root):
+		crosshair_root.modulate = Color(1.0, 1.0, 1.0, 0.25) if _mortar_mode else Color.WHITE
+	if is_instance_valid(mortar_range_label):
+		mortar_range_label.visible = _mortar_mode
 	active_weapon_icon.texture = _load_weapon_icon(weapon_id)
 	active_weapon_icon.visible = active_weapon_icon.texture != null
 	active_weapon_fallback.text = "SG" if weapon_id == "shotgun" else weapon_id.to_upper().substr(0, 3)
@@ -728,8 +750,12 @@ func set_zoomed(state: bool) -> void:
 func update_scope_range(distance: float) -> void:
 	if rangefinder_label:
 		rangefinder_label.text = "RANGE  |  MIL-DOT  |  %03dm" % int(round(distance))
+	if mortar_range_label and _mortar_mode:
+		mortar_range_label.text = "MORTAR ARTILLERY  |  JARAK: %03dm  (Mouse Atas/Bawah Atur Jarak)" % int(round(distance))
 
 func update_crosshair(spread: float, zoomed: bool = false) -> void:
+	if is_instance_valid(crosshair_root):
+		crosshair_root.modulate = Color(1.0, 1.0, 1.0, 0.25) if _mortar_mode else Color.WHITE
 	_target_crosshair_gap = 7.0 if zoomed else clampf(10.0 + spread, 10.0, 34.0)
 	_crosshair_gap = lerpf(_crosshair_gap, _target_crosshair_gap, 0.28)
 	if crosshair_parts.size() >= 4:
@@ -741,15 +767,21 @@ func update_crosshair(spread: float, zoomed: bool = false) -> void:
 func set_weapon_menu_visible(vis: bool) -> void:
 	weapon_menu_panel.visible = vis
 	crosshair_root.visible = not vis
+	if mortar_range_label:
+		mortar_range_label.visible = _mortar_mode and not vis
 
 func set_pause_visible(vis: bool) -> void:
 	pause_panel.visible = vis
 	crosshair_root.visible = not vis
+	if mortar_range_label:
+		mortar_range_label.visible = _mortar_mode and not vis
 
 func show_game_over(wave: int, kills: int, score: int, record_score: int = 0, lifetime_kills: int = 0) -> void:
 	game_over_stats.text = "Bertahan sampai Wave %d\nKill sesi ini: %d\nSkor Akhir: %d\nRekor Skor: %d\nTotal Kill Sepanjang Waktu: %d" % [wave, kills, score, record_score, lifetime_kills]
 	game_over_panel.visible = true
 	crosshair_root.visible = false
+	if mortar_range_label:
+		mortar_range_label.visible = false
 
 func _load_weapon_icon(weapon_id: String) -> Texture2D:
 	var file_name := str(WEAPON_ICON_FILES.get(weapon_id, ""))
