@@ -219,8 +219,10 @@ func _physics_process(delta: float) -> void:
 
 	# Efek recoil kembali ke posisi normal
 	_recoil_offset = lerpf(_recoil_offset, 0.0, delta * 14.0)
-	weapon_mount.position.z = _base_mount_pos.z + mount_zoom_offset.z + _recoil_offset * (1.25 if current_weapon_id == "minigun" else 2.8)
-	weapon_mount.rotation.x = _recoil_offset * (0.22 if current_weapon_id == "minigun" else 1.35)
+	var generic_recoil_scale := 0.0 if current_weapon_id == "mortar" else (1.25 if current_weapon_id == "minigun" else 2.8)
+	weapon_mount.position.z = _base_mount_pos.z + mount_zoom_offset.z + _recoil_offset * generic_recoil_scale
+	var generic_tilt_scale := 0.0 if current_weapon_id == "mortar" else (0.22 if current_weapon_id == "minigun" else 1.35)
+	weapon_mount.rotation.x = _recoil_offset * generic_tilt_scale
 
 	# Bolt carrier dan sabuk peluru bergerak ringan saat firing.
 	if is_instance_valid(_bolt_carrier):
