@@ -7,6 +7,7 @@ const WeaponData = preload("res://scripts/weapon_data.gd")
 const ProjectileScript = preload("res://scripts/projectile.gd")
 const VFX = preload("res://scripts/vfx.gd")
 const AssetLoader = preload("res://scripts/asset_loader.gd")
+const WeaponMeshes = preload("res://scripts/weapon_meshes.gd")
 
 signal weapon_changed(weapon: Dictionary, index: int)
 signal ammo_changed(weapon: Dictionary)
@@ -43,9 +44,23 @@ var _reload_timer: float = 0.0
 var _recoil_offset: float = 0.0
 var _shake_strength: float = 0.0
 var _muzzle_flash_timer: float = 0.0
+
+# Komponen animasi senjata 3D baru
 var _minigun_barrel: Node3D = null
 var _minigun_glow: StandardMaterial3D = null
 var _minigun_heat: float = 0.0
+var _minigun_spin_speed: float = 0.0
+var _recoil_slide: Node3D = null
+var _recoil_slide_offset: float = 0.0
+var _pump_slide: Node3D = null
+var _pump_base_z: float = -0.58
+var _pda_sweep: Node3D = null
+
+# Homing Missile Lock-On tracker
+var _lock_target: Node3D = null
+var _lock_progress: float = 0.0
+var _lock_beep_timer: float = 0.0
+
 var _dynamic_spread: float = 0.0
 var _sway_target: Vector2 = Vector2.ZERO
 var _sway_offset: Vector2 = Vector2.ZERO
@@ -64,11 +79,11 @@ func _ready() -> void:
 	camera = Camera3D.new()
 	camera.fov = 72.0
 	camera.near = 0.1
-	camera.far = 350.0
+	camera.far = 380.0
 	pitch_pivot.add_child(camera)
 
 	weapon_mount = Node3D.new()
-	weapon_mount.position = Vector3(0.42, -0.34, -0.68)
+	weapon_mount.position = Vector3(0.40, -0.33, -0.66)
 	camera.add_child(weapon_mount)
 
 	muzzle_point = Marker3D.new()
@@ -78,18 +93,18 @@ func _ready() -> void:
 	muzzle_light = OmniLight3D.new()
 	muzzle_light.light_color = Color(1.0, 0.78, 0.35)
 	muzzle_light.light_energy = 0.0
-	muzzle_light.omni_range = 7.0
+	muzzle_light.omni_range = 7.5
 	muzzle_point.add_child(muzzle_light)
 
 	muzzle_flash = MeshInstance3D.new()
 	var flash_mesh := BoxMesh.new()
-	flash_mesh.size = Vector3(0.09, 0.09, 0.56)
+	flash_mesh.size = Vector3(0.08, 0.08, 0.54)
 	muzzle_flash.mesh = flash_mesh
 	var fmat := StandardMaterial3D.new()
-	fmat.albedo_color = Color(1.0, 0.85, 0.3)
+	fmat.albedo_color = Color(1.0, 0.88, 0.38)
 	fmat.emission_enabled = true
-	fmat.emission = Color(1.0, 0.75, 0.2)
-	fmat.emission_energy_multiplier = 4.0
+	fmat.emission = Color(1.0, 0.75, 0.22)
+	fmat.emission_energy_multiplier = 4.2
 	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	muzzle_flash.material_override = fmat
 	muzzle_flash.visible = false
@@ -97,7 +112,7 @@ func _ready() -> void:
 	for axis in [Vector3(0.0, 0.0, PI * 0.5), Vector3(PI * 0.5, 0.0, 0.0)]:
 		var flare_spoke := MeshInstance3D.new()
 		var spoke_mesh := BoxMesh.new()
-		spoke_mesh.size = Vector3(0.07, 0.07, 0.50)
+		spoke_mesh.size = Vector3(0.065, 0.065, 0.48)
 		flare_spoke.mesh = spoke_mesh
 		flare_spoke.rotation = axis
 		flare_spoke.material_override = fmat
@@ -112,11 +127,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sens := mouse_sensitivity * (0.45 if is_zoomed else 1.0)
 		yaw_rad -= event.relative.x * sens
-		_sway_target.x = clampf(-event.relative.x * 0.00065, -0.09, 0.09)
-		_sway_target.y = clampf(event.relative.y * 0.0005, -0.06, 0.06)
-		pitch_rad = clampf(pitch_rad - event.relative.y * sens, deg_to_rad(-22.0), deg_to_rad(68.0))
+		pitch_rad = clampf(pitch_rad - event.relative.y * sens, deg_to_rad(-22.0), deg_to_rad(72.0))
 		yaw_pivot.rotation.y = yaw_rad
 		pitch_pivot.rotation.x = pitch_rad
+		_sway_target = Vector2(
+			clampf(-event.relative.x * 0.0014, -0.055, 0.055),
+			clampf(event.relative.y * 0.0014, -0.045, 0.045)
+		)
 
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_RIGHT:
@@ -145,16 +162,25 @@ func _physics_process(delta: float) -> void:
 
 	# Weapon sway elastis, breathing idle, dan recovery crosshair
 	_breathing_time += delta
-	_sway_offset = _sway_offset.lerp(_sway_target, delta * 7.0)
-	_sway_target = _sway_target.lerp(Vector2.ZERO, delta * 3.0)
+	_sway_offset = _sway_offset.lerp(_sway_target, delta * 7.5)
+	_sway_target = _sway_target.lerp(Vector2.ZERO, delta * 3.5)
 	_dynamic_spread = lerpf(_dynamic_spread, 0.0, delta * 3.8)
-	weapon_mount.position.x = 0.42 + _sway_offset.x + sin(_breathing_time * 1.4) * 0.006
-	weapon_mount.position.y = -0.34 + _sway_offset.y + cos(_breathing_time * 1.4) * 0.005
+	weapon_mount.position.x = 0.40 + _sway_offset.x + sin(_breathing_time * 1.4) * 0.005
+	weapon_mount.position.y = -0.33 + _sway_offset.y + cos(_breathing_time * 1.4) * 0.004
 
 	# Efek recoil kembali ke posisi normal
 	_recoil_offset = lerpf(_recoil_offset, 0.0, delta * 14.0)
-	weapon_mount.position.z = -0.68 + _recoil_offset * 3.0
-	weapon_mount.rotation.x = _recoil_offset * 1.4
+	weapon_mount.position.z = -0.66 + _recoil_offset * 2.8
+	weapon_mount.rotation.x = _recoil_offset * 1.35
+
+	# Animasi slide kickback khusus Cannon & Mortar
+	if is_instance_valid(_recoil_slide):
+		_recoil_slide_offset = lerpf(_recoil_slide_offset, 0.0, delta * 8.5)
+		_recoil_slide.position.z = _recoil_slide_offset
+
+	# Animasi sapuan layar radar PDA
+	if is_instance_valid(_pda_sweep):
+		_pda_sweep.rotation.z -= delta * 2.6
 
 	# Screen shake halus
 	if _shake_strength > 0.001:
@@ -180,9 +206,11 @@ func _physics_process(delta: float) -> void:
 			_finish_reload()
 
 	if not controls_enabled or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		if is_instance_valid(sfx) and sfx.has_method("update_minigun_motor"):
+			sfx.call("update_minigun_motor", 0.0)
 		return
 
-	# Kontrol alternatif putar kamera pakai tombol A/D atau Panah (opsional selain mouse)
+	# Kontrol alternatif putar kamera pakai tombol A/D atau Panah
 	var key_yaw := 0.0
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
 		key_yaw += 1.0
@@ -192,17 +220,69 @@ func _physics_process(delta: float) -> void:
 		yaw_rad += key_yaw * 1.8 * delta
 		yaw_pivot.rotation.y = yaw_rad
 
+	# Update sistem Lock-On saat memegang Missile
+	_update_missile_lock(delta)
+
 	# Tembak selama Klik Kiri atau Spasi ditahan
 	var firing := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_key_pressed(KEY_SPACE)
-	if _minigun_barrel and weapons[current_index]["id"] == "minigun":
-		_minigun_heat = clampf(_minigun_heat + delta * (0.95 if firing else -0.32), 0.0, 1.0)
-		if firing:
-			_minigun_barrel.rotation.z += 28.0 * delta
+	var cur_id := str(weapons[current_index]["id"])
+	if is_instance_valid(_minigun_barrel) and cur_id == "minigun":
+		var target_spin := 34.0 if (firing and weapons[current_index]["ammo_in_mag"] > 0 and not is_reloading) else 0.0
+		_minigun_spin_speed = lerpf(_minigun_spin_speed, target_spin, delta * 6.5)
+		_minigun_barrel.rotation.z += _minigun_spin_speed * delta
+		if is_instance_valid(sfx) and sfx.has_method("update_minigun_motor"):
+			sfx.call("update_minigun_motor", clampf(_minigun_spin_speed / 34.0, 0.0, 1.0))
+		_minigun_heat = clampf(_minigun_heat + delta * (0.42 if target_spin > 10.0 else -0.28), 0.0, 1.0)
 		if _minigun_glow:
-			_minigun_glow.emission = Color(1.0, 0.08 + _minigun_heat * 0.34, 0.01)
-			_minigun_glow.emission_energy_multiplier = 1.0 + _minigun_heat * 5.0
+			_minigun_glow.emission = Color(1.0, 0.14 + _minigun_heat * 0.36, 0.02)
+			_minigun_glow.emission_energy_multiplier = _minigun_heat * 3.8
+	else:
+		_minigun_spin_speed = 0.0
+		if is_instance_valid(sfx) and sfx.has_method("update_minigun_motor"):
+			sfx.call("update_minigun_motor", 0.0)
+		_minigun_heat = maxf(0.0, _minigun_heat - delta * 0.35)
+
 	if firing and _fire_cooldown <= 0.0 and not is_reloading:
 		_try_fire()
+
+func _update_missile_lock(delta: float) -> void:
+	if weapons.is_empty() or weapons[current_index]["fire_type"] != WeaponData.FireType.HOMING_MISSILE:
+		_lock_target = null
+		_lock_progress = 0.0
+		return
+	var candidate := _find_best_homing_target()
+	if candidate != null and is_instance_valid(candidate):
+		if candidate != _lock_target:
+			_lock_target = candidate
+			_lock_progress = 0.25
+		else:
+			_lock_progress = minf(1.0, _lock_progress + delta * 1.55)
+		_lock_beep_timer -= delta
+		if _lock_beep_timer <= 0.0:
+			_lock_beep_timer = 0.16 if _lock_progress >= 0.99 else 0.34
+			if is_instance_valid(sfx):
+				sfx.play("lock_beep", -11.0, 0.02)
+	else:
+		_lock_target = null
+		_lock_progress = 0.0
+
+func get_lock_info() -> Dictionary:
+	if _lock_target == null or not is_instance_valid(_lock_target) or camera == null:
+		return {"active": false}
+	var target_world := _lock_target.global_position + Vector3(0.0, 1.4, 0.0)
+	if camera.is_position_behind(target_world):
+		return {"active": false}
+	return {
+		"active": true,
+		"screen_pos": camera.unproject_position(target_world),
+		"progress": _lock_progress,
+		"locked": _lock_progress >= 0.95
+	}
+
+func get_minigun_heat() -> float:
+	if not weapons.is_empty() and str(weapons[current_index]["id"]) == "minigun":
+		return _minigun_heat
+	return 0.0
 
 func select_weapon(index: int) -> void:
 	if index < 0 or index >= weapons.size():
@@ -211,6 +291,8 @@ func select_weapon(index: int) -> void:
 		is_reloading = false
 		reload_state_changed.emit(false)
 	current_index = index
+	_lock_target = null
+	_lock_progress = 0.0
 	if is_instance_valid(sfx):
 		sfx.play("switch", -10.0, 0.05)
 	var switch_tween := create_tween()
@@ -274,7 +356,7 @@ func start_reload() -> void:
 	is_reloading = true
 	_reload_timer = w["reload_time"] * reload_multiplier
 	var reload_tween := create_tween()
-	reload_tween.tween_property(weapon_mount, "rotation:z", -0.20, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	reload_tween.tween_property(weapon_mount, "rotation:z", -0.22, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	reload_tween.tween_property(weapon_mount, "rotation:z", 0.0, 0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	reload_state_changed.emit(true)
 	if sfx:
@@ -308,16 +390,26 @@ func _try_fire() -> void:
 	_fire_cooldown = w["fire_rate"]
 	_recoil_offset = minf(_recoil_offset + w["recoil"], 0.14)
 	_dynamic_spread = minf(_dynamic_spread + float(w["spread"]) * 150.0 + float(w["recoil"]) * 32.0, 28.0)
-	if shell_pool and (w["id"] == "lmg" or w["id"] == "minigun" or w["id"] == "cannon"):
-		var eject_pos := weapon_mount.global_position + camera.global_transform.basis.x * 0.22 + camera.global_transform.basis.y * 0.04
+
+	# Animasi mekanik senjata per-tipe
+	if is_instance_valid(_recoil_slide):
+		_recoil_slide_offset = 0.22
+	if is_instance_valid(_pump_slide) and str(w["id"]) == "shotgun":
+		var p_tw := create_tween()
+		p_tw.tween_interval(0.22)
+		p_tw.tween_property(_pump_slide, "position:z", _pump_base_z + 0.16, 0.12)
+		p_tw.tween_property(_pump_slide, "position:z", _pump_base_z, 0.13)
+
+	if shell_pool and (w["id"] == "lmg" or w["id"] == "minigun" or w["id"] == "cannon" or w["id"] == "shotgun"):
+		var eject_pos := weapon_mount.global_position + camera.global_transform.basis.x * 0.20 + camera.global_transform.basis.y * 0.04
 		shell_pool.eject(eject_pos, camera.global_transform.basis.x, w["id"] == "cannon")
 	_shake_strength = maxf(_shake_strength, w["recoil"] * 1.4)
 	ammo_changed.emit(w)
 
-	# Kilatan laras senjata
 	if w["fire_type"] != WeaponData.FireType.AIRSTRIKE_PDA:
 		muzzle_flash.visible = true
-		muzzle_light.light_energy = 4.0
+		muzzle_flash.rotation.z = randf_range(0.0, TAU)
+		muzzle_light.light_energy = 4.2
 		_muzzle_flash_timer = 0.045
 
 	if sfx:
@@ -354,7 +446,7 @@ func _fire_hitscan(w: Dictionary) -> void:
 			randf_range(-spread, spread),
 			randf_range(-spread, spread)
 		)).normalized()
-		var target := cam_origin + pellet_dir * (110.0 if pellet_count > 1 else 240.0)
+		var target := cam_origin + pellet_dir * (110.0 if pellet_count > 1 else 260.0)
 		var query := PhysicsRayQueryParameters3D.create(cam_origin, target, 3)
 		var result := get_world_3d().direct_space_state.intersect_ray(query)
 		if result.is_empty():
@@ -383,7 +475,7 @@ func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_u
 
 	var homing_target: Node3D = null
 	if is_homing:
-		homing_target = _find_best_homing_target()
+		homing_target = _lock_target if is_instance_valid(_lock_target) else _find_best_homing_target()
 
 	var proj := ProjectileScript.new()
 	world_root.add_child(proj)
@@ -438,11 +530,11 @@ func _find_best_homing_target() -> Node3D:
 	var cam_pos := camera.global_position
 	var cam_fwd := -camera.global_transform.basis.z
 	var best_enemy: Node3D = null
-	var best_score := 0.88 # minimal menghadap dekat crosshair
+	var best_score := 0.86
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		if not is_instance_valid(enemy):
 			continue
-		var dir: Vector3 = (enemy.global_position - cam_pos).normalized()
+		var dir: Vector3 = (enemy.global_position + Vector3(0.0, 1.2, 0.0) - cam_pos).normalized()
 		var dot := cam_fwd.dot(dir)
 		if dot > best_score:
 			best_score = dot
@@ -452,6 +544,9 @@ func _find_best_homing_target() -> Node3D:
 func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	_minigun_barrel = null
 	_minigun_glow = null
+	_recoil_slide = null
+	_pump_slide = null
+	_pda_sweep = null
 	for child in weapon_mount.get_children():
 		if child != muzzle_point:
 			child.queue_free()
@@ -462,111 +557,15 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 			muzzle_point.position = weapon_mount.to_local(external_muzzle.global_position)
 		return
 
-	var metal := StandardMaterial3D.new()
-	metal.albedo_color = w["color"]
-	metal.roughness = 0.42
-	metal.metallic = 0.72
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.075, 0.085, 0.08)
-	dark.roughness = 0.68
-	var rubber := StandardMaterial3D.new()
-	rubber.albedo_color = Color(0.10, 0.11, 0.10)
-	rubber.roughness = 0.92
-	var brass := StandardMaterial3D.new()
-	brass.albedo_color = Color(0.68, 0.48, 0.19)
-	brass.metallic = 0.78
-	brass.roughness = 0.3
-
-	match w["id"]:
-		"lmg":
-			_vm_box(Vector3(0.18, 0.20, 0.72), Vector3(0.0, 0.0, -0.12), metal)
-			_vm_cyl(0.036, 0.94, Vector3(0.0, 0.045, -0.70), dark)
-			_vm_box(Vector3(0.22, 0.26, 0.22), Vector3(-0.10, -0.15, -0.12), dark)
-			_vm_box(Vector3(0.16, 0.22, 0.34), Vector3(0.16, -0.02, -0.02), brass)
-			_vm_box(Vector3(0.11, 0.12, 0.14), Vector3(0.0, 0.16, -0.28), dark)
-			_vm_box(Vector3(0.10, 0.10, 0.12), Vector3(0.0, 0.15, -0.78), dark)
-			for i in range(5):
-				var hole_z := -0.42 - float(i) * 0.10
-				_vm_cyl(0.072, 0.025, Vector3(0.0, 0.045, hole_z), dark)
-			_vm_cyl(0.018, 0.34, Vector3(-0.11, -0.23, -0.42), dark, Vector3(0.0, 0.0, -28.0))
-			_vm_cyl(0.018, 0.34, Vector3(0.11, -0.23, -0.42), dark, Vector3(0.0, 0.0, 28.0))
-			muzzle_point.position = Vector3(0.0, 0.04, -1.18)
-		"minigun":
-			_vm_box(Vector3(0.32, 0.30, 0.46), Vector3(0.0, -0.02, 0.06), dark)
-			_vm_cyl(0.19, 0.10, Vector3(0.0, 0.0, -0.25), metal)
-			_minigun_barrel = Node3D.new()
-			_minigun_barrel.position = Vector3(0.0, 0.0, -0.56)
-			weapon_mount.add_child(_minigun_barrel)
-			_minigun_glow = StandardMaterial3D.new()
-			_minigun_glow.albedo_color = Color(0.13, 0.14, 0.13)
-			_minigun_glow.metallic = 0.7
-			_minigun_glow.emission_enabled = true
-			_minigun_glow.emission = Color(1.0, 0.08, 0.01)
-			_minigun_glow.emission_energy_multiplier = 1.2
-			for i in range(6):
-				var ang := float(i) / 6.0 * TAU
-				var barrel := MeshInstance3D.new()
-				var cm := CylinderMesh.new()
-				cm.top_radius = 0.027
-				cm.bottom_radius = 0.027
-				cm.height = 1.02
-				cm.radial_segments = 8
-				barrel.mesh = cm
-				barrel.material_override = _minigun_glow
-				barrel.rotation_degrees.x = 90.0
-				barrel.position = Vector3(cos(ang) * 0.095, sin(ang) * 0.095, 0.0)
-				_minigun_barrel.add_child(barrel)
-			_vm_cyl(0.19, 0.075, Vector3(0.0, 0.0, -0.24), metal)
-			_vm_cyl(0.19, 0.075, Vector3(0.0, 0.0, -0.88), metal)
-			_vm_box(Vector3(0.32, 0.10, 0.22), Vector3(0.0, 0.22, 0.08), dark)
-			_vm_box(Vector3(0.12, 0.22, 0.14), Vector3(0.0, -0.24, 0.12), rubber)
-			muzzle_point.position = Vector3(0.0, 0.0, -1.16)
-		"cannon":
-			_vm_box(Vector3(0.42, 0.34, 0.58), Vector3(0.0, -0.08, 0.10), dark)
-			_vm_cyl(0.13, 1.30, Vector3(0.0, 0.06, -0.72), metal)
-			_vm_cyl(0.17, 0.18, Vector3(0.0, 0.06, -1.40), dark)
-			_vm_cyl(0.045, 0.72, Vector3(-0.22, -0.18, -0.35), brass, Vector3(90.0, 0.0, -6.0))
-			_vm_cyl(0.045, 0.72, Vector3(0.22, -0.18, -0.35), brass, Vector3(90.0, 0.0, 6.0))
-			_vm_box(Vector3(0.22, 0.20, 0.30), Vector3(0.0, -0.27, 0.18), rubber)
-			muzzle_point.position = Vector3(0.0, 0.06, -1.52)
-		"missile":
-			_vm_box(Vector3(0.42, 0.34, 0.72), Vector3(0.0, -0.04, 0.08), dark)
-			for side in [-1.0, 1.0]:
-				_vm_cyl(0.105, 1.0, Vector3(side * 0.13, 0.08, -0.58), metal)
-				_vm_cyl(0.13, 0.13, Vector3(side * 0.13, 0.08, -1.12), dark)
-				_vm_cyl(0.12, 0.22, Vector3(side * 0.13, 0.08, 0.67), brass)
-			_vm_box(Vector3(0.16, 0.18, 0.28), Vector3(-0.28, 0.12, -0.12), rubber)
-			_vm_box(Vector3(0.12, 0.12, 0.18), Vector3(0.0, -0.28, 0.12), dark)
-			muzzle_point.position = Vector3(0.0, 0.08, -1.28)
-		"mortar":
-			_vm_cyl(0.16, 1.12, Vector3(0.0, 0.04, -0.50), metal, Vector3(68.0, 0.0, 0.0))
-			_vm_box(Vector3(0.38, 0.08, 0.44), Vector3(0.0, -0.34, -0.18), dark)
-			_vm_cyl(0.025, 0.62, Vector3(-0.22, -0.25, -0.32), rubber, Vector3(68.0, 0.0, -22.0))
-			_vm_cyl(0.025, 0.62, Vector3(0.22, -0.25, -0.32), rubber, Vector3(68.0, 0.0, 22.0))
-			_vm_box(Vector3(0.42, 0.06, 0.34), Vector3(0.0, -0.43, 0.0), dark)
-			muzzle_point.position = Vector3(0.0, 0.24, -0.90)
-		"shotgun":
-			_vm_box(Vector3(0.24, 0.22, 0.72), Vector3(0.0, -0.02, -0.12), metal)
-			_vm_cyl(0.058, 0.92, Vector3(0.0, 0.05, -0.76), dark)
-			_vm_box(Vector3(0.24, 0.17, 0.34), Vector3(0.0, -0.15, 0.18), rubber)
-			_vm_box(Vector3(0.16, 0.13, 0.36), Vector3(0.0, -0.11, -0.42), dark)
-			_vm_cyl(0.018, 0.42, Vector3(0.16, -0.02, -0.15), brass, Vector3(90.0, 0.0, 90.0))
-			_vm_box(Vector3(0.08, 0.12, 0.10), Vector3(0.0, 0.17, -0.62), dark)
-			muzzle_point.position = Vector3(0.0, 0.05, -1.24)
-		"pda":
-			_vm_box(Vector3(0.40, 0.30, 0.06), Vector3(-0.18, -0.05, -0.10), dark)
-			var screen_m := StandardMaterial3D.new()
-			screen_m.albedo_color = Color(0.08, 0.46, 0.22)
-			screen_m.emission_enabled = true
-			screen_m.emission = Color(0.10, 0.85, 0.32)
-			screen_m.emission_energy_multiplier = 2.2
-			_vm_box(Vector3(0.32, 0.22, 0.018), Vector3(-0.18, -0.05, -0.14), screen_m)
-			for row in range(3):
-				for col in range(4):
-					_vm_box(Vector3(0.045, 0.025, 0.008), Vector3(-0.29 + float(col) * 0.075, -0.10 + float(row) * 0.065, -0.153), screen_m)
-			_vm_cyl(0.012, 0.26, Vector3(0.04, 0.20, -0.08), brass, Vector3(0.0, 0.0, 0.0))
-			_vm_box(Vector3(0.08, 0.06, 0.10), Vector3(-0.18, -0.23, 0.0), rubber)
-			muzzle_point.position = Vector3(0.0, 0.0, -0.6)
+	var parts := WeaponMeshes.build_weapon(weapon_mount, str(w["id"]))
+	muzzle_point.position = parts.get("muzzle_pos", Vector3(0.0, 0.04, -1.15))
+	_minigun_barrel = parts.get("minigun_barrel") as Node3D
+	_minigun_glow = parts.get("minigun_glow") as StandardMaterial3D
+	_recoil_slide = parts.get("recoil_slide") as Node3D
+	_pump_slide = parts.get("pump_slide") as Node3D
+	if _pump_slide != null:
+		_pump_base_z = _pump_slide.position.z
+	_pda_sweep = parts.get("pda_sweep") as Node3D
 
 func get_crosshair_spread() -> float:
 	return _dynamic_spread
@@ -577,24 +576,3 @@ func get_aim_distance() -> float:
 	var query := PhysicsRayQueryParameters3D.create(origin, target, 3)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	return origin.distance_to(hit.position) if not hit.is_empty() else 500.0
-
-func _vm_box(size: Vector3, pos: Vector3, mat: Material) -> void:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.material_override = mat
-	mi.position = pos
-	weapon_mount.add_child(mi)
-
-func _vm_cyl(radius: float, height: float, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3(90.0, 0.0, 0.0)) -> void:
-	var mi := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = radius
-	cm.bottom_radius = radius
-	cm.height = height
-	mi.mesh = cm
-	mi.material_override = mat
-	mi.position = pos
-	mi.rotation_degrees = rot_deg
-	weapon_mount.add_child(mi)

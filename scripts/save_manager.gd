@@ -8,7 +8,8 @@ const DEFAULT_DATA := {
 	"total_kills": 0,
 	"coins": 350,
 	"mouse_sensitivity": 0.0024,
-	"graphics_quality": "HIGH",
+	"graphics_quality": "MEDIUM",
+	"selected_map": "AIRFIELD",
 	"upgrades": {
 		"bunker_armor": 0,
 		"weapon_damage": 0,

@@ -1,0 +1,12 @@
+# Godot 4+ specific ignores
+.godot/
+.import/
+export.cfg
+export_presets.cfg
+*.translation
+
+# Mono / C# / OS junk
+.mono/
+data_*/
+.DS_Store
+Thumbs.db

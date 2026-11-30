@@ -1,10 +1,13 @@
 extends Node3D
 
-# Pengendali utama game The Last Defender 3D (Wave, Ekonomi Koin, HP Bunker, Airstrike, Pause/Menu).
+# Pengendali utama game The Last Defender 3D:
+# Wave, Boss Tank (Wave 5/15/..) & Boss Attack Jet (Wave 10/20/..), Friendly Supply Airdrop,
+# Combo Multiplier, Killfeed, Directional Damage Indicator, Upgrade, & Multi-Map!
 
 const EnvironmentBuilder = preload("res://scripts/environment_builder.gd")
 const PlayerBunkerScript = preload("res://scripts/player_bunker.gd")
 const EnemyScript = preload("res://scripts/enemy.gd")
+const SupplyAirdropScript = preload("res://scripts/supply_airdrop.gd")
 const HUDScript = preload("res://scripts/hud.gd")
 const SFXScript = preload("res://scripts/sfx_generator.gd")
 const VFX = preload("res://scripts/vfx.gd")
@@ -16,7 +19,6 @@ const ShellPoolScript = preload("res://scripts/shell_pool.gd")
 const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
 const MainMenuScript = preload("res://scripts/main_menu.gd")
 
-# Batasi musuh aktif agar beban AI, animasi, radar, dan physics tetap terkendali.
 const MAX_ACTIVE_ENEMIES := 48
 
 var world_node: Node3D
@@ -39,6 +41,12 @@ var saved_session_kills: int = 0
 var elapsed_time: float = 0.0
 var _hud_refresh_timer: float = 0.0
 var _last_timer_second: int = -1
+
+# Combo & Supply Airdrop timers
+var combo_count: int = 0
+var combo_timer: float = 0.0
+var airdrop_timer: float = 28.0
+var active_boss: Node3D = null
 
 var current_wave: int = 0
 var enemies_to_spawn: Array[int] = []
@@ -73,7 +81,6 @@ func _ready() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _setup_scene() -> void:
-	# Semua objek gameplay berada di dalam world_node agar otomatis berhenti saat game di-pause (ESC / TAB)
 	world_node = Node3D.new()
 	world_node.name = "World"
 	world_node.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -85,7 +92,7 @@ func _setup_scene() -> void:
 
 	env_builder = EnvironmentBuilder.new()
 	world_node.add_child(env_builder)
-	env_builder.build_arena()
+	env_builder.build_arena(str(save_data.get("selected_map", "AIRFIELD")))
 	GraphicsSettings.apply(str(save_data.get("graphics_quality", "MEDIUM")), env_builder)
 
 	shell_pool = ShellPoolScript.new()
@@ -107,7 +114,6 @@ func _setup_scene() -> void:
 	hud.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(hud)
 
-	# Hubungkan sinyal Player -> HUD / Main
 	player.weapon_changed.connect(_on_weapon_changed)
 	player.ammo_changed.connect(_on_ammo_changed)
 	player.hit_confirmed.connect(hud.show_hitmarker)
@@ -115,7 +121,6 @@ func _setup_scene() -> void:
 	player.zoom_changed.connect(hud.set_zoomed)
 	player.airstrike_requested.connect(_on_airstrike_requested)
 
-	# Hubungkan sinyal HUD -> Main
 	hud.weapon_button_selected.connect(_on_menu_weapon_selected)
 	hud.buy_ammo_requested.connect(_on_buy_ammo)
 	hud.repair_bunker_requested.connect(_on_repair_bunker)
@@ -127,7 +132,8 @@ func _setup_scene() -> void:
 func _setup_main_menu() -> void:
 	main_menu = MainMenuScript.new()
 	add_child(main_menu)
-	main_menu.setup(str(save_data.get("graphics_quality", "MEDIUM")))
+	main_menu.setup(str(save_data.get("graphics_quality", "MEDIUM")), str(save_data.get("selected_map", "AIRFIELD")))
+	main_menu.map_selected.connect(_on_map_selected)
 	main_menu.start_requested.connect(_on_start_game_requested)
 	main_menu.graphics_quality_requested.connect(_on_graphics_quality_requested)
 	main_menu.quit_requested.connect(func(): get_tree().quit())
@@ -145,6 +151,10 @@ func _start_new_game() -> void:
 	coins = int(save_data.get("coins", 350))
 	score = 0
 	total_kills = 0
+	combo_count = 0
+	combo_timer = 0.0
+	airdrop_timer = 26.0
+	active_boss = null
 	elapsed_time = 0.0
 	_hud_refresh_timer = 0.0
 	_last_timer_second = -1
@@ -159,6 +169,7 @@ func _start_new_game() -> void:
 	hud.update_coins(coins)
 	hud.update_weapon(player.get_current_weapon())
 	hud.refresh_weapon_grid(player.weapons, player.current_index)
+	hud.update_boss_bar(false)
 	player.damage_multiplier = UpgradeManager.get_weapon_multiplier(upgrades)
 	player.reload_multiplier = UpgradeManager.get_reload_multiplier(upgrades)
 	player.mouse_sensitivity = float(save_data.get("mouse_sensitivity", 0.0024))
@@ -181,7 +192,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			if not is_paused:
 				_toggle_weapon_menu()
 
-	# Klik kiri saat cursor belum terkunci (misal setelah alt-tab) untuk menangkap mouse lagi
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if not is_paused and not is_weapon_menu_open and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -196,19 +206,38 @@ func _process(delta: float) -> void:
 		_last_timer_second = elapsed_second
 		hud.update_timer(elapsed_time)
 
-	# Elemen HUD yang dinamis cukup diperbarui 20 kali per detik.
+	# Decay combo timer
+	if combo_timer > 0.0:
+		combo_timer -= delta
+		if combo_timer <= 0.0:
+			combo_count = 0
+
+	# Friendly Supply Airdrop timer
+	airdrop_timer -= delta
+	if airdrop_timer <= 0.0:
+		airdrop_timer = randf_range(30.0, 42.0)
+		_spawn_supply_airdrop()
+
+	# Refresh HUD dinamis 20 FPS
 	_hud_refresh_timer -= delta
 	if _hud_refresh_timer <= 0.0:
 		_hud_refresh_timer = 0.05
 		hud.radar.player_yaw = player.yaw_rad
+		hud.update_damage_indicator_yaw(player.yaw_rad)
 		hud.update_compass(player.yaw_rad)
 		hud.update_crosshair(player.get_crosshair_spread(), player.is_zoomed)
 		hud.update_scope_range(player.get_aim_distance())
+		hud.update_missile_lock(player.get_lock_info())
+		hud.update_minigun_heat(player.get_minigun_heat())
+		if is_instance_valid(active_boss) and active_boss.get("hp") > 0.0:
+			hud.update_boss_bar(true, active_boss.get_display_name(), float(active_boss.get("hp")), float(active_boss.get("max_hp")))
+		else:
+			active_boss = null
+			hud.update_boss_bar(false)
 
 	# Spawner gelombang musuh
 	if not enemies_to_spawn.is_empty():
 		if active_enemies >= MAX_ACTIVE_ENEMIES:
-			# Tahan antrean sampai ada musuh yang dikalahkan.
 			spawn_timer = 0.25
 		else:
 			spawn_timer -= delta
@@ -249,7 +278,11 @@ func _start_next_wave() -> void:
 		enemies_to_spawn.append(EnemyScript.EnemyType.TANK)
 	for i in range(heli_count):
 		enemies_to_spawn.append(EnemyScript.EnemyType.HELICOPTER)
-	if current_wave % 5 == 0:
+
+	# Boss Tank pada kelipatan Wave 5 (5, 15, ...), Boss Attack Jet pada kelipatan Wave 10 (10, 20, ...)
+	if current_wave % 10 == 0:
+		enemies_to_spawn.append(EnemyScript.EnemyType.BOSS_JET)
+	elif current_wave % 5 == 0:
 		enemies_to_spawn.append(EnemyScript.EnemyType.BOSS)
 
 	enemies_to_spawn.shuffle()
@@ -261,7 +294,11 @@ func _start_next_wave() -> void:
 func _spawn_enemy(e_type: int) -> void:
 	hud.update_tactical_hint("ANCAMAN TERDETEKSI | REKOMENDASI: %s" % TacticalData.get_recommendation(e_type))
 	if e_type == EnemyScript.EnemyType.BOSS:
-		hud.show_banner("WARNING: ARMORED COMMANDER INCOMING!", 3.5)
+		hud.show_banner("WARNING: ARMORED COMMANDER TANK INCOMING!", 3.6)
+	elif e_type == EnemyScript.EnemyType.BOSS_JET:
+		hud.show_banner("WARNING: STRIKE JET OVERLORD INBOUND!", 3.6)
+		sfx.play("jet_flyby", -4.0, 0.05)
+
 	var ang := randf_range(0.0, TAU)
 	var dist := randf_range(76.0, 102.0)
 	var pos := Vector3(cos(ang) * dist, 0.0, sin(ang) * dist)
@@ -275,24 +312,82 @@ func _spawn_enemy(e_type: int) -> void:
 	enemy.died.connect(_on_enemy_died)
 	enemy.attacked_bunker.connect(_on_bunker_damaged)
 
+	if enemy.is_boss():
+		active_boss = enemy
+		hud.update_boss_bar(true, enemy.get_display_name(), enemy.hp, enemy.max_hp)
+
 	active_enemies += 1
 	hud.update_wave(current_wave, enemies_to_spawn.size() + active_enemies)
 
-func _on_enemy_died(_enemy: Node3D, reward_coins: int, score_val: int) -> void:
+func _spawn_supply_airdrop() -> void:
+	var ang := randf_range(0.0, TAU)
+	var dist := randf_range(26.0, 56.0)
+	var spawn_pos := Vector3(cos(ang) * dist, 42.0, sin(ang) * dist)
+	var drop := SupplyAirdropScript.new()
+	world_node.add_child(drop)
+	drop.setup(spawn_pos, env_builder.get("terrain") as Node3D)
+	drop.claimed.connect(_on_airdrop_claimed)
+	hud.push_killfeed("SUPPLY AIRDROP TERDETEKSI (CEK RADAR HIJAU!)", Color(0.38, 1.0, 0.55))
+	sfx.play("airdrop", -9.0, 0.04)
+
+func _on_airdrop_claimed(reward_type: String, amount: int, label_text: String) -> void:
+	sfx.play("airdrop", -3.0, 0.04)
+	match reward_type:
+		"coins":
+			coins += amount
+			hud.update_coins(coins)
+		"repair":
+			bunker_hp = minf(max_bunker_hp, bunker_hp + float(amount))
+			hud.update_hp(bunker_hp, max_bunker_hp)
+		"ammo":
+			# Isi amunisi senjata berat (Minigun, Cannon, Missile, Mortar)
+			for idx in [1, 2, 3, 4]:
+				if idx < player.weapons.size():
+					var pack := int(player.weapons[idx].get("ammo_pack", 6))
+					player.add_ammo(idx, maxi(2, pack / 2))
+			hud.refresh_weapon_grid(player.weapons, player.current_index)
+	hud.show_banner(label_text, 2.4)
+	hud.push_killfeed(label_text, Color(0.45, 1.0, 0.58))
+
+func _on_enemy_died(enemy: Node3D, reward_coins: int, score_val: int) -> void:
 	active_enemies = maxi(0, active_enemies - 1)
 	total_kills += 1
-	coins += reward_coins
-	score += score_val
+
+	# Combo multiplier (kill beruntun dalam 4.2 detik -> x2..x5 + bonus koin!)
+	combo_count = mini(5, combo_count + 1)
+	combo_timer = 4.2
+	var combo_bonus_mult := 1.0 + float(maxi(0, combo_count - 1)) * 0.15
+	var final_coins := int(round(float(reward_coins) * combo_bonus_mult))
+	var final_score := int(round(float(score_val) * combo_bonus_mult))
+	coins += final_coins
+	score += final_score
+
+	if combo_count >= 2:
+		hud.show_combo(combo_count)
+		if combo_count == 3 or combo_count == 5:
+			sfx.play("combo", -9.0, 0.05)
+
+	var enemy_name: String = enemy.get_display_name() if enemy.has_method("get_display_name") else "HOSTILE"
+	var feed_col := Color(1.0, 0.82, 0.28) if (enemy.has_method("is_boss") and enemy.is_boss()) else Color(0.88, 0.98, 0.86)
+	hud.push_killfeed("+%d KOIN  %s DESTROYED" % [final_coins, enemy_name], feed_col)
+
+	if enemy == active_boss:
+		active_boss = null
+		hud.update_boss_bar(false)
+		hud.show_banner("%s HANCUR! +%d KOIN" % [enemy_name, final_coins], 3.0)
+
 	hud.update_coins(coins)
 	hud.update_wave(current_wave, enemies_to_spawn.size() + active_enemies)
 
-func _on_bunker_damaged(dmg: float) -> void:
+func _on_bunker_damaged(dmg: float, source_pos: Vector3 = Vector3.ZERO) -> void:
 	if is_game_over:
 		return
 	var reduced_damage := dmg / UpgradeManager.get_bunker_multiplier(upgrades)
 	bunker_hp = maxf(0.0, bunker_hp - reduced_damage)
 	hud.update_hp(bunker_hp, max_bunker_hp)
 	hud.flash_damage()
+	if source_pos.length_squared() > 0.1:
+		hud.show_directional_damage(source_pos)
 	sfx.play("bunker_hit", -8.0, 0.12)
 	if bunker_hp <= 0.0:
 		_trigger_game_over()
@@ -310,11 +405,14 @@ func _on_airstrike_requested(center_pos: Vector3, weapon: Dictionary) -> void:
 	var fwd := Vector3(-player.camera.global_transform.basis.z.x, 0.0, -player.camera.global_transform.basis.z.z).normalized()
 	var right := Vector3(-fwd.z, 0.0, fwd.x)
 
-	# 5 bom jatuh beruntun membentuk karpet bom
 	for i in range(5):
 		var offset_side := (float(i) - 2.0) * 8.5
 		var bomb_pos := center_pos + right * offset_side + fwd * randf_range(-4.0, 4.0)
-		bomb_pos.y = 0.2
+		var ground_y := 0.2
+		var terrain_ref := env_builder.get("terrain") as Node3D
+		if is_instance_valid(terrain_ref) and terrain_ref.has_method("get_terrain_height"):
+			ground_y = float(terrain_ref.call("get_terrain_height", bomb_pos.x, bomb_pos.z)) + 0.2
+		bomb_pos.y = ground_y
 		var delay := 0.45 + float(i) * 0.22
 		get_tree().create_timer(delay, false).timeout.connect(func():
 			if is_instance_valid(world_node) and not is_game_over:
@@ -349,6 +447,13 @@ func _toggle_pause() -> void:
 	player.controls_enabled = not is_paused
 	hud.set_pause_visible(is_paused)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if is_paused else Input.MOUSE_MODE_CAPTURED
+
+func _on_map_selected(map_id: String) -> void:
+	save_data["selected_map"] = map_id
+	SaveManager.save_data(save_data)
+	env_builder.build_arena(map_id)
+	GraphicsSettings.apply(str(save_data.get("graphics_quality", "MEDIUM")), env_builder)
+	day_night.setup(env_builder)
 
 func _on_graphics_quality_requested(level: String) -> void:
 	var applied := GraphicsSettings.apply(level, env_builder)
@@ -424,7 +529,6 @@ func _on_upgrade_requested(upgrade_id: String) -> void:
 	_save_progress()
 
 func _save_progress() -> void:
-	# Simpan ke salinan agar progres kill tidak dianggap tersimpan jika penulisan gagal.
 	var pending_save: Dictionary = save_data.duplicate(true)
 	pending_save["coins"] = coins
 	pending_save["high_score"] = maxi(int(save_data.get("high_score", 0)), score)
@@ -438,7 +542,6 @@ func _save_progress() -> void:
 		saved_session_kills = total_kills
 
 func _restart_scene() -> void:
-	# Simpan progres lalu lewati Main Menu saat mengulang misi.
 	_save_progress()
 	get_tree().set_meta("restart_gameplay", true)
 	get_tree().paused = false

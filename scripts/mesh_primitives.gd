@@ -1,0 +1,272 @@
+extends RefCounted
+class_name MeshPrimitives
+
+# Generator mesh 3D berprofil miring/chamfer/tapered/dome ringan untuk senjata, kendaraan & parasut
+# Semua winding segitiga terverifikasi searah jarum jam (CW) agar normal menghadap keluar.
+
+static var _mat_cache: Dictionary = {}
+static var _tex_cache: Dictionary = {}
+
+static func load_tex(path: String) -> Texture2D:
+	if _tex_cache.has(path):
+		return _tex_cache[path] as Texture2D
+	if ResourceLoader.exists(path):
+		var tex := load(path) as Texture2D
+		_tex_cache[path] = tex
+		return tex
+	return null
+
+static func make_gunmetal(tint: Color = Color.WHITE, metallic: float = 0.72, roughness: float = 0.42) -> StandardMaterial3D:
+	var key := "gm_%s_%.2f_%.2f" % [tint.to_html(false), metallic, roughness]
+	if _mat_cache.has(key):
+		return _mat_cache[key] as StandardMaterial3D
+	var m := StandardMaterial3D.new()
+	m.albedo_color = tint
+	m.albedo_texture = load_tex("res://assets/textures/weapons/gunmetal_worn.png")
+	m.normal_enabled = true
+	m.normal_texture = load_tex("res://assets/textures/weapons/gunmetal_normal.png")
+	m.normal_scale = 0.45
+	m.metallic = metallic
+	m.roughness = roughness
+	m.uv1_scale = Vector3(2.0, 2.0, 2.0)
+	_mat_cache[key] = m
+	return m
+
+static func make_olive_armor(tint: Color = Color.WHITE, metallic: float = 0.25, roughness: float = 0.68) -> StandardMaterial3D:
+	var key := "ol_%s_%.2f_%.2f" % [tint.to_html(false), metallic, roughness]
+	if _mat_cache.has(key):
+		return _mat_cache[key] as StandardMaterial3D
+	var m := StandardMaterial3D.new()
+	m.albedo_color = tint
+	m.albedo_texture = load_tex("res://assets/textures/weapons/olive_painted_metal.png")
+	m.normal_enabled = true
+	m.normal_texture = load_tex("res://assets/textures/weapons/gunmetal_normal.png")
+	m.normal_scale = 0.22
+	m.metallic = metallic
+	m.roughness = roughness
+	_mat_cache[key] = m
+	return m
+
+static func make_wood(tint: Color = Color.WHITE) -> StandardMaterial3D:
+	var key := "wd_%s" % tint.to_html(false)
+	if _mat_cache.has(key):
+		return _mat_cache[key] as StandardMaterial3D
+	var m := StandardMaterial3D.new()
+	m.albedo_color = tint
+	m.albedo_texture = load_tex("res://assets/textures/weapons/wood_stock.png")
+	m.roughness = 0.56
+	m.metallic = 0.05
+	_mat_cache[key] = m
+	return m
+
+static func make_tread() -> StandardMaterial3D:
+	if _mat_cache.has("tread"):
+		return _mat_cache["tread"] as StandardMaterial3D
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load_tex("res://assets/textures/weapons/tank_tread.png")
+	m.roughness = 0.85
+	m.metallic = 0.30
+	m.uv1_scale = Vector3(1.0, 3.0, 1.0)
+	_mat_cache["tread"] = m
+	return m
+
+static func make_camo(tint: Color = Color.WHITE) -> StandardMaterial3D:
+	var key := "cm_%s" % tint.to_html(false)
+	if _mat_cache.has(key):
+		return _mat_cache[key] as StandardMaterial3D
+	var m := StandardMaterial3D.new()
+	m.albedo_color = tint
+	m.albedo_texture = load_tex("res://assets/textures/weapons/soldier_camo.png")
+	m.roughness = 0.90
+	m.metallic = 0.0
+	_mat_cache[key] = m
+	return m
+
+static func make_solid(color: Color, roughness: float = 0.72, metallic: float = 0.15) -> StandardMaterial3D:
+	var key := "sol_%s_%.2f_%.2f" % [color.to_html(false), roughness, metallic]
+	if _mat_cache.has(key):
+		return _mat_cache[key] as StandardMaterial3D
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = roughness
+	m.metallic = metallic
+	_mat_cache[key] = m
+	return m
+
+static func make_emissive(color: Color, energy: float = 2.6) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.emission_enabled = true
+	m.emission = color
+	m.emission_energy_multiplier = energy
+	m.roughness = 0.3
+	return m
+
+static func tapered_prism(
+	bottom_w: float,
+	bottom_d: float,
+	top_w: float,
+	top_d: float,
+	height: float,
+	top_offset: Vector2 = Vector2.ZERO
+) -> ArrayMesh:
+	# Prisma miring (frustum) berpusat di Y=0 (alas di -h/2, atas di +h/2)
+	var hy := height * 0.5
+	var bw := bottom_w * 0.5
+	var bd := bottom_d * 0.5
+	var tw := top_w * 0.5
+	var td := top_d * 0.5
+	var ox := top_offset.x
+	var oz := top_offset.y
+
+	var b: Array[Vector3] = [
+		Vector3(-bw, -hy, -bd),
+		Vector3(bw, -hy, -bd),
+		Vector3(bw, -hy, bd),
+		Vector3(-bw, -hy, bd)
+	]
+	var t: Array[Vector3] = [
+		Vector3(-tw + ox, hy, -td + oz),
+		Vector3(tw + ox, hy, -td + oz),
+		Vector3(tw + ox, hy, td + oz),
+		Vector3(-tw + ox, hy, td + oz)
+	]
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# TOP (+Y)
+	_add_quad(st, t[0], t[1], t[2], t[3])
+	# BOTTOM (-Y)
+	_add_quad(st, b[0], b[3], b[2], b[1])
+	# BACK (-Z)
+	_add_quad(st, b[0], b[1], t[1], t[0])
+	# RIGHT (+X)
+	_add_quad(st, b[1], b[2], t[2], t[1])
+	# FRONT (+Z)
+	_add_quad(st, b[2], b[3], t[3], t[2])
+	# LEFT (-X)
+	_add_quad(st, b[3], b[0], t[0], t[3])
+
+	st.generate_normals()
+	st.generate_tangents()
+	return st.commit()
+
+static func _add_quad(st: SurfaceTool, v0: Vector3, v1: Vector3, v2: Vector3, v3: Vector3) -> void:
+	# 2 segitiga CW: (v0, v1, v2) dan (v0, v2, v3)
+	st.set_uv(Vector2(0.0, 1.0)); st.add_vertex(v0)
+	st.set_uv(Vector2(1.0, 1.0)); st.add_vertex(v1)
+	st.set_uv(Vector2(1.0, 0.0)); st.add_vertex(v2)
+
+	st.set_uv(Vector2(0.0, 1.0)); st.add_vertex(v0)
+	st.set_uv(Vector2(1.0, 0.0)); st.add_vertex(v2)
+	st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(v3)
+
+static func dome_mesh(radius: float, height: float, segments: int = 16, rings: int = 7) -> ArrayMesh:
+	# Kubah setengah bola (untuk helm, kubah parasut, cupola tank) dengan winding CW keluar
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for r in range(rings + 1):
+		var phi := float(r) / float(rings) * (PI * 0.5)
+		var y := sin(phi) * height
+		var ring_r := cos(phi) * radius
+		for s in range(segments + 1):
+			var theta := float(s) / float(segments) * TAU
+			var x := cos(theta) * ring_r
+			var z := sin(theta) * ring_r
+			st.set_uv(Vector2(float(s) / float(segments), float(r) / float(rings)))
+			st.add_vertex(Vector3(x, y, z))
+	for r in range(rings):
+		for s in range(segments):
+			var a := r * (segments + 1) + s
+			var b := a + 1
+			var c := a + segments + 1
+			var d := c + 1
+			# CW outward: (a, b, c) dan (b, d, c)
+			st.add_index(a); st.add_index(b); st.add_index(c)
+			st.add_index(b); st.add_index(d); st.add_index(c)
+	st.generate_normals()
+	return st.commit()
+
+static func add_prism(
+	parent: Node3D,
+	bw: float,
+	bd: float,
+	tw: float,
+	td: float,
+	h: float,
+	pos: Vector3,
+	mat: Material,
+	rot_deg: Vector3 = Vector3.ZERO,
+	top_off: Vector2 = Vector2.ZERO
+) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = tapered_prism(bw, bd, tw, td, h, top_off)
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation_degrees = rot_deg
+	parent.add_child(mi)
+	return mi
+
+static func add_cyl(
+	parent: Node3D,
+	top_r: float,
+	bot_r: float,
+	height: float,
+	pos: Vector3,
+	mat: Material,
+	rot_deg: Vector3 = Vector3(90.0, 0.0, 0.0),
+	segs: int = 12
+) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = top_r
+	cm.bottom_radius = bot_r
+	cm.height = height
+	cm.radial_segments = segs
+	mi.mesh = cm
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation_degrees = rot_deg
+	parent.add_child(mi)
+	return mi
+
+static func add_capsule(
+	parent: Node3D,
+	radius: float,
+	height: float,
+	pos: Vector3,
+	mat: Material,
+	rot_deg: Vector3 = Vector3.ZERO
+) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cap := CapsuleMesh.new()
+	cap.radius = radius
+	cap.height = height
+	cap.radial_segments = 10
+	cap.rings = 4
+	mi.mesh = cap
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation_degrees = rot_deg
+	parent.add_child(mi)
+	return mi
+
+static func add_sphere(
+	parent: Node3D,
+	radius: float,
+	pos: Vector3,
+	mat: Material,
+	scale_vec: Vector3 = Vector3.ONE
+) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var sp := SphereMesh.new()
+	sp.radius = radius
+	sp.height = radius * 2.0
+	sp.radial_segments = 12
+	sp.rings = 6
+	mi.mesh = sp
+	mi.material_override = mat
+	mi.position = pos
+	mi.scale = scale_vec
+	parent.add_child(mi)
+	return mi

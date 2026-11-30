@@ -1,0 +1,236 @@
+extends RefCounted
+class_name WeaponMeshes
+
+# Pembangun model 3D 7 senjata FPS bergaya militer realistis (non-kotak):
+# Menggunakan prisma miring/chamfer, laras tirus, pendingin, stok kayu/komposit,
+# tekstur gunmetal & olive usang, serta bagian bergerak (laras berputar, slide recoil, pump shotgun, radar PDA).
+
+const MP = preload("res://scripts/mesh_primitives.gd")
+
+static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
+	var parts := {
+		"muzzle_pos": Vector3(0.0, 0.04, -1.15),
+		"minigun_barrel": null,
+		"minigun_glow": null,
+		"recoil_slide": null,
+		"pump_slide": null,
+		"pda_sweep": null
+	}
+
+	var gunmetal := MP.make_gunmetal(Color(1.0, 1.0, 1.0), 0.72, 0.40)
+	var steel_light := MP.make_gunmetal(Color(1.38, 1.40, 1.42), 0.78, 0.34)
+	var dark_steel := MP.make_gunmetal(Color(0.58, 0.60, 0.62), 0.65, 0.52)
+	var olive := MP.make_olive_armor(Color(1.05, 1.05, 1.0), 0.28, 0.65)
+	var olive_dark := MP.make_olive_armor(Color(0.75, 0.76, 0.72), 0.25, 0.72)
+	var rubber := MP.make_solid(Color(0.11, 0.12, 0.11), 0.90, 0.05)
+	var brass := MP.make_solid(Color(0.76, 0.58, 0.22), 0.28, 0.85)
+	var copper := MP.make_solid(Color(0.72, 0.36, 0.18), 0.32, 0.78)
+	var wood := MP.make_wood(Color(1.05, 1.0, 0.95))
+	var red_warhead := MP.make_solid(Color(0.68, 0.16, 0.12), 0.52, 0.20)
+	var optic_glass := MP.make_emissive(Color(0.12, 0.78, 0.38), 1.4)
+
+	match weapon_id:
+		"lmg":
+			# M249 SAW / Light Machine Gun
+			# Chamfered upper & lower receiver
+			MP.add_prism(parent, 0.15, 0.68, 0.12, 0.62, 0.11, Vector3(0.0, 0.03, -0.14), gunmetal)
+			MP.add_prism(parent, 0.13, 0.64, 0.15, 0.68, 0.08, Vector3(0.0, -0.055, -0.14), dark_steel)
+			# Top feed cover with picatinny rail ridge
+			MP.add_prism(parent, 0.11, 0.42, 0.08, 0.38, 0.045, Vector3(0.0, 0.105, -0.12), steel_light)
+			# Angled tactical buttstock + rubber buttpad
+			MP.add_prism(parent, 0.10, 0.36, 0.08, 0.34, 0.13, Vector3(0.0, -0.04, 0.33), rubber, Vector3(-6.0, 0.0, 0.0))
+			# Pistol grip
+			MP.add_prism(parent, 0.075, 0.11, 0.085, 0.12, 0.21, Vector3(0.0, -0.17, 0.10), rubber, Vector3(18.0, 0.0, 0.0))
+			# Carry handle arch on top
+			MP.add_cyl(parent, 0.016, 0.016, 0.24, Vector3(0.03, 0.18, -0.22), dark_steel, Vector3(90.0, 0.0, 0.0), 8)
+			MP.add_cyl(parent, 0.014, 0.014, 0.09, Vector3(0.03, 0.14, -0.32), dark_steel, Vector3(0.0, 0.0, 0.0), 8)
+			MP.add_cyl(parent, 0.014, 0.014, 0.09, Vector3(0.03, 0.14, -0.11), dark_steel, Vector3(0.0, 0.0, 0.0), 8)
+			# Ventilated cylindrical barrel shroud + cooling collar rings
+			MP.add_cyl(parent, 0.052, 0.058, 0.42, Vector3(0.0, 0.035, -0.66), dark_steel, Vector3(90.0, 0.0, 0.0), 12)
+			for i in range(4):
+				MP.add_cyl(parent, 0.060, 0.060, 0.025, Vector3(0.0, 0.035, -0.50 - float(i) * 0.10), steel_light, Vector3(90.0, 0.0, 0.0), 12)
+			# Tapered heavy barrel + slotted flash hider
+			MP.add_cyl(parent, 0.022, 0.028, 0.38, Vector3(0.0, 0.04, -1.00), gunmetal, Vector3(90.0, 0.0, 0.0), 12)
+			MP.add_cyl(parent, 0.032, 0.026, 0.11, Vector3(0.0, 0.04, -1.21), dark_steel, Vector3(90.0, 0.0, 0.0), 10)
+			# Front & rear iron sights
+			MP.add_prism(parent, 0.04, 0.05, 0.018, 0.03, 0.09, Vector3(0.0, 0.10, -1.04), dark_steel)
+			MP.add_prism(parent, 0.065, 0.06, 0.05, 0.04, 0.05, Vector3(0.0, 0.14, 0.04), dark_steel)
+			# Olive ammo box under-left + gleaming brass bullet belt!
+			MP.add_prism(parent, 0.17, 0.22, 0.19, 0.24, 0.22, Vector3(-0.04, -0.18, -0.22), olive)
+			for b_i in range(5):
+				var bz := -0.14 - float(b_i) * 0.034
+				MP.add_cyl(parent, 0.010, 0.010, 0.075, Vector3(-0.08, -0.04, bz), brass, Vector3(0.0, 0.0, 62.0), 8)
+				MP.add_cyl(parent, 0.002, 0.010, 0.026, Vector3(-0.12, -0.02, bz), copper, Vector3(0.0, 0.0, 62.0), 8)
+			# Folded tubular bipod legs
+			MP.add_cyl(parent, 0.014, 0.014, 0.36, Vector3(-0.075, -0.12, -0.68), dark_steel, Vector3(72.0, 0.0, -18.0), 8)
+			MP.add_cyl(parent, 0.014, 0.014, 0.36, Vector3(0.075, -0.12, -0.68), dark_steel, Vector3(72.0, 0.0, 18.0), 8)
+			parts["muzzle_pos"] = Vector3(0.0, 0.04, -1.28)
+
+		"minigun":
+			# M134 Rotary Minigun
+			# Cylindrical electric drive housing + cooling ribs
+			MP.add_cyl(parent, 0.155, 0.145, 0.44, Vector3(0.0, -0.01, 0.04), dark_steel, Vector3(90.0, 0.0, 0.0), 16)
+			MP.add_cyl(parent, 0.175, 0.175, 0.12, Vector3(0.0, -0.01, -0.20), steel_light, Vector3(90.0, 0.0, 0.0), 16)
+			# Upper electric motor canister
+			MP.add_cyl(parent, 0.068, 0.068, 0.34, Vector3(0.0, 0.16, 0.05), gunmetal, Vector3(90.0, 0.0, 0.0), 12)
+			# Chainsaw top carry handle
+			MP.add_cyl(parent, 0.018, 0.018, 0.28, Vector3(0.0, 0.27, -0.04), steel_light, Vector3(90.0, 0.0, 0.0), 8)
+			MP.add_cyl(parent, 0.018, 0.018, 0.14, Vector3(0.0, 0.21, -0.17), dark_steel, Vector3(0.0, 0.0, 0.0), 8)
+			MP.add_cyl(parent, 0.018, 0.018, 0.14, Vector3(0.0, 0.21, 0.10), dark_steel, Vector3(0.0, 0.0, 0.0), 8)
+			# Side ammo feed chute + brass belt
+			MP.add_prism(parent, 0.14, 0.20, 0.10, 0.18, 0.22, Vector3(-0.15, -0.15, -0.04), olive, Vector3(0.0, 0.0, -24.0))
+			for b_i in range(4):
+				MP.add_cyl(parent, 0.011, 0.011, 0.09, Vector3(-0.14, -0.10, 0.04 - float(b_i) * 0.04), brass, Vector3(0.0, 0.0, 55.0), 8)
+			# 6 Rotary Barrels + 3 rotating clamp collars (with heat glow material!)
+			var barrel_root := Node3D.new()
+			barrel_root.name = "MinigunRotor"
+			barrel_root.position = Vector3(0.0, -0.01, -0.72)
+			parent.add_child(barrel_root)
+			var heat_mat := MP.make_gunmetal(Color(0.95, 0.95, 0.95), 0.78, 0.36).duplicate() as StandardMaterial3D
+			heat_mat.emission_enabled = true
+			heat_mat.emission = Color(1.0, 0.14, 0.02)
+			heat_mat.emission_energy_multiplier = 0.0
+			for i in range(6):
+				var ang := float(i) / 6.0 * TAU
+				var bx := cos(ang) * 0.092
+				var by := sin(ang) * 0.092
+				MP.add_cyl(barrel_root, 0.022, 0.026, 0.98, Vector3(bx, by, 0.0), heat_mat, Vector3(90.0, 0.0, 0.0), 10)
+			for cz in [0.32, 0.02, -0.36]:
+				MP.add_cyl(barrel_root, 0.135, 0.135, 0.048, Vector3(0.0, 0.0, cz), steel_light, Vector3(90.0, 0.0, 0.0), 16)
+			parts["minigun_barrel"] = barrel_root
+			parts["minigun_glow"] = heat_mat
+			parts["muzzle_pos"] = Vector3(0.0, -0.01, -1.25)
+
+		"cannon":
+			# Iconic Heavy Bunker Turret Cannon (The Last Defender signature weapon!)
+			# Sloped armored breech housing (chamfered top & front!)
+			MP.add_prism(parent, 0.38, 0.62, 0.28, 0.48, 0.26, Vector3(0.0, -0.05, 0.08), dark_steel, Vector3.ZERO, Vector2(0.0, 0.04))
+			MP.add_prism(parent, 0.42, 0.56, 0.36, 0.52, 0.12, Vector3(0.0, -0.22, 0.08), gunmetal)
+			# Side gun elevation gear drum & optical sight pod
+			MP.add_cyl(parent, 0.11, 0.11, 0.08, Vector3(-0.22, -0.04, 0.06), steel_light, Vector3(0.0, 0.0, 90.0), 14)
+			MP.add_cyl(parent, 0.042, 0.048, 0.26, Vector3(-0.21, 0.10, -0.14), dark_steel, Vector3(90.0, 0.0, 0.0), 12)
+			MP.add_cyl(parent, 0.034, 0.034, 0.02, Vector3(-0.21, 0.10, -0.27), optic_glass, Vector3(90.0, 0.0, 0.0), 12)
+			# Recoiling barrel assembly (physically kicks back on fire!)
+			var slide := Node3D.new()
+			slide.name = "CannonSlide"
+			parent.add_child(slide)
+			# Heavy cradle jacket
+			MP.add_cyl(slide, 0.145, 0.165, 0.46, Vector3(0.0, 0.04, -0.34), olive, Vector3(90.0, 0.0, 0.0), 16)
+			# Tapered main cannon tube
+			MP.add_cyl(slide, 0.095, 0.125, 0.92, Vector3(0.0, 0.04, -0.96), olive, Vector3(90.0, 0.0, 0.0), 16)
+			# Cylindrical bore evacuator (fume extractor) bulge
+			MP.add_cyl(slide, 0.135, 0.135, 0.24, Vector3(0.0, 0.04, -0.82), steel_light, Vector3(90.0, 0.0, 0.0), 16)
+			# Massive slotted muzzle brake
+			MP.add_prism(slide, 0.24, 0.22, 0.22, 0.20, 0.22, Vector3(0.0, 0.04, -1.46), dark_steel)
+			MP.add_cyl(slide, 0.075, 0.075, 0.24, Vector3(0.0, 0.04, -1.46), rubber, Vector3(90.0, 0.0, 0.0), 12)
+			# Twin brass/steel hydraulic recoil cylinders underneath
+			for sx in [-0.11, 0.11]:
+				MP.add_cyl(parent, 0.045, 0.045, 0.56, Vector3(sx, -0.14, -0.38), steel_light, Vector3(90.0, 0.0, 0.0), 12)
+				MP.add_cyl(slide, 0.030, 0.030, 0.52, Vector3(sx, -0.14, -0.64), brass, Vector3(90.0, 0.0, 0.0), 10)
+			parts["recoil_slide"] = slide
+			parts["muzzle_pos"] = Vector3(0.0, 0.04, -1.60)
+
+		"missile":
+			# Twin-Tube Homing Missile Launcher Pod
+			MP.add_prism(parent, 0.44, 0.56, 0.36, 0.48, 0.30, Vector3(0.0, -0.02, 0.04), olive_dark)
+			for sx in [-0.125, 0.125]:
+				# Main cylindrical launch tube
+				MP.add_cyl(parent, 0.105, 0.112, 1.06, Vector3(sx, 0.04, -0.46), olive, Vector3(90.0, 0.0, 0.0), 16)
+				# Reinforced front rim collar
+				MP.add_cyl(parent, 0.122, 0.122, 0.08, Vector3(sx, 0.04, -0.98), dark_steel, Vector3(90.0, 0.0, 0.0), 16)
+				# Rear exhaust venturi cone
+				MP.add_cyl(parent, 0.095, 0.135, 0.18, Vector3(sx, 0.04, 0.14), dark_steel, Vector3(90.0, 0.0, 0.0), 14)
+				# Missile warhead visibly peeking out of front tube!
+				MP.add_cyl(parent, 0.008, 0.068, 0.22, Vector3(sx, 0.04, -1.04), red_warhead, Vector3(-90.0, 0.0, 0.0), 12)
+				MP.add_cyl(parent, 0.068, 0.068, 0.04, Vector3(sx, 0.04, -0.93), brass, Vector3(90.0, 0.0, 0.0), 12)
+			# Side optical lock-on sensor pod with glowing targeting lens
+			MP.add_prism(parent, 0.13, 0.30, 0.10, 0.24, 0.15, Vector3(-0.27, 0.09, -0.22), dark_steel)
+			MP.add_cyl(parent, 0.046, 0.046, 0.04, Vector3(-0.27, 0.09, -0.37), optic_glass, Vector3(90.0, 0.0, 0.0), 12)
+			parts["muzzle_pos"] = Vector3(0.0, 0.04, -1.16)
+
+		"mortar":
+			# Heavy Artillery Mortar Tube + Bipod + Baseplate
+			var slide_m := Node3D.new()
+			slide_m.name = "MortarSlide"
+			parent.add_child(slide_m)
+			# Heavy angled mortar tube with machined muzzle collar & cooling rings
+			MP.add_cyl(slide_m, 0.135, 0.155, 1.15, Vector3(0.0, 0.08, -0.48), olive, Vector3(62.0, 0.0, 0.0), 16)
+			MP.add_cyl(slide_m, 0.158, 0.158, 0.10, Vector3(0.0, 0.32, -0.94), dark_steel, Vector3(62.0, 0.0, 0.0), 16)
+			MP.add_cyl(slide_m, 0.105, 0.105, 0.06, Vector3(0.0, 0.34, -0.98), rubber, Vector3(62.0, 0.0, 0.0), 14)
+			# Shock clamp collar
+			MP.add_cyl(parent, 0.172, 0.172, 0.14, Vector3(0.0, 0.04, -0.44), steel_light, Vector3(62.0, 0.0, 0.0), 16)
+			# Bipod legs & elevation cross-screw
+			MP.add_cyl(parent, 0.022, 0.026, 0.62, Vector3(-0.20, -0.22, -0.38), dark_steel, Vector3(12.0, 0.0, -24.0), 10)
+			MP.add_cyl(parent, 0.022, 0.026, 0.62, Vector3(0.20, -0.22, -0.38), dark_steel, Vector3(12.0, 0.0, 24.0), 10)
+			MP.add_cyl(parent, 0.018, 0.018, 0.34, Vector3(0.0, -0.18, -0.36), brass, Vector3(0.0, 0.0, 90.0), 8)
+			# Heavy sloped steel baseplate
+			MP.add_prism(parent, 0.46, 0.44, 0.36, 0.34, 0.08, Vector3(0.0, -0.40, -0.12), dark_steel)
+			# Side mortar elevation sight
+			MP.add_prism(parent, 0.08, 0.12, 0.07, 0.10, 0.12, Vector3(-0.20, 0.14, -0.46), dark_steel)
+			MP.add_cyl(parent, 0.025, 0.025, 0.03, Vector3(-0.20, 0.14, -0.53), optic_glass, Vector3(90.0, 0.0, 0.0), 10)
+			parts["recoil_slide"] = slide_m
+			parts["muzzle_pos"] = Vector3(0.0, 0.36, -1.04)
+
+		"shotgun":
+			# Tactical Pump-Action Combat Shotgun (Walnut wood stock + pump forend!)
+			# Chamfered steel receiver
+			MP.add_prism(parent, 0.11, 0.42, 0.095, 0.38, 0.13, Vector3(0.0, 0.0, -0.10), gunmetal)
+			# Ejection port recess (steel bolt visible)
+			MP.add_prism(parent, 0.02, 0.14, 0.02, 0.14, 0.045, Vector3(0.056, 0.02, -0.12), steel_light)
+			# Angled walnut wood buttstock
+			MP.add_prism(parent, 0.085, 0.42, 0.075, 0.40, 0.14, Vector3(0.0, -0.05, 0.28), wood, Vector3(-9.0, 0.0, 0.0))
+			# Upper smoothbore barrel + ventilated rib + under-barrel magazine tube
+			MP.add_cyl(parent, 0.024, 0.026, 0.88, Vector3(0.0, 0.042, -0.72), dark_steel, Vector3(90.0, 0.0, 0.0), 14)
+			MP.add_cyl(parent, 0.022, 0.022, 0.72, Vector3(0.0, -0.008, -0.64), steel_light, Vector3(90.0, 0.0, 0.0), 12)
+			# Barrel clamp band + front bead sight
+			MP.add_prism(parent, 0.058, 0.045, 0.054, 0.045, 0.09, Vector3(0.0, 0.018, -0.96), dark_steel)
+			MP.add_sphere(parent, 0.012, Vector3(0.0, 0.075, -1.12), brass)
+			# Sliding ribbed walnut wood pump forend (animates back & forth on fire!)
+			var pump := Node3D.new()
+			pump.name = "ShotgunPump"
+			pump.position = Vector3(0.0, -0.012, -0.58)
+			parent.add_child(pump)
+			MP.add_cyl(pump, 0.042, 0.044, 0.30, Vector3.ZERO, wood, Vector3(90.0, 0.0, 0.0), 14)
+			for r_i in range(5):
+				MP.add_cyl(pump, 0.046, 0.046, 0.016, Vector3(0.0, 0.0, -0.11 + float(r_i) * 0.055), dark_steel, Vector3(90.0, 0.0, 0.0), 12)
+			# Side saddle holding 4 red shotgun shells on left side of receiver
+			for sh_i in range(4):
+				var sz := -0.01 - float(sh_i) * 0.048
+				MP.add_cyl(parent, 0.013, 0.013, 0.075, Vector3(-0.068, -0.01, sz), red_warhead, Vector3(0.0, 0.0, 0.0), 8)
+				MP.add_cyl(parent, 0.014, 0.014, 0.022, Vector3(-0.068, 0.032, sz), brass, Vector3(0.0, 0.0, 0.0), 8)
+			parts["pump_slide"] = pump
+			parts["muzzle_pos"] = Vector3(0.0, 0.042, -1.18)
+
+		"pda":
+			# Rugged Military Airstrike Tactical Tablet (PDA)
+			var pda_root := Node3D.new()
+			pda_root.position = Vector3(-0.14, -0.02, -0.08)
+			pda_root.rotation_degrees = Vector3(-16.0, 14.0, 0.0)
+			parent.add_child(pda_root)
+			# Beveled rugged chassis
+			MP.add_prism(pda_root, 0.42, 0.055, 0.39, 0.042, 0.30, Vector3.ZERO, dark_steel)
+			# 4 olive armored corner bumpers
+			for cx in [-0.185, 0.185]:
+				for cy in [-0.125, 0.125]:
+					MP.add_prism(pda_root, 0.065, 0.065, 0.060, 0.060, 0.065, Vector3(cx, cy, 0.0), olive)
+			# Glowing recessed tactical radar screen
+			var screen_m := MP.make_emissive(Color(0.07, 0.48, 0.22), 1.35)
+			MP.add_prism(pda_root, 0.27, 0.01, 0.27, 0.01, 0.22, Vector3(-0.03, 0.0, 0.026), screen_m)
+			# Animated sweeping radar arm on the PDA screen!
+			var sweep := Node3D.new()
+			sweep.position = Vector3(-0.03, 0.0, 0.033)
+			pda_root.add_child(sweep)
+			var line_m := MP.make_emissive(Color(0.45, 1.0, 0.60), 2.8)
+			MP.add_prism(sweep, 0.008, 0.004, 0.008, 0.004, 0.095, Vector3(0.0, 0.045, 0.0), line_m)
+			# Side rugged buttons + glowing red strike launch button
+			for bi in range(3):
+				MP.add_prism(pda_root, 0.045, 0.018, 0.040, 0.014, 0.032, Vector3(0.145, 0.075 - float(bi) * 0.048, 0.028), steel_light)
+			var launch_m := MP.make_emissive(Color(0.95, 0.18, 0.12), 2.2)
+			MP.add_prism(pda_root, 0.050, 0.022, 0.044, 0.018, 0.046, Vector3(0.145, -0.075, 0.030), launch_m)
+			# Telescoping radio antenna
+			MP.add_cyl(pda_root, 0.008, 0.014, 0.24, Vector3(0.14, 0.25, -0.01), steel_light, Vector3(0.0, 0.0, 0.0), 8)
+			MP.add_sphere(pda_root, 0.014, Vector3(0.14, 0.37, -0.01), rubber)
+			parts["pda_sweep"] = sweep
+			parts["muzzle_pos"] = Vector3(0.0, 0.0, -0.6)
+
+	return parts
