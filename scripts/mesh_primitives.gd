@@ -102,6 +102,76 @@ static func make_emissive(color: Color, energy: float = 2.6) -> StandardMaterial
 	m.roughness = 0.3
 	return m
 
+
+static func _cached_weapon_material(key: String, albedo_path: String, normal_path: String, tint: Color, metallic: float, roughness: float) -> StandardMaterial3D:
+	if _mat_cache.has(key):
+		return _mat_cache[key] as StandardMaterial3D
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = tint
+	mat.albedo_texture = load_tex(albedo_path)
+	var normal_tex := load_tex(normal_path) if not normal_path.is_empty() else null
+	if normal_tex != null:
+		mat.normal_enabled = true
+		mat.normal_texture = normal_tex
+		mat.normal_scale = 0.55
+	mat.metallic = metallic
+	mat.roughness = roughness
+	_mat_cache[key] = mat
+	return mat
+
+static func make_receiver_metal(tint: Color = Color.WHITE) -> StandardMaterial3D:
+	return _cached_weapon_material("receiver_%s" % tint.to_html(false), "res://assets/textures/weapons/receiver_detail.png", "res://assets/textures/weapons/gunmetal_normal.png", tint, 0.72, 0.42)
+
+static func make_heatshield() -> StandardMaterial3D:
+	var mat := _cached_weapon_material("heatshield", "res://assets/textures/weapons/heatshield_perforated.png", "res://assets/textures/weapons/heatshield_normal.png", Color.WHITE, 0.65, 0.46)
+	mat.uv1_scale = Vector3(1.6, 1.0, 1.0)
+	return mat
+
+static func make_polymer(tint: Color = Color.WHITE) -> StandardMaterial3D:
+	return _cached_weapon_material("polymer_%s" % tint.to_html(false), "res://assets/textures/weapons/polymer_grip.png", "res://assets/textures/weapons/polymer_grip_normal.png", tint, 0.08, 0.86)
+
+static func make_ammo_box() -> StandardMaterial3D:
+	return _cached_weapon_material("ammo_box", "res://assets/textures/weapons/ammo_box_m249.png", "", Color.WHITE, 0.12, 0.78)
+
+static func make_pda_screen() -> StandardMaterial3D:
+	if _mat_cache.has("pda_screen"):
+		return _mat_cache["pda_screen"] as StandardMaterial3D
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load_tex("res://assets/textures/weapons/pda_tactical_screen.png")
+	mat.emission_enabled = mat.albedo_texture != null
+	mat.emission_texture = mat.albedo_texture
+	mat.emission = Color.WHITE
+	mat.emission_energy_multiplier = 1.45
+	mat.roughness = 0.20
+	_mat_cache["pda_screen"] = mat
+	return mat
+
+static func make_ammo_belt_mat() -> StandardMaterial3D:
+	return _cached_weapon_material("ammo_belt", "res://assets/textures/weapons/ammo_belt_strip.png", "", Color.WHITE, 0.55, 0.35)
+
+static func add_curved_ammo_belt(parent: Node3D, count: int, start_pos: Vector3, mid_pos: Vector3, end_pos: Vector3, brass_mat: Material, tip_mat: Material, link_mat: Material) -> Node3D:
+	var root := Node3D.new()
+	root.name = "CurvedAmmoBelt"
+	parent.add_child(root)
+	var safe_count: int = clampi(count, 2, 32)
+	for i in range(safe_count):
+		var t: float = float(i) / float(safe_count - 1)
+		var omt: float = 1.0 - t
+		var pos: Vector3 = start_pos * omt * omt + mid_pos * 2.0 * omt * t + end_pos * t * t
+		var tangent: Vector3 = (mid_pos - start_pos) * (2.0 * omt) + (end_pos - mid_pos) * (2.0 * t)
+		if tangent.length_squared() < 0.0001:
+			tangent = Vector3.FORWARD
+		tangent = tangent.normalized()
+		var bullet := Node3D.new()
+		bullet.position = pos
+		bullet.basis = Basis().looking_at(tangent, Vector3.UP)
+		root.add_child(bullet)
+		add_cyl(bullet, 0.010, 0.010, 0.064, Vector3.ZERO, brass_mat, Vector3(90.0, 0.0, 0.0), 8)
+		add_cyl(bullet, 0.0015, 0.009, 0.026, Vector3(0.0, 0.0, -0.043), tip_mat, Vector3(90.0, 0.0, 0.0), 8)
+		var link := add_prism(bullet, 0.026, 0.018, 0.026, 0.018, 0.010, Vector3(0.0, -0.010, 0.0), link_mat)
+		link.rotation_degrees.z = 90.0
+	return root
+
 static func tapered_prism(
 	bottom_w: float,
 	bottom_d: float,
