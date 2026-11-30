@@ -188,6 +188,47 @@ static func make_minigun_barrel_mat() -> StandardMaterial3D:
 	mat.emission_energy_multiplier = 0.0
 	return mat
 
+
+static func make_cannon_shield(tint: Color = Color.WHITE) -> StandardMaterial3D:
+	var key := "cannon_shield_%s" % tint.to_html(false)
+	if _mat_cache.has(key):
+		return _mat_cache[key] as StandardMaterial3D
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = tint
+	mat.albedo_texture = load_tex("res://assets/textures/weapons/cannon_armor_shield.png")
+	mat.normal_texture = load_tex("res://assets/textures/weapons/cannon_armor_normal.png")
+	mat.normal_enabled = mat.normal_texture != null
+	mat.normal_scale = 0.65
+	mat.metallic = 0.38
+	mat.roughness = 0.62
+	_mat_cache[key] = mat
+	return mat
+
+static func make_cannon_barrel() -> StandardMaterial3D:
+	var key := "cannon_barrel"
+	if _mat_cache.has(key):
+		return _mat_cache[key] as StandardMaterial3D
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load_tex("res://assets/textures/weapons/cannon_barrel_worn.png")
+	mat.normal_texture = load_tex("res://assets/textures/weapons/gunmetal_normal.png")
+	mat.normal_enabled = mat.normal_texture != null
+	mat.normal_scale = 0.25
+	mat.metallic = 0.45
+	mat.roughness = 0.54
+	_mat_cache[key] = mat
+	return mat
+
+static func make_cannon_hydraulic() -> StandardMaterial3D:
+	var key := "cannon_hydraulic"
+	if _mat_cache.has(key):
+		return _mat_cache[key] as StandardMaterial3D
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load_tex("res://assets/textures/weapons/cannon_hydraulic_brass.png")
+	mat.metallic = 0.78
+	mat.roughness = 0.30
+	_mat_cache[key] = mat
+	return mat
+
 static func add_curved_ammo_belt(parent: Node3D, count: int, start_pos: Vector3, mid_pos: Vector3, end_pos: Vector3, brass_mat: Material, tip_mat: Material, link_mat: Material) -> Node3D:
 	var root := Node3D.new()
 	root.name = "CurvedAmmoBelt"
