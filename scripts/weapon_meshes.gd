@@ -265,22 +265,79 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 			parts["muzzle_pos"] = Vector3(0.0, 0.03, -1.68)
 
 		"missile":
-			# Twin-Tube Homing Missile Launcher Pod
-			MP.add_prism(parent, 0.44, 0.56, 0.36, 0.48, 0.30, Vector3(0.0, -0.02, 0.04), olive_dark)
-			for sx in [-0.125, 0.125]:
-				# Main cylindrical launch tube
-				MP.add_cyl(parent, 0.105, 0.112, 1.06, Vector3(sx, 0.04, -0.46), olive, Vector3(90.0, 0.0, 0.0), 16)
-				# Reinforced front rim collar
-				MP.add_cyl(parent, 0.122, 0.122, 0.08, Vector3(sx, 0.04, -0.98), dark_steel, Vector3(90.0, 0.0, 0.0), 16)
-				# Rear exhaust venturi cone
-				MP.add_cyl(parent, 0.095, 0.135, 0.18, Vector3(sx, 0.04, 0.14), dark_steel, Vector3(90.0, 0.0, 0.0), 14)
-				# Missile warhead visibly peeking out of front tube!
-				MP.add_cyl(parent, 0.008, 0.068, 0.22, Vector3(sx, 0.04, -1.04), red_warhead, Vector3(-90.0, 0.0, 0.0), 12)
-				MP.add_cyl(parent, 0.068, 0.068, 0.04, Vector3(sx, 0.04, -0.93), brass, Vector3(90.0, 0.0, 0.0), 12)
-			# Side optical lock-on sensor pod with glowing targeting lens
-			MP.add_prism(parent, 0.13, 0.30, 0.10, 0.24, 0.15, Vector3(-0.27, 0.09, -0.22), dark_steel)
-			MP.add_cyl(parent, 0.046, 0.046, 0.04, Vector3(-0.27, 0.09, -0.37), optic_glass, Vector3(90.0, 0.0, 0.0), 12)
-			parts["muzzle_pos"] = Vector3(0.0, 0.04, -1.16)
+			# Single tactical ATGM/SAM launcher with integrated left-side CLU.
+			parts["viewmodel_offset"] = Vector3(0.42, -0.34, -0.68)
+			var missile_tube_mat := MP.make_missile_tube()
+			var clu_body_mat := MP.make_missile_clu_body()
+			var clu_screen_mat := MP.make_missile_clu_screen()
+			var missile_polymer := MP.make_polymer(Color(0.78, 0.80, 0.72))
+			var missile_olive := MP.make_olive_armor(Color(0.82, 0.86, 0.76), 0.26, 0.70)
+			var missile_dark := MP.make_gunmetal(Color(0.24, 0.28, 0.27), 0.72, 0.48)
+			var missile_steel := MP.make_receiver_metal(Color(0.86, 0.89, 0.84))
+			var missile_brass := MP.make_solid(Color(0.78, 0.58, 0.22), 0.28, 0.82)
+			var missile_red := MP.make_solid(Color(0.72, 0.12, 0.10), 0.42, 0.24)
+			var missile_lens := MP.make_solid(Color(0.035, 0.10, 0.14), 0.16, 0.58)
+			var missile_led := MP.make_emissive(Color(0.24, 1.0, 0.48), 1.8)
+
+			# Composite launch tube; the muzzle and yellow HE warning band face -Z.
+			MP.add_cyl(parent, 0.105, 0.108, 1.24, Vector3(0.06, 0.02, -0.34), missile_tube_mat, Vector3(90.0, 0.0, 0.0), 20)
+			# Thick octagonal shock collars at both ends.
+			for cap_z in [-0.94, 0.26]:
+				MP.add_cyl(parent, 0.145, 0.145, 0.13, Vector3(0.06, 0.02, cap_z), missile_polymer, Vector3(90.0, 0.0, 0.0), 8)
+				MP.add_cyl(parent, 0.119, 0.119, 0.025, Vector3(0.06, 0.02, cap_z - 0.067), missile_dark, Vector3(90.0, 0.0, 0.0), 12)
+				for rib_i in range(4):
+					var rib_angle := float(rib_i) * PI * 0.5
+					var rib_pos := Vector3(0.06 + cos(rib_angle) * 0.132, 0.02 + sin(rib_angle) * 0.132, cap_z)
+					MP.add_prism(parent, 0.026, 0.105, 0.022, 0.096, 0.026, rib_pos, missile_dark, Vector3(0.0, 0.0, -rad_to_deg(rib_angle)))
+			# Rear flared exhaust venturi and dark thermal baffle.
+			MP.add_cyl(parent, 0.095, 0.137, 0.19, Vector3(0.06, 0.02, 0.36), missile_dark, Vector3(90.0, 0.0, 0.0), 16)
+			MP.add_cyl(parent, 0.091, 0.091, 0.045, Vector3(0.06, 0.02, 0.455), MP.make_solid(Color(0.035, 0.045, 0.043), 0.88, 0.16), Vector3(90.0, 0.0, 0.0), 16)
+
+			# Red warhead tip and brass HE identification band visible inside the front mouth.
+			MP.add_cyl(parent, 0.004, 0.058, 0.17, Vector3(0.06, 0.02, -1.005), missile_red, Vector3(-90.0, 0.0, 0.0), 12)
+			MP.add_cyl(parent, 0.061, 0.061, 0.035, Vector3(0.06, 0.02, -0.925), missile_brass, Vector3(90.0, 0.0, 0.0), 16)
+			for fin_i in range(4):
+				var fin_angle := float(fin_i) * PI * 0.5
+				var fin_pos := Vector3(0.06 + cos(fin_angle) * 0.078, 0.02 + sin(fin_angle) * 0.078, -0.865)
+				MP.add_prism(parent, 0.012, 0.105, 0.010, 0.088, 0.026, fin_pos, missile_dark, Vector3(0.0, 0.0, -rad_to_deg(fin_angle)))
+
+			# Steel clamp rings and raised top Picatinny rail / carry handle.
+			for ring_z in [-0.70, -0.04, 0.20]:
+				MP.add_cyl(parent, 0.116, 0.116, 0.035, Vector3(0.06, 0.02, ring_z), missile_steel, Vector3(90.0, 0.0, 0.0), 16)
+			MP.add_prism(parent, 0.085, 0.48, 0.075, 0.45, 0.035, Vector3(0.06, 0.153, -0.30), missile_steel)
+			MP.add_prism(parent, 0.035, 0.23, 0.032, 0.21, 0.105, Vector3(0.06, 0.215, -0.27), missile_dark)
+			MP.add_cyl(parent, 0.012, 0.012, 0.20, Vector3(0.06, 0.245, -0.27), missile_steel, Vector3(90.0, 0.0, 0.0), 8)
+			MP.add_prism(parent, 0.045, 0.10, 0.04, 0.09, 0.035, Vector3(0.06, 0.205, -0.88), missile_dark)
+
+			# Battery coolant unit below the forward tube, with brass collars.
+			MP.add_cyl(parent, 0.042, 0.042, 0.26, Vector3(0.06, -0.145, -0.64), MP.make_olive_armor(Color(0.58, 0.63, 0.43), 0.20, 0.76), Vector3(90.0, 0.0, 0.0), 12)
+			for bcu_z in [-0.75, -0.53]:
+				MP.add_cyl(parent, 0.046, 0.046, 0.018, Vector3(0.06, -0.145, bcu_z), missile_brass, Vector3(90.0, 0.0, 0.0), 12)
+			# Ergonomic twin lower polymer grips.
+			for grip_x in [-0.045, 0.165]:
+				MP.add_prism(parent, 0.070, 0.105, 0.062, 0.095, 0.22, Vector3(grip_x, -0.19, 0.02), missile_polymer, Vector3(13.0, 0.0, -5.0))
+				MP.add_prism(parent, 0.082, 0.075, 0.076, 0.070, 0.035, Vector3(grip_x, -0.305, 0.025), missile_dark)
+
+			# Left-side Command Launch Unit, tied into the launch tube by steel brackets.
+			MP.add_prism(parent, 0.235, 0.35, 0.205, 0.32, 0.25, Vector3(-0.15, 0.03, -0.26), clu_body_mat)
+			MP.add_prism(parent, 0.255, 0.055, 0.225, 0.05, 0.045, Vector3(-0.15, 0.17, -0.26), missile_dark)
+			for clamp_z in [-0.39, -0.12]:
+				MP.add_prism(parent, 0.035, 0.09, 0.03, 0.08, 0.20, Vector3(-0.015, 0.02, clamp_z), missile_steel)
+			# Forward thermal optic and smaller laser rangefinder with protective hoods.
+			MP.add_cyl(parent, 0.050, 0.050, 0.045, Vector3(-0.205, 0.085, -0.445), missile_dark, Vector3(90.0, 0.0, 0.0), 16)
+			MP.add_cyl(parent, 0.034, 0.034, 0.018, Vector3(-0.205, 0.085, -0.472), missile_lens, Vector3(90.0, 0.0, 0.0), 16)
+			MP.add_cyl(parent, 0.026, 0.026, 0.035, Vector3(-0.105, 0.015, -0.445), missile_dark, Vector3(90.0, 0.0, 0.0), 12)
+			MP.add_cyl(parent, 0.014, 0.014, 0.018, Vector3(-0.105, 0.015, -0.470), missile_led, Vector3(90.0, 0.0, 0.0), 12)
+			MP.add_prism(parent, 0.19, 0.035, 0.17, 0.03, 0.025, Vector3(-0.15, 0.145, -0.45), missile_dark)
+
+			# Recessed side display with sun hood; its +X face is angled toward the player's eye.
+			MP.add_prism(parent, 0.026, 0.255, 0.024, 0.235, 0.185, Vector3(-0.292, 0.055, -0.105), missile_dark, Vector3(-8.0, 22.0, 0.0))
+			MP.add_prism(parent, 0.012, 0.215, 0.010, 0.195, 0.145, Vector3(-0.273, 0.055, -0.105), clu_screen_mat, Vector3(-8.0, 22.0, 0.0))
+			MP.add_sphere(parent, 0.009, Vector3(-0.25, 0.145, -0.105), missile_led, Vector3(1.0, 0.7, 0.7))
+			# Two tactile controls along the lower screen bezel.
+			for button_i in range(2):
+				MP.add_cyl(parent, 0.014, 0.014, 0.025, Vector3(-0.252, -0.035 - float(button_i) * 0.045, -0.105), missile_brass, Vector3(0.0, 0.0, 0.0), 10)
+			parts["muzzle_pos"] = Vector3(0.06, 0.02, -1.06)
 
 		"mortar":
 			# 81mm infantry mortar: right-lower viewmodel, tube axis is local +Y.
