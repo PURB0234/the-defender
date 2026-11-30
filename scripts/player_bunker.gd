@@ -55,6 +55,10 @@ var _recoil_slide_offset: float = 0.0
 var _pump_slide: Node3D = null
 var _pump_base_z: float = -0.58
 var _pda_sweep: Node3D = null
+var _bolt_carrier: Node3D = null
+var _bolt_base_z: float = 0.0
+var _ammo_belt: Node3D = null
+var _ammo_belt_time: float = 0.0
 
 # Homing Missile Lock-On tracker
 var _lock_target: Node3D = null
@@ -172,6 +176,14 @@ func _physics_process(delta: float) -> void:
 	_recoil_offset = lerpf(_recoil_offset, 0.0, delta * 14.0)
 	weapon_mount.position.z = -0.66 + _recoil_offset * 2.8
 	weapon_mount.rotation.x = _recoil_offset * 1.35
+
+	# Bolt carrier dan sabuk peluru bergerak ringan saat firing.
+	if is_instance_valid(_bolt_carrier):
+		_bolt_carrier.position.z = lerpf(_bolt_carrier.position.z, _bolt_base_z, delta * 24.0)
+	if is_instance_valid(_ammo_belt):
+		_ammo_belt_time += delta * 28.0
+		_ammo_belt.rotation.x = sin(_ammo_belt_time) * 0.018
+		_ammo_belt.rotation.z = sin(_ammo_belt_time * 0.7) * 0.012
 
 	# Animasi slide kickback khusus Cannon & Mortar
 	if is_instance_valid(_recoil_slide):
@@ -394,6 +406,11 @@ func _try_fire() -> void:
 	# Animasi mekanik senjata per-tipe
 	if is_instance_valid(_recoil_slide):
 		_recoil_slide_offset = 0.22
+	if is_instance_valid(_bolt_carrier):
+		_bolt_carrier.position.z = _bolt_base_z + 0.075
+	if is_instance_valid(_ammo_belt):
+		_ammo_belt.rotation.x += 0.055
+		_ammo_belt.rotation.z -= 0.035
 	if is_instance_valid(_pump_slide) and str(w["id"]) == "shotgun":
 		var p_tw := create_tween()
 		p_tw.tween_interval(0.22)
@@ -547,6 +564,8 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	_recoil_slide = null
 	_pump_slide = null
 	_pda_sweep = null
+	_bolt_carrier = null
+	_ammo_belt = null
 	for child in weapon_mount.get_children():
 		if child != muzzle_point:
 			child.queue_free()
@@ -558,6 +577,7 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 		return
 
 	var parts := WeaponMeshes.build_weapon(weapon_mount, str(w["id"]))
+	weapon_mount.position = parts.get("viewmodel_offset", Vector3(0.40, -0.33, -0.66))
 	muzzle_point.position = parts.get("muzzle_pos", Vector3(0.0, 0.04, -1.15))
 	_minigun_barrel = parts.get("minigun_barrel") as Node3D
 	_minigun_glow = parts.get("minigun_glow") as StandardMaterial3D
@@ -566,6 +586,10 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	if _pump_slide != null:
 		_pump_base_z = _pump_slide.position.z
 	_pda_sweep = parts.get("pda_sweep") as Node3D
+	_bolt_carrier = parts.get("bolt_carrier") as Node3D
+	_ammo_belt = parts.get("ammo_belt") as Node3D
+	if _bolt_carrier != null:
+		_bolt_base_z = _bolt_carrier.position.z
 
 func get_crosshair_spread() -> float:
 	return _dynamic_spread
