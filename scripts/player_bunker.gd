@@ -602,6 +602,8 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	_minigun_barrel = null
 	_minigun_glow = null
 	_recoil_slide = null
+	_recoil_slide_offset = 0.0
+	_cannon_camera_kick = 0.0
 	_pump_slide = null
 	_pda_sweep = null
 	_bolt_carrier = null
