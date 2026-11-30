@@ -10,20 +10,26 @@ const MP = preload("res://scripts/mesh_primitives.gd")
 static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 	var parts := {
 		"muzzle_pos": Vector3(0.0, 0.04, -1.15),
+		"viewmodel_offset": Vector3(0.40, -0.33, -0.66),
 		"minigun_barrel": null,
 		"minigun_glow": null,
 		"recoil_slide": null,
 		"pump_slide": null,
-		"pda_sweep": null
+		"pda_sweep": null,
+		"bolt_carrier": null,
+		"ammo_belt": null
 	}
 
-	var gunmetal := MP.make_gunmetal(Color(1.0, 1.0, 1.0), 0.72, 0.40)
+	var gunmetal := MP.make_receiver_metal(Color.WHITE)
 	var steel_light := MP.make_gunmetal(Color(1.38, 1.40, 1.42), 0.78, 0.34)
 	var dark_steel := MP.make_gunmetal(Color(0.58, 0.60, 0.62), 0.65, 0.52)
 	var olive := MP.make_olive_armor(Color(1.05, 1.05, 1.0), 0.28, 0.65)
 	var olive_dark := MP.make_olive_armor(Color(0.75, 0.76, 0.72), 0.25, 0.72)
-	var rubber := MP.make_solid(Color(0.11, 0.12, 0.11), 0.90, 0.05)
+	var rubber := MP.make_polymer(Color(0.78, 0.80, 0.76))
 	var brass := MP.make_solid(Color(0.76, 0.58, 0.22), 0.28, 0.85)
+	var ammo_box_mat := MP.make_ammo_box()
+	var belt_link_mat := MP.make_ammo_belt_mat()
+	var heatshield := MP.make_heatshield()
 	var copper := MP.make_solid(Color(0.72, 0.36, 0.18), 0.32, 0.78)
 	var wood := MP.make_wood(Color(1.05, 1.0, 0.95))
 	var red_warhead := MP.make_solid(Color(0.68, 0.16, 0.12), 0.52, 0.20)
@@ -46,7 +52,7 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 			MP.add_cyl(parent, 0.014, 0.014, 0.09, Vector3(0.03, 0.14, -0.32), dark_steel, Vector3(0.0, 0.0, 0.0), 8)
 			MP.add_cyl(parent, 0.014, 0.014, 0.09, Vector3(0.03, 0.14, -0.11), dark_steel, Vector3(0.0, 0.0, 0.0), 8)
 			# Ventilated cylindrical barrel shroud + cooling collar rings
-			MP.add_cyl(parent, 0.052, 0.058, 0.42, Vector3(0.0, 0.035, -0.66), dark_steel, Vector3(90.0, 0.0, 0.0), 12)
+			MP.add_cyl(parent, 0.052, 0.058, 0.42, Vector3(0.0, 0.035, -0.66), heatshield, Vector3(90.0, 0.0, 0.0), 12)
 			for i in range(4):
 				MP.add_cyl(parent, 0.060, 0.060, 0.025, Vector3(0.0, 0.035, -0.50 - float(i) * 0.10), steel_light, Vector3(90.0, 0.0, 0.0), 12)
 			# Tapered heavy barrel + slotted flash hider
@@ -56,11 +62,17 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 			MP.add_prism(parent, 0.04, 0.05, 0.018, 0.03, 0.09, Vector3(0.0, 0.10, -1.04), dark_steel)
 			MP.add_prism(parent, 0.065, 0.06, 0.05, 0.04, 0.05, Vector3(0.0, 0.14, 0.04), dark_steel)
 			# Olive ammo box under-left + gleaming brass bullet belt!
-			MP.add_prism(parent, 0.17, 0.22, 0.19, 0.24, 0.22, Vector3(-0.04, -0.18, -0.22), olive)
-			for b_i in range(5):
-				var bz := -0.14 - float(b_i) * 0.034
-				MP.add_cyl(parent, 0.010, 0.010, 0.075, Vector3(-0.08, -0.04, bz), brass, Vector3(0.0, 0.0, 62.0), 8)
-				MP.add_cyl(parent, 0.002, 0.010, 0.026, Vector3(-0.12, -0.02, bz), copper, Vector3(0.0, 0.0, 62.0), 8)
+			MP.add_prism(parent, 0.17, 0.22, 0.19, 0.24, 0.22, Vector3(-0.04, -0.18, -0.22), ammo_box_mat)
+			MP.add_prism(parent, 0.178, 0.018, 0.184, 0.018, 0.012, Vector3(-0.04, -0.065, -0.22), dark_steel)
+			var belt := MP.add_curved_ammo_belt(parent, 12, Vector3(-0.10, -0.06, -0.30), Vector3(-0.12, 0.02, -0.20), Vector3(-0.09, 0.075, -0.12), brass, copper, belt_link_mat)
+			parts["ammo_belt"] = belt
+			var bolt := Node3D.new()
+			bolt.name = "LMGBoltCarrier"
+			bolt.position = Vector3(-0.078, 0.035, -0.12)
+			parent.add_child(bolt)
+			MP.add_prism(bolt, 0.026, 0.15, 0.024, 0.13, 0.038, Vector3.ZERO, steel_light)
+			MP.add_cyl(bolt, 0.012, 0.012, 0.09, Vector3(-0.018, 0.0, -0.025), dark_steel, Vector3(90.0, 0.0, 0.0), 8)
+			parts["bolt_carrier"] = bolt
 			# Folded tubular bipod legs
 			MP.add_cyl(parent, 0.014, 0.014, 0.36, Vector3(-0.075, -0.12, -0.68), dark_steel, Vector3(72.0, 0.0, -18.0), 8)
 			MP.add_cyl(parent, 0.014, 0.014, 0.36, Vector3(0.075, -0.12, -0.68), dark_steel, Vector3(72.0, 0.0, 18.0), 8)
@@ -199,6 +211,12 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 				MP.add_cyl(parent, 0.013, 0.013, 0.075, Vector3(-0.068, -0.01, sz), red_warhead, Vector3(0.0, 0.0, 0.0), 8)
 				MP.add_cyl(parent, 0.014, 0.014, 0.022, Vector3(-0.068, 0.032, sz), brass, Vector3(0.0, 0.0, 0.0), 8)
 			parts["pump_slide"] = pump
+			var shotgun_bolt := Node3D.new()
+			shotgun_bolt.name = "ShotgunBoltCarrier"
+			shotgun_bolt.position = Vector3(0.058, 0.02, -0.12)
+			parent.add_child(shotgun_bolt)
+			MP.add_prism(shotgun_bolt, 0.018, 0.12, 0.016, 0.11, 0.028, Vector3.ZERO, steel_light)
+			parts["bolt_carrier"] = shotgun_bolt
 			parts["muzzle_pos"] = Vector3(0.0, 0.042, -1.18)
 
 		"pda":
@@ -214,7 +232,7 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 				for cy in [-0.125, 0.125]:
 					MP.add_prism(pda_root, 0.065, 0.065, 0.060, 0.060, 0.065, Vector3(cx, cy, 0.0), olive)
 			# Glowing recessed tactical radar screen
-			var screen_m := MP.make_emissive(Color(0.07, 0.48, 0.22), 1.35)
+			var screen_m := MP.make_pda_screen()
 			MP.add_prism(pda_root, 0.27, 0.01, 0.27, 0.01, 0.22, Vector3(-0.03, 0.0, 0.026), screen_m)
 			# Animated sweeping radar arm on the PDA screen!
 			var sweep := Node3D.new()
