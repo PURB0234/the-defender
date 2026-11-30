@@ -210,10 +210,10 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 			handwheel.position = Vector3(-0.22, -0.10, 0.08)
 			handwheel.rotation_degrees.z = 90.0
 			parent.add_child(handwheel)
-		MP.add_cyl(parent, 0.007, 0.007, 0.078, Vector3(-0.22, -0.10, 0.08), frame_dark, Vector3.ZERO, 8)
-		MP.add_cyl(parent, 0.007, 0.007, 0.078, Vector3(-0.22, -0.10, 0.08), frame_dark, Vector3(90.0, 0.0, 0.0), 8)
-		MP.add_cyl(parent, 0.007, 0.007, 0.078, Vector3(-0.22, -0.10, 0.08), frame_dark, Vector3(45.0, 0.0, 0.0), 8)
-		MP.add_cyl(parent, 0.010, 0.010, 0.045, Vector3(-0.263, -0.10, 0.08), frame_steel, Vector3(0.0, 0.0, 90.0), 8)
+			MP.add_cyl(parent, 0.007, 0.007, 0.078, Vector3(-0.22, -0.10, 0.08), frame_dark, Vector3.ZERO, 8)
+			MP.add_cyl(parent, 0.007, 0.007, 0.078, Vector3(-0.22, -0.10, 0.08), frame_dark, Vector3(90.0, 0.0, 0.0), 8)
+			MP.add_cyl(parent, 0.007, 0.007, 0.078, Vector3(-0.22, -0.10, 0.08), frame_dark, Vector3(45.0, 0.0, 0.0), 8)
+			MP.add_cyl(parent, 0.010, 0.010, 0.045, Vector3(-0.263, -0.10, 0.08), frame_steel, Vector3(0.0, 0.0, 90.0), 8)
 
 			# Left-offset periscope/telescopic optic; its hood never crosses screen center.
 			MP.add_prism(parent, 0.085, 0.13, 0.075, 0.12, 0.065, Vector3(-0.21, 0.105, -0.18), frame_dark)
