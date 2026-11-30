@@ -59,6 +59,8 @@ var _bolt_carrier: Node3D = null
 var _bolt_base_z: float = 0.0
 var _ammo_belt: Node3D = null
 var _ammo_belt_time: float = 0.0
+var _ammo_belt_kick: float = 0.0
+var _viewmodel_offset: Vector3 = Vector3(0.40, -0.33, -0.66)
 
 # Homing Missile Lock-On tracker
 var _lock_target: Node3D = null
@@ -169,21 +171,22 @@ func _physics_process(delta: float) -> void:
 	_sway_offset = _sway_offset.lerp(_sway_target, delta * 7.5)
 	_sway_target = _sway_target.lerp(Vector2.ZERO, delta * 3.5)
 	_dynamic_spread = lerpf(_dynamic_spread, 0.0, delta * 3.8)
-	weapon_mount.position.x = 0.40 + _sway_offset.x + sin(_breathing_time * 1.4) * 0.005
-	weapon_mount.position.y = -0.33 + _sway_offset.y + cos(_breathing_time * 1.4) * 0.004
+	weapon_mount.position.x = _viewmodel_offset.x + _sway_offset.x + sin(_breathing_time * 1.4) * 0.005
+	weapon_mount.position.y = _viewmodel_offset.y + _sway_offset.y + cos(_breathing_time * 1.4) * 0.004
 
 	# Efek recoil kembali ke posisi normal
 	_recoil_offset = lerpf(_recoil_offset, 0.0, delta * 14.0)
-	weapon_mount.position.z = -0.66 + _recoil_offset * 2.8
+	weapon_mount.position.z = _viewmodel_offset.z + _recoil_offset * 2.8
 	weapon_mount.rotation.x = _recoil_offset * 1.35
 
 	# Bolt carrier dan sabuk peluru bergerak ringan saat firing.
 	if is_instance_valid(_bolt_carrier):
 		_bolt_carrier.position.z = lerpf(_bolt_carrier.position.z, _bolt_base_z, delta * 24.0)
 	if is_instance_valid(_ammo_belt):
+		_ammo_belt_kick = lerpf(_ammo_belt_kick, 0.0, delta * 13.0)
 		_ammo_belt_time += delta * 28.0
-		_ammo_belt.rotation.x = sin(_ammo_belt_time) * 0.018
-		_ammo_belt.rotation.z = sin(_ammo_belt_time * 0.7) * 0.012
+		_ammo_belt.rotation.x = sin(_ammo_belt_time) * _ammo_belt_kick * 0.18
+		_ammo_belt.rotation.z = cos(_ammo_belt_time * 0.7) * _ammo_belt_kick * 0.12
 
 	# Animasi slide kickback khusus Cannon & Mortar
 	if is_instance_valid(_recoil_slide):
@@ -409,8 +412,7 @@ func _try_fire() -> void:
 	if is_instance_valid(_bolt_carrier):
 		_bolt_carrier.position.z = _bolt_base_z + 0.075
 	if is_instance_valid(_ammo_belt):
-		_ammo_belt.rotation.x += 0.055
-		_ammo_belt.rotation.z -= 0.035
+		_ammo_belt_kick = 1.0
 	if is_instance_valid(_pump_slide) and str(w["id"]) == "shotgun":
 		var p_tw := create_tween()
 		p_tw.tween_interval(0.22)
@@ -577,7 +579,8 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 		return
 
 	var parts := WeaponMeshes.build_weapon(weapon_mount, str(w["id"]))
-	weapon_mount.position = parts.get("viewmodel_offset", Vector3(0.40, -0.33, -0.66))
+	_viewmodel_offset = parts.get("viewmodel_offset", Vector3(0.40, -0.33, -0.66))
+	weapon_mount.position = _viewmodel_offset
 	muzzle_point.position = parts.get("muzzle_pos", Vector3(0.0, 0.04, -1.15))
 	_minigun_barrel = parts.get("minigun_barrel") as Node3D
 	_minigun_glow = parts.get("minigun_glow") as StandardMaterial3D
