@@ -366,7 +366,6 @@ func select_weapon(index: int) -> void:
 	if is_reloading:
 		is_reloading = false
 		reload_state_changed.emit(false)
-	_missile_clu_active = false
 	weapon_mount.visible = true
 	var was_mortar := is_mortar_active()
 	current_index = index
