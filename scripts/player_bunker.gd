@@ -152,11 +152,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sens := mouse_sensitivity * (0.45 if is_zoomed else 1.0)
 		yaw_rad -= event.relative.x * sens
+		yaw_pivot.rotation.y = yaw_rad
 		if is_mortar_active():
 			_mortar_range = clampf(_mortar_range - event.relative.y * 0.16, 16.0, 108.0)
 		else:
 			pitch_rad = clampf(pitch_rad - event.relative.y * sens, deg_to_rad(-22.0), deg_to_rad(72.0))
-			yaw_pivot.rotation.y = yaw_rad
 			pitch_pivot.rotation.x = pitch_rad
 		_sway_target = Vector2(
 			clampf(-event.relative.x * 0.0014, -0.055, 0.055),
@@ -572,6 +572,16 @@ func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_u
 	if str(w["id"]) == "mortar" or w["fire_type"] == WeaponData.FireType.MORTAR_ARC:
 		var solution: Dictionary = MortarTargetingScript.solve_ballistic(launch_pos, _mortar_target_pos, 26.0 * grav)
 		var ballistic_velocity: Vector3 = solution["velocity"]
+		# Projectile.gd integrates gravity before moving each physics tick (semi-implicit Euler).
+		# Compensate for that discrete integration so the final physics step reaches the target center.
+		var physics_step := maxf(get_physics_process_delta_time(), 0.001)
+		var flight_steps := maxi(1, ceili(float(solution["flight_time"]) / physics_step))
+		var integrated_time := float(flight_steps) * physics_step
+		var gravity_accel := 26.0 * grav
+		var displacement := _mortar_target_pos - launch_pos
+		ballistic_velocity.x = displacement.x / integrated_time
+		ballistic_velocity.z = displacement.z / integrated_time
+		ballistic_velocity.y = (displacement.y + gravity_accel * physics_step * physics_step * float(flight_steps * (flight_steps + 1)) * 0.5) / integrated_time
 		forward = ballistic_velocity.normalized()
 		launch_speed = ballistic_velocity.length()
 	elif extra_pitch_up > 0.0:
@@ -724,7 +734,8 @@ func _update_mortar_targeting(delta: float) -> void:
 		if _terrain_system.has_method("get_terrain_height"):
 			ty = float(_terrain_system.call("get_terrain_height", tx, tz))
 		if _terrain_system.has_method("get_terrain_normal"):
-			ground_normal = _terrain_system.call("get_terrain_normal", tx, tz) as Vector3
+			var sampled_normal: Vector3 = _terrain_system.call("get_terrain_normal", tx, tz)
+			ground_normal = sampled_normal
 	_mortar_target_pos = Vector3(tx, ty, tz)
 
 	if is_instance_valid(_mortar_muzzle_marker):
