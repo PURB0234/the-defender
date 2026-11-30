@@ -42,6 +42,9 @@ var compass_label: Label
 var rangefinder_label: Label
 var mortar_range_label: Label
 var _mortar_mode: bool = false
+var missile_clu_overlay: Control
+var missile_clu_status_label: Label
+var _missile_clu_active: bool = false
 var crosshair_parts: Array[ColorRect] = []
 var _crosshair_gap: float = 14.0
 var _target_crosshair_gap: float = 14.0
@@ -187,6 +190,64 @@ func _build_overlays() -> void:
 	damage_flash.color = Color(0.85, 0.08, 0.05, 0.0)
 	damage_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(damage_flash)
+
+	# Full-screen low-cost CLU seeker overlay (TextureRect/ColorRect only; GL Compatibility safe).
+	missile_clu_overlay = Control.new()
+	missile_clu_overlay.name = "MissileCLUOverlay"
+	missile_clu_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	missile_clu_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	missile_clu_overlay.z_index = 100
+	missile_clu_overlay.visible = false
+	add_child(missile_clu_overlay)
+
+	var clu_backdrop := ColorRect.new()
+	clu_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	clu_backdrop.color = Color(0.025, 0.095, 0.045, 0.97)
+	clu_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	missile_clu_overlay.add_child(clu_backdrop)
+
+	if ResourceLoader.exists("res://assets/textures/ui/missile_clu_overlay.png"):
+		var clu_texture := TextureRect.new()
+		clu_texture.set_anchors_preset(Control.PRESET_FULL_RECT)
+		clu_texture.texture = load("res://assets/textures/ui/missile_clu_overlay.png") as Texture2D
+		clu_texture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		clu_texture.stretch_mode = TextureRect.STRETCH_SCALE
+		clu_texture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		clu_texture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		missile_clu_overlay.add_child(clu_texture)
+
+	var clu_tint := ColorRect.new()
+	clu_tint.set_anchors_preset(Control.PRESET_FULL_RECT)
+	clu_tint.color = Color(0.20, 0.72, 0.34, 0.16)
+	clu_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	missile_clu_overlay.add_child(clu_tint)
+
+	# Subtle central seeker reticle remains visible even when the art texture is absent.
+	var clu_reticle := Label.new()
+	clu_reticle.set_anchors_preset(Control.PRESET_CENTER)
+	clu_reticle.position = Vector2(-28, -28)
+	clu_reticle.size = Vector2(56, 56)
+	clu_reticle.text = "＋"
+	clu_reticle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	clu_reticle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	clu_reticle.add_theme_font_size_override("font_size", 38)
+	clu_reticle.add_theme_color_override("font_color", Color(0.68, 1.0, 0.70, 0.86))
+	clu_reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	missile_clu_overlay.add_child(clu_reticle)
+
+	missile_clu_status_label = Label.new()
+	missile_clu_status_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	missile_clu_status_label.position = Vector2(-260, -58)
+	missile_clu_status_label.size = Vector2(520, 30)
+	missile_clu_status_label.text = "CLU SEEKER: VEHICLE LOCK ONLY"
+	missile_clu_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	missile_clu_status_label.add_theme_font_size_override("font_size", 17)
+	missile_clu_status_label.add_theme_color_override("font_color", Color(0.68, 1.0, 0.70))
+	missile_clu_status_label.add_theme_color_override("font_shadow_color", Color(0.01, 0.04, 0.02, 0.95))
+	missile_clu_status_label.add_theme_constant_override("shadow_offset_x", 1)
+	missile_clu_status_label.add_theme_constant_override("shadow_offset_y", 1)
+	missile_clu_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	missile_clu_overlay.add_child(missile_clu_status_label)
 
 func _build_top_hud() -> void:
 	# Panel status Kiri Atas
@@ -673,6 +734,8 @@ func update_weapon(w: Dictionary) -> void:
 	ammo_label.text = "%d / %s" % [w["ammo_in_mag"], res_str]
 	var weapon_id := str(w.get("id", ""))
 	_mortar_mode = weapon_id == "mortar"
+	if weapon_id != "missile":
+		set_missile_clu_active(false)
 	if is_instance_valid(crosshair_root):
 		crosshair_root.modulate = Color(1.0, 1.0, 1.0, 0.25) if _mortar_mode else Color.WHITE
 	if is_instance_valid(mortar_range_label):
@@ -766,12 +829,16 @@ func update_crosshair(spread: float, zoomed: bool = false) -> void:
 
 func set_weapon_menu_visible(vis: bool) -> void:
 	weapon_menu_panel.visible = vis
+	if vis:
+		set_missile_clu_active(false)
 	crosshair_root.visible = not vis
 	if mortar_range_label:
 		mortar_range_label.visible = _mortar_mode and not vis
 
 func set_pause_visible(vis: bool) -> void:
 	pause_panel.visible = vis
+	if vis:
+		set_missile_clu_active(false)
 	crosshair_root.visible = not vis
 	if mortar_range_label:
 		mortar_range_label.visible = _mortar_mode and not vis
@@ -779,6 +846,7 @@ func set_pause_visible(vis: bool) -> void:
 func show_game_over(wave: int, kills: int, score: int, record_score: int = 0, lifetime_kills: int = 0) -> void:
 	game_over_stats.text = "Bertahan sampai Wave %d\nKill sesi ini: %d\nSkor Akhir: %d\nRekor Skor: %d\nTotal Kill Sepanjang Waktu: %d" % [wave, kills, score, record_score, lifetime_kills]
 	game_over_panel.visible = true
+	set_missile_clu_active(false)
 	crosshair_root.visible = false
 	if mortar_range_label:
 		mortar_range_label.visible = false
@@ -892,6 +960,7 @@ func _build_combat_widgets() -> void:
 
 	# 6. Missile Lock-On Reticle Box (projected in screen space over target)
 	lock_box = PanelContainer.new()
+	lock_box.z_index = 110
 	lock_box.custom_minimum_size = Vector2(56, 56)
 	lock_box.size = Vector2(56, 56)
 	lock_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -952,7 +1021,7 @@ func update_missile_lock(info: Dictionary) -> void:
 	if lock_box == null:
 		return
 	var active: bool = bool(info.get("active", false))
-	lock_box.visible = active and crosshair_root.visible
+	lock_box.visible = active and (crosshair_root.visible or _missile_clu_active)
 	if not lock_box.visible:
 		return
 	var pos: Vector2 = info.get("screen_pos", Vector2.ZERO)
@@ -963,6 +1032,18 @@ func update_missile_lock(info: Dictionary) -> void:
 	lock_label.text = "LOCKED" if locked else "TRACK"
 	var border_col := Color(1.0, 0.16, 0.12, 0.98) if locked else Color(1.0, 0.82, 0.24, 0.88)
 	lock_box.add_theme_stylebox_override("panel", _make_box_style(Color(0.0, 0.0, 0.0, 0.0), border_col, 2, 4))
+
+func set_missile_clu_active(active: bool) -> void:
+	_missile_clu_active = active
+	if is_instance_valid(missile_clu_overlay):
+		missile_clu_overlay.visible = active
+	if is_instance_valid(crosshair_root):
+		if active:
+			crosshair_root.visible = false
+		else:
+			crosshair_root.visible = not (is_instance_valid(pause_panel) and pause_panel.visible) and not (is_instance_valid(weapon_menu_panel) and weapon_menu_panel.visible) and not (is_instance_valid(game_over_panel) and game_over_panel.visible)
+	if is_instance_valid(lock_box) and not active:
+		lock_box.visible = false
 
 func update_minigun_heat(heat: float) -> void:
 	if heat_bar == null:
