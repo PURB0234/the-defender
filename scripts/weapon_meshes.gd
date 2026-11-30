@@ -163,33 +163,106 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 			parts["muzzle_pos"] = Vector3(0.0, 0.03, -1.36)
 
 		"cannon":
-			# Iconic Heavy Bunker Turret Cannon (The Last Defender signature weapon!)
-			# Sloped armored breech housing (chamfered top & front!)
-			MP.add_prism(parent, 0.38, 0.62, 0.28, 0.48, 0.26, Vector3(0.0, -0.05, 0.08), dark_steel, Vector3.ZERO, Vector2(0.0, 0.04))
-			MP.add_prism(parent, 0.42, 0.56, 0.36, 0.52, 0.12, Vector3(0.0, -0.22, 0.08), gunmetal)
-			# Side gun elevation gear drum & optical sight pod
-			MP.add_cyl(parent, 0.11, 0.11, 0.08, Vector3(-0.22, -0.04, 0.06), steel_light, Vector3(0.0, 0.0, 90.0), 14)
-			MP.add_cyl(parent, 0.042, 0.048, 0.26, Vector3(-0.21, 0.10, -0.14), dark_steel, Vector3(90.0, 0.0, 0.0), 12)
-			MP.add_cyl(parent, 0.034, 0.034, 0.02, Vector3(-0.21, 0.10, -0.27), optic_glass, Vector3(90.0, 0.0, 0.0), 12)
-			# Recoiling barrel assembly (physically kicks back on fire!)
+			# Center-mounted heavy bunker anti-tank cannon. All upper silhouette stays below crosshair.
+			parts["viewmodel_offset"] = Vector3(0.0, -0.46, -0.80)
+			var cannon_shield := MP.make_cannon_shield()
+			var cannon_barrel := MP.make_cannon_barrel()
+			var cannon_hydraulic := MP.make_cannon_hydraulic()
+			var frame_dark := MP.make_receiver_metal(Color(0.48, 0.51, 0.52))
+			var frame_steel := MP.make_gunmetal(Color(0.88, 0.90, 0.91), 0.72, 0.38)
+			var black_rubber := MP.make_polymer(Color(0.22, 0.24, 0.23))
+
+			# Deep lower trunnion cradle and center mounting pedestal.
+			MP.add_prism(parent, 0.48, 0.48, 0.40, 0.42, 0.14, Vector3(0.0, -0.285, 0.13), frame_dark)
+			MP.add_cyl(parent, 0.105, 0.12, 0.20, Vector3(0.0, -0.36, 0.22), gunmetal, Vector3.ZERO, 16)
+			MP.add_cyl(parent, 0.145, 0.145, 0.045, Vector3(0.0, -0.255, 0.18), frame_steel, Vector3.ZERO, 16)
+			MP.add_prism(parent, 0.56, 0.24, 0.48, 0.22, 0.09, Vector3(0.0, -0.205, 0.10), frame_dark)
+
+			# Split sloped armored shield wings. The center/top sight line remains open.
+			for side in [-1.0, 1.0]:
+				var wing := MP.add_prism(
+					parent, 0.25, 0.13, 0.21, 0.11, 0.39,
+					Vector3(side * 0.34, -0.08, -0.18),
+					cannon_shield,
+					Vector3(18.0, side * 14.0, side * 7.0),
+					Vector2(0.0, -0.025)
+				)
+				# Raised dark perimeter rails and lower shield hinge.
+				MP.add_cyl(parent, 0.012, 0.012, 0.34, Vector3(side * 0.455, -0.075, -0.18), frame_dark, Vector3(18.0, 0.0, side * 8.0), 8)
+				MP.add_cyl(parent, 0.022, 0.022, 0.18, Vector3(side * 0.34, -0.275, -0.12), frame_steel, Vector3(90.0, 0.0, 0.0), 10)
+				MP.add_prism(parent, 0.075, 0.16, 0.07, 0.15, 0.08, Vector3(side * 0.34, -0.285, 0.06), frame_dark)
+
+			# Central heavy breech block and protected sliding-wedge channel.
+			MP.add_prism(parent, 0.43, 0.55, 0.36, 0.49, 0.27, Vector3(0.0, -0.145, 0.105), frame_dark, Vector3(-3.0, 0.0, 0.0), Vector2(0.0, 0.035))
+			MP.add_prism(parent, 0.34, 0.34, 0.30, 0.31, 0.055, Vector3(0.0, 0.018, -0.005), cannon_shield)
+			MP.add_prism(parent, 0.12, 0.30, 0.10, 0.28, 0.025, Vector3(0.0, 0.052, -0.055), black_rubber)
+
+			# Elevation handwheel on the left side: torus rim, three spokes and a crank knob.
+			var wheel_mesh := TorusMesh.new()
+			wheel_mesh.inner_radius = 0.035
+			wheel_mesh.outer_radius = 0.046
+			wheel_mesh.rings = 18
+			wheel_mesh.ring_segments = 8
+			var handwheel := MeshInstance3D.new()
+			handwheel.name = "CannonElevationHandwheel"
+			handwheel.mesh = wheel_mesh
+			handwheel.material_override = frame_steel
+			handwheel.position = Vector3(-0.22, -0.10, 0.08)
+			handwheel.rotation_degrees.z = 90.0
+			parent.add_child(handwheel)
+		MP.add_cyl(parent, 0.007, 0.007, 0.078, Vector3(-0.22, -0.10, 0.08), frame_dark, Vector3.ZERO, 8)
+		MP.add_cyl(parent, 0.007, 0.007, 0.078, Vector3(-0.22, -0.10, 0.08), frame_dark, Vector3(90.0, 0.0, 0.0), 8)
+		MP.add_cyl(parent, 0.007, 0.007, 0.078, Vector3(-0.22, -0.10, 0.08), frame_dark, Vector3(45.0, 0.0, 0.0), 8)
+		MP.add_cyl(parent, 0.010, 0.010, 0.045, Vector3(-0.263, -0.10, 0.08), frame_steel, Vector3(0.0, 0.0, 90.0), 8)
+
+			# Left-offset periscope/telescopic optic; its hood never crosses screen center.
+			MP.add_prism(parent, 0.085, 0.13, 0.075, 0.12, 0.065, Vector3(-0.21, 0.105, -0.18), frame_dark)
+			MP.add_cyl(parent, 0.032, 0.038, 0.22, Vector3(-0.21, 0.115, -0.245), frame_steel, Vector3(90.0, 0.0, 0.0), 12)
+			MP.add_cyl(parent, 0.028, 0.028, 0.018, Vector3(-0.21, 0.115, -0.36), optic_glass, Vector3(90.0, 0.0, 0.0), 12)
+			MP.add_cyl(parent, 0.043, 0.043, 0.035, Vector3(-0.21, 0.115, -0.365), frame_dark, Vector3(90.0, 0.0, 0.0), 12)
+
+			# Low twin spade grips and trigger/control bar behind the breech.
+			MP.add_cyl(parent, 0.018, 0.018, 0.42, Vector3(0.0, -0.22, 0.29), frame_dark, Vector3(0.0, 0.0, 90.0), 10)
+			for grip_side in [-1.0, 1.0]:
+				MP.add_prism(parent, 0.065, 0.075, 0.058, 0.068, 0.13, Vector3(grip_side * 0.17, -0.265, 0.30), black_rubber, Vector3(-12.0, 0.0, grip_side * 8.0))
+				MP.add_cyl(parent, 0.014, 0.014, 0.09, Vector3(grip_side * 0.17, -0.22, 0.25), frame_steel, Vector3(90.0, 0.0, 0.0), 8)
+
+			# Recoil slide carries the armored barrel, hydraulic piston rods and moving breech wedge.
 			var slide := Node3D.new()
-			slide.name = "CannonSlide"
+			slide.name = "CannonRecoilSlide"
 			parent.add_child(slide)
-			# Heavy cradle jacket
-			MP.add_cyl(slide, 0.145, 0.165, 0.46, Vector3(0.0, 0.04, -0.34), olive, Vector3(90.0, 0.0, 0.0), 16)
-			# Tapered main cannon tube
-			MP.add_cyl(slide, 0.095, 0.125, 0.92, Vector3(0.0, 0.04, -0.96), olive, Vector3(90.0, 0.0, 0.0), 16)
-			# Cylindrical bore evacuator (fume extractor) bulge
-			MP.add_cyl(slide, 0.135, 0.135, 0.24, Vector3(0.0, 0.04, -0.82), steel_light, Vector3(90.0, 0.0, 0.0), 16)
-			# Massive slotted muzzle brake
-			MP.add_prism(slide, 0.24, 0.22, 0.22, 0.20, 0.22, Vector3(0.0, 0.04, -1.46), dark_steel)
-			MP.add_cyl(slide, 0.075, 0.075, 0.24, Vector3(0.0, 0.04, -1.46), rubber, Vector3(90.0, 0.0, 0.0), 12)
-			# Twin brass/steel hydraulic recoil cylinders underneath
-			for sx in [-0.11, 0.11]:
-				MP.add_cyl(parent, 0.045, 0.045, 0.56, Vector3(sx, -0.14, -0.38), steel_light, Vector3(90.0, 0.0, 0.0), 12)
-				MP.add_cyl(slide, 0.030, 0.030, 0.52, Vector3(sx, -0.14, -0.64), brass, Vector3(90.0, 0.0, 0.0), 10)
+			MP.add_cyl(slide, 0.145, 0.165, 0.42, Vector3(0.0, 0.03, -0.34), cannon_shield, Vector3(90.0, 0.0, 0.0), 20)
+			MP.add_cyl(slide, 0.080, 0.120, 1.05, Vector3(0.0, 0.03, -0.96), cannon_barrel, Vector3(-90.0, 0.0, 0.0), 20)
+			# Bore evacuator and twin bright clamp rings.
+			MP.add_cyl(slide, 0.132, 0.132, 0.24, Vector3(0.0, 0.03, -0.82), cannon_shield, Vector3(90.0, 0.0, 0.0), 20)
+			for clamp_z in [-0.70, -0.94]:
+				MP.add_cyl(slide, 0.139, 0.139, 0.026, Vector3(0.0, 0.03, clamp_z), frame_steel, Vector3(90.0, 0.0, 0.0), 20)
+
+			# Heavy dual-baffle muzzle brake with dark lateral vents and open bore.
+			MP.add_prism(slide, 0.255, 0.24, 0.225, 0.21, 0.22, Vector3(0.0, 0.03, -1.52), frame_dark, Vector3.ZERO, Vector2(0.0, 0.012))
+			for vent_side in [-1.0, 1.0]:
+				MP.add_prism(slide, 0.018, 0.17, 0.016, 0.15, 0.075, Vector3(vent_side * 0.119, 0.03, -1.52), black_rubber)
+			MP.add_cyl(slide, 0.092, 0.092, 0.235, Vector3(0.0, 0.03, -1.52), frame_steel, Vector3(-90.0, 0.0, 0.0), 16)
+			MP.add_cyl(slide, 0.067, 0.067, 0.24, Vector3(0.0, 0.03, -1.52), black_rubber, Vector3(-90.0, 0.0, 0.0), 16)
+
+			# Fixed hydraulic cylinders on the cradle; piston rods are children of recoil_slide.
+			for hydraulic_side in [-1.0, 1.0]:
+				MP.add_cyl(parent, 0.039, 0.039, 0.62, Vector3(hydraulic_side * 0.13, -0.15, -0.42), cannon_hydraulic, Vector3(90.0, 0.0, 0.0), 14)
+				MP.add_cyl(parent, 0.047, 0.047, 0.035, Vector3(hydraulic_side * 0.13, -0.15, -0.70), frame_dark, Vector3(90.0, 0.0, 0.0), 12)
+				MP.add_cyl(slide, 0.014, 0.014, 0.52, Vector3(hydraulic_side * 0.13, -0.15, -0.54), frame_steel, Vector3(90.0, 0.0, 0.0), 10)
+				MP.add_cyl(slide, 0.023, 0.023, 0.035, Vector3(hydraulic_side * 0.13, -0.15, -0.29), brass, Vector3(90.0, 0.0, 0.0), 10)
+
+			# Sliding breech wedge and locking lever on the rear-right side.
+			var breech_wedge := Node3D.new()
+			breech_wedge.name = "CannonBreechWedge"
+			breech_wedge.position = Vector3(0.20, -0.02, 0.12)
+			slide.add_child(breech_wedge)
+			MP.add_prism(breech_wedge, 0.105, 0.18, 0.09, 0.16, 0.105, Vector3.ZERO, frame_steel)
+			MP.add_cyl(breech_wedge, 0.012, 0.012, 0.16, Vector3(0.055, 0.055, 0.015), frame_dark, Vector3(0.0, 0.0, 35.0), 8)
+			MP.add_sphere(breech_wedge, 0.022, Vector3(0.10, 0.11, 0.045), black_rubber)
 			parts["recoil_slide"] = slide
-			parts["muzzle_pos"] = Vector3(0.0, 0.04, -1.60)
+			parts["bolt_carrier"] = breech_wedge
+			parts["muzzle_pos"] = Vector3(0.0, 0.03, -1.68)
 
 		"missile":
 			# Twin-Tube Homing Missile Launcher Pod
