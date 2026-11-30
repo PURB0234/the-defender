@@ -8,6 +8,7 @@ const ProjectileScript = preload("res://scripts/projectile.gd")
 const VFX = preload("res://scripts/vfx.gd")
 const AssetLoader = preload("res://scripts/asset_loader.gd")
 const WeaponMeshes = preload("res://scripts/weapon_meshes.gd")
+const MortarTargetingScript = preload("res://scripts/mortar_targeting.gd")
 
 signal weapon_changed(weapon: Dictionary, index: int)
 signal ammo_changed(weapon: Dictionary)
@@ -64,6 +65,15 @@ var _base_mount_pos: Vector3 = Vector3(0.40, -0.33, -0.66)
 var _minigun_vibration: float = 0.0
 var _minigun_vibration_time: float = 0.0
 var _cannon_camera_kick: float = 0.0
+var _mortar_targeting: Node3D = null
+var _mortar_pivot: Node3D = null
+var _mortar_slide: Node3D = null
+var _mortar_muzzle_marker: Marker3D = null
+var _terrain_system: Node = null
+var _mortar_range: float = 48.0
+var _mortar_target_pos: Vector3 = Vector3(0.0, 0.0, -48.0)
+var _mortar_camera_pitch: float = 0.0
+var _mortar_saved_pitch_rad: float = 0.0
 
 # Homing Missile Lock-On tracker
 var _lock_target: Node3D = null
@@ -127,6 +137,12 @@ func _ready() -> void:
 		flare_spoke.material_override = fmat
 		muzzle_flash.add_child(flare_spoke)
 
+	if is_instance_valid(world_root):
+		_mortar_targeting = MortarTargetingScript.new() as Node3D
+		_mortar_targeting.name = "MortarTargeting"
+		world_root.add_child(_mortar_targeting)
+		_mortar_targeting.call("set_targeting_enabled", false)
+
 	select_weapon(0)
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -136,9 +152,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sens := mouse_sensitivity * (0.45 if is_zoomed else 1.0)
 		yaw_rad -= event.relative.x * sens
-		pitch_rad = clampf(pitch_rad - event.relative.y * sens, deg_to_rad(-22.0), deg_to_rad(72.0))
-		yaw_pivot.rotation.y = yaw_rad
-		pitch_pivot.rotation.x = pitch_rad
+		if is_mortar_active():
+			_mortar_range = clampf(_mortar_range - event.relative.y * 0.16, 16.0, 108.0)
+		else:
+			pitch_rad = clampf(pitch_rad - event.relative.y * sens, deg_to_rad(-22.0), deg_to_rad(72.0))
+			yaw_pivot.rotation.y = yaw_rad
+			pitch_pivot.rotation.x = pitch_rad
 		_sway_target = Vector2(
 			clampf(-event.relative.x * 0.0014, -0.055, 0.055),
 			clampf(event.relative.y * 0.0014, -0.045, 0.045)
@@ -165,18 +184,24 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R: start_reload()
 
 func _physics_process(delta: float) -> void:
-	# Zoom FOV halus
+	# Zoom FOV halus dan kamera elevasi khusus mortar.
 	var target_fov := 32.0 if is_zoomed else 72.0
 	camera.fov = lerpf(camera.fov, target_fov, delta * 12.0)
 	_cannon_camera_kick = lerpf(_cannon_camera_kick, 0.0, delta * 11.0)
-	pitch_pivot.rotation.x = pitch_rad + _cannon_camera_kick
+	var current_weapon_id := str(weapons[current_index]["id"]) if not weapons.is_empty() else ""
+	if current_weapon_id == "mortar":
+		var range_t := inverse_lerp(16.0, 108.0, _mortar_range)
+		var desired_mortar_pitch := lerpf(deg_to_rad(-16.0), deg_to_rad(6.0), range_t)
+		_mortar_camera_pitch = lerpf(_mortar_camera_pitch, desired_mortar_pitch, clampf(delta * 3.0, 0.0, 1.0))
+		pitch_pivot.rotation.x = _mortar_camera_pitch + _cannon_camera_kick
+	else:
+		pitch_pivot.rotation.x = pitch_rad + _cannon_camera_kick
 
 	# Weapon sway elastis, breathing idle, dan recovery crosshair
 	_breathing_time += delta
 	_sway_offset = _sway_offset.lerp(_sway_target, delta * 7.5)
 	_sway_target = _sway_target.lerp(Vector2.ZERO, delta * 3.5)
 	_dynamic_spread = lerpf(_dynamic_spread, 0.0, delta * 3.8)
-	var current_weapon_id := str(weapons[current_index]["id"]) if not weapons.is_empty() else ""
 	var mount_zoom_offset := Vector3.ZERO
 	if is_zoomed and absf(_base_mount_pos.x) < 0.05:
 		mount_zoom_offset = Vector3(0.0, -0.03 if current_weapon_id == "cannon" else -0.02, -0.06)
@@ -206,8 +231,10 @@ func _physics_process(delta: float) -> void:
 		_ammo_belt.rotation.x = sin(_ammo_belt_time) * _ammo_belt_kick * 0.18
 		_ammo_belt.rotation.z = cos(_ammo_belt_time * 0.7) * _ammo_belt_kick * 0.12
 
-	# Animasi slide kickback khusus Cannon & Mortar
-	if is_instance_valid(_recoil_slide):
+	# Recoil mortar bergerak sepanjang sumbu tabung lokal -Y; cannon tetap pada sumbu Z.
+	if current_weapon_id == "mortar" and is_instance_valid(_mortar_slide):
+		_mortar_slide.position.y = lerpf(_mortar_slide.position.y, 0.0, delta * 15.0)
+	elif is_instance_valid(_recoil_slide):
 		var slide_return_speed := 5.0 if current_weapon_id == "cannon" else 8.5
 		_recoil_slide_offset = lerpf(_recoil_slide_offset, 0.0, delta * slide_return_speed)
 		_recoil_slide.position.z = _recoil_slide_offset
@@ -253,6 +280,8 @@ func _physics_process(delta: float) -> void:
 	if key_yaw != 0.0:
 		yaw_rad += key_yaw * 1.8 * delta
 		yaw_pivot.rotation.y = yaw_rad
+
+	_update_mortar_targeting(delta)
 
 	# Update sistem Lock-On saat memegang Missile
 	_update_missile_lock(delta)
@@ -324,7 +353,16 @@ func select_weapon(index: int) -> void:
 	if is_reloading:
 		is_reloading = false
 		reload_state_changed.emit(false)
+	var was_mortar := is_mortar_active()
 	current_index = index
+	if was_mortar and not is_mortar_active():
+		pitch_rad = _mortar_saved_pitch_rad
+		pitch_pivot.rotation.x = pitch_rad
+	elif not was_mortar and is_mortar_active():
+		_mortar_saved_pitch_rad = pitch_rad
+		_mortar_camera_pitch = pitch_rad
+	if is_instance_valid(_mortar_targeting):
+		_mortar_targeting.call("set_targeting_enabled", is_mortar_active() and controls_enabled)
 	_lock_target = null
 	_lock_progress = 0.0
 	if is_instance_valid(sfx):
@@ -427,8 +465,10 @@ func _try_fire() -> void:
 		_minigun_vibration = 1.0
 	_dynamic_spread = minf(_dynamic_spread + float(w["spread"]) * 150.0 + float(w["recoil"]) * 32.0, 28.0)
 
-	# Animasi mekanik senjata per-tipe
-	if is_instance_valid(_recoil_slide):
+	# Animasi mekanik senjata per-tipe.
+	if str(w["id"]) == "mortar" and is_instance_valid(_mortar_slide):
+		_mortar_slide.position.y = -0.14
+	elif is_instance_valid(_recoil_slide):
 		_recoil_slide_offset = 0.34 if str(w["id"]) == "cannon" else 0.22
 	if str(w["id"]) == "cannon":
 		_cannon_camera_kick = 0.035
@@ -482,7 +522,7 @@ func _try_fire() -> void:
 		WeaponData.FireType.HOMING_MISSILE:
 			_fire_projectile(w, 0.0, true)
 		WeaponData.FireType.MORTAR_ARC:
-			_fire_projectile(w, 1.35, false, 0.35)
+			_fire_projectile(w, 1.35, false)
 		WeaponData.FireType.AIRSTRIKE_PDA:
 			_call_airstrike(w)
 
@@ -526,8 +566,15 @@ func _fire_hitscan(w: Dictionary) -> void:
 func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_up: float = 0.0) -> void:
 	if world_root == null:
 		return
+	var launch_pos := muzzle_point.global_position
 	var forward := -camera.global_transform.basis.z
-	if extra_pitch_up > 0.0:
+	var launch_speed := float(w["projectile_speed"])
+	if str(w["id"]) == "mortar" or w["fire_type"] == WeaponData.FireType.MORTAR_ARC:
+		var solution: Dictionary = MortarTargetingScript.solve_ballistic(launch_pos, _mortar_target_pos, 26.0 * grav)
+		var ballistic_velocity: Vector3 = solution["velocity"]
+		forward = ballistic_velocity.normalized()
+		launch_speed = ballistic_velocity.length()
+	elif extra_pitch_up > 0.0:
 		forward = (forward + Vector3(0.0, extra_pitch_up, 0.0)).normalized()
 
 	var homing_target: Node3D = null
@@ -537,9 +584,9 @@ func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_u
 	var proj := ProjectileScript.new()
 	world_root.add_child(proj)
 	proj.setup(
-		muzzle_point.global_position,
+		launch_pos,
 		forward,
-		w["projectile_speed"],
+		launch_speed,
 		w["damage"] * damage_multiplier,
 		w["splash_radius"],
 		w["armor_pen"],
@@ -602,6 +649,9 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	_minigun_barrel = null
 	_minigun_glow = null
 	_recoil_slide = null
+	_mortar_pivot = null
+	_mortar_slide = null
+	_mortar_muzzle_marker = null
 	_recoil_slide_offset = 0.0
 	_cannon_camera_kick = 0.0
 	_pump_slide = null
@@ -612,9 +662,9 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 		if child != muzzle_point:
 			child.queue_free()
 
-	_base_mount_pos = Vector3(0.0, -0.45, -0.78) if str(w["id"]) == "minigun" else (Vector3(0.0, -0.46, -0.80) if str(w["id"]) == "cannon" else Vector3(0.40, -0.33, -0.66))
+	_base_mount_pos = Vector3(0.42, -0.40, -0.74) if str(w["id"]) == "mortar" else (Vector3(0.0, -0.45, -0.78) if str(w["id"]) == "minigun" else (Vector3(0.0, -0.46, -0.80) if str(w["id"]) == "cannon" else Vector3(0.40, -0.33, -0.66)))
 	weapon_mount.position = _base_mount_pos
-	if AssetLoader.try_add_model(weapon_mount, "weapons", str(w["id"]), 0.35):
+	if str(w["id"]) != "mortar" and AssetLoader.try_add_model(weapon_mount, "weapons", str(w["id"]), 0.35):
 		var external_muzzle := AssetLoader.find_muzzle(weapon_mount)
 		if external_muzzle != null:
 			muzzle_point.position = weapon_mount.to_local(external_muzzle.global_position)
@@ -624,6 +674,9 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	_base_mount_pos = parts.get("viewmodel_offset", _base_mount_pos)
 	weapon_mount.position = _base_mount_pos
 	muzzle_point.position = parts.get("muzzle_pos", Vector3(0.0, 0.04, -1.15))
+	_mortar_pivot = parts.get("mortar_pivot") as Node3D
+	_mortar_slide = parts.get("mortar_slide") as Node3D
+	_mortar_muzzle_marker = parts.get("mortar_muzzle_marker") as Marker3D
 	_minigun_barrel = parts.get("minigun_barrel") as Node3D
 	_minigun_glow = parts.get("minigun_glow") as StandardMaterial3D
 	_recoil_slide = parts.get("recoil_slide") as Node3D
@@ -639,7 +692,56 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 func get_crosshair_spread() -> float:
 	return _dynamic_spread
 
+func is_mortar_active() -> bool:
+	return not weapons.is_empty() and str(weapons[current_index]["id"]) == "mortar"
+
+func get_mortar_range() -> float:
+	return _mortar_range
+
+func _update_mortar_targeting(delta: float) -> void:
+	if not is_mortar_active() or not is_instance_valid(_mortar_targeting):
+		if is_instance_valid(_mortar_targeting):
+			_mortar_targeting.call("set_targeting_enabled", false)
+		return
+	if not controls_enabled or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		_mortar_targeting.call("set_targeting_enabled", false)
+		return
+
+	_mortar_targeting.call("set_targeting_enabled", true)
+	var range_t := inverse_lerp(16.0, 108.0, _mortar_range)
+	if is_instance_valid(_mortar_pivot):
+		var desired_elevation := lerpf(-24.0, -42.0, range_t)
+		_mortar_pivot.rotation_degrees.x = lerpf(_mortar_pivot.rotation_degrees.x, desired_elevation, clampf(delta * 5.0, 0.0, 1.0))
+
+	if not is_instance_valid(_terrain_system):
+		_terrain_system = world_root.find_child("TerrainSystem", true, false) if is_instance_valid(world_root) else null
+	var flat_fwd := Vector3(-sin(yaw_rad), 0.0, -cos(yaw_rad)).normalized()
+	var tx := flat_fwd.x * _mortar_range
+	var tz := flat_fwd.z * _mortar_range
+	var ty := 0.0
+	var ground_normal := Vector3.UP
+	if is_instance_valid(_terrain_system):
+		if _terrain_system.has_method("get_terrain_height"):
+			ty = float(_terrain_system.call("get_terrain_height", tx, tz))
+		if _terrain_system.has_method("get_terrain_normal"):
+			ground_normal = _terrain_system.call("get_terrain_normal", tx, tz) as Vector3
+	_mortar_target_pos = Vector3(tx, ty, tz)
+
+	if is_instance_valid(_mortar_muzzle_marker):
+		muzzle_point.global_position = _mortar_muzzle_marker.global_position
+	_mortar_targeting.call(
+		"update_targeting",
+		muzzle_point.global_position,
+		_mortar_target_pos,
+		ground_normal,
+		float(weapons[current_index]["splash_radius"]),
+		is_reloading,
+		delta
+	)
+
 func get_aim_distance() -> float:
+	if is_mortar_active():
+		return _mortar_range
 	var origin := camera.global_position
 	var target := origin + (-camera.global_transform.basis.z) * 500.0
 	var query := PhysicsRayQueryParameters3D.create(origin, target, 3)
