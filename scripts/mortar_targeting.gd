@@ -179,9 +179,10 @@ func _add_beam_segment(start_pos: Vector3, end_pos: Vector3, width: float) -> vo
 	_add_beam_quad(start_pos - up, start_pos + up, end_pos + up, end_pos - up)
 
 func _add_beam_quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+	# U berjalan sepanjang sinar agar uv1_offset.x mengalir dari moncong ke target.
 	_laser_mesh.surface_set_uv(Vector2(0.0, 0.0))
 	_laser_mesh.surface_add_vertex(a)
-	_laser_mesh.surface_set_uv(Vector2(1.0, 0.0))
+	_laser_mesh.surface_set_uv(Vector2(0.0, 1.0))
 	_laser_mesh.surface_add_vertex(b)
 	_laser_mesh.surface_set_uv(Vector2(1.0, 1.0))
 	_laser_mesh.surface_add_vertex(c)
@@ -189,5 +190,5 @@ func _add_beam_quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
 	_laser_mesh.surface_add_vertex(a)
 	_laser_mesh.surface_set_uv(Vector2(1.0, 1.0))
 	_laser_mesh.surface_add_vertex(c)
-	_laser_mesh.surface_set_uv(Vector2(0.0, 1.0))
+	_laser_mesh.surface_set_uv(Vector2(1.0, 0.0))
 	_laser_mesh.surface_add_vertex(d)
