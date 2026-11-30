@@ -59,6 +59,15 @@ var _is_dead: bool = false
 func set_terrain(surface: Node3D) -> void:
 	terrain = surface
 
+func is_vehicle() -> bool:
+	return (
+		enemy_type == EnemyType.JEEP
+		or enemy_type == EnemyType.TANK
+		or enemy_type == EnemyType.HELICOPTER
+		or enemy_type == EnemyType.BOSS
+		or enemy_type == EnemyType.BOSS_JET
+	)
+
 func is_boss() -> bool:
 	return enemy_type == EnemyType.BOSS or enemy_type == EnemyType.BOSS_JET
 
