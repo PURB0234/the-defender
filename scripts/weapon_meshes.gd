@@ -79,39 +79,88 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 			parts["muzzle_pos"] = Vector3(0.0, 0.04, -1.28)
 
 		"minigun":
-			# M134 Rotary Minigun
-			# Cylindrical electric drive housing + cooling ribs
-			MP.add_cyl(parent, 0.155, 0.145, 0.44, Vector3(0.0, -0.01, 0.04), dark_steel, Vector3(90.0, 0.0, 0.0), 16)
-			MP.add_cyl(parent, 0.175, 0.175, 0.12, Vector3(0.0, -0.01, -0.20), steel_light, Vector3(90.0, 0.0, 0.0), 16)
-			# Upper electric motor canister
-			MP.add_cyl(parent, 0.068, 0.068, 0.34, Vector3(0.0, 0.16, 0.05), gunmetal, Vector3(90.0, 0.0, 0.0), 12)
-			# Chainsaw top carry handle
-			MP.add_cyl(parent, 0.018, 0.018, 0.28, Vector3(0.0, 0.27, -0.04), steel_light, Vector3(90.0, 0.0, 0.0), 8)
-			MP.add_cyl(parent, 0.018, 0.018, 0.14, Vector3(0.0, 0.21, -0.17), dark_steel, Vector3(0.0, 0.0, 0.0), 8)
-			MP.add_cyl(parent, 0.018, 0.018, 0.14, Vector3(0.0, 0.21, 0.10), dark_steel, Vector3(0.0, 0.0, 0.0), 8)
-			# Side ammo feed chute + brass belt
-			MP.add_prism(parent, 0.14, 0.20, 0.10, 0.18, 0.22, Vector3(-0.15, -0.15, -0.04), olive, Vector3(0.0, 0.0, -24.0))
-			for b_i in range(4):
-				MP.add_cyl(parent, 0.011, 0.011, 0.09, Vector3(-0.14, -0.10, 0.04 - float(b_i) * 0.04), brass, Vector3(0.0, 0.0, 55.0), 8)
-			# 6 Rotary Barrels + 3 rotating clamp collars (with heat glow material!)
+			# M134 Vulcan center-mounted bunker turret; silhouette stays below crosshair.
+			parts["viewmodel_offset"] = Vector3(0.0, -0.45, -0.78)
+			var housing_mat := MP.make_minigun_housing()
+			var chute_mat := MP.make_minigun_chute()
+			var barrel_mat := MP.make_minigun_barrel_mat()
+			var trigger_mat := MP.make_emissive(Color(0.72, 0.035, 0.018), 0.55)
+
+			# Pintle pedestal and U-yoke.
+			MP.add_cyl(parent, 0.075, 0.092, 0.22, Vector3(0.0, -0.245, 0.16), gunmetal, Vector3.ZERO, 12)
+			MP.add_cyl(parent, 0.105, 0.105, 0.055, Vector3(0.0, -0.15, 0.16), steel_light, Vector3.ZERO, 16)
+			for sx in [-0.115, 0.115]:
+				MP.add_cyl(parent, 0.026, 0.032, 0.25, Vector3(sx, -0.205, 0.035), gunmetal, Vector3(0.0, 0.0, sx * 95.0), 10)
+				MP.add_cyl(parent, 0.035, 0.035, 0.045, Vector3(sx, -0.095, 0.035), steel_light, Vector3.ZERO, 12)
+			MP.add_cyl(parent, 0.022, 0.022, 0.29, Vector3(0.0, -0.31, 0.18), dark_steel, Vector3.ZERO, 10)
+
+			# Main rotor motor housing and flange rings.
+			MP.add_cyl(parent, 0.151, 0.151, 0.43, Vector3(0.0, -0.055, 0.035), housing_mat, Vector3(90.0, 0.0, 0.0), 20)
+			MP.add_cyl(parent, 0.166, 0.166, 0.052, Vector3(0.0, -0.055, -0.205), steel_light, Vector3(90.0, 0.0, 0.0), 20)
+			MP.add_cyl(parent, 0.166, 0.166, 0.052, Vector3(0.0, -0.055, 0.275), steel_light, Vector3(90.0, 0.0, 0.0), 20)
+			for rib_i in range(7):
+				var rib_z := -0.13 + float(rib_i) * 0.055
+				MP.add_cyl(parent, 0.154, 0.154, 0.012, Vector3(0.0, -0.055, rib_z), dark_steel, Vector3(90.0, 0.0, 0.0), 20)
+
+			# Lower-right electric drive motor and gearbox.
+			MP.add_prism(parent, 0.14, 0.20, 0.12, 0.17, 0.14, Vector3(0.145, -0.105, 0.025), gunmetal, Vector3(0.0, 0.0, -8.0))
+			MP.add_cyl(parent, 0.064, 0.064, 0.27, Vector3(0.165, -0.135, 0.12), housing_mat, Vector3(90.0, 0.0, 0.0), 16)
+			for motor_rib in range(5):
+				MP.add_cyl(parent, 0.067, 0.067, 0.012, Vector3(0.165, -0.135, 0.015 + float(motor_rib) * 0.047), steel_light, Vector3(90.0, 0.0, 0.0), 16)
+			MP.add_cyl(parent, 0.038, 0.038, 0.035, Vector3(0.165, -0.135, -0.025), dark_steel, Vector3(90.0, 0.0, 0.0), 12)
+
+			# Left feeder/delinker housing and bolts.
+			MP.add_prism(parent, 0.14, 0.23, 0.11, 0.19, 0.17, Vector3(-0.155, -0.085, 0.035), gunmetal, Vector3(0.0, 0.0, 18.0))
+			MP.add_prism(parent, 0.105, 0.12, 0.095, 0.11, 0.035, Vector3(-0.16, 0.005, -0.045), steel_light)
+			for bolt_x in [-0.205, -0.115]:
+				for bolt_z in [-0.025, 0.095]:
+					MP.add_cyl(parent, 0.009, 0.009, 0.012, Vector3(bolt_x, -0.005, bolt_z), brass, Vector3(90.0, 0.0, 0.0), 8)
+
+			# Rear crossbar, twin polymer spade grips and red thumb trigger.
+			MP.add_cyl(parent, 0.022, 0.022, 0.43, Vector3(0.0, -0.145, 0.305), gunmetal, Vector3(0.0, 0.0, 90.0), 12)
+			for grip_x in [-0.16, 0.16]:
+				MP.add_prism(parent, 0.055, 0.075, 0.048, 0.066, 0.22, Vector3(grip_x, -0.255, 0.315), rubber, Vector3(-8.0, 0.0, 0.0))
+				MP.add_cyl(parent, 0.035, 0.035, 0.025, Vector3(grip_x, -0.145, 0.315), dark_steel, Vector3.ZERO, 12)
+				MP.add_prism(parent, 0.075, 0.035, 0.065, 0.03, 0.018, Vector3(grip_x, -0.16, 0.265), steel_light)
+			MP.add_sphere(parent, 0.018, Vector3(0.0, -0.115, 0.295), trigger_mat, Vector3(1.2, 0.65, 0.8))
+			MP.add_prism(parent, 0.08, 0.045, 0.07, 0.04, 0.018, Vector3(0.0, -0.145, 0.30), dark_steel)
+
+			# Flexible segmented left ammunition feed chute and live belt.
+			for seg_i in range(4):
+				var seg_t := float(seg_i) / 3.0
+				var seg_pos := Vector3(lerpf(-0.205, -0.31, seg_t), lerpf(-0.10, -0.34, seg_t), lerpf(0.10, 0.22, seg_t))
+				MP.add_cyl(parent, 0.043, 0.043, 0.105, seg_pos, chute_mat, Vector3(22.0, 0.0, 24.0), 10)
+				MP.add_cyl(parent, 0.047, 0.047, 0.014, seg_pos + Vector3(0.0, -0.012, 0.0), dark_steel, Vector3(22.0, 0.0, 24.0), 10)
+			var live_belt := MP.add_curved_ammo_belt(parent, 7, Vector3(-0.205, -0.075, -0.045), Vector3(-0.255, -0.12, 0.005), Vector3(-0.205, -0.12, 0.075), brass, copper, belt_link_mat)
+			parts["ammo_belt"] = live_belt
+			MP.add_prism(parent, 0.20, 0.22, 0.17, 0.19, 0.19, Vector3(-0.30, -0.40, 0.24), ammo_box_mat, Vector3(0.0, 0.0, -12.0))
+
+			# Right/downward brass ejection funnel.
+			MP.add_prism(parent, 0.095, 0.13, 0.07, 0.10, 0.17, Vector3(0.205, -0.12, 0.13), chute_mat, Vector3(0.0, 0.0, -28.0))
+			MP.add_cyl(parent, 0.034, 0.048, 0.13, Vector3(0.235, -0.205, 0.16), dark_steel, Vector3(0.0, 0.0, -28.0), 10)
+			MP.add_cyl(parent, 0.045, 0.045, 0.025, Vector3(0.255, -0.245, 0.16), steel_light, Vector3(0.0, 0.0, -28.0), 12)
+
+			# Six long tapered barrels with rotating clamp collars.
 			var barrel_root := Node3D.new()
 			barrel_root.name = "MinigunRotor"
-			barrel_root.position = Vector3(0.0, -0.01, -0.72)
+			barrel_root.position = Vector3(0.0, 0.0, -0.78)
 			parent.add_child(barrel_root)
-			var heat_mat := MP.make_gunmetal(Color(0.95, 0.95, 0.95), 0.78, 0.36).duplicate() as StandardMaterial3D
-			heat_mat.emission_enabled = true
-			heat_mat.emission = Color(1.0, 0.14, 0.02)
-			heat_mat.emission_energy_multiplier = 0.0
-			for i in range(6):
-				var ang := float(i) / 6.0 * TAU
-				var bx := cos(ang) * 0.092
-				var by := sin(ang) * 0.092
-				MP.add_cyl(barrel_root, 0.022, 0.026, 0.98, Vector3(bx, by, 0.0), heat_mat, Vector3(90.0, 0.0, 0.0), 10)
-			for cz in [0.32, 0.02, -0.36]:
-				MP.add_cyl(barrel_root, 0.135, 0.135, 0.048, Vector3(0.0, 0.0, cz), steel_light, Vector3(90.0, 0.0, 0.0), 16)
+			for barrel_i in range(6):
+				var barrel_angle := float(barrel_i) / 6.0 * TAU
+				var barrel_x := cos(barrel_angle) * 0.088
+				var barrel_y := sin(barrel_angle) * 0.088
+				MP.add_cyl(barrel_root, 0.020, 0.025, 1.06, Vector3(barrel_x, barrel_y, 0.0), barrel_mat, Vector3(90.0, 0.0, 0.0), 12)
+				MP.add_cyl(barrel_root, 0.028, 0.028, 0.055, Vector3(barrel_x, barrel_y, -0.505), steel_light, Vector3(90.0, 0.0, 0.0), 12)
+			MP.add_cyl(barrel_root, 0.139, 0.139, 0.045, Vector3(0.0, 0.0, 0.40), steel_light, Vector3(90.0, 0.0, 0.0), 20)
+			MP.add_cyl(barrel_root, 0.139, 0.139, 0.045, Vector3(0.0, 0.0, 0.0), steel_light, Vector3(90.0, 0.0, 0.0), 20)
+			MP.add_cyl(barrel_root, 0.151, 0.151, 0.075, Vector3(0.0, 0.0, -0.465), steel_light, Vector3(90.0, 0.0, 0.0), 20)
+			# Low anti-air sight post.
+			MP.add_prism(parent, 0.018, 0.055, 0.014, 0.045, 0.035, Vector3(0.0, 0.055, -0.30), dark_steel)
+			MP.add_cyl(parent, 0.009, 0.009, 0.08, Vector3(0.0, 0.055, -0.31), brass, Vector3.ZERO, 8)
+
 			parts["minigun_barrel"] = barrel_root
-			parts["minigun_glow"] = heat_mat
-			parts["muzzle_pos"] = Vector3(0.0, -0.01, -1.25)
+			parts["minigun_glow"] = barrel_mat
+			parts["muzzle_pos"] = Vector3(0.0, 0.03, -1.36)
 
 		"cannon":
 			# Iconic Heavy Bunker Turret Cannon (The Last Defender signature weapon!)
