@@ -165,8 +165,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_RIGHT:
-			is_zoomed = event.pressed
-			zoom_changed.emit(is_zoomed)
+			if not weapons.is_empty() and str(weapons[current_index]["id"]) == "missile":
+				# Missile RMB selects the dedicated CLU seeker, not optical FOV zoom.
+				is_zoomed = false
+				zoom_changed.emit(false)
+			else:
+				is_zoomed = event.pressed
+				zoom_changed.emit(is_zoomed)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
 			select_weapon((current_index - 1 + weapons.size()) % weapons.size())
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
@@ -196,6 +201,9 @@ func _physics_process(delta: float) -> void:
 		pitch_pivot.rotation.x = _mortar_camera_pitch + _cannon_camera_kick
 	else:
 		pitch_pivot.rotation.x = pitch_rad + _cannon_camera_kick
+
+	# CLU mode hides only the first-person launcher model; world/camera stay unobstructed.
+	weapon_mount.visible = not is_missile_clu_active()
 
 	# Weapon sway elastis, breathing idle, dan recovery crosshair
 	_breathing_time += delta
@@ -311,15 +319,17 @@ func _physics_process(delta: float) -> void:
 		_try_fire()
 
 func _update_missile_lock(delta: float) -> void:
-	if weapons.is_empty() or weapons[current_index]["fire_type"] != WeaponData.FireType.HOMING_MISSILE:
+	# Lock-on is completely disabled outside the held-RMB CLU mode.
+	if not is_missile_clu_active():
 		_lock_target = null
 		_lock_progress = 0.0
+		_lock_beep_timer = 0.0
 		return
 	var candidate := _find_best_homing_target()
 	if candidate != null and is_instance_valid(candidate):
 		if candidate != _lock_target:
 			_lock_target = candidate
-			_lock_progress = 0.25
+			_lock_progress = 0.20
 		else:
 			_lock_progress = minf(1.0, _lock_progress + delta * 1.55)
 		_lock_beep_timer -= delta
@@ -330,9 +340,10 @@ func _update_missile_lock(delta: float) -> void:
 	else:
 		_lock_target = null
 		_lock_progress = 0.0
+		_lock_beep_timer = 0.0
 
 func get_lock_info() -> Dictionary:
-	if _lock_target == null or not is_instance_valid(_lock_target) or camera == null:
+	if not is_missile_clu_active() or _lock_target == null or not is_instance_valid(_lock_target) or camera == null:
 		return {"active": false}
 	var target_world := _lock_target.global_position + Vector3(0.0, 1.4, 0.0)
 	if camera.is_position_behind(target_world):
@@ -355,6 +366,8 @@ func select_weapon(index: int) -> void:
 	if is_reloading:
 		is_reloading = false
 		reload_state_changed.emit(false)
+	_missile_clu_active = false
+	weapon_mount.visible = true
 	var was_mortar := is_mortar_active()
 	current_index = index
 	if was_mortar and not is_mortar_active():
@@ -590,8 +603,9 @@ func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_u
 		forward = (forward + Vector3(0.0, extra_pitch_up, 0.0)).normalized()
 
 	var homing_target: Node3D = null
-	if is_homing:
-		homing_target = _lock_target if is_instance_valid(_lock_target) else _find_best_homing_target()
+	if is_homing and is_missile_clu_active() and _lock_progress >= 0.95 and is_instance_valid(_lock_target):
+		# A seeker target is passed only after a completed vehicle lock.
+		homing_target = _lock_target
 
 	var proj := ProjectileScript.new()
 	world_root.add_child(proj)
@@ -648,13 +662,18 @@ func _find_best_homing_target() -> Node3D:
 	var best_enemy: Node3D = null
 	var best_score := 0.86
 	for enemy in get_tree().get_nodes_in_group("enemies"):
-		if not is_instance_valid(enemy):
+		if not is_instance_valid(enemy) or not enemy.has_method("is_vehicle"):
 			continue
-		var dir: Vector3 = (enemy.global_position + Vector3(0.0, 1.2, 0.0) - cam_pos).normalized()
-		var dot := cam_fwd.dot(dir)
+		if not bool(enemy.call("is_vehicle")):
+			continue
+		var target_pos: Vector3 = enemy.global_position + Vector3(0.0, 1.2, 0.0)
+		var to_target := target_pos - cam_pos
+		if to_target.length_squared() < 0.001:
+			continue
+		var dot := cam_fwd.dot(to_target.normalized())
 		if dot > best_score:
 			best_score = dot
-			best_enemy = enemy
+			best_enemy = enemy as Node3D
 	return best_enemy
 
 func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
@@ -676,7 +695,7 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 
 	_base_mount_pos = Vector3(0.42, -0.40, -0.74) if str(w["id"]) == "mortar" else (Vector3(0.0, -0.45, -0.78) if str(w["id"]) == "minigun" else (Vector3(0.0, -0.46, -0.80) if str(w["id"]) == "cannon" else Vector3(0.40, -0.33, -0.66)))
 	weapon_mount.position = _base_mount_pos
-	if str(w["id"]) != "mortar" and AssetLoader.try_add_model(weapon_mount, "weapons", str(w["id"]), 0.35):
+	if str(w["id"]) != "mortar" and str(w["id"]) != "missile" and AssetLoader.try_add_model(weapon_mount, "weapons", str(w["id"]), 0.35):
 		var external_muzzle := AssetLoader.find_muzzle(weapon_mount)
 		if external_muzzle != null:
 			muzzle_point.position = weapon_mount.to_local(external_muzzle.global_position)
@@ -703,6 +722,14 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 
 func get_crosshair_spread() -> float:
 	return _dynamic_spread
+
+func is_missile_clu_active() -> bool:
+	return (
+		controls_enabled
+		and not weapons.is_empty()
+		and str(weapons[current_index]["id"]) == "missile"
+		and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	)
 
 func is_mortar_active() -> bool:
 	return not weapons.is_empty() and str(weapons[current_index]["id"]) == "mortar"
