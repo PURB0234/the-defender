@@ -283,27 +283,73 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 			parts["muzzle_pos"] = Vector3(0.0, 0.04, -1.16)
 
 		"mortar":
-			# Heavy Artillery Mortar Tube + Bipod + Baseplate
-			var slide_m := Node3D.new()
-			slide_m.name = "MortarSlide"
-			parent.add_child(slide_m)
-			# Heavy angled mortar tube with machined muzzle collar & cooling rings
-			MP.add_cyl(slide_m, 0.135, 0.155, 1.15, Vector3(0.0, 0.08, -0.48), olive, Vector3(62.0, 0.0, 0.0), 16)
-			MP.add_cyl(slide_m, 0.158, 0.158, 0.10, Vector3(0.0, 0.32, -0.94), dark_steel, Vector3(62.0, 0.0, 0.0), 16)
-			MP.add_cyl(slide_m, 0.105, 0.105, 0.06, Vector3(0.0, 0.34, -0.98), rubber, Vector3(62.0, 0.0, 0.0), 14)
-			# Shock clamp collar
-			MP.add_cyl(parent, 0.172, 0.172, 0.14, Vector3(0.0, 0.04, -0.44), steel_light, Vector3(62.0, 0.0, 0.0), 16)
-			# Bipod legs & elevation cross-screw
-			MP.add_cyl(parent, 0.022, 0.026, 0.62, Vector3(-0.20, -0.22, -0.38), dark_steel, Vector3(12.0, 0.0, -24.0), 10)
-			MP.add_cyl(parent, 0.022, 0.026, 0.62, Vector3(0.20, -0.22, -0.38), dark_steel, Vector3(12.0, 0.0, 24.0), 10)
-			MP.add_cyl(parent, 0.018, 0.018, 0.34, Vector3(0.0, -0.18, -0.36), brass, Vector3(0.0, 0.0, 90.0), 8)
-			# Heavy sloped steel baseplate
-			MP.add_prism(parent, 0.46, 0.44, 0.36, 0.34, 0.08, Vector3(0.0, -0.40, -0.12), dark_steel)
-			# Side mortar elevation sight
-			MP.add_prism(parent, 0.08, 0.12, 0.07, 0.10, 0.12, Vector3(-0.20, 0.14, -0.46), dark_steel)
-			MP.add_cyl(parent, 0.025, 0.025, 0.03, Vector3(-0.20, 0.14, -0.53), optic_glass, Vector3(90.0, 0.0, 0.0), 10)
-			parts["recoil_slide"] = slide_m
-			parts["muzzle_pos"] = Vector3(0.0, 0.36, -1.04)
+			# 81mm infantry mortar: right-lower viewmodel, tube axis is local +Y.
+			parts["viewmodel_offset"] = Vector3(0.42, -0.40, -0.74)
+			var mortar_tube_mat := MP.make_mortar_tube()
+			var mortar_base_mat := MP.make_mortar_baseplate()
+			var mortar_dark := MP.make_gunmetal(Color(0.38, 0.41, 0.40), 0.68, 0.58)
+			var mortar_steel := MP.make_gunmetal(Color(0.92, 0.94, 0.92), 0.78, 0.34)
+			var mortar_black := MP.make_solid(Color(0.025, 0.032, 0.028), 0.92, 0.08)
+			var mortar_brass := MP.make_solid(Color(0.76, 0.55, 0.20), 0.30, 0.82)
+
+			# Heavy baseplate and central ball socket.
+			MP.add_prism(parent, 0.44, 0.42, 0.36, 0.34, 0.07, Vector3(0.0, -0.34, 0.04), mortar_base_mat, Vector3(-5.0, 0.0, 0.0))
+			MP.add_sphere(parent, 0.105, Vector3(0.0, -0.28, 0.04), mortar_steel, Vector3(1.12, 0.82, 1.12))
+			MP.add_cyl(parent, 0.12, 0.12, 0.055, Vector3(0.0, -0.285, 0.04), mortar_dark, Vector3.ZERO, 16)
+
+			# Twin steel bipod legs brace the forward side of the tube.
+			for side in [-1.0, 1.0]:
+				MP.add_cyl(parent, 0.022, 0.026, 0.50, Vector3(side * 0.15, -0.16, -0.28), mortar_dark, Vector3(18.4, 0.0, side * 21.3), 10)
+				MP.add_cyl(parent, 0.030, 0.030, 0.055, Vector3(side * 0.22, -0.34, -0.34), mortar_steel, Vector3(0.0, 0.0, 90.0), 10)
+				MP.add_cyl(parent, 0.032, 0.032, 0.045, Vector3(side * 0.08, 0.02, -0.22), mortar_steel, Vector3.ZERO, 10)
+			# Elevation cross-screw, brass crank and left adjustment wheel.
+			MP.add_cyl(parent, 0.014, 0.014, 0.34, Vector3(0.0, -0.12, -0.31), mortar_brass, Vector3(0.0, 0.0, 90.0), 10)
+			MP.add_cyl(parent, 0.020, 0.020, 0.12, Vector3(-0.19, -0.11, -0.30), mortar_brass, Vector3(0.0, 0.0, 90.0), 10)
+			var mortar_wheel_mesh := TorusMesh.new()
+			mortar_wheel_mesh.inner_radius = 0.035
+			mortar_wheel_mesh.outer_radius = 0.045
+			mortar_wheel_mesh.rings = 14
+			mortar_wheel_mesh.ring_segments = 8
+			var mortar_wheel := MeshInstance3D.new()
+			mortar_wheel.name = "MortarElevationWheel"
+			mortar_wheel.mesh = mortar_wheel_mesh
+			mortar_wheel.material_override = mortar_brass
+			mortar_wheel.position = Vector3(-0.22, -0.10, -0.30)
+			mortar_wheel.rotation_degrees.z = 90.0
+			parent.add_child(mortar_wheel)
+			MP.add_cyl(parent, 0.009, 0.009, 0.09, Vector3(-0.22, -0.10, -0.30), mortar_dark, Vector3.ZERO, 8)
+
+			# Elevation pivot: negative X rotation points the tube +Y axis up and forward (-Z).
+			var tube_pivot := Node3D.new()
+			tube_pivot.name = "MortarPitchPivot"
+			tube_pivot.position = Vector3(0.0, -0.26, 0.04)
+			tube_pivot.rotation_degrees = Vector3(-30.0, 0.0, 0.0)
+			parent.add_child(tube_pivot)
+
+			# The tube and breech recoil downward along local -Y.
+			var slide := Node3D.new()
+			slide.name = "MortarRecoilSlide"
+			tube_pivot.add_child(slide)
+			MP.add_cyl(slide, 0.105, 0.118, 0.96, Vector3(0.0, 0.48, 0.0), mortar_tube_mat, Vector3.ZERO, 16)
+			MP.add_sphere(slide, 0.115, Vector3(0.0, 0.02, 0.0), mortar_dark, Vector3(1.0, 0.82, 1.0))
+			MP.add_cyl(slide, 0.132, 0.132, 0.13, Vector3(0.0, 0.42, 0.0), mortar_steel, Vector3.ZERO, 16)
+			# Reinforced muzzle lip and dark bore facing the sky.
+			MP.add_cyl(slide, 0.124, 0.124, 0.09, Vector3(0.0, 0.96, 0.0), mortar_dark, Vector3.ZERO, 20)
+			MP.add_cyl(slide, 0.088, 0.088, 0.03, Vector3(0.0, 1.005, 0.0), mortar_black, Vector3.ZERO, 20)
+			# Small side-mounted optical dial sight, green lens.
+			MP.add_prism(tube_pivot, 0.075, 0.12, 0.065, 0.105, 0.065, Vector3(-0.15, 0.56, 0.04), mortar_dark)
+			MP.add_cyl(tube_pivot, 0.030, 0.034, 0.11, Vector3(-0.15, 0.56, -0.035), mortar_steel, Vector3(90.0, 0.0, 0.0), 12)
+			MP.add_cyl(tube_pivot, 0.022, 0.022, 0.018, Vector3(-0.15, 0.56, -0.095), optic_glass, Vector3(90.0, 0.0, 0.0), 12)
+
+			var muzzle_marker := Marker3D.new()
+			muzzle_marker.name = "MortarMuzzleMarker"
+			muzzle_marker.position = Vector3(0.0, 1.06, 0.0)
+			tube_pivot.add_child(muzzle_marker)
+			parts["mortar_pivot"] = tube_pivot
+			parts["mortar_slide"] = slide
+			parts["recoil_slide"] = slide
+			parts["mortar_muzzle_marker"] = muzzle_marker
+			parts["muzzle_pos"] = Vector3(0.0, 0.65, -0.50)
 
 		"shotgun":
 			# Tactical Pump-Action Combat Shotgun (Walnut wood stock + pump forend!)
