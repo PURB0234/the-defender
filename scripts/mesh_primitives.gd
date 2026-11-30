@@ -229,6 +229,60 @@ static func make_cannon_hydraulic() -> StandardMaterial3D:
 	_mat_cache[key] = mat
 	return mat
 
+
+static func make_mortar_tube() -> StandardMaterial3D:
+	var key := "mortar_tube"
+	if _mat_cache.has(key):
+		return _mat_cache[key] as StandardMaterial3D
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load_tex("res://assets/textures/weapons/mortar_tube_finned.png")
+	mat.normal_texture = load_tex("res://assets/textures/weapons/mortar_tube_normal.png")
+	mat.normal_enabled = mat.normal_texture != null
+	mat.normal_scale = 0.65
+	mat.metallic = 0.42
+	mat.roughness = 0.56
+	_mat_cache[key] = mat
+	return mat
+
+static func make_mortar_baseplate() -> StandardMaterial3D:
+	var key := "mortar_baseplate"
+	if _mat_cache.has(key):
+		return _mat_cache[key] as StandardMaterial3D
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load_tex("res://assets/textures/weapons/mortar_baseplate.png")
+	mat.metallic = 0.52
+	mat.roughness = 0.68
+	_mat_cache[key] = mat
+	return mat
+
+static func make_mortar_target_ring() -> StandardMaterial3D:
+	var key := "mortar_target_ring"
+	if _mat_cache.has(key):
+		return _mat_cache[key] as StandardMaterial3D
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load_tex("res://assets/textures/weapons/mortar_target_ring.png")
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = Color(1.0, 0.95, 0.85, 0.92)
+	_mat_cache[key] = mat
+	return mat
+
+static func make_mortar_laser_mat() -> StandardMaterial3D:
+	var key := "mortar_laser"
+	if _mat_cache.has(key):
+		return _mat_cache[key] as StandardMaterial3D
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load_tex("res://assets/textures/weapons/mortar_laser_beam.png")
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.uv1_scale = Vector3(6.0, 1.0, 1.0)
+	mat.albedo_color = Color(0.65, 1.0, 0.36, 0.92)
+	_mat_cache[key] = mat
+	return mat
+
 static func add_curved_ammo_belt(parent: Node3D, count: int, start_pos: Vector3, mid_pos: Vector3, end_pos: Vector3, brass_mat: Material, tip_mat: Material, link_mat: Material) -> Node3D:
 	var root := Node3D.new()
 	root.name = "CurvedAmmoBelt"
