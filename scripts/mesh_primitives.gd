@@ -303,6 +303,50 @@ static func make_mortar_laser_mat() -> StandardMaterial3D:
 	_mat_cache[key] = mat
 	return mat
 
+
+static func make_missile_tube() -> StandardMaterial3D:
+	var key := "missile_tube"
+	if _mat_cache.has(key):
+		return _mat_cache[key] as StandardMaterial3D
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.92, 0.94, 0.88)
+	mat.albedo_texture = load_tex("res://assets/textures/weapons/missile_tube_body.png")
+	mat.normal_texture = load_tex("res://assets/textures/weapons/missile_tube_normal.png")
+	mat.normal_enabled = mat.normal_texture != null
+	mat.normal_scale = 0.55
+	mat.metallic = 0.28
+	mat.roughness = 0.64
+	_mat_cache[key] = mat
+	return mat
+
+static func make_missile_clu_body() -> StandardMaterial3D:
+	var key := "missile_clu_body"
+	if _mat_cache.has(key):
+		return _mat_cache[key] as StandardMaterial3D
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.82, 0.86, 0.76)
+	mat.albedo_texture = load_tex("res://assets/textures/weapons/missile_clu_body.png")
+	mat.metallic = 0.35
+	mat.roughness = 0.68
+	_mat_cache[key] = mat
+	return mat
+
+static func make_missile_clu_screen() -> StandardMaterial3D:
+	var key := "missile_clu_screen"
+	if _mat_cache.has(key):
+		return _mat_cache[key] as StandardMaterial3D
+	var mat := StandardMaterial3D.new()
+	var screen_tex := load_tex("res://assets/textures/weapons/missile_clu_screen.png")
+	mat.albedo_color = Color(0.28, 0.72, 0.40) if screen_tex == null else Color.WHITE
+	mat.albedo_texture = screen_tex
+	mat.emission_enabled = true
+	mat.emission_texture = screen_tex
+	mat.emission = Color(0.75, 1.0, 0.80)
+	mat.emission_energy_multiplier = 1.65
+	mat.roughness = 0.18
+	_mat_cache[key] = mat
+	return mat
+
 static func add_curved_ammo_belt(parent: Node3D, count: int, start_pos: Vector3, mid_pos: Vector3, end_pos: Vector3, brass_mat: Material, tip_mat: Material, link_mat: Material) -> Node3D:
 	var root := Node3D.new()
 	root.name = "CurvedAmmoBelt"
