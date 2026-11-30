@@ -227,6 +227,7 @@ func _process(delta: float) -> void:
 		hud.update_compass(player.yaw_rad)
 		hud.update_crosshair(player.get_crosshair_spread(), player.is_zoomed)
 		hud.update_scope_range(player.get_aim_distance())
+		hud.set_missile_clu_active(player.is_missile_clu_active())
 		hud.update_missile_lock(player.get_lock_info())
 		hud.update_minigun_heat(player.get_minigun_heat())
 		if is_instance_valid(active_boss) and active_boss.get("hp") > 0.0:
