@@ -149,6 +149,45 @@ static func make_pda_screen() -> StandardMaterial3D:
 static func make_ammo_belt_mat() -> StandardMaterial3D:
 	return _cached_weapon_material("ammo_belt", "res://assets/textures/weapons/ammo_belt_strip.png", "", Color.WHITE, 0.55, 0.35)
 
+static func make_minigun_housing() -> StandardMaterial3D:
+	var key := "minigun_housing"
+	if _mat_cache.has(key):
+		return _mat_cache[key] as StandardMaterial3D
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load_tex("res://assets/textures/weapons/minigun_motor_housing.png")
+	mat.normal_texture = load_tex("res://assets/textures/weapons/minigun_motor_normal.png")
+	mat.normal_enabled = mat.normal_texture != null
+	mat.normal_scale = 0.55
+	mat.metallic = 0.68
+	mat.roughness = 0.44
+	_mat_cache[key] = mat
+	return mat
+
+static func make_minigun_chute() -> StandardMaterial3D:
+	var key := "minigun_chute"
+	if _mat_cache.has(key):
+		return _mat_cache[key] as StandardMaterial3D
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load_tex("res://assets/textures/weapons/minigun_ammo_chute.png")
+	mat.metallic = 0.60
+	mat.roughness = 0.40
+	mat.uv1_scale = Vector3(1.0, 2.2, 1.0)
+	_mat_cache[key] = mat
+	return mat
+
+static func make_minigun_barrel_mat() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load_tex("res://assets/textures/weapons/minigun_barrel_heat.png")
+	mat.normal_texture = load_tex("res://assets/textures/weapons/gunmetal_normal.png")
+	mat.normal_enabled = mat.normal_texture != null
+	mat.normal_scale = 0.55
+	mat.metallic = 0.78
+	mat.roughness = 0.34
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.14, 0.02)
+	mat.emission_energy_multiplier = 0.0
+	return mat
+
 static func add_curved_ammo_belt(parent: Node3D, count: int, start_pos: Vector3, mid_pos: Vector3, end_pos: Vector3, brass_mat: Material, tip_mat: Material, link_mat: Material) -> Node3D:
 	var root := Node3D.new()
 	root.name = "CurvedAmmoBelt"
