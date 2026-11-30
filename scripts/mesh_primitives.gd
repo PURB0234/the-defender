@@ -260,7 +260,17 @@ static func make_mortar_target_ring() -> StandardMaterial3D:
 	if _mat_cache.has(key):
 		return _mat_cache[key] as StandardMaterial3D
 	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = load_tex("res://assets/textures/weapons/mortar_target_ring.png")
+	var ring_texture := load_tex("res://assets/textures/weapons/mortar_target_ring.png")
+	if ring_texture == null:
+		var ring_image := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+		ring_image.fill(Color(0.0, 0.0, 0.0, 0.0))
+		for py in range(128):
+			for px in range(128):
+				var radial_dist := Vector2(float(px) - 63.5, float(py) - 63.5).length()
+				if absf(radial_dist - 54.0) < 2.0 or absf(radial_dist - 47.0) < 1.0:
+					ring_image.set_pixel(px, py, Color(1.0, 0.88, 0.48, 0.94))
+		ring_texture = ImageTexture.create_from_image(ring_image)
+	mat.albedo_texture = ring_texture
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -273,7 +283,17 @@ static func make_mortar_laser_mat() -> StandardMaterial3D:
 	if _mat_cache.has(key):
 		return _mat_cache[key] as StandardMaterial3D
 	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = load_tex("res://assets/textures/weapons/mortar_laser_beam.png")
+	var laser_texture := load_tex("res://assets/textures/weapons/mortar_laser_beam.png")
+	if laser_texture == null:
+		var laser_image := Image.create(64, 16, false, Image.FORMAT_RGBA8)
+		laser_image.fill(Color(1.0, 1.0, 1.0, 0.0))
+		for py in range(16):
+			var vertical_alpha := clampf(1.0 - absf(float(py) - 7.5) / 8.0, 0.0, 1.0)
+			for px in range(64):
+				var pulse_alpha := 0.72 + 0.28 * sin(float(px) / 63.0 * PI)
+				laser_image.set_pixel(px, py, Color(1.0, 1.0, 1.0, vertical_alpha * pulse_alpha))
+		laser_texture = ImageTexture.create_from_image(laser_image)
+	mat.albedo_texture = laser_texture
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
