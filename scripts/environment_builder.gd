@@ -1,247 +1,689 @@
 extends Node3D
 
-# Membangun arena pangkalan militer 360 derajat (bunker karung pasir, jalan aspal,
-# menara pengawas, hanggar pesawat, barikade, dan cincin pegunungan) secara prosedural.
-# Semua mesh di sini bisa kamu ganti dengan model 3D (.glb/.gltf) nantinya.
+# Arena Pangkalan Militer Klasik 360 derajat (Multi-Map: Airfield, Desert, Highland):
+# - Pencahayaan kontras realistis (tidak pucat / terlalu terang) ala The Last Defender
+# - Tekstur bangunan, karung pasir, peti, drum, dan hanggar penuh detail usang (weathered)
+# - Mendukung ganti map secara instan dari Main Menu
 
-func build_arena() -> void:
+const PBRMaterials = preload("res://scripts/pbr_materials.gd")
+const AssetLoader = preload("res://scripts/asset_loader.gd")
+const TerrainSystemScript = preload("res://scripts/terrain_system.gd")
+const MapPresets = preload("res://scripts/map_presets.gd")
+
+var graphics_quality: String = "MEDIUM"
+var current_map_id: String = "AIRFIELD"
+var current_map_preset: Dictionary = {}
+var _searchlight_pivots: Array[Node3D] = []
+var _radar_pivot: Node3D
+var _is_night: bool = false
+var _quality_allows_searchlights: bool = true
+var terrain: Node3D
+var _sky_panorama: PanoramaSkyMaterial
+var _sky_textures: Dictionary = {}
+
+func _process(delta: float) -> void:
+	for pivot in _searchlight_pivots:
+		if is_instance_valid(pivot):
+			pivot.rotation.y += delta * 0.24
+	if is_instance_valid(_radar_pivot):
+		_radar_pivot.rotation.y += delta * 1.4
+
+func get_map_preset() -> Dictionary:
+	if current_map_preset.is_empty():
+		current_map_preset = MapPresets.get_preset(current_map_id)
+	return current_map_preset
+
+func build_arena(map_id: String = "") -> void:
+	if map_id != "":
+		current_map_id = MapPresets.normalize_id(map_id)
+	current_map_preset = MapPresets.get_preset(current_map_id)
+
+	# Bersihkan arena sebelumnya jika dipanggil ulang untuk ganti map
+	_searchlight_pivots.clear()
+	_radar_pivot = null
+	terrain = null
+	for child in get_children():
+		remove_child(child)
+		child.queue_free()
+
 	_build_lighting_and_sky()
-	_build_ground_and_runway()
+	_build_terrain()
 	_build_sandbag_bunker()
 	_build_military_base_props()
-	_build_mountains_ring()
 
 func _build_lighting_and_sky() -> void:
+	_sky_textures["DAY"] = _load_tex(str(current_map_preset.get("sky_day", "res://assets/textures/terrain/sky_airfield_day.png")))
+	_sky_textures["DUSK"] = _load_tex("res://assets/textures/terrain/sky_clouds_dusk.png")
+	_sky_textures["NIGHT"] = _load_tex("res://assets/textures/terrain/sky_clouds_night.png")
+
 	var world_env := WorldEnvironment.new()
+	world_env.name = "WorldEnvironment"
 	var env := Environment.new()
 	var sky := Sky.new()
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.22, 0.44, 0.72)
-	sky_mat.sky_horizon_color = Color(0.68, 0.78, 0.87)
-	sky_mat.ground_bottom_color = Color(0.24, 0.25, 0.19)
-	sky_mat.ground_horizon_color = Color(0.56, 0.60, 0.52)
-	sky.sky_material = sky_mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	_sky_panorama = PanoramaSkyMaterial.new()
+	_sky_panorama.panorama = _sky_textures["DAY"] as Texture2D
+	_sky_panorama.filter = true
+	sky.sky_material = _sky_panorama
 
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.65
+	env.ambient_light_energy = float(current_map_preset.get("ambient_energy", 0.40))
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = float(current_map_preset.get("exposure", 0.87))
+
+	# Depth Fog klasik ringan sesuai warna atmosfer map
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.68, 0.75, 0.82)
-	env.fog_density = 0.0042
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_light_color = current_map_preset.get("fog_color", Color(0.58, 0.64, 0.70))
+	env.fog_light_energy = 0.92
+	env.fog_depth_begin = 88.0
+	env.fog_depth_end = 265.0
+	env.fog_aerial_perspective = 0.25
+
+	env.glow_enabled = false
+	env.ssao_enabled = false
+	env.volumetric_fog_enabled = false
 	world_env.environment = env
 	add_child(world_env)
 
 	var sun := DirectionalLight3D.new()
-	sun.light_color = Color(1.0, 0.96, 0.88)
-	sun.light_energy = 1.35
+	sun.name = "Sun"
+	sun.light_color = current_map_preset.get("sun_color", Color(0.98, 0.94, 0.86))
+	sun.light_energy = float(current_map_preset.get("sun_energy", 1.04))
 	sun.shadow_enabled = true
-	sun.rotation_degrees = Vector3(-42.0, -35.0, 0.0)
+	sun.shadow_opacity = 0.86
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 125.0
+	sun.rotation_degrees = Vector3(-40.0, -34.0, 0.0)
 	add_child(sun)
 
-func _build_ground_and_runway() -> void:
-	# Tanah utama + collision (Layer 1)
-	var ground_body := StaticBody3D.new()
-	ground_body.name = "Ground"
-	ground_body.collision_layer = 1
-	ground_body.collision_mask = 0
-	add_child(ground_body)
+	apply_graphics_quality(graphics_quality)
 
-	var col := CollisionShape3D.new()
-	var box_shape := BoxShape3D.new()
-	box_shape.size = Vector3(420.0, 2.0, 420.0)
-	col.shape = box_shape
-	col.position = Vector3(0.0, -1.0, 0.0)
-	ground_body.add_child(col)
+func set_sky_phase(phase_name: String) -> void:
+	if _sky_panorama == null:
+		return
+	var key := phase_name.to_upper()
+	if _sky_textures.has(key):
+		_sky_panorama.panorama = _sky_textures[key] as Texture2D
 
-	var ground_mesh := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(420.0, 420.0)
-	ground_mesh.mesh = plane
-	ground_mesh.material_override = _make_mat(Color(0.35, 0.36, 0.25), 0.95)
-	ground_body.add_child(ground_mesh)
+func set_sky_day_factor(value: float) -> void:
+	if value >= 0.75:
+		set_sky_phase("DAY")
+	elif value >= 0.25:
+		set_sky_phase("DUSK")
+	else:
+		set_sky_phase("NIGHT")
 
-	# Jalan aspal pangkalan (melintang di depan bunker)
-	var road_mat := _make_mat(Color(0.22, 0.23, 0.24), 0.9)
-	var line_mat := _make_mat(Color(0.85, 0.82, 0.62), 0.8)
+func apply_graphics_quality(level: String) -> void:
+	graphics_quality = level
+	_quality_allows_searchlights = level.to_lower() != "low"
+	_refresh_searchlights()
+	var world_env := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	var sun := get_node_or_null("Sun") as DirectionalLight3D
+	if world_env == null or world_env.environment == null:
+		return
+	var env := world_env.environment
+	env.ssao_enabled = false
+	env.volumetric_fog_enabled = false
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	match level.to_lower():
+		"low":
+			env.fog_enabled = true
+			env.fog_depth_begin = 98.0
+			env.fog_depth_end = 275.0
+			env.glow_enabled = false
+			if sun:
+				sun.shadow_enabled = false
+		"medium":
+			env.fog_enabled = true
+			env.fog_depth_begin = 90.0
+			env.fog_depth_end = 265.0
+			env.glow_enabled = false
+			if sun:
+				sun.shadow_enabled = true
+				sun.directional_shadow_max_distance = 105.0
+		"high", _:
+			env.fog_enabled = true
+			env.fog_depth_begin = 88.0
+			env.fog_depth_end = 265.0
+			env.glow_enabled = true
+			env.glow_bloom = 0.10
+			env.glow_hdr_threshold = 1.30
+			if sun:
+				sun.shadow_enabled = true
+				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+				sun.directional_shadow_max_distance = 130.0
 
-	var road1 := MeshInstance3D.new()
-	var r1_mesh := BoxMesh.new()
-	r1_mesh.size = Vector3(14.0, 0.06, 260.0)
-	road1.mesh = r1_mesh
-	road1.material_override = road_mat
-	road1.position = Vector3(-28.0, 0.02, 0.0)
-	add_child(road1)
+func set_night_lighting(enabled: bool) -> void:
+	_is_night = enabled
+	_refresh_searchlights()
 
-	var road2 := MeshInstance3D.new()
-	var r2_mesh := BoxMesh.new()
-	r2_mesh.size = Vector3(260.0, 0.06, 14.0)
-	road2.mesh = r2_mesh
-	road2.material_override = road_mat
-	road2.position = Vector3(0.0, 0.02, -46.0)
-	add_child(road2)
+func _refresh_searchlights() -> void:
+	for pivot in _searchlight_pivots:
+		if not is_instance_valid(pivot):
+			continue
+		for child in pivot.get_children():
+			if child is SpotLight3D:
+				(child as SpotLight3D).light_energy = 4.5 if (_is_night and _quality_allows_searchlights) else 0.0
 
-	# Marka jalan putus-putus
-	for i in range(-10, 11):
-		var dash := MeshInstance3D.new()
-		var dm := BoxMesh.new()
-		dm.size = Vector3(0.5, 0.08, 4.5)
-		dash.mesh = dm
-		dash.material_override = line_mat
-		dash.position = Vector3(-28.0, 0.03, float(i) * 11.0)
-		add_child(dash)
+func _build_terrain() -> void:
+	terrain = TerrainSystemScript.new()
+	terrain.name = "TerrainSystem"
+	add_child(terrain)
+	terrain.build(current_map_preset)
 
 func _build_sandbag_bunker() -> void:
-	# Benteng karung pasir melingkar 360 derajat mengelilingi pemain
 	var bunker := Node3D.new()
 	bunker.name = "SandbagBunker"
 	add_child(bunker)
 
-	var bag_mat_a := _make_mat(Color(0.68, 0.61, 0.47), 0.95)
-	var bag_mat_b := _make_mat(Color(0.61, 0.54, 0.41), 0.95)
-	var bag_mesh := BoxMesh.new()
-	bag_mesh.size = Vector3(1.18, 0.40, 0.62)
+	var burlap_tex := _load_tex("res://assets/textures/terrain/burlap_sandbag_gritty.png")
+	var burlap_norm := _load_tex("res://assets/textures/terrain/burlap_normal.png")
+	var sandbag_tint: Color = current_map_preset.get("sandbag_tint", Color(0.88, 0.84, 0.76))
+
+	var base_bag_mat := StandardMaterial3D.new()
+	base_bag_mat.albedo_texture = burlap_tex
+	base_bag_mat.normal_enabled = true
+	base_bag_mat.normal_texture = burlap_norm
+	base_bag_mat.normal_scale = 0.65
+	base_bag_mat.roughness = 0.96
+	base_bag_mat.uv1_scale = Vector3(2.0, 1.3, 1.0)
+
+	var bag_mat_a := base_bag_mat.duplicate() as StandardMaterial3D
+	bag_mat_a.albedo_color = sandbag_tint
+	var bag_mat_b := base_bag_mat.duplicate() as StandardMaterial3D
+	bag_mat_b.albedo_color = sandbag_tint.darkened(0.14)
+	var bag_mesh := _create_sandbag_mesh()
 
 	var radius := 2.95
 	var bags_per_ring := 16
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2002
 	for row in range(3):
 		var angle_offset := 0.5 * (TAU / float(bags_per_ring)) if (row % 2 == 1) else 0.0
+		var row_radius := radius - float(row) * 0.05
 		for i in range(bags_per_ring):
 			var ang := float(i) / float(bags_per_ring) * TAU + angle_offset
+			var bag_position := Vector3(cos(ang) * row_radius, 0.02 + float(row) * 0.34, sin(ang) * row_radius)
+			var bag_yaw := -ang + PI * 0.5 + rng.randf_range(-0.04, 0.04)
+			if _try_add_prop("sandbag", bag_position, bag_yaw, 0.85):
+				continue
 			var bag := MeshInstance3D.new()
 			bag.mesh = bag_mesh
 			bag.material_override = bag_mat_a if ((i + row) % 2 == 0) else bag_mat_b
-			bag.position = Vector3(cos(ang) * radius, 0.22 + float(row) * 0.38, sin(ang) * radius)
-			bag.rotation.y = -ang + PI * 0.5
+			bag.position = bag_position
+			bag.rotation.y = bag_yaw
+			bag.scale = Vector3(rng.randf_range(0.97, 1.04), rng.randf_range(0.96, 1.04), 1.0)
 			bunker.add_child(bag)
 
-	# Lantai beton bunker
+	# Lantai beton gelap bunker
 	var floor_mesh := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
-	cyl.top_radius = 2.9
-	cyl.bottom_radius = 3.1
-	cyl.height = 0.2
+	cyl.top_radius = 2.92
+	cyl.bottom_radius = 3.05
+	cyl.height = 0.16
+	cyl.radial_segments = 24
 	floor_mesh.mesh = cyl
-	floor_mesh.material_override = _make_mat(Color(0.36, 0.36, 0.34), 0.9)
-	floor_mesh.position = Vector3(0.0, 0.08, 0.0)
+	var floor_mat := StandardMaterial3D.new()
+	floor_mat.albedo_texture = _load_tex("res://assets/textures/terrain/wall_bunker_dark.png")
+	floor_mat.roughness = 0.96
+	floor_mesh.material_override = floor_mat
+	floor_mesh.position = Vector3(0.0, 0.06, 0.0)
 	bunker.add_child(floor_mesh)
 
+func _create_sandbag_mesh() -> ArrayMesh:
+	var length_segments := 16
+	var radial_segments := 10
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for x_index in range(length_segments + 1):
+		var along := float(x_index) / float(length_segments) * 2.0 - 1.0
+		var end_shape := pow(maxf(0.0, 1.0 - pow(absf(along), 3.6)), 0.55)
+		var center_drop := -0.025 * (1.0 - along * along)
+		for ring_index in range(radial_segments + 1):
+			var angle := float(ring_index) / float(radial_segments) * TAU
+			var vertical_radius := 0.21 * end_shape
+			var depth_radius := 0.30 * end_shape
+			var organic := 1.0 + 0.02 * sin(along * 15.0 + angle * 3.0)
+			var vertex := Vector3(
+				along * 0.60,
+				0.21 + center_drop + sin(angle) * vertical_radius * organic,
+				cos(angle) * depth_radius * organic
+			)
+			surface.set_uv(Vector2(float(x_index) / float(length_segments), float(ring_index) / float(radial_segments)))
+			surface.add_vertex(vertex)
+	for x_index in range(length_segments):
+		for ring_index in range(radial_segments):
+			var a := x_index * (radial_segments + 1) + ring_index
+			var b := a + 1
+			var c := a + radial_segments + 1
+			var d := c + 1
+			surface.add_index(a)
+			surface.add_index(b)
+			surface.add_index(c)
+			surface.add_index(b)
+			surface.add_index(d)
+			surface.add_index(c)
+	surface.generate_normals()
+	surface.generate_tangents()
+	return surface.commit()
+
 func _build_military_base_props() -> void:
-	# Menara Pengawas (seperti di screenshot The Last Defender)
-	_create_watchtower(Vector3(-8.0, 0.0, -58.0))
-	_create_watchtower(Vector3(64.0, 0.0, 48.0))
+	# 1. Barak Beton Usang + Kanopi Terpal Merah-Putih (seperti referensi)
+	_create_white_barracks(Vector3(-42.0, 0.0, -56.0), 0.26, true)
+	_create_white_barracks(Vector3(-64.0, 0.0, -20.0), 1.38, false)
 
-	# Hanggar pesawat di sisi kanan
-	_create_hangar(Vector3(52.0, 0.0, -36.0), 0.35)
-	_create_hangar(Vector3(-62.0, 0.0, 28.0), -0.4)
+	# 2. Menara Pengawas Pangkalan Udara
+	_create_watchtower(Vector3(-6.0, 0.0, -68.0))
+	_create_watchtower(Vector3(68.0, 0.0, 52.0))
 
-	# Peti amunisi & barikade di sekitar arena
+	# 3. Hanggar Pesawat Berkarat Atap Melengkung
+	_create_hangar(Vector3(54.0, 0.0, -34.0), -0.45)
+	_create_hangar(Vector3(-56.0, 0.0, 42.0), 0.65)
+
+	# 4. Silo Bahan Bakar Usang
+	_create_fuel_silos(Vector3(34.0, 0.0, -76.0))
+
+	# 5. Antena Radar Berputar
+	_create_radar_dish()
+
+	# 6. Barikade Beton Rendah di beberapa titik pertahanan
+	_create_concrete_barriers()
+
+	# 7. Peti kayu militer bertekstur
 	var crate_positions: Array[Vector3] = [
-		Vector3(16.0, 0.0, -18.0),
-		Vector3(-19.0, 0.0, -24.0),
-		Vector3(24.0, 0.0, 14.0),
-		Vector3(-22.0, 0.0, 26.0),
-		Vector3(8.0, 0.0, 32.0),
-		Vector3(-36.0, 0.0, -8.0)
+		Vector3(18.0, 0.0, -22.0),
+		Vector3(-20.0, 0.0, -26.0),
+		Vector3(26.0, 0.0, 16.0),
+		Vector3(-24.0, 0.0, 28.0),
+		Vector3(10.0, 0.0, 34.0),
+		Vector3(-38.0, 0.0, -6.0)
 	]
-	var crate_mat := _make_mat(Color(0.32, 0.37, 0.24), 0.85)
-	for pos in crate_positions:
-		var crate := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(2.4, 1.5, 2.0)
-		crate.mesh = bm
-		crate.material_override = crate_mat
-		crate.position = pos + Vector3(0.0, 0.75, 0.0)
-		crate.rotation.y = randf_range(0.0, TAU)
-		add_child(crate)
+	var crate_mat := StandardMaterial3D.new()
+	crate_mat.albedo_texture = _load_tex("res://assets/textures/terrain/crate_wood_military.png")
+	crate_mat.roughness = 0.90
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4040
+	for crate_index in range(crate_positions.size()):
+		var pos := crate_positions[crate_index]
+		pos.y = _get_ground_height(pos.x, pos.z)
+		var yaw := rng.randf_range(0.0, TAU)
+		var crate_asset := "supply_crate" if crate_index % 2 == 1 else "crate"
+		if _try_add_prop(crate_asset, pos, yaw, 1.0):
+			continue
+		var holder := Node3D.new()
+		holder.position = pos
+		holder.rotation.y = yaw
+		add_child(holder)
+		_add_box(holder, Vector3(2.2, 1.35, 1.8), Vector3(0.0, 0.65, 0.0), crate_mat)
+
+	# 8. Drum bahan bakar hazard bertekstur
+	var barrel_positions: Array[Vector3] = [
+		Vector3(34.0, 0.0, -16.0),
+		Vector3(-34.0, 0.0, 18.0),
+		Vector3(42.0, 0.0, 30.0),
+		Vector3(-48.0, 0.0, -34.0)
+	]
+	var barrel_mat := StandardMaterial3D.new()
+	barrel_mat.albedo_texture = _load_tex("res://assets/textures/terrain/barrel_hazard_red.png")
+	barrel_mat.roughness = 0.78
+	for barrel_pos in barrel_positions:
+		var grounded_pos := Vector3(barrel_pos.x, _get_ground_height(barrel_pos.x, barrel_pos.z), barrel_pos.z)
+		if _try_add_prop("explosive_barrel", grounded_pos, rng.randf_range(0.0, TAU), 1.0):
+			continue
+		var barrel := MeshInstance3D.new()
+		var barrel_mesh := CylinderMesh.new()
+		barrel_mesh.top_radius = 0.56
+		barrel_mesh.bottom_radius = 0.56
+		barrel_mesh.height = 1.28
+		barrel_mesh.radial_segments = 14
+		barrel.mesh = barrel_mesh
+		barrel.material_override = barrel_mat
+		barrel.position = grounded_pos + Vector3(0.0, 0.62, 0.0)
+		add_child(barrel)
+
+func _create_concrete_barriers() -> void:
+	var barrier_mat := StandardMaterial3D.new()
+	barrier_mat.albedo_texture = _load_tex("res://assets/textures/terrain/wall_bunker_dark.png")
+	barrier_mat.roughness = 0.94
+	var spots := [
+		[Vector3(-18.0, 0.0, -38.0), 0.15],
+		[Vector3(24.0, 0.0, -40.0), -0.35],
+		[Vector3(-40.0, 0.0, 12.0), 1.35],
+		[Vector3(38.0, 0.0, 10.0), -1.25]
+	]
+	for item in spots:
+		var p: Vector3 = item[0]
+		var y_rot: float = item[1]
+		p.y = _get_ground_height(p.x, p.z) - 0.05
+		var node := Node3D.new()
+		node.position = p
+		node.rotation.y = y_rot
+		add_child(node)
+		# Alas lebar + dinding beton atas (profil Jersey barrier)
+		_add_box(node, Vector3(5.6, 0.52, 1.15), Vector3(0.0, 0.26, 0.0), barrier_mat)
+		_add_box(node, Vector3(5.5, 0.85, 0.58), Vector3(0.0, 0.92, 0.0), barrier_mat)
+
+func _create_white_barracks(pos: Vector3, yaw: float, with_striped_tarp: bool = true) -> void:
+	pos.y = _get_ground_height(pos.x, pos.z) - 0.15
+	var bldg := Node3D.new()
+	bldg.name = "MilitaryBarracks"
+	bldg.position = pos
+	bldg.rotation.y = yaw
+	add_child(bldg)
+
+	var wall_tint: Color = current_map_preset.get("wall_tint", Color(0.90, 0.89, 0.85))
+	var wall_mat := StandardMaterial3D.new()
+	wall_mat.albedo_texture = _load_tex("res://assets/textures/terrain/wall_concrete_grungy.png")
+	wall_mat.albedo_color = wall_tint
+	wall_mat.roughness = 0.94
+	wall_mat.uv1_scale = Vector3(2.4, 1.0, 1.0)
+
+	var roof_mat := StandardMaterial3D.new()
+	roof_mat.albedo_texture = _load_tex("res://assets/textures/terrain/roof_tar_dark.png")
+	roof_mat.roughness = 0.95
+	roof_mat.uv1_scale = Vector3(3.0, 2.0, 1.0)
+
+	var dark_win := _make_mat(Color(0.06, 0.07, 0.07), 0.55)
+	var trim_red := _make_mat(Color(0.46, 0.16, 0.12), 0.88)
+
+	_add_box(bldg, Vector3(24.0, 6.2, 11.0), Vector3(0.0, 3.1, 0.0), wall_mat)
+	_add_box(bldg, Vector3(24.6, 0.55, 11.6), Vector3(0.0, 6.35, 0.0), roof_mat)
+
+	for wx in [-8.0, -3.5, 2.5, 7.5]:
+		_add_box(bldg, Vector3(2.4, 2.0, 0.24), Vector3(wx, 3.9, 5.48), dark_win)
+	_add_box(bldg, Vector3(2.2, 3.2, 0.26), Vector3(-0.5, 1.6, 5.48), dark_win)
+	_add_box(bldg, Vector3(1.8, 0.65, 0.16), Vector3(5.0, 1.4, 5.50), trim_red)
+
+	# Gudang rendah di sisi kanan barak
+	_add_box(bldg, Vector3(11.0, 4.4, 9.5), Vector3(17.5, 2.2, -0.5), wall_mat)
+	_add_box(bldg, Vector3(11.4, 0.4, 9.9), Vector3(17.5, 4.5, -0.5), roof_mat)
+	for sx in [14.5, 18.0, 21.0]:
+		_add_box(bldg, Vector3(2.0, 1.6, 0.22), Vector3(sx, 2.9, 4.24), dark_win)
+
+	if with_striped_tarp:
+		var tarp_mat := StandardMaterial3D.new()
+		tarp_mat.albedo_texture = _load_tex("res://assets/textures/terrain/tarp_red_white_worn.png")
+		tarp_mat.albedo_color = wall_tint
+		tarp_mat.roughness = 0.92
+		tarp_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		tarp_mat.uv1_scale = Vector3(1.5, 1.2, 1.0)
+
+		var tarp := MeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(12.5, 7.8)
+		tarp.mesh = plane
+		tarp.material_override = tarp_mat
+		tarp.position = Vector3(-14.2, 3.35, 3.2)
+		tarp.rotation_degrees = Vector3(28.0, 10.0, 22.0)
+		bldg.add_child(tarp)
+
+		var pole_mat := _make_mat(Color(0.18, 0.19, 0.18), 0.80)
+		for px in [-19.0, -9.8]:
+			var pole := MeshInstance3D.new()
+			var pc := CylinderMesh.new()
+			pc.top_radius = 0.12
+			pc.bottom_radius = 0.14
+			pc.height = 4.6
+			pole.mesh = pc
+			pole.material_override = pole_mat
+			pole.position = Vector3(px, 2.3, 6.2)
+			bldg.add_child(pole)
 
 func _create_watchtower(pos: Vector3) -> void:
+	pos.y = _get_ground_height(pos.x, pos.z) - 0.15
+	if _try_add_prop("watchtower", pos, 0.0, 1.0):
+		return
 	var tower := Node3D.new()
+	tower.name = "Watchtower"
 	tower.position = pos
 	add_child(tower)
 
-	var concrete := _make_mat(Color(0.68, 0.69, 0.66), 0.85)
-	var dark := _make_mat(Color(0.20, 0.25, 0.28), 0.6)
-	var accent := _make_mat(Color(0.68, 0.22, 0.18), 0.7)
+	var wall_tint: Color = current_map_preset.get("wall_tint", Color(0.90, 0.89, 0.85))
+	var concrete := StandardMaterial3D.new()
+	concrete.albedo_texture = _load_tex("res://assets/textures/terrain/wall_concrete_grungy.png")
+	concrete.albedo_color = wall_tint.darkened(0.10)
+	concrete.roughness = 0.94
+	concrete.uv1_scale = Vector3(1.0, 3.0, 1.0)
 
-	var shaft := MeshInstance3D.new()
-	var sm := BoxMesh.new()
-	sm.size = Vector3(4.5, 20.0, 4.5)
-	shaft.mesh = sm
-	shaft.material_override = concrete
-	shaft.position = Vector3(0.0, 10.0, 0.0)
-	tower.add_child(shaft)
+	var dark_concrete := StandardMaterial3D.new()
+	dark_concrete.albedo_texture = _load_tex("res://assets/textures/terrain/wall_bunker_dark.png")
+	dark_concrete.roughness = 0.94
 
-	var cabin := MeshInstance3D.new()
-	var cm := BoxMesh.new()
-	cm.size = Vector3(7.2, 3.6, 7.2)
-	cabin.mesh = cm
-	cabin.material_override = dark
-	cabin.position = Vector3(0.0, 21.8, 0.0)
-	tower.add_child(cabin)
+	var glass := PBRMaterials.get_material("tinted_glass", Color(0.12, 0.20, 0.24))
+	var steel := _make_mat(Color(0.18, 0.20, 0.19), 0.78)
+	var accent := _make_mat(Color(0.50, 0.16, 0.13), 0.86)
 
-	var roof := MeshInstance3D.new()
-	var rm := BoxMesh.new()
-	rm.size = Vector3(8.0, 0.7, 8.0)
-	roof.mesh = rm
-	roof.material_override = accent
-	roof.position = Vector3(0.0, 23.9, 0.0)
-	tower.add_child(roof)
+	_add_box(tower, Vector3(5.4, 4.0, 5.4), Vector3(0.0, 2.0, 0.0), dark_concrete)
+	_add_box(tower, Vector3(4.5, 15.8, 4.5), Vector3(0.0, 11.8, 0.0), concrete)
+	_add_box(tower, Vector3(4.8, 0.9, 4.8), Vector3(0.0, 14.8, 0.0), accent)
+	_add_box(tower, Vector3(4.8, 0.9, 4.8), Vector3(0.0, 9.2, 0.0), accent)
+	_add_box(tower, Vector3(8.2, 0.7, 8.2), Vector3(0.0, 19.8, 0.0), dark_concrete)
+	_add_box(tower, Vector3(7.2, 3.4, 7.2), Vector3(0.0, 21.8, 0.0), glass)
+	for sx in [-3.55, 3.55]:
+		for sz in [-3.55, 3.55]:
+			_add_box(tower, Vector3(0.45, 3.6, 0.45), Vector3(sx, 21.8, sz), steel)
+	_add_box(tower, Vector3(8.4, 0.75, 8.4), Vector3(0.0, 23.8, 0.0), dark_concrete)
+	_add_box(tower, Vector3(8.6, 0.25, 8.6), Vector3(0.0, 24.25, 0.0), accent)
+
+	var search_pivot := Node3D.new()
+	search_pivot.position = Vector3(0.0, 22.8, 0.0)
+	tower.add_child(search_pivot)
+	var searchlight := SpotLight3D.new()
+	searchlight.light_color = Color(0.92, 0.96, 0.82)
+	searchlight.light_energy = 0.0
+	searchlight.spot_range = 105.0
+	searchlight.spot_angle = 34.0
+	searchlight.shadow_enabled = false
+	searchlight.rotation_degrees.x = -28.0
+	search_pivot.add_child(searchlight)
+	_searchlight_pivots.append(search_pivot)
 
 func _create_hangar(pos: Vector3, yaw: float) -> void:
+	pos.y = _get_ground_height(pos.x, pos.z) - 0.15
+	if _try_add_prop("hangar", pos, yaw, 1.0):
+		return
 	var hangar := Node3D.new()
+	hangar.name = "AircraftHangar"
 	hangar.position = pos
 	hangar.rotation.y = yaw
 	add_child(hangar)
 
-	var wall_mat := _make_mat(Color(0.55, 0.56, 0.53), 0.85)
-	var roof_mat := _make_mat(Color(0.45, 0.34, 0.28), 0.85)
-	var door_mat := _make_mat(Color(0.16, 0.17, 0.18), 0.9)
+	var hangar_tint: Color = current_map_preset.get("hangar_tint", Color(0.88, 0.87, 0.84))
+	var wall_mat := StandardMaterial3D.new()
+	wall_mat.albedo_texture = _load_tex("res://assets/textures/terrain/hangar_rusted.png")
+	wall_mat.albedo_color = hangar_tint
+	wall_mat.roughness = 0.86
+	wall_mat.uv1_scale = Vector3(3.0, 1.0, 1.0)
 
-	var body := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(24.0, 10.0, 18.0)
-	body.mesh = bm
-	body.material_override = wall_mat
-	body.position = Vector3(0.0, 5.0, 0.0)
-	hangar.add_child(body)
+	var roof_mat := StandardMaterial3D.new()
+	roof_mat.albedo_texture = _load_tex("res://assets/textures/terrain/roof_tar_dark.png")
+	roof_mat.roughness = 0.92
+	roof_mat.uv1_scale = Vector3(3.0, 2.0, 1.0)
+
+	var door_mat := _make_mat(Color(0.09, 0.10, 0.11), 0.85)
+	var trim_mat := _make_mat(Color(0.45, 0.18, 0.14), 0.88)
+
+	_add_box(hangar, Vector3(24.0, 5.4, 18.0), Vector3(0.0, 2.7, 0.0), wall_mat)
+	_add_box(hangar, Vector3(24.2, 0.5, 0.4), Vector3(0.0, 5.35, 9.02), trim_mat)
+	_add_box(hangar, Vector3(17.0, 4.8, 0.4), Vector3(0.0, 2.4, 9.02), door_mat)
 
 	var roof := MeshInstance3D.new()
-	var rm := BoxMesh.new()
-	rm.size = Vector3(25.2, 1.4, 19.2)
-	roof.mesh = rm
+	roof.mesh = _create_hangar_roof_mesh()
 	roof.material_override = roof_mat
-	roof.position = Vector3(0.0, 10.6, 0.0)
 	hangar.add_child(roof)
 
-	var door := MeshInstance3D.new()
-	var dm := BoxMesh.new()
-	dm.size = Vector3(16.0, 7.2, 0.4)
-	door.mesh = dm
-	door.material_override = door_mat
-	door.position = Vector3(0.0, 3.6, 9.05)
-	hangar.add_child(door)
+func _create_hangar_roof_mesh() -> ArrayMesh:
+	var length_segments := 14
+	var arc_segments := 14
+	var half_len := 12.3
+	var radius_z := 9.35
+	var arch_h := 4.8
+	var base_y := 5.35
 
-func _build_mountains_ring() -> void:
-	var mt_mat := _make_mat(Color(0.32, 0.38, 0.31), 0.95)
-	var count := 28
-	for i in range(count):
-		var ang := float(i) / float(count) * TAU
-		var dist := randf_range(135.0, 165.0)
-		var height := randf_range(26.0, 58.0)
-		var rad := randf_range(22.0, 38.0)
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for x_index in range(length_segments + 1):
+		var x := -half_len + (half_len * 2.0) * float(x_index) / float(length_segments)
+		for arc_index in range(arc_segments + 1):
+			var angle := PI * float(arc_index) / float(arc_segments)
+			var y := base_y + sin(angle) * arch_h
+			var z := cos(angle) * radius_z
+			surface.set_uv(Vector2(float(x_index) / float(length_segments), float(arc_index) / float(arc_segments)))
+			surface.add_vertex(Vector3(x, y, z))
+	for x_index in range(length_segments):
+		for arc_index in range(arc_segments):
+			var a := x_index * (arc_segments + 1) + arc_index
+			var b := a + 1
+			var d := a + arc_segments + 1
+			var cc := d + 1
+			surface.add_index(a)
+			surface.add_index(b)
+			surface.add_index(d)
+			surface.add_index(b)
+			surface.add_index(cc)
+			surface.add_index(d)
 
-		var mt := MeshInstance3D.new()
-		var cone := CylinderMesh.new()
-		cone.top_radius = rad * 0.15
-		cone.bottom_radius = rad
-		cone.height = height
-		cone.radial_segments = 7
-		mt.mesh = cone
-		mt.material_override = mt_mat
-		mt.position = Vector3(cos(ang) * dist, height * 0.45, sin(ang) * dist)
-		mt.rotation.y = randf_range(0.0, TAU)
-		add_child(mt)
+	var base_v := (length_segments + 1) * (arc_segments + 1)
+	surface.set_uv(Vector2(0.5, 0.0))
+	surface.add_vertex(Vector3(half_len, base_y, 0.0))
+	var right_center := base_v
+	base_v += 1
+	for arc_index in range(arc_segments + 1):
+		var angle := PI * float(arc_index) / float(arc_segments)
+		surface.set_uv(Vector2(0.5 + cos(angle) * 0.5, sin(angle)))
+		surface.add_vertex(Vector3(half_len, base_y + sin(angle) * arch_h, cos(angle) * radius_z))
+	for arc_index in range(arc_segments):
+		surface.add_index(right_center)
+		surface.add_index(right_center + 1 + arc_index)
+		surface.add_index(right_center + 1 + arc_index + 1)
+	base_v += arc_segments + 1
+
+	surface.set_uv(Vector2(0.5, 0.0))
+	surface.add_vertex(Vector3(-half_len, base_y, 0.0))
+	var left_center := base_v
+	for arc_index in range(arc_segments + 1):
+		var angle := PI * float(arc_index) / float(arc_segments)
+		surface.set_uv(Vector2(0.5 + cos(angle) * 0.5, sin(angle)))
+		surface.add_vertex(Vector3(-half_len, base_y + sin(angle) * arch_h, cos(angle) * radius_z))
+	for arc_index in range(arc_segments):
+		surface.add_index(left_center)
+		surface.add_index(left_center + 1 + arc_index + 1)
+		surface.add_index(left_center + 1 + arc_index)
+
+	surface.generate_normals()
+	return surface.commit()
+
+func _create_fuel_silos(pos: Vector3) -> void:
+	pos.y = _get_ground_height(pos.x, pos.z) - 0.2
+	var group := Node3D.new()
+	group.name = "FuelSilos"
+	group.position = pos
+	add_child(group)
+
+	var wall_tint: Color = current_map_preset.get("wall_tint", Color(0.90, 0.89, 0.85))
+	var silo_mat := StandardMaterial3D.new()
+	silo_mat.albedo_texture = _load_tex("res://assets/textures/terrain/silo_weathered.png")
+	silo_mat.albedo_color = wall_tint
+	silo_mat.roughness = 0.82
+	silo_mat.metallic = 0.18
+	silo_mat.uv1_scale = Vector3(2.0, 1.5, 1.0)
+
+	var dome_mat := _make_mat(Color(0.52, 0.53, 0.52) * wall_tint, 0.82)
+
+	var offsets: Array[Vector3] = [
+		Vector3(0.0, 0.0, 0.0),
+		Vector3(14.5, 0.0, 4.5),
+		Vector3(7.2, 0.0, -11.0)
+	]
+	for off in offsets:
+		var tank := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 5.4
+		cyl.bottom_radius = 5.4
+		cyl.height = 11.0
+		cyl.radial_segments = 20
+		tank.mesh = cyl
+		tank.material_override = silo_mat
+		tank.position = off + Vector3(0.0, 5.5, 0.0)
+		group.add_child(tank)
+
+		var dome := MeshInstance3D.new()
+		var cap := CylinderMesh.new()
+		cap.top_radius = 2.6
+		cap.bottom_radius = 5.5
+		cap.height = 2.0
+		cap.radial_segments = 20
+		dome.mesh = cap
+		dome.material_override = dome_mat
+		dome.position = off + Vector3(0.0, 12.0, 0.0)
+		group.add_child(dome)
+
+func _create_radar_dish() -> void:
+	var base := Node3D.new()
+	base.name = "RadarAntenna"
+	base.position = Vector3(-16.0, _get_ground_height(-16.0, -48.0), -48.0)
+	add_child(base)
+	var pole_mat := _make_mat(Color(0.24, 0.26, 0.24), 0.82)
+	var pole := MeshInstance3D.new()
+	var pole_mesh := CylinderMesh.new()
+	pole_mesh.top_radius = 0.16
+	pole_mesh.bottom_radius = 0.24
+	pole_mesh.height = 8.5
+	pole.mesh = pole_mesh
+	pole.position.y = 4.25
+	pole.material_override = pole_mat
+	base.add_child(pole)
+	_radar_pivot = Node3D.new()
+	_radar_pivot.position.y = 8.5
+	base.add_child(_radar_pivot)
+	_add_box(_radar_pivot, Vector3(4.2, 0.16, 0.20), Vector3.ZERO, pole_mat)
+	var dish := MeshInstance3D.new()
+	var dish_mesh := CylinderMesh.new()
+	dish_mesh.top_radius = 0.0
+	dish_mesh.bottom_radius = 1.25
+	dish_mesh.height = 0.22
+	dish_mesh.radial_segments = 18
+	dish.mesh = dish_mesh
+	dish.rotation_degrees.x = -65.0
+	dish.position = Vector3(1.5, 0.0, 0.0)
+	dish.material_override = _make_mat(Color(0.56, 0.58, 0.55), 0.78)
+	_radar_pivot.add_child(dish)
+
+func _try_add_prop(asset_id: String, pos: Vector3, yaw: float = 0.0, model_scale: float = 1.0) -> bool:
+	var holder := Node3D.new()
+	holder.name = "ExternalProp_" + asset_id
+	holder.position = pos
+	holder.rotation.y = yaw
+	add_child(holder)
+	if AssetLoader.try_add_model(holder, "props", asset_id, model_scale):
+		return true
+	holder.queue_free()
+	return false
+
+func _get_ground_height(x: float, z: float) -> float:
+	if terrain != null and terrain.has_method("get_terrain_height"):
+		return float(terrain.call("get_terrain_height", x, z))
+	return 0.0
+
+func _load_tex(path: String) -> Texture2D:
+	if ResourceLoader.exists(path):
+		return load(path) as Texture2D
+	var img := Image.create(2, 2, false, Image.FORMAT_RGB8)
+	img.fill(Color(0.45, 0.44, 0.39))
+	return ImageTexture.create_from_image(img)
+
+func _add_box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
 
 func _make_mat(color: Color, roughness: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
