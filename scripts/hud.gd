@@ -127,7 +127,7 @@ func _process(delta: float) -> void:
 func _build_overlays() -> void:
 	zoom_overlay = ColorRect.new()
 	zoom_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	zoom_overlay.color = Color(0.02, 0.04, 0.03, 0.12)
+	zoom_overlay.color = Color(0.04, 0.14, 0.07, 0.10)
 	zoom_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	zoom_overlay.visible = false
 	add_child(zoom_overlay)
@@ -191,39 +191,42 @@ func _build_overlays() -> void:
 	damage_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(damage_flash)
 
-	# Full-screen low-cost CLU seeker overlay (TextureRect/ColorRect only; GL Compatibility safe).
+	# CLU overlay: only the transparent artwork covers the 3D view.
 	missile_clu_overlay = Control.new()
 	missile_clu_overlay.name = "MissileCLUOverlay"
 	missile_clu_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	missile_clu_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	missile_clu_overlay.z_index = 100
+	missile_clu_overlay.z_index = 0
 	missile_clu_overlay.visible = false
 	add_child(missile_clu_overlay)
 
-	var clu_backdrop := ColorRect.new()
-	clu_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	clu_backdrop.color = Color(0.025, 0.095, 0.045, 0.97)
-	clu_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	missile_clu_overlay.add_child(clu_backdrop)
-
-	if ResourceLoader.exists("res://assets/textures/ui/missile_clu_overlay.png"):
+	var clu_texture_path := "res://assets/textures/ui/missile_clu_overlay.png"
+	if ResourceLoader.exists(clu_texture_path):
 		var clu_texture := TextureRect.new()
+		clu_texture.name = "CLUTransparentArtwork"
 		clu_texture.set_anchors_preset(Control.PRESET_FULL_RECT)
-		clu_texture.texture = load("res://assets/textures/ui/missile_clu_overlay.png") as Texture2D
 		clu_texture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		clu_texture.stretch_mode = TextureRect.STRETCH_SCALE
-		clu_texture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		clu_texture.texture = load(clu_texture_path) as Texture2D
+		clu_texture.modulate = Color(1.0, 1.0, 1.0, 1.0)
+		clu_texture.self_modulate = Color(1.0, 1.0, 1.0, 1.0)
 		clu_texture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		clu_texture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		missile_clu_overlay.add_child(clu_texture)
+	else:
+		# Safe fallback: deliberately faint, never an opaque green fullscreen.
+		var clu_fallback := ColorRect.new()
+		clu_fallback.set_anchors_preset(Control.PRESET_FULL_RECT)
+		clu_fallback.color = Color(0.04, 0.35, 0.12, 0.12)
+		clu_fallback.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		missile_clu_overlay.add_child(clu_fallback)
 
-	var clu_tint := ColorRect.new()
-	clu_tint.set_anchors_preset(Control.PRESET_FULL_RECT)
-	clu_tint.color = Color(0.20, 0.72, 0.34, 0.16)
-	clu_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	missile_clu_overlay.add_child(clu_tint)
+	# Put the artwork behind all HUD widgets created below.
+	move_child(missile_clu_overlay, 0)
 
-	# Subtle central seeker reticle remains visible even when the art texture is absent.
+	# Reticle and status are separate HUD elements, not part of the screen-covering artwork.
 	var clu_reticle := Label.new()
+	clu_reticle.name = "CLUSeekerReticle"
 	clu_reticle.set_anchors_preset(Control.PRESET_CENTER)
 	clu_reticle.position = Vector2(-28, -28)
 	clu_reticle.size = Vector2(56, 56)
@@ -233,9 +236,12 @@ func _build_overlays() -> void:
 	clu_reticle.add_theme_font_size_override("font_size", 38)
 	clu_reticle.add_theme_color_override("font_color", Color(0.68, 1.0, 0.70, 0.86))
 	clu_reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	missile_clu_overlay.add_child(clu_reticle)
+	clu_reticle.z_index = 101
+	clu_reticle.visible = false
+	add_child(clu_reticle)
 
 	missile_clu_status_label = Label.new()
+	missile_clu_status_label.name = "MissileCLUStatus"
 	missile_clu_status_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	missile_clu_status_label.position = Vector2(-260, -58)
 	missile_clu_status_label.size = Vector2(520, 30)
@@ -247,7 +253,9 @@ func _build_overlays() -> void:
 	missile_clu_status_label.add_theme_constant_override("shadow_offset_x", 1)
 	missile_clu_status_label.add_theme_constant_override("shadow_offset_y", 1)
 	missile_clu_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	missile_clu_overlay.add_child(missile_clu_status_label)
+	missile_clu_status_label.z_index = 101
+	missile_clu_status_label.visible = false
+	add_child(missile_clu_status_label)
 
 func _build_top_hud() -> void:
 	# Panel status Kiri Atas
@@ -808,7 +816,12 @@ func set_reloading(state: bool) -> void:
 	reload_label.visible = state
 
 func set_zoomed(state: bool) -> void:
-	zoom_overlay.visible = state
+	if not is_instance_valid(zoom_overlay):
+		return
+	if is_instance_valid(missile_clu_overlay) and missile_clu_overlay.visible:
+		zoom_overlay.visible = false
+	else:
+		zoom_overlay.visible = state
 
 func update_scope_range(distance: float) -> void:
 	if rangefinder_label:
@@ -1035,8 +1048,15 @@ func update_missile_lock(info: Dictionary) -> void:
 
 func set_missile_clu_active(active: bool) -> void:
 	_missile_clu_active = active
+	if active and is_instance_valid(zoom_overlay):
+		zoom_overlay.visible = false
 	if is_instance_valid(missile_clu_overlay):
 		missile_clu_overlay.visible = active
+	if is_instance_valid(missile_clu_status_label):
+		missile_clu_status_label.visible = active
+	var clu_reticle := get_node_or_null("CLUSeekerReticle")
+	if is_instance_valid(clu_reticle):
+		clu_reticle.visible = active
 	if is_instance_valid(crosshair_root):
 		if active:
 			crosshair_root.visible = false
