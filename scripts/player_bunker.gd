@@ -39,7 +39,23 @@ var reload_multiplier: float = 1.0
 var is_zoomed: bool = false
 var _missile_clu_toggled: bool = false
 var is_reloading: bool = false
-var controls_enabled: bool = true
+var controls_enabled: bool = true:
+	set(value):
+		controls_enabled = value
+		if not value:
+			# Leaving gameplay always clears every aim mode to prevent stale scope state.
+			is_zoomed = false
+			_missile_clu_toggled = false
+			if is_instance_valid(camera):
+				camera.fov = 72.0
+			if is_instance_valid(weapon_mount):
+				weapon_mount.visible = true
+			zoom_changed.emit(false)
+			if is_instance_valid(_mortar_targeting):
+				_mortar_targeting.call("set_targeting_enabled", false)
+		elif is_inside_tree():
+			# Gameplay owns the mouse; menus explicitly disable controls before showing the cursor.
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 var _fire_cooldown: float = 0.0
 var _reload_timer: float = 0.0
@@ -150,14 +166,23 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not controls_enabled:
 		return
 
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var sens := mouse_sensitivity * (0.45 if is_zoomed else 1.0)
+	if event is InputEventMouseMotion:
+		# Mouse motion is processed only in captured gameplay, but zoom never disables aim.
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			return
+		var zoom_mult: float = 0.42 if is_zoomed else 1.0
+		var sens: float = mouse_sensitivity * zoom_mult
 		yaw_rad -= event.relative.x * sens
 		yaw_pivot.rotation.y = yaw_rad
 		if is_mortar_active():
+			# Mortar keeps horizontal traverse and maps vertical mouse motion to range.
 			_mortar_range = clampf(_mortar_range - event.relative.y * 0.16, 16.0, 108.0)
 		else:
-			pitch_rad = clampf(pitch_rad - event.relative.y * sens, deg_to_rad(-22.0), deg_to_rad(72.0))
+			pitch_rad = clampf(
+				pitch_rad - event.relative.y * sens,
+				deg_to_rad(-65.0),
+				deg_to_rad(65.0)
+			)
 			pitch_pivot.rotation.x = pitch_rad
 		_sway_target = Vector2(
 			clampf(-event.relative.x * 0.0014, -0.055, 0.055),
@@ -165,19 +190,28 @@ func _unhandled_input(event: InputEvent) -> void:
 		)
 
 	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
-			# RMB is a toggle: one click enters scope/CLU, the next click exits.
-			if not weapons.is_empty() and str(weapons[current_index]["id"]) == "missile":
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed and not mb.echo:
+			if weapons.is_empty():
+				return
+			var weapon_id := str(weapons[current_index].get("id", ""))
+			if weapon_id == "missile":
+				# Missile uses its dedicated CLU toggle, independent from optical zoom.
 				_missile_clu_toggled = not _missile_clu_toggled
+				is_zoomed = false
+				zoom_changed.emit(false)
+			elif weapon_id == "pda":
+				# PDA is a targeting device, not an optical scope.
+				_missile_clu_toggled = false
 				is_zoomed = false
 				zoom_changed.emit(false)
 			else:
 				_missile_clu_toggled = false
 				is_zoomed = not is_zoomed
 				zoom_changed.emit(is_zoomed)
-		elif event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
 			select_weapon((current_index - 1 + weapons.size()) % weapons.size())
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
 			select_weapon((current_index + 1) % weapons.size())
 
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -192,6 +226,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R: start_reload()
 
 func _physics_process(delta: float) -> void:
+	# Recover capture automatically if gameplay unexpectedly lost the cursor.
+	# Paused/menu states set controls_enabled=false and are therefore untouched.
+	if controls_enabled and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
 	# Zoom FOV halus dan kamera elevasi khusus mortar.
 	var target_fov := 32.0 if is_zoomed else 72.0
 	camera.fov = lerpf(camera.fov, target_fov, delta * 12.0)
@@ -370,6 +409,10 @@ func select_weapon(index: int) -> void:
 		is_reloading = false
 		reload_state_changed.emit(false)
 	weapon_mount.visible = true
+	_missile_clu_toggled = false
+	is_zoomed = false
+	if is_instance_valid(camera):
+		camera.fov = 72.0
 	var was_mortar := is_mortar_active()
 	current_index = index
 	if was_mortar and not is_mortar_active():
