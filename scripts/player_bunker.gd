@@ -1,7 +1,7 @@
 extends Node3D
 
 # Kontrol Bunker 360 derajat khusus PC (Mouse untuk membidik, Klik Kiri tembak,
-# Klik Kanan zoom, tombol 1-7 ganti senjata, R reload).
+# Klik Kanan zoom, tombol 1-8 ganti senjata, R reload).
 
 const WeaponData = preload("res://scripts/weapon_data.gd")
 const ProjectileScript = preload("res://scripts/projectile.gd")
@@ -86,6 +86,7 @@ var _base_mount_pos: Vector3 = Vector3(0.40, -0.33, -0.66)
 var _minigun_vibration: float = 0.0
 var _minigun_vibration_time: float = 0.0
 var _cannon_camera_kick: float = 0.0
+var _dual_barrel_next_left: bool = true
 var _mortar_targeting: Node3D = null
 var _mortar_pivot: Node3D = null
 var _mortar_slide: Node3D = null
@@ -244,6 +245,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_5: select_weapon(4)
 			KEY_6: select_weapon(5)
 			KEY_7: select_weapon(6)
+			KEY_8: select_weapon(7)
 			KEY_R: start_reload()
 
 func _physics_process(delta: float) -> void:
@@ -571,6 +573,11 @@ func _try_fire() -> void:
 		return
 
 	w["ammo_in_mag"] -= 1
+	if str(w["id"]) == "dual_autocannon":
+		# Alternate left/right bore every round, including external GLB models.
+		var barrel_offset := -0.17 if _dual_barrel_next_left else 0.17
+		muzzle_point.global_position = weapon_mount.to_global(muzzle_point.position + Vector3(barrel_offset, 0.0, 0.0))
+		_dual_barrel_next_left = not _dual_barrel_next_left
 	_fire_cooldown = w["fire_rate"]
 	_recoil_offset = minf(_recoil_offset + (float(w["recoil"]) * 0.28 if str(w["id"]) == "minigun" else float(w["recoil"])), 0.14)
 	if str(w["id"]) == "minigun":
@@ -594,7 +601,7 @@ func _try_fire() -> void:
 		p_tw.tween_property(_pump_slide, "position:z", _pump_base_z + 0.16, 0.12)
 		p_tw.tween_property(_pump_slide, "position:z", _pump_base_z, 0.13)
 
-	if shell_pool and (w["id"] == "lmg" or w["id"] == "minigun" or w["id"] == "cannon" or w["id"] == "shotgun"):
+	if shell_pool and (w["id"] == "lmg" or w["id"] == "minigun" or w["id"] == "cannon" or w["id"] == "shotgun" or w["id"] == "dual_autocannon"):
 		var eject_pos: Vector3
 		var eject_direction: Vector3 = camera.global_transform.basis.x
 		if str(w["id"]) == "cannon":
@@ -624,6 +631,7 @@ func _try_fire() -> void:
 			"minigun": fscale = randf_range(0.92, 1.22)
 			"shotgun": fscale = randf_range(1.25, 1.48)
 			"cannon": fscale = randf_range(1.95, 2.30)
+			"dual_autocannon": fscale = randf_range(1.55, 1.85)
 			"mortar": fscale = randf_range(1.55, 1.85)
 			"missile": fscale = randf_range(1.30, 1.60)
 		muzzle_flash.visible = true
@@ -658,6 +666,8 @@ func _try_fire() -> void:
 			_fire_projectile(w, 0.0, true)
 		WeaponData.FireType.MORTAR_ARC:
 			_fire_projectile(w, 1.35, false)
+		WeaponData.FireType.FLAK_AUTOCANNON:
+			_fire_projectile(w, 0.0, false, 0.0, true)
 		WeaponData.FireType.AIRSTRIKE_PDA:
 			_call_airstrike(w)
 
@@ -698,7 +708,7 @@ func _fire_hitscan(w: Dictionary) -> void:
 		if sfx:
 			sfx.play("kill" if any_kill else "hit", -7.0, 0.06)
 
-func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_up: float = 0.0) -> void:
+func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_up: float = 0.0, is_flak: bool = false) -> void:
 	if world_root == null:
 		return
 	var launch_pos := muzzle_point.global_position
@@ -737,7 +747,10 @@ func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_u
 		w["splash_radius"],
 		w["armor_pen"],
 		grav,
-		homing_target
+		homing_target,
+		w.get("color", Color(1.0, 0.65, 0.15)),
+		is_flak,
+		4.5
 	)
 	proj.exploded.connect(_on_projectile_exploded)
 
@@ -752,13 +765,13 @@ func _call_airstrike(w: Dictionary) -> void:
 		strike_pos = res.position
 	airstrike_requested.emit(strike_pos, w)
 
-func _on_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_pen: float) -> void:
+func _on_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool) -> void:
 	_shake_strength = maxf(_shake_strength, 0.09)
 	if sfx:
 		sfx.play("explosion", -3.0, 0.12)
-	apply_splash_damage(pos, radius, damage, armor_pen)
+	apply_splash_damage(pos, radius, damage, armor_pen, airburst)
 
-func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: float) -> void:
+func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool = false) -> void:
 	var any_hit := false
 	var any_kill := false
 	for enemy in get_tree().get_nodes_in_group("enemies"):
@@ -767,7 +780,8 @@ func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: 
 		var dist: float = enemy.global_position.distance_to(pos)
 		if dist <= radius:
 			var falloff := 1.0 - (dist / radius) * 0.55
-			var killed: bool = enemy.take_damage(damage * falloff, armor_pen)
+			var air_multiplier := 1.35 if airburst and int(enemy.get("enemy_type")) in [3, 6] else 1.0
+			var killed: bool = enemy.take_damage(damage * falloff * air_multiplier, armor_pen)
 			any_hit = true
 			if killed:
 				any_kill = true
@@ -813,7 +827,7 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 		if child != muzzle_point:
 			child.queue_free()
 
-	_base_mount_pos = Vector3(0.42, -0.40, -0.74) if str(w["id"]) == "mortar" else (Vector3(0.0, -0.45, -0.78) if str(w["id"]) == "minigun" else (Vector3(0.0, -0.46, -0.80) if str(w["id"]) == "cannon" else Vector3(0.40, -0.33, -0.66)))
+	_base_mount_pos = Vector3(0.42, -0.40, -0.74) if str(w["id"]) == "mortar" else (Vector3(0.0, -0.45, -0.78) if str(w["id"]) == "minigun" else (Vector3(0.0, -0.46, -0.80) if str(w["id"]) in ["cannon", "dual_autocannon"] else Vector3(0.40, -0.33, -0.66)))
 	weapon_mount.position = _base_mount_pos
 	if str(w["id"]) != "mortar" and str(w["id"]) != "missile" and AssetLoader.try_add_model(weapon_mount, "weapons", str(w["id"]), 0.35):
 		var external_muzzle := AssetLoader.find_muzzle(weapon_mount)
