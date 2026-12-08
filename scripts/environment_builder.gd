@@ -419,7 +419,7 @@ func _build_naval_invasion_fleet() -> void:
 	_create_naval_ship("Destroyer_Right", Vector3(78.0, 0.0, 195.0), 36.0, 8.5, "destroyer", hull_mat, deck_mat, dark_mat)
 	_create_naval_ship("Cruiser_FarRight", Vector3(135.0, 0.0, 225.0), 40.0, 9.5, "destroyer", hull_mat, deck_mat, dark_mat)
 
-func _create_naval_ship(ship_name: String, world_pos: Vector3, length: float, beam: float, role: String, hull_mat: Material, deck_mat: Material, detail_mat: Material) -> void:
+func _create_naval_ship(ship_name: String, world_pos: Vector3, length: float, beam: float, role: String, hull_mat: Material, deck_mat: Material, detail_mat: Material, dark_mat: Material) -> void:
 	var pivot := Node3D.new()
 	pivot.name = ship_name + "_SwayPivot"
 	pivot.position = Vector3(world_pos.x, float(current_map_preset.get("water_height", 0.0)) - 0.2, world_pos.z)
