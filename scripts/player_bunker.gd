@@ -168,6 +168,25 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not controls_enabled:
 		return
 
+	# Hentikan loop otomatis pada event release, tidak menunggu physics tick.
+	# Jika salah satu sumber input (mouse/space) masih ditahan, loop tetap aktif.
+	if event is InputEventMouseButton:
+		var release_mouse := event as InputEventMouseButton
+		if (
+			release_mouse.button_index == MOUSE_BUTTON_LEFT
+			and not release_mouse.pressed
+			and not Input.is_key_pressed(KEY_SPACE)
+		):
+			_stop_automatic_fire_audio()
+	elif event is InputEventKey:
+		var release_key := event as InputEventKey
+		if (
+			release_key.keycode == KEY_SPACE
+			and not release_key.pressed
+			and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+		):
+			_stop_automatic_fire_audio()
+
 	if event is InputEventMouseMotion:
 		# Mouse motion is processed only in captured gameplay, but zoom never disables aim.
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -321,6 +340,8 @@ func _physics_process(delta: float) -> void:
 			_finish_reload()
 
 	if not controls_enabled or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		# Jangan biarkan loop tertinggal ketika gameplay kehilangan mouse capture.
+		_stop_automatic_fire_audio()
 		if is_instance_valid(sfx) and sfx.has_method("update_minigun_motor"):
 			sfx.call("update_minigun_motor", 0.0)
 		return
@@ -370,6 +391,16 @@ func _physics_process(delta: float) -> void:
 
 	if firing and _fire_cooldown <= 0.0 and not is_reloading:
 		_try_fire()
+
+func _stop_automatic_fire_audio() -> void:
+	if not is_instance_valid(sfx):
+		return
+	if sfx.has_method("set_weapon_fire_loop"):
+		sfx.call("set_weapon_fire_loop", "lmg", false)
+		sfx.call("set_weapon_fire_loop", "minigun", false)
+	if sfx.has_method("update_minigun_motor"):
+		sfx.call("update_minigun_motor", 0.0)
+
 
 func _update_missile_lock(delta: float) -> void:
 	# Lock-on is disabled whenever the toggled CLU mode is inactive.
