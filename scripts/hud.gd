@@ -145,12 +145,14 @@ func _build_overlays() -> void:
 	scope_h.position = Vector2(-110, -1)
 	scope_h.size = Vector2(220, 2)
 	scope_h.color = Color(0.72, 0.92, 0.72, 0.78)
+	scope_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	zoom_overlay.add_child(scope_h)
 	var scope_v := ColorRect.new()
 	scope_v.set_anchors_preset(Control.PRESET_CENTER)
 	scope_v.position = Vector2(-1, -110)
 	scope_v.size = Vector2(2, 220)
 	scope_v.color = Color(0.72, 0.92, 0.72, 0.78)
+	scope_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	zoom_overlay.add_child(scope_v)
 	for dot_index in range(-3, 4):
 		var mil_dot := ColorRect.new()
@@ -168,6 +170,7 @@ func _build_overlays() -> void:
 	rangefinder_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rangefinder_label.add_theme_color_override("font_color", Color(0.78, 1.0, 0.78))
 	rangefinder_label.add_theme_font_size_override("font_size", 13)
+	rangefinder_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	zoom_overlay.add_child(rangefinder_label)
 
 	mortar_range_label = Label.new()
