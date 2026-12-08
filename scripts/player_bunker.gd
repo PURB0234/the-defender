@@ -87,6 +87,10 @@ var _minigun_vibration: float = 0.0
 var _minigun_vibration_time: float = 0.0
 var _cannon_camera_kick: float = 0.0
 var _dual_barrel_next_left: bool = true
+var _dual_barrel_left: Node3D = null
+var _dual_barrel_right: Node3D = null
+var _dual_barrel_left_recoil: float = 0.0
+var _dual_barrel_right_recoil: float = 0.0
 var _mortar_targeting: Node3D = null
 var _mortar_pivot: Node3D = null
 var _mortar_slide: Node3D = null
@@ -313,6 +317,14 @@ func _physics_process(delta: float) -> void:
 		var slide_return_speed := 5.0 if current_weapon_id == "cannon" else 8.5
 		_recoil_slide_offset = lerpf(_recoil_slide_offset, 0.0, delta * slide_return_speed)
 		_recoil_slide.position.z = _recoil_slide_offset
+
+	# Independent alternating recoil on the two autocannon barrels.
+	_dual_barrel_left_recoil = lerpf(_dual_barrel_left_recoil, 0.0, delta * 18.0)
+	_dual_barrel_right_recoil = lerpf(_dual_barrel_right_recoil, 0.0, delta * 18.0)
+	if is_instance_valid(_dual_barrel_left):
+		_dual_barrel_left.position.z = _dual_barrel_left_recoil
+	if is_instance_valid(_dual_barrel_right):
+		_dual_barrel_right.position.z = _dual_barrel_right_recoil
 
 	# Animasi sapuan layar radar PDA
 	if is_instance_valid(_pda_sweep):
@@ -575,10 +587,15 @@ func _try_fire() -> void:
 	w["ammo_in_mag"] -= 1
 	if str(w["id"]) == "dual_autocannon":
 		# Alternate left/right bore every round, including external GLB models.
-		var muzzle_left_pos := Vector3(-0.14, 0.03, -1.48)
-		var muzzle_right_pos := Vector3(0.14, 0.03, -1.48)
-		var selected_muzzle_pos: Vector3 = muzzle_left_pos if _dual_barrel_next_left else muzzle_right_pos
+		var muzzle_left_pos := Vector3(-0.145, 0.03, -1.60)
+		var muzzle_right_pos := Vector3(0.145, 0.03, -1.60)
+		var fired_left: bool = _dual_barrel_next_left
+		var selected_muzzle_pos: Vector3 = muzzle_left_pos if fired_left else muzzle_right_pos
 		muzzle_point.global_position = weapon_mount.to_global(selected_muzzle_pos)
+		if fired_left:
+			_dual_barrel_left_recoil = 0.085
+		else:
+			_dual_barrel_right_recoil = 0.085
 		_dual_barrel_next_left = not _dual_barrel_next_left
 	_fire_cooldown = w["fire_rate"]
 	_recoil_offset = minf(_recoil_offset + (float(w["recoil"]) * 0.28 if str(w["id"]) == "minigun" else float(w["recoil"])), 0.14)
@@ -669,7 +686,8 @@ func _try_fire() -> void:
 		WeaponData.FireType.MORTAR_ARC:
 			_fire_projectile(w, 1.35, false)
 		WeaponData.FireType.FLAK_AUTOCANNON:
-			_fire_projectile(w, 0.0, false, 0.0, true)
+			var p_flak_radius: float = 5.5
+			_fire_projectile(w, 0.0, false, 0.0, true, p_flak_radius)
 		WeaponData.FireType.AIRSTRIKE_PDA:
 			_call_airstrike(w)
 
@@ -710,7 +728,7 @@ func _fire_hitscan(w: Dictionary) -> void:
 		if sfx:
 			sfx.play("kill" if any_kill else "hit", -7.0, 0.06)
 
-func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_up: float = 0.0, is_flak: bool = false) -> void:
+func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_up: float = 0.0, is_flak: bool = false, p_flak_radius: float = 5.5) -> void:
 	if world_root == null:
 		return
 	var launch_pos := muzzle_point.global_position
@@ -752,7 +770,7 @@ func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_u
 		homing_target,
 		w.get("color", Color(1.0, 0.65, 0.15)),
 		is_flak,
-		4.5
+		p_flak_radius if is_flak else 4.5
 	)
 	proj.exploded.connect(_on_projectile_exploded)
 
@@ -771,6 +789,10 @@ func _on_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_p
 	_shake_strength = maxf(_shake_strength, 0.09)
 	if sfx:
 		sfx.play("explosion", -3.0, 0.12)
+	if world_root != null and pos.y <= 1.2 and pos.z > 44.0:
+		var terrain_node: Node = world_root.find_child("TerrainSystem", true, false)
+		if is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean")):
+			VFX.spawn_water_splash(world_root, Vector3(pos.x, 0.05, pos.z), clampf(radius / 6.0, 0.75, 1.6))
 	apply_splash_damage(pos, radius, damage, armor_pen, airburst)
 
 func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool = false) -> void:
@@ -825,6 +847,10 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	_pda_sweep = null
 	_bolt_carrier = null
 	_ammo_belt = null
+	_dual_barrel_left = null
+	_dual_barrel_right = null
+	_dual_barrel_left_recoil = 0.0
+	_dual_barrel_right_recoil = 0.0
 	for child in weapon_mount.get_children():
 		if child != muzzle_point:
 			child.queue_free()
@@ -853,6 +879,8 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	_pda_sweep = parts.get("pda_sweep") as Node3D
 	_bolt_carrier = parts.get("bolt_carrier") as Node3D
 	_ammo_belt = parts.get("ammo_belt") as Node3D
+	_dual_barrel_left = parts.get("dual_barrel_left") as Node3D
+	_dual_barrel_right = parts.get("dual_barrel_right") as Node3D
 	if _bolt_carrier != null:
 		_bolt_base_z = _bolt_carrier.position.z
 
