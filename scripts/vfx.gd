@@ -18,6 +18,10 @@ static var _tracer_mat: Dictionary = {}
 const MUZZLE_POOL_META: String = "_vfx_muzzle_particle_pool_v1"
 
 static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> void:
+	# Any explosion over Beachhead water also creates a separate, short-lived water column.
+	var terrain_node := parent.find_child("TerrainSystem", true, false) if is_instance_valid(parent) else null
+	if is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean")) and (pos.z > 44.0 or pos.y <= 0.35):
+		spawn_water_splash(parent, Vector3(pos.x, 0.05, pos.z), clampf(radius / 6.0, 0.75, 1.6))
 	var root := Node3D.new()
 	root.position = pos
 	parent.add_child(root)
@@ -76,6 +80,66 @@ static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> 
 	tw.tween_property(ring_mat, "albedo_color:a", 0.0, 0.42)
 	_add_scorch_decal(parent, pos, radius)
 	_free_after(root, 3.8)
+
+static func spawn_water_splash(parent: Node, pos: Vector3, scale_mult: float = 1.0) -> void:
+	if not is_instance_valid(parent):
+		return
+	var splash_root := Node3D.new()
+	splash_root.name = "WaterImpactSplash"
+	parent.add_child(splash_root)
+	splash_root.global_position = pos
+
+	var particles := CPUParticles3D.new()
+	particles.name = "WhiteWaterColumn"
+	particles.amount = 34
+	particles.lifetime = 1.15
+	particles.one_shot = true
+	particles.explosiveness = 0.92
+	particles.direction = Vector3(0.0, 1.0, 0.0)
+	particles.spread = 24.0
+	particles.initial_velocity_min = 6.5 * scale_mult
+	particles.initial_velocity_max = 11.5 * scale_mult
+	particles.gravity = Vector3(0.0, -13.5, 0.0)
+	particles.scale_amount_min = 0.16 * scale_mult
+	particles.scale_amount_max = 0.42 * scale_mult
+	particles.color = Color(0.92, 0.96, 1.0, 0.90)
+	var droplet_mesh := SphereMesh.new()
+	droplet_mesh.radius = 0.16
+	droplet_mesh.height = 0.38
+	var droplet_mat := StandardMaterial3D.new()
+	droplet_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	droplet_mat.albedo_color = Color(0.92, 0.97, 1.0, 0.88)
+	droplet_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	droplet_mat.roughness = 0.18
+	droplet_mesh.material = droplet_mat
+	particles.mesh = droplet_mesh
+	particles.position.y = 0.9
+	splash_root.add_child(particles)
+	particles.emitting = true
+
+	var foam_ring := MeshInstance3D.new()
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 1.45 * scale_mult
+	ring_mesh.outer_radius = 2.15 * scale_mult
+	ring_mesh.rings = 4
+	ring_mesh.ring_segments = 28
+	foam_ring.mesh = ring_mesh
+	foam_ring.rotation.x = PI * 0.5
+	foam_ring.position.y = 0.08
+	var foam_mat := StandardMaterial3D.new()
+	foam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	foam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	foam_mat.albedo_color = Color(0.90, 0.97, 1.0, 0.82)
+	foam_mat.roughness = 0.28
+	foam_ring.material_override = foam_mat
+	foam_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	splash_root.add_child(foam_ring)
+
+	var ring_tween := splash_root.create_tween()
+	ring_tween.set_parallel(true)
+	ring_tween.tween_property(foam_ring, "scale", Vector3.ONE * 2.25, 1.1)
+	ring_tween.tween_property(foam_mat, "albedo_color:a", 0.0, 1.1)
+	_free_after(splash_root, 1.5)
 
 static func spawn_tracer(parent: Node, from_pos: Vector3, to_pos: Vector3, color: Color = Color(1.0, 0.86, 0.35)) -> void:
 	var dist := from_pos.distance_to(to_pos)
