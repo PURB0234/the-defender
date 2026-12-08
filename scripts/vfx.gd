@@ -483,13 +483,6 @@ static func spawn_smoke_puff(parent: Node, pos: Vector3) -> void:
 	_add_particle_layer(root, 8, 0.8, Color(0.68, 0.69, 0.66, 0.42), 0.5, 2.4, 0.12, 0.26, 0.08, 8.0)
 	_free_after(root, 1.1)
 
-static func spawn_muzzle_smoke(parent: Node, pos: Vector3) -> void:
-	var root := Node3D.new()
-	root.position = pos
-	parent.add_child(root)
-	_add_particle_layer(root, 5, 0.55, Color(0.55, 0.57, 0.54, 0.34), 0.25, 1.2, 0.06, 0.13, 0.04, 12.0)
-	_free_after(root, 0.8)
-
 static func _add_particle_layer(parent: Node3D, count: int, life: float, tint: Color, velocity_min: float, velocity_max: float, scale_min: float, scale_max: float, sphere_radius: float, spread_degrees: float) -> void:
 	var particles := GPUParticles3D.new()
 	particles.amount = GraphicsSettings.scale_particle_count(count)
