@@ -248,17 +248,17 @@ static func build_player_muzzle_flash(parent: Node3D) -> Node3D:
 
 static func _ensure_muzzle_particle_assets() -> void:
 	if _spark_color_ramp == null:
-		var gradient := Gradient.new()
-		gradient.set_color(0, Color(1.0, 0.96, 0.78, 1.0))
-		gradient.set_color(1, Color(1.0, 0.35, 0.05, 0.0))
+		var spark_gradient := Gradient.new()
+		spark_gradient.set_color(0, Color(1.0, 0.96, 0.78, 1.0))
+		spark_gradient.set_color(1, Color(1.0, 0.35, 0.05, 0.0))
 		_spark_color_ramp = GradientTexture1D.new()
-		_spark_color_ramp.gradient = gradient
+		_spark_color_ramp.gradient = spark_gradient
 	if _smoke_color_ramp == null:
-		var gradient := Gradient.new()
-		gradient.set_color(0, Color(0.72, 0.74, 0.72, 0.30))
-		gradient.set_color(1, Color(0.52, 0.54, 0.52, 0.0))
+		var smoke_gradient := Gradient.new()
+		smoke_gradient.set_color(0, Color(0.72, 0.74, 0.72, 0.30))
+		smoke_gradient.set_color(1, Color(0.52, 0.54, 0.52, 0.0))
 		_smoke_color_ramp = GradientTexture1D.new()
-		_smoke_color_ramp.gradient = gradient
+		_smoke_color_ramp.gradient = smoke_gradient
 	if _spark_quad_mesh == null:
 		_spark_quad_mesh = QuadMesh.new()
 		_spark_quad_mesh.size = Vector2(1.0, 1.0)
