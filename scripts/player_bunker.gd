@@ -37,6 +37,7 @@ var mouse_sensitivity: float = 0.0024
 var damage_multiplier: float = 1.0
 var reload_multiplier: float = 1.0
 var is_zoomed: bool = false
+var _missile_clu_toggled: bool = false
 var is_reloading: bool = false
 var controls_enabled: bool = true
 
@@ -164,13 +165,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		)
 
 	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_RIGHT:
+		if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+			# RMB is a toggle: one click enters scope/CLU, the next click exits.
 			if not weapons.is_empty() and str(weapons[current_index]["id"]) == "missile":
-				# Missile RMB selects the dedicated CLU seeker, not optical FOV zoom.
+				_missile_clu_toggled = not _missile_clu_toggled
 				is_zoomed = false
 				zoom_changed.emit(false)
 			else:
-				is_zoomed = event.pressed
+				_missile_clu_toggled = false
+				is_zoomed = not is_zoomed
 				zoom_changed.emit(is_zoomed)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
 			select_weapon((current_index - 1 + weapons.size()) % weapons.size())
@@ -379,6 +382,9 @@ func select_weapon(index: int) -> void:
 		_mortar_targeting.call("set_targeting_enabled", is_mortar_active() and controls_enabled)
 	_lock_target = null
 	_lock_progress = 0.0
+	_missile_clu_toggled = false
+	is_zoomed = false
+	zoom_changed.emit(false)
 	if is_instance_valid(sfx):
 		sfx.play("switch", -10.0, 0.05)
 	var switch_tween := create_tween()
@@ -725,9 +731,9 @@ func get_crosshair_spread() -> float:
 func is_missile_clu_active() -> bool:
 	return (
 		controls_enabled
+		and _missile_clu_toggled
 		and not weapons.is_empty()
 		and str(weapons[current_index]["id"]) == "missile"
-		and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 	)
 
 func is_mortar_active() -> bool:
