@@ -14,6 +14,9 @@ const EXTERNAL_AUDIO_STEMS: Array[String] = [
 const ONE_SHOT_VOICES_PER_WEAPON: int = 3
 const MIN_RETRIGGER_MS: int = 45
 const AUTO_RELEASE_TAIL_SEC: float = 0.075
+const AUTO_LOOP_RELEASE_SEC: float = 0.065
+const AUTO_LOOP_WINDOWS: Dictionary = {"minigun": {"start": 3.92, "end": 4.78, "fade": 0.08}, "lmg": {"start": 0.02, "end": 29.60, "fade": 0.10}}
+const ONE_SHOT_START_OFFSET: Dictionary = {"cannon": 0.08, "reload": 0.06}
 
 # Batas durasi maksimum tiap suara senjata one-shot (detik) dengan fade-out halus.
 # Mencegah rekaman MP3 panjang (mis. missile.mp3 22.9 dtk, cannon.mp3 5.4 dtk, mortar.mp3 4.8 dtk)
@@ -77,9 +80,14 @@ var _weapon_one_shot_pools: Dictionary = {}
 var _weapon_one_shot_cursor: Dictionary = {}
 var _one_shot_envelopes: Array[Dictionary] = []
 var _last_play_time_ms: Dictionary = {}
-var _weapon_loop_players: Dictionary = {}
+var _weapon_loop_decks: Dictionary = {}
 var _weapon_loop_streams: Dictionary = {}
+var _loop_active_deck: Dictionary = {}
+var _loop_crossfades: Dictionary = {}
 var _loop_release_timers: Dictionary = {}
+var _loop_release_start_db: Dictionary = {}
+var _loop_resume_timers: Dictionary = {}
+var _loop_resume_start_db: Dictionary = {}
 var _loop_base_db: Dictionary = {}
 
 
@@ -113,39 +121,90 @@ func _ready() -> void:
 		_weapon_one_shot_pools[sound_id] = voices
 		_weapon_one_shot_cursor[sound_id] = 0
 
-	# LMG dan minigun memakai loop yang mengikuti status trigger dengan tail pendek.
+	# Dua deck non-loop per senjata otomatis.
 	for sound_id in ["lmg", "minigun"]:
-		var loop_player := AudioStreamPlayer.new()
-		loop_player.volume_db = -8.0
-		loop_player.max_polyphony = 1
-		loop_player.bus = "CombatSFX"
-		add_child(loop_player)
-		_weapon_loop_players[sound_id] = loop_player
+		var decks: Array[AudioStreamPlayer] = []
+		for _deck_index in range(2):
+			var deck := AudioStreamPlayer.new()
+			deck.volume_db = -34.0
+			deck.max_polyphony = 1
+			deck.bus = "CombatSFX"
+			add_child(deck)
+			decks.append(deck)
+		_weapon_loop_decks[sound_id] = decks
+		_loop_active_deck[sound_id] = 0
 		_loop_release_timers[sound_id] = 0.0
+		_loop_resume_timers[sound_id] = 0.0
 		_loop_base_db[sound_id] = -9.0
 
 	_build_all_sounds()
 
 
 func _process(delta: float) -> void:
-	# Release fade singkat untuk senjata otomatis (tap singkat tetap terdengar tegas, tidak nge-loop).
-	for sound_id in _loop_release_timers.keys():
-		var remain := float(_loop_release_timers[sound_id])
-		if remain > 0.0:
-			remain -= delta
-			var lp := _weapon_loop_players.get(sound_id) as AudioStreamPlayer
-			if remain <= 0.0:
-				_loop_release_timers[sound_id] = 0.0
-				if is_instance_valid(lp) and lp.playing:
-					lp.stop()
-			else:
-				_loop_release_timers[sound_id] = remain
-				if is_instance_valid(lp) and lp.playing:
-					var fade_ratio := clampf(remain / AUTO_RELEASE_TAIL_SEC, 0.0, 1.0)
-					var base_db := float(_loop_base_db.get(sound_id, -9.0))
-					lp.volume_db = lerpf(-30.0, base_db, fade_ratio)
+	for id_variant in _weapon_loop_decks.keys():
+		var sound_id := str(id_variant)
+		var decks: Array = _weapon_loop_decks[sound_id]
+		var active_index := int(_loop_active_deck.get(sound_id, 0))
+		var active_deck := decks[active_index] as AudioStreamPlayer
+		var inactive_index := 1 - active_index
+		var inactive_deck := decks[inactive_index] as AudioStreamPlayer
 
-	# Envelope durasi maksimum untuk voice one-shot agar klip MP3 panjang berhenti rapi.
+		var release_left := maxf(0.0, float(_loop_release_timers.get(sound_id, 0.0)) - delta)
+		if release_left > 0.0 or float(_loop_release_timers.get(sound_id, 0.0)) > 0.0:
+			_loop_release_timers[sound_id] = release_left
+			var starts: Array = _loop_release_start_db.get(sound_id, [-9.0, -9.0])
+			var ratio := clampf(release_left / AUTO_LOOP_RELEASE_SEC, 0.0, 1.0)
+			for i in range(2):
+				var deck := decks[i] as AudioStreamPlayer
+				if is_instance_valid(deck) and deck.playing:
+					deck.volume_db = lerpf(-34.0, float(starts[i]), ratio)
+			if release_left <= 0.0:
+				for deck_variant in decks:
+					(deck_variant as AudioStreamPlayer).stop()
+				_loop_crossfades.erase(sound_id)
+			continue
+
+		var resume_left := maxf(0.0, float(_loop_resume_timers.get(sound_id, 0.0)) - delta)
+		if resume_left > 0.0 or float(_loop_resume_timers.get(sound_id, 0.0)) > 0.0:
+			_loop_resume_timers[sound_id] = resume_left
+			var ratio := 1.0 - clampf(resume_left / AUTO_LOOP_RELEASE_SEC, 0.0, 1.0)
+			if active_deck.playing:
+				active_deck.volume_db = lerpf(float(_loop_resume_start_db.get(sound_id, -34.0)), float(_loop_base_db[sound_id]), ratio)
+
+		if _loop_crossfades.has(sound_id):
+			var fade: Dictionary = _loop_crossfades[sound_id]
+			var elapsed := minf(float(fade["elapsed"]) + delta, float(fade["duration"]))
+			fade["elapsed"] = elapsed
+			var ratio := clampf(elapsed / maxf(0.001, float(fade["duration"])), 0.0, 1.0)
+			var angle := ratio * PI * 0.5
+			var base_db := float(fade["base_db"])
+			var old_deck := decks[int(fade["old_index"])] as AudioStreamPlayer
+			var new_deck := decks[int(fade["new_index"])] as AudioStreamPlayer
+			old_deck.volume_db = base_db + linear_to_db(maxf(0.0001, cos(angle)))
+			new_deck.volume_db = base_db + linear_to_db(maxf(0.0001, sin(angle)))
+			if ratio >= 1.0:
+				old_deck.stop()
+				new_deck.volume_db = base_db
+				_loop_active_deck[sound_id] = int(fade["new_index"])
+				_loop_crossfades.erase(sound_id)
+				active_index = int(_loop_active_deck[sound_id])
+				active_deck = decks[active_index] as AudioStreamPlayer
+				inactive_index = 1 - active_index
+				inactive_deck = decks[inactive_index] as AudioStreamPlayer
+			else:
+				continue
+
+		if not active_deck.playing:
+			continue
+		var window := _get_auto_loop_window(sound_id, active_deck.stream)
+		if active_deck.get_playback_position() >= float(window["end"]) - float(window["fade"]):
+			inactive_deck.stop()
+			inactive_deck.stream = _weapon_loop_streams[sound_id] as AudioStream
+			inactive_deck.pitch_scale = active_deck.pitch_scale
+			inactive_deck.volume_db = -30.0
+			inactive_deck.play(float(window["start"]))
+			_loop_crossfades[sound_id] = {"old_index": active_index, "new_index": inactive_index, "elapsed": 0.0, "duration": float(window["fade"]), "base_db": float(_loop_base_db[sound_id])}
+
 	for i in range(_one_shot_envelopes.size() - 1, -1, -1):
 		var env: Dictionary = _one_shot_envelopes[i]
 		var player := env.get("player") as AudioStreamPlayer
@@ -159,8 +218,20 @@ func _process(delta: float) -> void:
 			player.stop()
 			_one_shot_envelopes.remove_at(i)
 		elif remaining < fade_sec and fade_sec > 0.001:
-			var ratio := clampf(remaining / fade_sec, 0.0, 1.0)
-			player.volume_db = lerpf(-36.0, float(env["base_db"]), ratio)
+			player.volume_db = lerpf(-36.0, float(env["base_db"]), clampf(remaining / fade_sec, 0.0, 1.0))
+
+
+func _get_auto_loop_window(sound_id: String, stream: AudioStream) -> Dictionary:
+	var requested: Dictionary = AUTO_LOOP_WINDOWS.get(sound_id, {"start": 0.0, "end": 0.0, "fade": 0.08})
+	var length := stream.get_length() if stream != null else 0.0
+	var start_time := float(requested["start"])
+	var end_time := float(requested["end"])
+	var fade_time := float(requested["fade"])
+	if length <= end_time + 0.05:
+		start_time = 0.0
+		end_time = maxf(0.18, length - 0.04)
+	fade_time = minf(fade_time, maxf(0.025, (end_time - start_time) * 0.35))
+	return {"start": start_time, "end": end_time, "fade": fade_time}
 
 
 func _ensure_sfx_bus() -> void:
@@ -201,7 +272,7 @@ func _register_one_shot_envelope(player: AudioStreamPlayer, sound_name: String, 
 # API kompatibel dengan pemanggilan lama dari player/main/enemy.
 func play(sound_name: String, volume_db: float = -6.0, pitch_jitter: float = 0.05) -> void:
 	# Senjata otomatis dikendalikan oleh set_weapon_fire_loop(), bukan play() per peluru.
-	if _weapon_loop_players.has(sound_name):
+	if _weapon_loop_decks.has(sound_name):
 		return
 	if not _variants.has(sound_name):
 		return
@@ -258,7 +329,11 @@ func play(sound_name: String, volume_db: float = -6.0, pitch_jitter: float = 0.0
 	var category_jitter := float(DEFAULT_PITCH_VARIATION.get(sound_name, 0.02))
 	var allowed_jitter := minf(absf(pitch_jitter), category_jitter)
 	player.pitch_scale = randf_range(1.0 - allowed_jitter, 1.0 + allowed_jitter)
-	player.play(0.0)
+	var start_offset := float(ONE_SHOT_START_OFFSET.get(sound_name, 0.0))
+	if start_offset > 0.0 and player.stream.get_length() > start_offset + 0.35:
+		player.play(start_offset)
+	else:
+		player.play(0.0)
 	if is_weapon_one_shot:
 		_register_one_shot_envelope(player, sound_name, final_db)
 
@@ -266,53 +341,77 @@ func play(sound_name: String, volume_db: float = -6.0, pitch_jitter: float = 0.0
 # Mengaktifkan loop selama trigger otomatis ditahan; pelepasan memakai fade-out singkat
 # agar tap cepat tetap terdengar tegas dan tidak terpotong sebelum transien berbunyi.
 func set_weapon_fire_loop(sound_name: String, active: bool, immediate_stop: bool = false) -> void:
-	if not _weapon_loop_players.has(sound_name):
+	if not _weapon_loop_decks.has(sound_name):
 		return
-	var player := _weapon_loop_players[sound_name] as AudioStreamPlayer
-	if not is_instance_valid(player):
-		return
+	var decks: Array = _weapon_loop_decks[sound_name]
 	if not active:
 		if immediate_stop:
 			_loop_release_timers[sound_name] = 0.0
-			if player.playing:
-				player.stop()
-		elif player.playing and float(_loop_release_timers.get(sound_name, 0.0)) <= 0.0:
-			_loop_release_timers[sound_name] = AUTO_RELEASE_TAIL_SEC
+			_loop_resume_timers[sound_name] = 0.0
+			_loop_crossfades.erase(sound_name)
+			for deck_variant in decks:
+				var deck := deck_variant as AudioStreamPlayer
+				deck.stop()
+				deck.volume_db = -34.0
+		elif float(_loop_release_timers.get(sound_name, 0.0)) <= 0.0:
+			var starts: Array[float] = []
+			for deck_variant in decks:
+				var deck := deck_variant as AudioStreamPlayer
+				starts.append(deck.volume_db)
+			_loop_release_start_db[sound_name] = starts
+			_loop_release_timers[sound_name] = AUTO_LOOP_RELEASE_SEC
 		return
 
-	var was_fading := float(_loop_release_timers.get(sound_name, 0.0)) > 0.0
-	_loop_release_timers[sound_name] = 0.0
-	var gain_trim := float(SOUND_GAIN_DB.get(sound_name, -4.0))
-	var target_db := clampf(-6.0 + gain_trim + randf_range(-0.30, 0.20), -30.0, -3.0)
-	_loop_base_db[sound_name] = target_db
+	for other_id_variant in _weapon_loop_decks.keys():
+		var other_id := str(other_id_variant)
+		if other_id == sound_name:
+			continue
+		for other_variant in _weapon_loop_decks[other_id]:
+			(other_variant as AudioStreamPlayer).stop()
+		_loop_release_timers[other_id] = 0.0
+		_loop_resume_timers[other_id] = 0.0
+		_loop_crossfades.erase(other_id)
 
-	if player.playing and not was_fading:
-		player.volume_db = target_db
+	var was_releasing := float(_loop_release_timers.get(sound_name, 0.0)) > 0.0
+	_loop_release_timers[sound_name] = 0.0
+	var active_index := int(_loop_active_deck.get(sound_name, 0))
+	var active_deck := decks[active_index] as AudioStreamPlayer
+	if active_deck.playing:
+		if was_releasing:
+			_loop_resume_start_db[sound_name] = active_deck.volume_db
+			_loop_resume_timers[sound_name] = AUTO_LOOP_RELEASE_SEC
 		return
 	if not _weapon_loop_streams.has(sound_name):
 		return
-
-	player.stream = _weapon_loop_streams[sound_name] as AudioStream
-	player.volume_db = target_db
+	var stream := _weapon_loop_streams[sound_name] as AudioStream
+	var window := _get_auto_loop_window(sound_name, stream)
+	var base_db := clampf(-6.0 + float(SOUND_GAIN_DB.get(sound_name, -4.0)), -30.0, -3.0)
+	_loop_base_db[sound_name] = base_db
+	active_deck.stream = stream
+	active_deck.volume_db = base_db
 	var jitter := float(DEFAULT_PITCH_VARIATION.get(sound_name, 0.02)) * 0.5
-	player.pitch_scale = randf_range(1.0 - jitter, 1.0 + jitter)
-	player.play(0.0)
+	active_deck.pitch_scale = randf_range(1.0 - jitter, 1.0 + jitter)
+	active_deck.play(float(window["start"]))
 
 
 # Dipakai saat ganti senjata, reload, pause, menu, atau kehilangan fokus window (stop instan).
 func stop_weapon_audio() -> void:
 	_one_shot_envelopes.clear()
-	for sound_id in _weapon_loop_players.keys():
+	for id_variant in _weapon_loop_decks.keys():
+		var sound_id := str(id_variant)
 		_loop_release_timers[sound_id] = 0.0
-		var loop_player := _weapon_loop_players[sound_id] as AudioStreamPlayer
-		if is_instance_valid(loop_player) and loop_player.playing:
-			loop_player.stop()
+		_loop_resume_timers[sound_id] = 0.0
+		_loop_crossfades.erase(sound_id)
+		for deck_variant in _weapon_loop_decks[sound_id]:
+			var deck := deck_variant as AudioStreamPlayer
+			deck.stop()
+			deck.volume_db = -34.0
+		_loop_active_deck[sound_id] = 0
 	for voices_variant in _weapon_one_shot_pools.values():
-		var voices: Array = voices_variant
-		for player_variant in voices:
-			var one_shot_player := player_variant as AudioStreamPlayer
-			if is_instance_valid(one_shot_player) and one_shot_player.playing:
-				one_shot_player.stop()
+		for player_variant in voices_variant:
+			var player := player_variant as AudioStreamPlayer
+			if is_instance_valid(player) and player.playing:
+				player.stop()
 	if is_instance_valid(_motor_player) and _motor_player.playing:
 		_motor_player.stop()
 
@@ -359,12 +458,11 @@ func _build_all_sounds() -> void:
 				loaded.append(_make_one_shot_stream(_synthesize_clip(sound_id, 1)) if sound_id in ["shotgun"] else _synthesize_clip(sound_id, 1))
 		_variants[sound_id] = loaded
 
-	# Siapkan salinan loop khusus untuk LMG/minigun; resource one-shot asli
-	# tetap non-loop dan tidak mengubah file asset global.
+	# Deck melakukan loop manual, jadi stream otomatis harus non-loop.
 	for automatic_id in ["lmg", "minigun"]:
 		var automatic_variants: Array = _variants.get(automatic_id, [])
 		if not automatic_variants.is_empty():
-			_weapon_loop_streams[automatic_id] = _make_loop_stream(automatic_variants[0] as AudioStream)
+			_weapon_loop_streams[automatic_id] = _make_one_shot_stream(automatic_variants[0] as AudioStream)
 
 	# UI dan feedback pendek tetap punya fallback sintetis tanpa file tambahan.
 	for utility_id in ["hit", "kill", "wave", "airdrop", "lock_beep", "combo"]:
