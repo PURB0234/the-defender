@@ -441,80 +441,97 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 			parts["muzzle_pos"] = Vector3(0.0, 0.65, -0.50)
 
 		"dual_autocannon":
-			parts["viewmodel_offset"] = Vector3(0.0, -0.40, -0.74)
-			var autocannon_shield := MP.make_cannon_shield()
-			var autocannon_barrel := MP.make_cannon_barrel()
-			var receiver_mat := MP.make_receiver_metal(Color(0.82, 0.85, 0.82))
-			var sight_support_mat := MP.make_receiver_metal(Color(0.56, 0.60, 0.58))
-			var bore_mat := MP.make_solid(Color(0.018, 0.022, 0.021), 0.94, 0.08)
-			var brass_mat := MP.make_solid(Color(0.66, 0.48, 0.22), 0.42, 0.62)
+			parts["viewmodel_offset"] = Vector3(0.0, -0.41, -0.75)
+			var receiver_mat := MP.make_receiver_metal(Color(0.78, 0.82, 0.79))
+			var dark_receiver := MP.make_receiver_metal(Color(0.34, 0.38, 0.37))
+			var olive_armor := MP.make_olive_armor(Color(0.88, 0.91, 0.84), 0.48, 0.72)
+			var gunmetal_mat := MP.make_gunmetal(Color(0.66, 0.70, 0.70), 0.82, 0.38)
+			var hydraulic_mat := MP.make_cannon_hydraulic()
+			var heatshield_mat := MP.make_heatshield()
+			var barrel_heat_mat := MP.make_minigun_barrel_mat()
+			var bore_mat := MP.make_solid(Color(0.012, 0.015, 0.016), 0.96, 0.06)
+			var brass_mat := MP.make_solid(Color(0.76, 0.57, 0.25), 0.72, 0.34)
+			var copper_mat := MP.make_solid(Color(0.48, 0.25, 0.14), 0.78, 0.30)
+			var ammo_box_mat := MP.make_ammo_box()
 
-			# Compact, low breech: keeps the weapon silhouette below the HUD strip.
-			MP.add_prism(parent, 0.40, 0.18, 0.34, 0.16, 0.27, Vector3(0.0, -0.06, 0.10), receiver_mat)
-			MP.add_cyl(parent, 0.145, 0.165, 0.22, Vector3(0.0, -0.06, 0.10), autocannon_shield, Vector3(90.0, 0.0, 0.0), 24)
-			MP.add_prism(parent, 0.48, 0.12, 0.40, 0.11, 0.12, Vector3(0.0, -0.205, 0.12), autocannon_shield)
-
+			# Low armored trunnion cradle with angled armor plates.
+			MP.add_prism(parent, 0.34, 0.32, 0.29, 0.28, 0.20, Vector3(0.0, -0.105, 0.10), olive_armor, Vector3(-5.0, 0.0, 0.0))
+			MP.add_prism(parent, 0.42, 0.25, 0.36, 0.22, 0.075, Vector3(0.0, -0.215, 0.12), dark_receiver)
+			MP.add_prism(parent, 0.30, 0.10, 0.25, 0.09, 0.065, Vector3(0.0, 0.015, 0.17), receiver_mat, Vector3(-8.0, 0.0, 0.0))
 			for side in [-1.0, 1.0]:
-				var barrel_x: float = float(side) * 0.14
+				MP.add_prism(parent, 0.085, 0.23, 0.065, 0.20, 0.22, Vector3(side * 0.205, -0.075, 0.13), olive_armor, Vector3(0.0, side * 8.0, side * 7.0))
+				MP.add_prism(parent, 0.018, 0.18, 0.016, 0.16, 0.16, Vector3(side * 0.255, -0.075, 0.13), gunmetal_mat, Vector3(0.0, side * 8.0, 0.0))
 
-				# Smooth tapered jacket with one narrow retaining clamp only.
-				var jacket := CylinderMesh.new()
-				jacket.top_radius = 0.056
-				jacket.bottom_radius = 0.068
-				jacket.height = 0.36
-				jacket.radial_segments = 28
-				var jacket_node := MeshInstance3D.new()
-				jacket_node.mesh = jacket
-				jacket_node.position = Vector3(barrel_x, 0.03, -0.36)
-				jacket_node.rotation_degrees.x = 90.0
-				jacket_node.material_override = autocannon_shield
-				jacket_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-				parent.add_child(jacket_node)
-				MP.add_cyl(parent, 0.069, 0.069, 0.016, Vector3(barrel_x, 0.03, -0.535), receiver_mat, Vector3(90.0, 0.0, 0.0), 28)
+			# Twin compact machined breech blocks with top covers, levers and hinge bolts.
+			for side in [-1.0, 1.0]:
+				var breech_x: float = float(side) * 0.145
+				MP.add_prism(parent, 0.15, 0.26, 0.13, 0.22, 0.22, Vector3(breech_x, 0.015, 0.015), receiver_mat, Vector3(0.0, side * 3.0, side * 2.0))
+				MP.add_prism(parent, 0.16, 0.22, 0.145, 0.20, 0.045, Vector3(breech_x, 0.145, 0.015), gunmetal_mat)
+				MP.add_prism(parent, 0.11, 0.13, 0.095, 0.11, 0.028, Vector3(breech_x, 0.176, -0.015), dark_receiver)
+				MP.add_cyl(parent, 0.012, 0.012, 0.11, Vector3(side * 0.235, 0.035, 0.035), gunmetal_mat, Vector3(90.0, 0.0, 90.0), 10)
+				MP.add_cyl(parent, 0.018, 0.018, 0.018, Vector3(side * 0.225, 0.035, 0.035), brass_mat, Vector3(90.0, 0.0, 90.0), 10)
+				MP.add_cyl(parent, 0.014, 0.014, 0.018, Vector3(side * 0.218, 0.12, 0.12), gunmetal_mat, Vector3.ZERO, 10)
+				MP.add_prism(parent, 0.018, 0.10, 0.014, 0.09, 0.025, Vector3(side * 0.245, -0.015, 0.12), dark_receiver, Vector3(0.0, 0.0, side * 18.0))
 
-				# Long, slim steel tube and a restrained Bofors-style flared muzzle.
-				var barrel_mesh := CylinderMesh.new()
-				barrel_mesh.top_radius = 0.028
-				barrel_mesh.bottom_radius = 0.044
-				barrel_mesh.height = 1.05
-				barrel_mesh.radial_segments = 28
-				var barrel_node := MeshInstance3D.new()
-				barrel_node.mesh = barrel_mesh
-				barrel_node.position = Vector3(barrel_x, 0.03, -1.055)
-				barrel_node.rotation_degrees.x = 90.0
-				barrel_node.material_override = autocannon_barrel
-				barrel_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-				parent.add_child(barrel_node)
+			# Low central elevation gearbox and hydraulic trunnion.
+			MP.add_prism(parent, 0.13, 0.15, 0.11, 0.13, 0.11, Vector3(0.0, -0.045, 0.22), dark_receiver)
+			MP.add_cyl(parent, 0.047, 0.047, 0.12, Vector3(0.0, -0.045, 0.22), gunmetal_mat, Vector3(90.0, 0.0, 0.0), 16)
+			MP.add_cyl(parent, 0.023, 0.023, 0.16, Vector3(0.0, -0.13, 0.22), hydraulic_mat, Vector3(90.0, 0.0, 0.0), 12)
+			MP.add_cyl(parent, 0.054, 0.054, 0.018, Vector3(0.0, -0.045, 0.145), brass_mat, Vector3(90.0, 0.0, 0.0), 16)
+			MP.add_cyl(parent, 0.054, 0.054, 0.018, Vector3(0.0, -0.045, 0.295), brass_mat, Vector3(90.0, 0.0, 0.0), 16)
 
-				var flash_cone := CylinderMesh.new()
-				flash_cone.top_radius = 0.044
-				flash_cone.bottom_radius = 0.028
-				flash_cone.height = 0.11
-				flash_cone.radial_segments = 24
-				var flash_node := MeshInstance3D.new()
-				flash_node.mesh = flash_cone
-				flash_node.position = Vector3(barrel_x, 0.03, -1.635)
-				flash_node.rotation_degrees.x = 90.0
-				flash_node.material_override = autocannon_barrel
-				flash_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-				parent.add_child(flash_node)
-				MP.add_cyl(parent, 0.027, 0.027, 0.018, Vector3(barrel_x, 0.03, -1.697), bore_mat, Vector3(90.0, 0.0, 0.0), 24)
+			# Twin vertical feed hoppers with exposed 40 mm brass rounds.
+			for side in [-1.0, 1.0]:
+				var hopper_x: float = float(side) * 0.255
+				var hopper_rot := Vector3(0.0, 0.0, float(side) * 16.0)
+				MP.add_prism(parent, 0.105, 0.16, 0.085, 0.14, 0.17, Vector3(hopper_x, 0.16, 0.045), dark_receiver, hopper_rot)
+				MP.add_prism(parent, 0.012, 0.16, 0.010, 0.14, 0.19, Vector3(hopper_x - side * 0.048, 0.17, 0.045), receiver_mat, hopper_rot)
+				MP.add_prism(parent, 0.012, 0.16, 0.010, 0.14, 0.19, Vector3(hopper_x + side * 0.048, 0.17, 0.045), receiver_mat, hopper_rot)
+				MP.add_prism(parent, 0.10, 0.018, 0.08, 0.016, 0.14, Vector3(hopper_x, 0.245, 0.045), gunmetal_mat, hopper_rot)
+				for round_i in range(4):
+					var round_z: float = -0.005 + float(round_i) * 0.034
+					MP.add_cyl(parent, 0.018, 0.018, 0.105, Vector3(hopper_x, 0.20, round_z), brass_mat, Vector3.ZERO, 10)
+					MP.add_cyl(parent, 0.010, 0.018, 0.035, Vector3(hopper_x, 0.27, round_z), copper_mat, Vector3.ZERO, 10)
+					MP.add_cyl(parent, 0.019, 0.019, 0.012, Vector3(hopper_x, 0.145, round_z), gunmetal_mat, Vector3.ZERO, 10)
+				MP.add_prism(parent, 0.13, 0.18, 0.11, 0.16, 0.11, Vector3(side * 0.35, -0.16, 0.12), ammo_box_mat, Vector3(0.0, 0.0, float(side) * 4.0))
+				MP.add_prism(parent, 0.14, 0.018, 0.12, 0.016, 0.012, Vector3(side * 0.35, -0.10, 0.12), gunmetal_mat)
 
-				# Short recoil guide under each breech.
-				MP.add_cyl(parent, 0.018, 0.018, 0.30, Vector3(barrel_x, -0.205, -0.22), brass_mat, Vector3(90.0, 0.0, 0.0), 12)
+			# Independent recoil groups for the left and right barrels.
+			var barrel_left := Node3D.new()
+			barrel_left.name = "DualAutocannonBarrelLeft"
+			barrel_left.position = Vector3(-0.145, 0.03, 0.0)
+			parent.add_child(barrel_left)
+			var barrel_right := Node3D.new()
+			barrel_right.name = "DualAutocannonBarrelRight"
+			barrel_right.position = Vector3(0.145, 0.03, 0.0)
+			parent.add_child(barrel_right)
+			for barrel_root in [barrel_left, barrel_right]:
+				MP.add_cyl(barrel_root, 0.056, 0.062, 0.28, Vector3(0.0, 0.0, -0.14), receiver_mat, Vector3(90.0, 0.0, 0.0), 28)
+				MP.add_cyl(barrel_root, 0.061, 0.061, 0.014, Vector3(0.0, 0.0, -0.275), gunmetal_mat, Vector3(90.0, 0.0, 0.0), 28)
+				for buffer_side in [-1.0, 1.0]:
+					MP.add_cyl(barrel_root, 0.022, 0.022, 0.30, Vector3(buffer_side * 0.066, -0.066, -0.18), hydraulic_mat, Vector3(90.0, 0.0, 0.0), 12)
+					MP.add_cyl(barrel_root, 0.026, 0.026, 0.025, Vector3(buffer_side * 0.066, -0.066, -0.31), gunmetal_mat, Vector3(90.0, 0.0, 0.0), 12)
 
-			# Steel crossbar and two real vertical sight stems.
+				MP.add_cyl(barrel_root, 0.048, 0.054, 0.36, Vector3(0.0, 0.0, -0.59), heatshield_mat, Vector3(90.0, 0.0, 0.0), 28)
+				MP.add_cyl(barrel_root, 0.055, 0.055, 0.014, Vector3(0.0, 0.0, -0.415), gunmetal_mat, Vector3(90.0, 0.0, 0.0), 28)
+				MP.add_cyl(barrel_root, 0.049, 0.049, 0.014, Vector3(0.0, 0.0, -0.765), gunmetal_mat, Vector3(90.0, 0.0, 0.0), 28)
+
+				MP.add_cyl(barrel_root, 0.027, 0.042, 1.05, Vector3(0.0, 0.0, -1.02), barrel_heat_mat, Vector3(90.0, 0.0, 0.0), 28)
+				MP.add_cyl(barrel_root, 0.045, 0.027, 0.13, Vector3(0.0, 0.0, -1.52), dark_receiver, Vector3(90.0, 0.0, 0.0), 28)
+				MP.add_cyl(barrel_root, 0.025, 0.025, 0.018, Vector3(0.0, 0.0, -1.59), bore_mat, Vector3(90.0, 0.0, 0.0), 24)
+			parts["dual_barrel_left"] = barrel_left
+			parts["dual_barrel_right"] = barrel_right
+
+			# Keep the existing two AA spider-web reticles and their mounting hardware unchanged.
 			var sight_bar := MeshInstance3D.new()
 			var sight_bar_mesh := BoxMesh.new()
 			sight_bar_mesh.size = Vector3(1.06, 0.028, 0.032)
 			sight_bar.mesh = sight_bar_mesh
 			sight_bar.position = Vector3(0.0, -0.05, -0.34)
-			sight_bar.material_override = sight_support_mat
+			sight_bar.material_override = receiver_mat
 			sight_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			parent.add_child(sight_bar)
 
-			# Use the authored PNG when present. The procedural fallback keeps the
-			# two fine spider-web reticles visible without adding files outside scope.
 			var sight_texture: Texture2D = null
 			var sight_path := "res://assets/textures/weapons/aa_ring_sight.png"
 			if ResourceLoader.exists(sight_path):
@@ -554,7 +571,7 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 				stem_mesh.radial_segments = 12
 				stem.mesh = stem_mesh
 				stem.position = Vector3(sight_x, 0.045, -0.34)
-				stem.material_override = sight_support_mat
+				stem.material_override = dark_receiver
 				stem.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 				parent.add_child(stem)
 
@@ -567,14 +584,9 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 				sight_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				parent.add_child(sight_quad)
 
-			# Small receiver latches and feed details, kept behind the barrels.
-			for side in [-1.0, 1.0]:
-				MP.add_cyl(parent, 0.012, 0.012, 0.09, Vector3(side * 0.245, -0.10, 0.16), brass_mat, Vector3(90.0, 0.0, 0.0), 10)
-				MP.add_prism(parent, 0.05, 0.07, 0.045, 0.06, 0.10, Vector3(side * 0.27, -0.12, 0.20), receiver_mat)
-
-			parts["muzzle_pos"] = Vector3(0.0, 0.03, -1.48)
-			parts["muzzle_left_pos"] = Vector3(-0.14, 0.03, -1.48)
-			parts["muzzle_right_pos"] = Vector3(0.14, 0.03, -1.48)
+			parts["muzzle_pos"] = Vector3(0.0, 0.03, -1.60)
+			parts["muzzle_left_pos"] = Vector3(-0.145, 0.03, -1.60)
+			parts["muzzle_right_pos"] = Vector3(0.145, 0.03, -1.60)
 
 		"shotgun":
 			parts["viewmodel_offset"] = Vector3(0.38, -0.32, -0.64)
