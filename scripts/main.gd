@@ -233,6 +233,8 @@ func _process(delta: float) -> void:
 		hud.update_damage_indicator_yaw(player.yaw_rad)
 		hud.update_compass(player.yaw_rad)
 		hud.update_crosshair(player.get_crosshair_spread(), player.is_zoomed)
+		# Keep ordinary weapon scope visuals synchronized with the player's actual aim state.
+		hud.set_zoomed(player.is_zoomed)
 		hud.update_scope_range(player.get_aim_distance())
 		hud.set_missile_clu_active(player.is_missile_clu_active())
 		hud.update_missile_lock(player.get_lock_info())
