@@ -472,7 +472,7 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 			MP.add_cyl(parent, 0.19, 0.23, 0.32, Vector3(0.0, -0.205, 0.06), receiver_mat, Vector3(90.0, 0.0, 0.0), 28)
 			MP.add_prism(parent, 0.39, 0.19, 0.34, 0.17, 0.30, Vector3(0.0, -0.20, 0.02), receiver_mat)
 			for side in [-1.0, 1.0]:
-				var bx := side * 0.175
+				var bx: float = float(side) * 0.175
 				MP.add_cyl(parent, 0.105, 0.125, 0.34, Vector3(bx, -0.10, -0.18), armor_mat, Vector3(90.0, 0.0, 0.0), 28)
 				MP.add_cyl(parent, 0.082, 0.095, 0.92, Vector3(bx, -0.025, -0.76), autocannon_barrel_mat, Vector3(90.0, 0.0, 0.0), 28)
 				# Tapered cooling jacket, machined ribs and muzzle collar.
@@ -511,7 +511,7 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 
 			# Twin spider-web AA ring sights sit outboard, leaving the center reticle clear.
 			for side in [-1.0, 1.0]:
-				var sight_x := side * 0.54
+				var sight_x: float = float(side) * 0.54
 				var sight := TorusMesh.new()
 				sight.inner_radius = 0.006
 				sight.outer_radius = 0.105
