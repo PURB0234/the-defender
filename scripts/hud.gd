@@ -285,6 +285,8 @@ func _build_top_hud() -> void:
 	hp_label.text = "  100 / 100 HP"
 	hp_label.add_theme_font_size_override("font_size", 16)
 	hp_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.92))
+	hp_label.add_theme_constant_override("outline_size", 3)
+	hp_label.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.03, 0.90))
 	hp_row.add_child(hp_label)
 
 	# Baris Koin & Amunisi (gaya hijau-emas di screenshot)
@@ -335,6 +337,8 @@ func _build_top_hud() -> void:
 	wave_label.text = "WAVE 1  |  MUSUH TERSISA: 0"
 	wave_label.add_theme_font_size_override("font_size", 15)
 	wave_label.add_theme_color_override("font_color", Color(0.85, 0.96, 0.88))
+	wave_label.add_theme_constant_override("outline_size", 3)
+	wave_label.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.03, 0.90))
 	left_box.add_child(wave_label)
 
 	# Kanan Atas: Radar Minimap 360 derajat + Timer
@@ -355,6 +359,8 @@ func _build_top_hud() -> void:
 	timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	timer_label.add_theme_font_size_override("font_size", 16)
 	timer_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.35))
+	timer_label.add_theme_constant_override("outline_size", 3)
+	timer_label.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.03, 0.90))
 	radar_holder.add_child(timer_label)
 
 	phase_label = Label.new()
@@ -362,6 +368,8 @@ func _build_top_hud() -> void:
 	phase_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	phase_label.add_theme_font_size_override("font_size", 13)
 	phase_label.add_theme_color_override("font_color", Color(0.75, 1.0, 0.78))
+	phase_label.add_theme_constant_override("outline_size", 3)
+	phase_label.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.03, 0.90))
 	radar_holder.add_child(phase_label)
 
 	# Banner tengah atas untuk pengumuman Wave
@@ -429,6 +437,8 @@ func _build_compass() -> void:
 	compass_label.text = "W  |  NW  |  N  |  NE  |  E"
 	compass_label.add_theme_font_size_override("font_size", 15)
 	compass_label.add_theme_color_override("font_color", Color(0.75, 1.0, 0.78, 0.92))
+	compass_label.add_theme_constant_override("outline_size", 3)
+	compass_label.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.03, 0.90))
 	compass_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
 	compass_label.add_theme_constant_override("shadow_offset_x", 1)
 	compass_label.add_theme_constant_override("shadow_offset_y", 1)
@@ -447,21 +457,33 @@ func _build_controls_hint() -> void:
 	var hint := Label.new()
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	hint.offset_left = 18
-	hint.offset_top = -25
+	hint.offset_top = -24
 	hint.offset_right = 880
-	hint.offset_bottom = -5
+	hint.offset_bottom = -4
 	hint.text = "[Mouse] Bidik 360°  |  [Klik Kiri] Tembak  |  [Klik Kanan] Zoom  |  [1-8 / Scroll] Senjata  |  [R] Reload  |  [TAB] Menu Senjata & Toko  |  [ESC] Pause"
 	hint.add_theme_font_size_override("font_size", 13)
 	hint.add_theme_color_override("font_color", Color(0.86, 0.94, 0.86, 0.85))
+	hint.add_theme_constant_override("outline_size", 2)
+	hint.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85))
 	add_child(hint)
+
+	var strip_backing := PanelContainer.new()
+	strip_backing.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	strip_backing.offset_left = -260
+	strip_backing.offset_top = -106
+	strip_backing.offset_right = 260
+	strip_backing.offset_bottom = -28
+	strip_backing.add_theme_stylebox_override("panel", _make_box_style(Color(0.05, 0.08, 0.06, 0.58), Color(0.22, 0.30, 0.24, 0.42), 1, 6))
+	strip_backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(strip_backing)
 
 	var strip := HBoxContainer.new()
 	strip.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	strip.offset_left = -250
-	strip.offset_top = -88
-	strip.offset_right = 250
-	strip.offset_bottom = -30
-	strip.add_theme_constant_override("separation", 8)
+	strip.offset_left = -248
+	strip.offset_top = -98
+	strip.offset_right = 248
+	strip.offset_bottom = -36
+	strip.add_theme_constant_override("separation", 6)
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(strip)
 	var strip_ids := ["lmg", "minigun", "cannon", "missile", "mortar", "pda", "shotgun", "dual_autocannon"]
@@ -477,7 +499,7 @@ func _build_controls_hint() -> void:
 		key_label.add_theme_color_override("font_color", Color(0.82, 1.0, 0.84, 0.72))
 		cell.add_child(key_label)
 		var icon := TextureRect.new()
-		icon.custom_minimum_size = Vector2(48, 44)
+		icon.custom_minimum_size = Vector2(44, 40)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -490,6 +512,7 @@ func _build_controls_hint() -> void:
 		fallback_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		fallback_label.add_theme_font_size_override("font_size", 8)
 		fallback_label.add_theme_color_override("font_color", Color(0.82, 0.92, 0.84, 0.72))
+		fallback_label.visible = icon.texture == null
 		cell.add_child(fallback_label)
 		weapon_strip_icons.append(icon)
 
