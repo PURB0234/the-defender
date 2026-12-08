@@ -17,7 +17,8 @@ const WEAPON_ICON_FILES := {
 	"missile": "icon_missile.png",
 	"mortar": "icon_mortar.png",
 	"pda": "icon_pda.png",
-	"shotgun": "icon_shotgun.png"
+	"shotgun": "icon_shotgun.png",
+	"dual_autocannon": "icon_dual_autocannon.png"
 }
 
 signal weapon_button_selected(index: int)
@@ -449,7 +450,7 @@ func _build_controls_hint() -> void:
 	hint.offset_top = -25
 	hint.offset_right = 880
 	hint.offset_bottom = -5
-	hint.text = "[Mouse] Bidik 360°  |  [Klik Kiri] Tembak  |  [Klik Kanan] Zoom  |  [1-7 / Scroll] Senjata  |  [R] Reload  |  [TAB] Menu Senjata & Toko  |  [ESC] Pause"
+	hint.text = "[Mouse] Bidik 360°  |  [Klik Kiri] Tembak  |  [Klik Kanan] Zoom  |  [1-8 / Scroll] Senjata  |  [R] Reload  |  [TAB] Menu Senjata & Toko  |  [ESC] Pause"
 	hint.add_theme_font_size_override("font_size", 13)
 	hint.add_theme_color_override("font_color", Color(0.86, 0.94, 0.86, 0.85))
 	add_child(hint)
@@ -463,7 +464,7 @@ func _build_controls_hint() -> void:
 	strip.add_theme_constant_override("separation", 8)
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(strip)
-	var strip_ids := ["lmg", "minigun", "cannon", "missile", "mortar", "pda", "shotgun"]
+	var strip_ids := ["lmg", "minigun", "cannon", "missile", "mortar", "pda", "shotgun", "dual_autocannon"]
 	for i in range(strip_ids.size()):
 		var cell := VBoxContainer.new()
 		cell.add_theme_constant_override("separation", 1)
@@ -497,9 +498,9 @@ func _build_weapon_grid_menu() -> void:
 	weapon_menu_panel = PanelContainer.new()
 	weapon_menu_panel.set_anchors_preset(Control.PRESET_CENTER)
 	weapon_menu_panel.offset_left = -380
-	weapon_menu_panel.offset_top = -230
+	weapon_menu_panel.offset_top = -275
 	weapon_menu_panel.offset_right = 380
-	weapon_menu_panel.offset_bottom = 230
+	weapon_menu_panel.offset_bottom = 275
 	weapon_menu_panel.add_theme_stylebox_override("panel", _make_box_style(Color(0.09, 0.17, 0.14, 0.88), Color(0.42, 0.90, 0.60), 2, 12))
 	weapon_menu_panel.visible = false
 	add_child(weapon_menu_panel)
@@ -521,8 +522,8 @@ func _build_weapon_grid_menu() -> void:
 	grid.add_theme_constant_override("v_separation", 10)
 	vbox.add_child(grid)
 
-	# 7 Slot Senjata
-	for i in range(7):
+	# 8 Slot Senjata
+	for i in range(8):
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(148, 96)
 		btn.text = ""
@@ -552,7 +553,7 @@ func _build_weapon_grid_menu() -> void:
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		icon.texture = _load_weapon_icon(str(["lmg", "minigun", "cannon", "missile", "mortar", "pda", "shotgun"][idx]))
+		icon.texture = _load_weapon_icon(str(["lmg", "minigun", "cannon", "missile", "mortar", "pda", "shotgun", "dual_autocannon"][idx]))
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(icon)
 		var weapon_title := Label.new()
