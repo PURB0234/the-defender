@@ -183,7 +183,7 @@ static func get_weapons() -> Array[Dictionary]:
 			"reserve_ammo": 160,
 			"reload_time": 2.3,
 			"recoil": 0.024,
-			"splash_radius": 4.8,
+			"splash_radius": 6.0,
 			"projectile_speed": 150.0,
 			"armor_pen": 0.95,
 			"color": Color(0.30, 0.36, 0.34),
