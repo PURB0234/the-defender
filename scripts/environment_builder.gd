@@ -60,6 +60,9 @@ func build_arena(map_id: String = "") -> void:
 
 	# Bersihkan arena sebelumnya jika dipanggil ulang untuk ganti map
 	_searchlight_pivots.clear()
+	_surf_foam_nodes.clear()
+	_fleet_pivots.clear()
+	_coast_time = 0.0
 	_radar_pivot = null
 	_ocean_material = null
 	terrain = null
@@ -398,6 +401,9 @@ func _build_naval_invasion_fleet() -> void:
 	var hull_mat := StandardMaterial3D.new()
 	hull_mat.albedo_texture = _load_tex("res://assets/textures/weapons/landing_craft_metal.png")
 	hull_mat.albedo_color = Color(0.46, 0.53, 0.56)
+	hull_mat.normal_enabled = true
+	hull_mat.normal_texture = _load_tex("res://assets/textures/weapons/landing_craft_normal.png")
+	hull_mat.normal_scale = 0.45
 	hull_mat.metallic = 0.62
 	hull_mat.roughness = 0.66
 	var deck_mat := StandardMaterial3D.new()
