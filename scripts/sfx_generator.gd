@@ -55,18 +55,41 @@ var _motor_player: AudioStreamPlayer
 
 
 func _ready() -> void:
+	_ensure_sfx_bus()
 	for i in range(POOL_SIZE):
 		var player := AudioStreamPlayer.new()
 		player.volume_db = -8.0
 		player.max_polyphony = 1
+		player.bus = "CombatSFX"
 		add_child(player)
 		_pool.append(player)
 
 	_motor_player = AudioStreamPlayer.new()
 	_motor_player.volume_db = -36.0
+	_motor_player.bus = "CombatSFX"
 	add_child(_motor_player)
 
 	_build_all_sounds()
+
+
+func _ensure_sfx_bus() -> void:
+	var bus_index := AudioServer.get_bus_index("CombatSFX")
+	if bus_index < 0:
+		bus_index = AudioServer.bus_count
+		AudioServer.add_bus(bus_index)
+		AudioServer.set_bus_name(bus_index, "CombatSFX")
+		AudioServer.set_bus_send(bus_index, "Master")
+
+	var has_limiter := false
+	for effect_index in range(AudioServer.get_bus_effect_count(bus_index)):
+		if AudioServer.get_bus_effect(bus_index, effect_index) is AudioEffectLimiter:
+			has_limiter = true
+			break
+	if not has_limiter:
+		var limiter := AudioEffectLimiter.new()
+		limiter.threshold_db = -2.0
+		limiter.ceiling_db = -1.0
+		AudioServer.add_bus_effect(bus_index, limiter)
 
 
 # API kompatibel dengan pemanggilan lama dari player/main/enemy.
