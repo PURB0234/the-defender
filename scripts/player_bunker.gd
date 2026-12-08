@@ -51,6 +51,8 @@ var controls_enabled: bool = true:
 			if is_instance_valid(weapon_mount):
 				weapon_mount.visible = true
 			zoom_changed.emit(false)
+			if is_instance_valid(sfx) and sfx.has_method("stop_weapon_audio"):
+				sfx.call("stop_weapon_audio")
 			if is_instance_valid(_mortar_targeting):
 				_mortar_targeting.call("set_targeting_enabled", false)
 		elif is_inside_tree():
@@ -341,6 +343,15 @@ func _physics_process(delta: float) -> void:
 	# Tembak selama Klik Kiri atau Spasi ditahan
 	var firing := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_key_pressed(KEY_SPACE)
 	var cur_id := str(weapons[current_index]["id"])
+	var automatic_audio_active := (
+		firing
+		and cur_id in ["lmg", "minigun"]
+		and int(weapons[current_index]["ammo_in_mag"]) > 0
+		and not is_reloading
+	)
+	if is_instance_valid(sfx) and sfx.has_method("set_weapon_fire_loop"):
+		sfx.call("set_weapon_fire_loop", cur_id, automatic_audio_active)
+
 	if is_instance_valid(_minigun_barrel) and cur_id == "minigun":
 		var target_spin := 34.0 if (firing and weapons[current_index]["ammo_in_mag"] > 0 and not is_reloading) else 0.0
 		_minigun_spin_speed = lerpf(_minigun_spin_speed, target_spin, delta * 6.5)
@@ -405,6 +416,8 @@ func get_minigun_heat() -> float:
 func select_weapon(index: int) -> void:
 	if index < 0 or index >= weapons.size():
 		return
+	if is_instance_valid(sfx) and sfx.has_method("stop_weapon_audio"):
+		sfx.call("stop_weapon_audio")
 	if is_reloading:
 		is_reloading = false
 		reload_state_changed.emit(false)
@@ -572,7 +585,9 @@ func _try_fire() -> void:
 		muzzle_light.light_energy = 4.2
 		_muzzle_flash_timer = 0.045
 
-	if sfx:
+	# LMG/minigun sudah memiliki loop trigger-state; jangan memutar klip kedua
+	# setiap peluru karena itu menyebabkan suara bertumpuk.
+	if sfx and str(w["id"]) not in ["lmg", "minigun"]:
 		sfx.play(w["sfx"], -5.0, 0.09)
 	if world_root and float(w["fire_rate"]) <= 0.12 and randf() < 0.22:
 		VFX.spawn_muzzle_smoke(world_root, muzzle_point.global_position)
