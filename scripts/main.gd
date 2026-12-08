@@ -298,8 +298,8 @@ func _start_next_wave() -> void:
 	for i in range(heli_count):
 		enemies_to_spawn.append(EnemyScript.EnemyType.HELICOPTER)
 
-	if str(env_builder.get("current_map_id")) == "BEACHHEAD" and current_wave >= 2:
-		var landing_craft_count := mini(3, 1 + int(current_wave / 5))
+	if str(env_builder.get("current_map_id")) == "BEACHHEAD":
+		var landing_craft_count := mini(3, 1 + int((current_wave - 1) / 5))
 		for i in range(landing_craft_count):
 			enemies_to_spawn.append(EnemyScript.EnemyType.LANDING_CRAFT)
 
@@ -329,22 +329,26 @@ func _spawn_enemy(e_type: int) -> void:
 
 func _get_enemy_spawn_position(e_type: int) -> Vector3:
 	if str(env_builder.get("current_map_id")) == "BEACHHEAD":
-		var x := randf_range(-82.0, 82.0)
+		var terrain_ref := env_builder.get("terrain") as Node3D
+		var x := randf_range(-78.0, 78.0)
 		match e_type:
 			EnemyScript.EnemyType.LANDING_CRAFT:
-				return Vector3(randf_range(-34.0, 34.0), float(env_builder.get_map_preset().get("water_height", 0.0)), randf_range(112.0, 132.0))
+				return Vector3(randf_range(-65.0, 65.0), float(env_builder.get_map_preset().get("water_height", 0.0)), randf_range(115.0, 145.0))
 			EnemyScript.EnemyType.TANK, EnemyScript.EnemyType.BOSS:
-				var z_inland := randf_range(-70.0, -58.0)
-				return Vector3(x, float((env_builder.get("terrain") as Node3D).call("get_terrain_height", x, z_inland)), z_inland)
+				var tank_x := randf_range(-68.0, 68.0)
+				var tank_z := randf_range(40.0, 48.0)
+				var tank_y := float(terrain_ref.call("get_terrain_height", tank_x, tank_z)) if is_instance_valid(terrain_ref) else 0.0
+				return Vector3(tank_x, tank_y, tank_z)
 			EnemyScript.EnemyType.HELICOPTER, EnemyScript.EnemyType.BOSS_JET:
-				var z_air := randf_range(96.0, 116.0)
-				return Vector3(x, 0.0, z_air)
+				return Vector3(x, 0.0, randf_range(120.0, 165.0))
 			EnemyScript.EnemyType.JEEP:
-				var z_jeep := randf_range(30.0, 48.0)
-				return Vector3(x, float((env_builder.get("terrain") as Node3D).call("get_terrain_height", x, z_jeep)), z_jeep)
+				var jeep_z := randf_range(38.0, 46.0)
+				var jeep_y := float(terrain_ref.call("get_terrain_height", x, jeep_z)) if is_instance_valid(terrain_ref) else 0.0
+				return Vector3(x, jeep_y, jeep_z)
 			_:
-				var z_infantry := randf_range(27.0, 44.0)
-				return Vector3(x, float((env_builder.get("terrain") as Node3D).call("get_terrain_height", x, z_infantry)), z_infantry)
+				var infantry_z := randf_range(38.0, 46.0)
+				var infantry_y := float(terrain_ref.call("get_terrain_height", x, infantry_z)) if is_instance_valid(terrain_ref) else 0.0
+				return Vector3(x, infantry_y, infantry_z)
 	var angle := randf_range(0.0, TAU)
 	var distance := randf_range(76.0, 102.0)
 	return Vector3(cos(angle) * distance, 0.0, sin(angle) * distance)
@@ -511,6 +515,7 @@ func _on_map_selected(map_id: String) -> void:
 	SaveManager.save_data(save_data)
 	env_builder.build_arena(map_id)
 	if is_instance_valid(player):
+		player.sync_ground_height()
 		player.yaw_rad = PI if map_id == "BEACHHEAD" else 0.0
 		player.yaw_pivot.rotation.y = player.yaw_rad
 	GraphicsSettings.apply(str(save_data.get("graphics_quality", "MEDIUM")), env_builder)
