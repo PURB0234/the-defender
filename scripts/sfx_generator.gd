@@ -11,6 +11,23 @@ const EXTERNAL_AUDIO_STEMS: Array[String] = [
 	"cannon", "mortar", "reload_ammo", "missile", "m249_machine_gun", "minigun"
 ]
 
+const ONE_SHOT_VOICES_PER_WEAPON: int = 3
+const MIN_RETRIGGER_MS: int = 45
+const AUTO_RELEASE_TAIL_SEC: float = 0.075
+
+# Batas durasi maksimum tiap suara senjata one-shot (detik) dengan fade-out halus.
+# Mencegah rekaman MP3 panjang (mis. missile.mp3 22.9 dtk, cannon.mp3 5.4 dtk, mortar.mp3 4.8 dtk)
+# memblokir tembakan berikutnya atau terus berbunyi terlalu lama setelah satu tembakan.
+const MAX_ONE_SHOT_DURATION: Dictionary = {
+	"cannon": 1.55,
+	"missile": 1.85,
+	"mortar": 1.45,
+	"shotgun": 1.05,
+	"airstrike": 2.10,
+	"reload": 1.35
+}
+const ONE_SHOT_FADE_SEC: float = 0.24
+
 # Gain staging sengaja konservatif. AudioStreamPlayer tidak pernah didorong di atas 0 dB.
 const SOUND_GAIN_DB: Dictionary = {
 	"lmg": -2.5,
@@ -56,9 +73,14 @@ var _last_variant_idx: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
 var _pool_index: int = 0
 var _motor_player: AudioStreamPlayer
-var _weapon_one_shot_players: Dictionary = {}
+var _weapon_one_shot_pools: Dictionary = {}
+var _weapon_one_shot_cursor: Dictionary = {}
+var _one_shot_envelopes: Array[Dictionary] = []
+var _last_play_time_ms: Dictionary = {}
 var _weapon_loop_players: Dictionary = {}
 var _weapon_loop_streams: Dictionary = {}
+var _loop_release_timers: Dictionary = {}
+var _loop_base_db: Dictionary = {}
 
 
 func _ready() -> void:
@@ -76,16 +98,22 @@ func _ready() -> void:
 	_motor_player.bus = "CombatSFX"
 	add_child(_motor_player)
 
-	# Senjata berat memakai one-shot; klip selesai alami tanpa loop.
+	# Setiap senjata berat/one-shot punya voice pool (round-robin) agar tembakan berikutnya
+	# selalu langsung berbunyi tanpa harus menunggu audio sebelumnya selesai.
 	for sound_id in ["cannon", "missile", "mortar", "shotgun", "airstrike", "reload"]:
-		var one_shot_player := AudioStreamPlayer.new()
-		one_shot_player.volume_db = -8.0
-		one_shot_player.max_polyphony = 1
-		one_shot_player.bus = "CombatSFX"
-		add_child(one_shot_player)
-		_weapon_one_shot_players[sound_id] = one_shot_player
+		var voices: Array[AudioStreamPlayer] = []
+		var voice_count := 1 if sound_id == "reload" else ONE_SHOT_VOICES_PER_WEAPON
+		for _v in range(voice_count):
+			var one_shot_player := AudioStreamPlayer.new()
+			one_shot_player.volume_db = -8.0
+			one_shot_player.max_polyphony = 1
+			one_shot_player.bus = "CombatSFX"
+			add_child(one_shot_player)
+			voices.append(one_shot_player)
+		_weapon_one_shot_pools[sound_id] = voices
+		_weapon_one_shot_cursor[sound_id] = 0
 
-	# LMG dan minigun memakai loop yang statusnya mengikuti trigger.
+	# LMG dan minigun memakai loop yang mengikuti status trigger dengan tail pendek.
 	for sound_id in ["lmg", "minigun"]:
 		var loop_player := AudioStreamPlayer.new()
 		loop_player.volume_db = -8.0
@@ -93,8 +121,46 @@ func _ready() -> void:
 		loop_player.bus = "CombatSFX"
 		add_child(loop_player)
 		_weapon_loop_players[sound_id] = loop_player
+		_loop_release_timers[sound_id] = 0.0
+		_loop_base_db[sound_id] = -9.0
 
 	_build_all_sounds()
+
+
+func _process(delta: float) -> void:
+	# Release fade singkat untuk senjata otomatis (tap singkat tetap terdengar tegas, tidak nge-loop).
+	for sound_id in _loop_release_timers.keys():
+		var remain := float(_loop_release_timers[sound_id])
+		if remain > 0.0:
+			remain -= delta
+			var lp := _weapon_loop_players.get(sound_id) as AudioStreamPlayer
+			if remain <= 0.0:
+				_loop_release_timers[sound_id] = 0.0
+				if is_instance_valid(lp) and lp.playing:
+					lp.stop()
+			else:
+				_loop_release_timers[sound_id] = remain
+				if is_instance_valid(lp) and lp.playing:
+					var fade_ratio := clampf(remain / AUTO_RELEASE_TAIL_SEC, 0.0, 1.0)
+					var base_db := float(_loop_base_db.get(sound_id, -9.0))
+					lp.volume_db = lerpf(-30.0, base_db, fade_ratio)
+
+	# Envelope durasi maksimum untuk voice one-shot agar klip MP3 panjang berhenti rapi.
+	for i in range(_one_shot_envelopes.size() - 1, -1, -1):
+		var env: Dictionary = _one_shot_envelopes[i]
+		var player := env.get("player") as AudioStreamPlayer
+		if not is_instance_valid(player) or not player.playing:
+			_one_shot_envelopes.remove_at(i)
+			continue
+		var remaining := float(env["remaining"]) - delta
+		env["remaining"] = remaining
+		var fade_sec := float(env["fade_sec"])
+		if remaining <= 0.0:
+			player.stop()
+			_one_shot_envelopes.remove_at(i)
+		elif remaining < fade_sec and fade_sec > 0.001:
+			var ratio := clampf(remaining / fade_sec, 0.0, 1.0)
+			player.volume_db = lerpf(-36.0, float(env["base_db"]), ratio)
 
 
 func _ensure_sfx_bus() -> void:
@@ -117,9 +183,24 @@ func _ensure_sfx_bus() -> void:
 		AudioServer.add_bus_effect(bus_index, limiter)
 
 
+func _register_one_shot_envelope(player: AudioStreamPlayer, sound_name: String, base_db: float) -> void:
+	for i in range(_one_shot_envelopes.size() - 1, -1, -1):
+		if _one_shot_envelopes[i].get("player") == player:
+			_one_shot_envelopes.remove_at(i)
+	if not MAX_ONE_SHOT_DURATION.has(sound_name):
+		return
+	var max_dur := float(MAX_ONE_SHOT_DURATION[sound_name])
+	_one_shot_envelopes.append({
+		"player": player,
+		"remaining": max_dur,
+		"fade_sec": minf(ONE_SHOT_FADE_SEC, max_dur * 0.3),
+		"base_db": base_db
+	})
+
+
 # API kompatibel dengan pemanggilan lama dari player/main/enemy.
 func play(sound_name: String, volume_db: float = -6.0, pitch_jitter: float = 0.05) -> void:
-	# Automatic weapons are driven by set_weapon_fire_loop(), never by per-bullet play().
+	# Senjata otomatis dikendalikan oleh set_weapon_fire_loop(), bukan play() per peluru.
 	if _weapon_loop_players.has(sound_name):
 		return
 	if not _variants.has(sound_name):
@@ -127,6 +208,13 @@ func play(sound_name: String, volume_db: float = -6.0, pitch_jitter: float = 0.0
 	var streams: Array = _variants[sound_name]
 	if streams.is_empty():
 		return
+
+	var now_ms := Time.get_ticks_msec()
+	var last_ms := int(_last_play_time_ms.get(sound_name, -9999))
+	if _weapon_one_shot_pools.has(sound_name) and sound_name != "reload":
+		if now_ms - last_ms < MIN_RETRIGGER_MS:
+			return
+	_last_play_time_ms[sound_name] = now_ms
 
 	var variant_index := 0
 	if streams.size() > 1:
@@ -136,64 +224,95 @@ func play(sound_name: String, volume_db: float = -6.0, pitch_jitter: float = 0.0
 			variant_index = (variant_index + randi_range(1, streams.size() - 1)) % streams.size()
 		_last_variant_idx[sound_name] = variant_index
 
-	var player: AudioStreamPlayer
-	if _weapon_one_shot_players.has(sound_name):
-		player = _weapon_one_shot_players[sound_name] as AudioStreamPlayer
-		# Jangan memulai ulang suara yang masih berjalan: ini menghindari
-		# efek seperti looping/ratatat bertumpuk dari satu rekaman panjang.
-		if player.playing:
-			return
+	var player: AudioStreamPlayer = null
+	var is_weapon_one_shot := _weapon_one_shot_pools.has(sound_name)
+	if is_weapon_one_shot:
+		var voices: Array = _weapon_one_shot_pools[sound_name]
+		# Prioritaskan voice yang idle; jika semua aktif, ambil voice tertua (round-robin).
+		for voice in voices:
+			var candidate := voice as AudioStreamPlayer
+			if is_instance_valid(candidate) and not candidate.playing:
+				player = candidate
+				break
+		if player == null:
+			var cursor := int(_weapon_one_shot_cursor.get(sound_name, 0)) % voices.size()
+			player = voices[cursor] as AudioStreamPlayer
+			_weapon_one_shot_cursor[sound_name] = (cursor + 1) % voices.size()
+			if is_instance_valid(player):
+				player.stop()
 	else:
 		player = _pool[_pool_index]
 		_pool_index = (_pool_index + 1) % _pool.size()
 		player.stop()
 
+	if not is_instance_valid(player):
+		return
+
 	player.stream = streams[variant_index] as AudioStream
 
 	var gain_trim := float(SOUND_GAIN_DB.get(sound_name, -4.0))
-	var random_gain := randf_range(-0.65, 0.45)
-	player.volume_db = clampf(volume_db + gain_trim + random_gain, -36.0, 0.0)
+	var random_gain := randf_range(-0.55, 0.40)
+	var final_db := clampf(volume_db + gain_trim + random_gain, -36.0, 0.0)
+	player.volume_db = final_db
 
 	var category_jitter := float(DEFAULT_PITCH_VARIATION.get(sound_name, 0.02))
 	var allowed_jitter := minf(absf(pitch_jitter), category_jitter)
 	player.pitch_scale = randf_range(1.0 - allowed_jitter, 1.0 + allowed_jitter)
-	player.play()
+	player.play(0.0)
+	if is_weapon_one_shot:
+		_register_one_shot_envelope(player, sound_name, final_db)
 
 
-# Mengaktifkan loop hanya selama trigger otomatis benar-benar ditahan.
-# Pemanggilan berulang per physics frame aman: stream tidak di-restart.
-func set_weapon_fire_loop(sound_name: String, active: bool) -> void:
+# Mengaktifkan loop selama trigger otomatis ditahan; pelepasan memakai fade-out singkat
+# agar tap cepat tetap terdengar tegas dan tidak terpotong sebelum transien berbunyi.
+func set_weapon_fire_loop(sound_name: String, active: bool, immediate_stop: bool = false) -> void:
 	if not _weapon_loop_players.has(sound_name):
 		return
 	var player := _weapon_loop_players[sound_name] as AudioStreamPlayer
-	if not active:
-		if player.playing:
-			player.stop()
+	if not is_instance_valid(player):
 		return
-	if player.playing:
+	if not active:
+		if immediate_stop:
+			_loop_release_timers[sound_name] = 0.0
+			if player.playing:
+				player.stop()
+		elif player.playing and float(_loop_release_timers.get(sound_name, 0.0)) <= 0.0:
+			_loop_release_timers[sound_name] = AUTO_RELEASE_TAIL_SEC
+		return
+
+	var was_fading := float(_loop_release_timers.get(sound_name, 0.0)) > 0.0
+	_loop_release_timers[sound_name] = 0.0
+	var gain_trim := float(SOUND_GAIN_DB.get(sound_name, -4.0))
+	var target_db := clampf(-6.0 + gain_trim + randf_range(-0.30, 0.20), -30.0, -3.0)
+	_loop_base_db[sound_name] = target_db
+
+	if player.playing and not was_fading:
+		player.volume_db = target_db
 		return
 	if not _weapon_loop_streams.has(sound_name):
 		return
 
 	player.stream = _weapon_loop_streams[sound_name] as AudioStream
-	var gain_trim := float(SOUND_GAIN_DB.get(sound_name, -4.0))
-	player.volume_db = clampf(-6.0 + gain_trim + randf_range(-0.35, 0.2), -30.0, -3.0)
+	player.volume_db = target_db
 	var jitter := float(DEFAULT_PITCH_VARIATION.get(sound_name, 0.02)) * 0.5
 	player.pitch_scale = randf_range(1.0 - jitter, 1.0 + jitter)
-	player.play()
+	player.play(0.0)
 
 
-# Dipakai saat ganti senjata, pause, menu, atau gameplay dihentikan.
-# Tail one-shot dihentikan pada transisi ini agar tidak tertinggal di senjata baru.
+# Dipakai saat ganti senjata, reload, pause, menu, atau kehilangan fokus window (stop instan).
 func stop_weapon_audio() -> void:
-	for player_variant in _weapon_loop_players.values():
-		var loop_player := player_variant as AudioStreamPlayer
+	_one_shot_envelopes.clear()
+	for sound_id in _weapon_loop_players.keys():
+		_loop_release_timers[sound_id] = 0.0
+		var loop_player := _weapon_loop_players[sound_id] as AudioStreamPlayer
 		if is_instance_valid(loop_player) and loop_player.playing:
 			loop_player.stop()
-	for player_variant in _weapon_one_shot_players.values():
-		var one_shot_player := player_variant as AudioStreamPlayer
-		if is_instance_valid(one_shot_player) and one_shot_player.playing:
-			one_shot_player.stop()
+	for voices_variant in _weapon_one_shot_pools.values():
+		var voices: Array = voices_variant
+		for player_variant in voices:
+			var one_shot_player := player_variant as AudioStreamPlayer
+			if is_instance_valid(one_shot_player) and one_shot_player.playing:
+				one_shot_player.stop()
 	if is_instance_valid(_motor_player) and _motor_player.playing:
 		_motor_player.stop()
 

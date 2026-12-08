@@ -101,7 +101,7 @@ func _setup_scene() -> void:
 	day_night = DayNightScript.new()
 	day_night.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(day_night)
-	day_night.setup(env_builder)
+	day_night.setup(env_builder, str(save_data.get("selected_time", "DAY")))
 	day_night.phase_changed.connect(hud_phase_changed)
 
 	player = PlayerBunkerScript.new()
@@ -132,8 +132,13 @@ func _setup_scene() -> void:
 func _setup_main_menu() -> void:
 	main_menu = MainMenuScript.new()
 	add_child(main_menu)
-	main_menu.setup(str(save_data.get("graphics_quality", "MEDIUM")), str(save_data.get("selected_map", "AIRFIELD")))
+	main_menu.setup(
+		str(save_data.get("graphics_quality", "MEDIUM")),
+		str(save_data.get("selected_map", "AIRFIELD")),
+		str(save_data.get("selected_time", "DAY"))
+	)
 	main_menu.map_selected.connect(_on_map_selected)
+	main_menu.time_selected.connect(_on_time_selected)
 	main_menu.start_requested.connect(_on_start_game_requested)
 	main_menu.graphics_quality_requested.connect(_on_graphics_quality_requested)
 	main_menu.quit_requested.connect(func(): get_tree().quit())
@@ -272,11 +277,12 @@ func _start_next_wave() -> void:
 	current_wave += 1
 	enemies_to_spawn.clear()
 
-	var infantry_count := 6 + current_wave * 3
-	var scout_count := maxi(0, current_wave - 1)
+	# Hanya jumlah musuh yang bertambah progresif tiap wave; damage musuh ke bunker tetap konstan (adil).
+	var infantry_count := 6 + current_wave * 4
+	var scout_count := maxi(0, (current_wave - 1) * 2)
 	var jeep_count := maxi(0, current_wave - 1)
-	var tank_count := maxi(0, (current_wave - 1) / 2)
-	var heli_count := maxi(0, (current_wave - 2) / 2)
+	var tank_count := maxi(0, int(current_wave / 2))
+	var heli_count := maxi(0, int((current_wave - 1) / 2))
 
 	for i in range(infantry_count):
 		enemies_to_spawn.append(EnemyScript.EnemyType.INFANTRY)
@@ -296,9 +302,9 @@ func _start_next_wave() -> void:
 		enemies_to_spawn.append(EnemyScript.EnemyType.BOSS)
 
 	enemies_to_spawn.shuffle()
-	spawn_timer = 0.6
+	spawn_timer = 0.55
 	hud.update_wave(current_wave, enemies_to_spawn.size() + active_enemies)
-	hud.show_banner("WAVE %d DIMULAI!" % current_wave, 2.4)
+	hud.show_banner("WAVE %d DIMULAI! (%d MUSUH)" % [current_wave, enemies_to_spawn.size()], 2.4)
 	sfx.play("wave", -5.0, 0.02)
 
 func _spawn_enemy(e_type: int) -> void:
@@ -312,7 +318,8 @@ func _spawn_enemy(e_type: int) -> void:
 	var ang := randf_range(0.0, TAU)
 	var dist := randf_range(76.0, 102.0)
 	var pos := Vector3(cos(ang) * dist, 0.0, sin(ang) * dist)
-	var mult := 1.0 + float(current_wave - 1) * 0.14
+	# Scaling HP dibatasi ringan; damage musuh tetap flat di semua wave.
+	var mult := minf(1.85, 1.0 + float(current_wave - 1) * 0.08)
 
 	var enemy := EnemyScript.new()
 	world_node.add_child(enemy)
@@ -463,7 +470,15 @@ func _on_map_selected(map_id: String) -> void:
 	SaveManager.save_data(save_data)
 	env_builder.build_arena(map_id)
 	GraphicsSettings.apply(str(save_data.get("graphics_quality", "MEDIUM")), env_builder)
-	day_night.setup(env_builder)
+	day_night.setup(env_builder, str(save_data.get("selected_time", "DAY")))
+
+func _on_time_selected(phase_name: String) -> void:
+	var normalized := DayNightScript.normalize_phase_name(phase_name)
+	save_data["selected_time"] = normalized
+	SaveManager.save_data(save_data)
+	day_night.set_phase_by_name(normalized, false)
+	if is_instance_valid(hud):
+		hud.update_phase(normalized)
 
 func _on_graphics_quality_requested(level: String) -> void:
 	var applied := GraphicsSettings.apply(level, env_builder)

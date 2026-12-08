@@ -23,7 +23,7 @@ var pitch_pivot: Node3D
 var weapon_mount: Node3D
 var muzzle_point: Marker3D
 var muzzle_light: OmniLight3D
-var muzzle_flash: MeshInstance3D
+var muzzle_flash: Node3D
 
 var weapons: Array[Dictionary] = []
 var current_index: int = 0
@@ -141,27 +141,7 @@ func _ready() -> void:
 	muzzle_light.omni_range = 7.5
 	muzzle_point.add_child(muzzle_light)
 
-	muzzle_flash = MeshInstance3D.new()
-	var flash_mesh := BoxMesh.new()
-	flash_mesh.size = Vector3(0.08, 0.08, 0.54)
-	muzzle_flash.mesh = flash_mesh
-	var fmat := StandardMaterial3D.new()
-	fmat.albedo_color = Color(1.0, 0.88, 0.38)
-	fmat.emission_enabled = true
-	fmat.emission = Color(1.0, 0.75, 0.22)
-	fmat.emission_energy_multiplier = 4.2
-	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	muzzle_flash.material_override = fmat
-	muzzle_flash.visible = false
-	muzzle_point.add_child(muzzle_flash)
-	for axis in [Vector3(0.0, 0.0, PI * 0.5), Vector3(PI * 0.5, 0.0, 0.0)]:
-		var flare_spoke := MeshInstance3D.new()
-		var spoke_mesh := BoxMesh.new()
-		spoke_mesh.size = Vector3(0.065, 0.065, 0.48)
-		flare_spoke.mesh = spoke_mesh
-		flare_spoke.rotation = axis
-		flare_spoke.material_override = fmat
-		muzzle_flash.add_child(flare_spoke)
+	muzzle_flash = VFX.build_player_muzzle_flash(muzzle_point)
 
 	if is_instance_valid(world_root):
 		_mortar_targeting = MortarTargetingScript.new() as Node3D
@@ -334,6 +314,8 @@ func _physics_process(delta: float) -> void:
 
 	if _muzzle_flash_timer > 0.0:
 		_muzzle_flash_timer -= delta
+		var flash_ratio := clampf(_muzzle_flash_timer / 0.055, 0.0, 1.0)
+		muzzle_light.light_energy = 4.5 * flash_ratio
 		if _muzzle_flash_timer <= 0.0:
 			muzzle_flash.visible = false
 			muzzle_light.light_energy = 0.0
@@ -348,7 +330,7 @@ func _physics_process(delta: float) -> void:
 
 	if not controls_enabled or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		# Jangan biarkan loop tertinggal ketika gameplay kehilangan mouse capture.
-		_stop_automatic_fire_audio()
+		_stop_automatic_fire_audio(true)
 		if is_instance_valid(sfx) and sfx.has_method("update_minigun_motor"):
 			sfx.call("update_minigun_motor", 0.0)
 		return
@@ -399,13 +381,13 @@ func _physics_process(delta: float) -> void:
 	if firing and _fire_cooldown <= 0.0 and not is_reloading:
 		_try_fire()
 
-func _stop_automatic_fire_audio() -> void:
+func _stop_automatic_fire_audio(immediate: bool = false) -> void:
 	if not is_instance_valid(sfx):
 		return
 	if sfx.has_method("set_weapon_fire_loop"):
-		sfx.call("set_weapon_fire_loop", "lmg", false)
-		sfx.call("set_weapon_fire_loop", "minigun", false)
-	if sfx.has_method("update_minigun_motor"):
+		sfx.call("set_weapon_fire_loop", "lmg", false, immediate)
+		sfx.call("set_weapon_fire_loop", "minigun", false, immediate)
+	if immediate and sfx.has_method("update_minigun_motor"):
 		sfx.call("update_minigun_motor", 0.0)
 
 
@@ -539,7 +521,7 @@ func start_reload() -> void:
 		return
 	if w["reserve_ammo"] == 0:
 		return
-	_stop_automatic_fire_audio()
+	_stop_automatic_fire_audio(true)
 	is_reloading = true
 	_reload_timer = w["reload_time"] * reload_multiplier
 	var reload_tween := create_tween()
@@ -612,6 +594,7 @@ func _try_fire() -> void:
 		elif str(w["id"]) == "minigun":
 			eject_pos = weapon_mount.global_position + camera.global_transform.basis.x * 0.24 - camera.global_transform.basis.y * 0.04
 			eject_direction = (camera.global_transform.basis.x - camera.global_transform.basis.y * 0.28).normalized()
+			shell_pool.eject(eject_pos, eject_direction, false)
 		else:
 			eject_pos = weapon_mount.global_position + camera.global_transform.basis.x * 0.20 + camera.global_transform.basis.y * 0.04
 			shell_pool.eject(eject_pos, eject_direction, false)
@@ -619,10 +602,25 @@ func _try_fire() -> void:
 	ammo_changed.emit(w)
 
 	if w["fire_type"] != WeaponData.FireType.AIRSTRIKE_PDA:
+		var wid := str(w["id"])
+		var fscale := 1.0
+		match wid:
+			"lmg": fscale = randf_range(0.78, 1.05)
+			"minigun": fscale = randf_range(0.92, 1.22)
+			"shotgun": fscale = randf_range(1.25, 1.48)
+			"cannon": fscale = randf_range(1.95, 2.30)
+			"mortar": fscale = randf_range(1.55, 1.85)
+			"missile": fscale = randf_range(1.30, 1.60)
 		muzzle_flash.visible = true
+		muzzle_flash.scale = Vector3.ONE * fscale
 		muzzle_flash.rotation.z = randf_range(0.0, TAU)
-		muzzle_light.light_energy = 4.2
-		_muzzle_flash_timer = 0.045
+		muzzle_light.light_energy = 4.5
+		_muzzle_flash_timer = 0.055 if wid in ["cannon", "mortar", "shotgun"] else 0.042
+		if world_root:
+			var flash_fwd := -camera.global_transform.basis.z
+			if wid == "mortar" and is_instance_valid(_mortar_pivot):
+				flash_fwd = _mortar_pivot.global_transform.basis.y.normalized()
+			VFX.spawn_muzzle_sparks(world_root, muzzle_point.global_position, flash_fwd, wid)
 
 	# LMG/minigun sudah memiliki loop trigger-state; jangan memutar klip kedua
 	# setiap peluru karena itu menyebabkan suara bertumpuk.

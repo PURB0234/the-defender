@@ -4,33 +4,47 @@ signal phase_changed(phase_name: String)
 
 enum Phase { DAY, DUSK, NIGHT }
 
-var cycle_duration: float = 240.0
-var elapsed: float = 0.0
+const PHASE_NAMES := ["DAY", "DUSK", "NIGHT"]
+const PHASE_DISPLAY_NAMES: Array[String] = [
+	"SIANG CERAH (Day)",
+	"SENJA / DUSK (Dusk)",
+	"MALAM HARI (Night)"
+]
+
+# Auto-cycle dimatikan: cuaca/waktu tetap sesuai pilihan pemain di Main Menu (default: Siang Cerah).
+var auto_cycle: bool = false
 var current_phase: int = Phase.DAY
 var sun: DirectionalLight3D
 var world_environment: WorldEnvironment
 var environment_root: Node
 
-const PHASE_NAMES := ["DAY", "DUSK", "NIGHT"]
 
-func setup(environment_root_node: Node) -> void:
+static func normalize_phase_name(raw_name: String) -> String:
+	var key := raw_name.strip_edges().to_upper()
+	if PHASE_NAMES.has(key):
+		return key
+	return "DAY"
+
+
+func setup(environment_root_node: Node, initial_phase_name: String = "DAY") -> void:
 	environment_root = environment_root_node
 	sun = environment_root.get_node_or_null("Sun") as DirectionalLight3D
 	world_environment = environment_root.get_node_or_null("WorldEnvironment") as WorldEnvironment
-	_apply_phase()
+	set_phase_by_name(initial_phase_name, false)
 
-func _process(delta: float) -> void:
-	elapsed = fmod(elapsed + delta, cycle_duration)
-	var progress := elapsed / cycle_duration
-	var next_phase := Phase.DAY
-	if progress >= 0.66:
-		next_phase = Phase.NIGHT
-	elif progress >= 0.33:
-		next_phase = Phase.DUSK
-	if next_phase != current_phase:
-		current_phase = next_phase
-		_apply_phase()
+
+func set_phase_by_name(phase_name: String, emit_banner: bool = false) -> void:
+	var normalized := normalize_phase_name(phase_name)
+	var idx := PHASE_NAMES.find(normalized)
+	current_phase = idx if idx >= 0 else Phase.DAY
+	_apply_phase()
+	if emit_banner:
 		phase_changed.emit(PHASE_NAMES[current_phase])
+
+
+func get_phase_name() -> String:
+	return PHASE_NAMES[current_phase]
+
 
 func _apply_phase() -> void:
 	if environment_root == null:

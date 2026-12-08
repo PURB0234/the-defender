@@ -4,6 +4,9 @@ extends Node3D
 const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
 static var _scorch_nodes: Array[WeakRef] = []
 static var _scorch_texture: Texture2D
+static var _muzzle_star_tex: Texture2D
+static var _muzzle_plume_tex: Texture2D
+static var _soft_glow_tex: Texture2D
 
 static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> void:
 	var root := Node3D.new()
@@ -106,28 +109,220 @@ static func spawn_impact(parent: Node, pos: Vector3, normal: Vector3, armored: b
 		root.add_child(spark_light)
 	_free_after(root, 0.9)
 
+static func get_muzzle_star_texture() -> Texture2D:
+	if _muzzle_star_tex != null:
+		return _muzzle_star_tex
+	var size := 128
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var half := float(size - 1) * 0.5
+	for y in range(size):
+		for x in range(size):
+			var dx := (float(x) - half) / half
+			var dy := (float(y) - half) / half
+			var r := sqrt(dx * dx + dy * dy)
+			if r >= 1.0:
+				img.set_pixel(x, y, Color(0.0, 0.0, 0.0, 0.0))
+				continue
+			var ang := atan2(dy, dx)
+			var rays := 0.56 + 0.24 * pow(maxf(0.0, cos(ang * 5.0 + 0.4)), 2.0) + 0.16 * pow(maxf(0.0, cos(ang * 7.0 - 1.1)), 3.0) + 0.10 * sin(ang * 11.0 + 0.7)
+			var norm_r := r / maxf(0.22, rays)
+			var flame := exp(-norm_r * norm_r * 4.4)
+			var core := exp(-r * r * 14.5)
+			var edge_fade := clampf((1.0 - r) * 3.2, 0.0, 1.0)
+			var intensity := clampf((flame * 0.85 + core * 0.95) * edge_fade, 0.0, 1.0)
+			var col_g := clampf(0.42 + core * 0.56 + flame * 0.25, 0.0, 1.0)
+			var col_b := clampf(0.06 + core * 0.72, 0.0, 1.0)
+			img.set_pixel(x, y, Color(1.0, col_g, col_b, intensity))
+	_muzzle_star_tex = ImageTexture.create_from_image(img)
+	return _muzzle_star_tex
+
+static func get_muzzle_plume_texture() -> Texture2D:
+	if _muzzle_plume_tex != null:
+		return _muzzle_plume_tex
+	var w := 128
+	var h := 128
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in range(h):
+		var v := float(y) / float(h - 1)
+		for x in range(w):
+			var u := (float(x) / float(w - 1)) * 2.0 - 1.0
+			var width_profile := sin(pow(clampf(v, 0.0, 1.0), 0.55) * PI) * (1.0 - v * 0.35)
+			var flicker := 1.0 + 0.14 * sin(v * 18.0) + 0.08 * cos(v * 29.0)
+			var half_w := maxf(0.04, width_profile * 0.72 * flicker)
+			var lateral := absf(u) / half_w
+			var radial_soft := exp(-lateral * lateral * 3.0)
+			var axial_soft := clampf(v * 6.5, 0.0, 1.0) * pow(maxf(0.0, 1.0 - v), 1.35)
+			var core := exp(-lateral * lateral * 8.0) * exp(-v * 3.8)
+			var alpha := clampf((radial_soft * axial_soft * 1.35 + core * 0.65), 0.0, 1.0)
+			var col_g := clampf(0.38 + core * 0.58 + (1.0 - v) * 0.28, 0.0, 1.0)
+			var col_b := clampf(0.04 + core * 0.75, 0.0, 1.0)
+			img.set_pixel(x, y, Color(1.0, col_g, col_b, alpha))
+	_muzzle_plume_tex = ImageTexture.create_from_image(img)
+	return _muzzle_plume_tex
+
+static func get_soft_glow_texture() -> Texture2D:
+	if _soft_glow_tex != null:
+		return _soft_glow_tex
+	var size := 64
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var half := float(size - 1) * 0.5
+	for y in range(size):
+		for x in range(size):
+			var dx := (float(x) - half) / half
+			var dy := (float(y) - half) / half
+			var r := sqrt(dx * dx + dy * dy)
+			var a := clampf(exp(-r * r * 5.2) * maxf(0.0, 1.0 - r), 0.0, 1.0)
+			img.set_pixel(x, y, Color(1.0, 0.92, 0.72, a))
+	_soft_glow_tex = ImageTexture.create_from_image(img)
+	return _soft_glow_tex
+
+static func _make_additive_flash_mat(tex: Texture2D, tint: Color, billboard: bool = false) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	mat.albedo_texture = tex
+	mat.albedo_color = tint
+	if billboard:
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		mat.billboard_keep_scale = true
+	return mat
+
+static func build_player_muzzle_flash(parent: Node3D) -> Node3D:
+	var rig := Node3D.new()
+	rig.name = "MuzzleFlashRig"
+	rig.visible = false
+	parent.add_child(rig)
+
+	var star_mat := _make_additive_flash_mat(get_muzzle_star_texture(), Color(1.0, 0.92, 0.70, 0.96), false)
+	var plume_mat := _make_additive_flash_mat(get_muzzle_plume_texture(), Color(1.0, 0.80, 0.42, 0.92), false)
+	var glow_mat := _make_additive_flash_mat(get_soft_glow_texture(), Color(1.0, 0.86, 0.52, 0.88), true)
+
+	var front_quad := MeshInstance3D.new()
+	var fq_mesh := QuadMesh.new()
+	fq_mesh.size = Vector2(0.42, 0.42)
+	front_quad.mesh = fq_mesh
+	front_quad.position = Vector3(0.0, 0.0, -0.05)
+	front_quad.material_override = star_mat
+	rig.add_child(front_quad)
+
+	for i in range(3):
+		var plume := MeshInstance3D.new()
+		var pq := QuadMesh.new()
+		pq.size = Vector2(0.32, 0.56)
+		plume.mesh = pq
+		plume.position = Vector3(0.0, 0.0, -0.26)
+		plume.rotation = Vector3(-PI * 0.5, 0.0, float(i) * (PI / 3.0))
+		plume.material_override = plume_mat
+		rig.add_child(plume)
+
+	var core_glow := MeshInstance3D.new()
+	var cg := QuadMesh.new()
+	cg.size = Vector2(0.30, 0.30)
+	core_glow.mesh = cg
+	core_glow.position = Vector3(0.0, 0.0, -0.04)
+	core_glow.material_override = glow_mat
+	rig.add_child(core_glow)
+
+	return rig
+
+static func spawn_muzzle_sparks(parent: Node, pos: Vector3, forward_dir: Vector3, weapon_id: String = "lmg") -> void:
+	if parent == null or not (parent is Node3D):
+		return
+	var root := Node3D.new()
+	parent.add_child(root)
+	root.global_position = pos
+
+	var spark_count := 8
+	var speed_max := 9.0
+	var spread_deg := 26.0
+	var spark_scale := 0.055
+	var spark_color := Color(1.0, 0.82, 0.35, 1.0)
+	match weapon_id:
+		"minigun":
+			spark_count = 6
+			speed_max = 10.5
+			spread_deg = 22.0
+			spark_scale = 0.048
+		"shotgun":
+			spark_count = 14
+			speed_max = 11.5
+			spread_deg = 42.0
+			spark_scale = 0.068
+			spark_color = Color(1.0, 0.68, 0.24, 1.0)
+		"cannon":
+			spark_count = 18
+			speed_max = 15.0
+			spread_deg = 48.0
+			spark_scale = 0.11
+			spark_color = Color(1.0, 0.62, 0.18, 1.0)
+		"mortar":
+			spark_count = 16
+			speed_max = 12.0
+			spread_deg = 52.0
+			spark_scale = 0.095
+		"missile":
+			spark_count = 14
+			speed_max = 8.5
+			spread_deg = 36.0
+			spark_scale = 0.085
+			spark_color = Color(1.0, 0.72, 0.28, 1.0)
+
+	var particles := GPUParticles3D.new()
+	particles.amount = GraphicsSettings.scale_particle_count(spark_count)
+	particles.lifetime = 0.18
+	particles.one_shot = true
+	particles.explosiveness = 0.96
+	particles.emitting = true
+
+	var proc := ParticleProcessMaterial.new()
+	var dir := forward_dir.normalized() if forward_dir.length_squared() > 0.001 else Vector3.FORWARD
+	proc.direction = dir
+	proc.spread = spread_deg
+	proc.initial_velocity_min = speed_max * 0.42
+	proc.initial_velocity_max = speed_max
+	proc.gravity = Vector3(0.0, -6.5, 0.0)
+	proc.scale_min = spark_scale * 0.6
+	proc.scale_max = spark_scale * 1.35
+	proc.color = spark_color
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1.0, 0.96, 0.78, 1.0))
+	grad.set_color(1, Color(1.0, 0.35, 0.05, 0.0))
+	var grad_tex := GradientTexture1D.new()
+	grad_tex.gradient = grad
+	proc.color_ramp = grad_tex
+	particles.process_material = proc
+
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.0, 1.0)
+	quad.material = _make_additive_flash_mat(get_soft_glow_texture(), Color.WHITE, true)
+	particles.draw_pass_1 = quad
+	root.add_child(particles)
+	_free_after(root, 0.32)
+
 static func spawn_enemy_muzzle(parent: Node, pos: Vector3, tint: Color) -> void:
 	var flash := MeshInstance3D.new()
-	var star := BoxMesh.new()
-	star.size = Vector3(0.22, 0.22, 0.48)
-	flash.mesh = star
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color = tint
-	material.emission_enabled = true
-	material.emission = tint
-	material.emission_energy_multiplier = 5.0
+	var q := QuadMesh.new()
+	q.size = Vector2(0.85, 0.85)
+	flash.mesh = q
+	var material := _make_additive_flash_mat(get_muzzle_star_texture(), Color(tint.r, tint.g, tint.b, 0.95), true)
 	flash.material_override = material
 	parent.add_child(flash)
 	flash.global_position = pos
-	flash.rotation = Vector3(randf(), randf(), randf())
 	var light := OmniLight3D.new()
 	light.light_color = tint
 	light.light_energy = 2.0
 	light.omni_range = 4.0
 	light.shadow_enabled = false
 	flash.add_child(light)
-	_free_after(flash, 0.085)
+	var tw := flash.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(flash, "scale", Vector3.ONE * 1.45, 0.08)
+	tw.tween_property(material, "albedo_color:a", 0.0, 0.085)
+	tw.tween_property(light, "light_energy", 0.0, 0.085)
+	_free_after(flash, 0.11)
 
 static func spawn_burning_wreck(parent: Node, pos: Vector3) -> void:
 	var root := Node3D.new()

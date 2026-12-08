@@ -10,6 +10,7 @@ const DEFAULT_DATA := {
 	"mouse_sensitivity": 0.0024,
 	"graphics_quality": "MEDIUM",
 	"selected_map": "AIRFIELD",
+	"selected_time": "DAY",
 	"upgrades": {
 		"bunker_armor": 0,
 		"weapon_damage": 0,
