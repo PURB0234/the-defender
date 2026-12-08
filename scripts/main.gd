@@ -192,8 +192,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			if not is_paused:
 				_toggle_weapon_menu()
 
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if not is_paused and not is_weapon_menu_open and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventMouseButton and event.pressed:
+		if (
+			event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]
+			and not is_paused
+			and not is_weapon_menu_open
+			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED
+		):
+			# Re-capture the cursor on either gameplay click so RMB scope/CLU
+			# can still receive mouse motion and a second RMB can close it.
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _process(delta: float) -> void:
