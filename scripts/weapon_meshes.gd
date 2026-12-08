@@ -523,6 +523,17 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 				sight_node.rotation_degrees.x = 90.0
 				sight_node.material_override = brass_mat
 				parent.add_child(sight_node)
+				var sight_inner := TorusMesh.new()
+				sight_inner.inner_radius = 0.003
+				sight_inner.outer_radius = 0.046
+				sight_inner.rings = 6
+				sight_inner.ring_segments = 28
+				var sight_inner_node := MeshInstance3D.new()
+				sight_inner_node.mesh = sight_inner
+				sight_inner_node.position = Vector3(sight_x, 0.145, -0.79)
+				sight_inner_node.rotation_degrees.x = 90.0
+				sight_inner_node.material_override = brass_mat
+				parent.add_child(sight_inner_node)
 				for spoke in range(8):
 					var spoke_node := MeshInstance3D.new()
 					var spoke_mesh := BoxMesh.new()
