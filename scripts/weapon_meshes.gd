@@ -452,7 +452,6 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 			var bore_mat := MP.make_solid(Color(0.012, 0.015, 0.016), 0.96, 0.06)
 			var brass_mat := MP.make_solid(Color(0.76, 0.57, 0.25), 0.72, 0.34)
 			var copper_mat := MP.make_solid(Color(0.48, 0.25, 0.14), 0.78, 0.30)
-			var ammo_box_mat := MP.make_ammo_box()
 
 			# Low armored trunnion cradle with angled armor plates.
 			MP.add_prism(parent, 0.34, 0.32, 0.29, 0.28, 0.20, Vector3(0.0, -0.105, 0.10), olive_armor, Vector3(-5.0, 0.0, 0.0))
