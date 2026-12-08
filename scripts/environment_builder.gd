@@ -411,13 +411,14 @@ func _build_naval_invasion_fleet() -> void:
 	deck_mat.albedo_color = Color(0.40, 0.46, 0.48)
 	deck_mat.metallic = 0.48
 	deck_mat.roughness = 0.76
+	var detail_mat := _make_mat(Color(0.30, 0.35, 0.37), 0.72)
 	var dark_mat := _make_mat(Color(0.20, 0.25, 0.27), 0.72)
 
-	_create_naval_ship("Battleship", Vector3(-68.0, 0.0, 178.0), 62.0, 15.0, "battleship", hull_mat, deck_mat, dark_mat)
-	_create_naval_ship("AircraftCarrier", Vector3(12.0, 0.0, 235.0), 72.0, 18.0, "carrier", hull_mat, deck_mat, dark_mat)
-	_create_naval_ship("Destroyer_Left", Vector3(-125.0, 0.0, 215.0), 36.0, 8.5, "destroyer", hull_mat, deck_mat, dark_mat)
-	_create_naval_ship("Destroyer_Right", Vector3(78.0, 0.0, 195.0), 36.0, 8.5, "destroyer", hull_mat, deck_mat, dark_mat)
-	_create_naval_ship("Cruiser_FarRight", Vector3(135.0, 0.0, 225.0), 40.0, 9.5, "destroyer", hull_mat, deck_mat, dark_mat)
+	_create_naval_ship("Battleship", Vector3(-68.0, 0.0, 178.0), 62.0, 15.0, "battleship", hull_mat, deck_mat, detail_mat, dark_mat)
+	_create_naval_ship("AircraftCarrier", Vector3(12.0, 0.0, 235.0), 72.0, 18.0, "carrier", hull_mat, deck_mat, detail_mat, dark_mat)
+	_create_naval_ship("Destroyer_Left", Vector3(-125.0, 0.0, 215.0), 36.0, 8.5, "destroyer", hull_mat, deck_mat, detail_mat, dark_mat)
+	_create_naval_ship("Destroyer_Right", Vector3(78.0, 0.0, 195.0), 36.0, 8.5, "destroyer", hull_mat, deck_mat, detail_mat, dark_mat)
+	_create_naval_ship("Cruiser_FarRight", Vector3(135.0, 0.0, 225.0), 40.0, 9.5, "destroyer", hull_mat, deck_mat, detail_mat, dark_mat)
 
 func _create_naval_ship(ship_name: String, world_pos: Vector3, length: float, beam: float, role: String, hull_mat: Material, deck_mat: Material, detail_mat: Material, dark_mat: Material) -> void:
 	var pivot := Node3D.new()
