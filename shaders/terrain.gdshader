@@ -74,7 +74,7 @@ void fragment() {
 	float slope = 1.0 - clamp(world_norm.y, 0.0, 1.0);
 	float hill_dist = has_ocean > 0.5 ? 0.0 : smoothstep(92.0, 126.0, dist);
 	float hill_height = smoothstep(1.2, 11.0, world_pos.y);
-	float scree = smoothstep(0.14, 0.34, slope) * (1.0 - smoothstep(0.30, 0.46, slope));
+	float scree = has_ocean > 0.5 ? 0.0 : smoothstep(0.14, 0.34, slope) * (1.0 - smoothstep(0.30, 0.46, slope));
 	float inland_rock = smoothstep(0.32, 0.55, slope) * smoothstep(4.2, 7.5, world_pos.y);
 	float rock_blend = has_ocean > 0.5
 		? clamp(inland_rock, 0.0, 1.0)
