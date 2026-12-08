@@ -72,10 +72,13 @@ void fragment() {
 	float bunker_wear = 1.0 - smoothstep(3.5, 19.0, dist);
 	field_col = mix(field_col, mix(sec_col, dark_col, 0.42), bunker_wear * 0.55);
 	float slope = 1.0 - clamp(world_norm.y, 0.0, 1.0);
-	float hill_dist = smoothstep(92.0, 126.0, dist);
+	float hill_dist = has_ocean > 0.5 ? 0.0 : smoothstep(92.0, 126.0, dist);
 	float hill_height = smoothstep(1.2, 11.0, world_pos.y);
 	float scree = smoothstep(0.14, 0.34, slope) * (1.0 - smoothstep(0.30, 0.46, slope));
-	float rock_blend = clamp(max(hill_dist * 0.92, smoothstep(0.34, 0.52, slope) * hill_height), 0.0, 1.0);
+	float inland_rock = smoothstep(0.32, 0.55, slope) * smoothstep(4.2, 7.5, world_pos.y);
+	float rock_blend = has_ocean > 0.5
+		? clamp(inland_rock, 0.0, 1.0)
+		: clamp(max(hill_dist * 0.92, smoothstep(0.34, 0.52, slope) * hill_height), 0.0, 1.0);
 	vec3 rock_col = triplanar_color(tex_mountain, world_pos, normalize(world_norm), rock_tile * 1.15);
 	field_col = mix(field_col, mix(sec_col, rock_col, 0.24), scree * 0.76);
 	rock_col *= mix(1.04, 0.66, smoothstep(0.12, 0.55, slope)) * mix(0.78, 1.05, smoothstep(0.0, 48.0, world_pos.y));
@@ -116,13 +119,15 @@ void fragment() {
 	NORMAL_MAP_DEPTH = mix(0.85, 1.35, rock_blend);
 
 	if (has_ocean > 0.5) {
-		float wet_mask = 1.0 - smoothstep(water_level - 0.25, water_level + 0.85, world_pos.y);
+		float wet_mask = 1.0 - smoothstep(water_level - 0.3, water_level + 0.75, world_pos.y);
 		col *= mix(1.0, 0.58, wet_mask);
-		float foam_line = 1.0 - smoothstep(0.035, 0.28, abs(world_pos.y - water_level));
-		float foam_noise = sin(xz.x * 0.17 + TIME * 1.4) * sin(xz.x * 0.047 - TIME * 0.7);
-		col = mix(col, vec3(0.84, 0.91, 0.89), foam_line * (0.25 + 0.18 * foam_noise));
-		ROUGHNESS = mix(0.92, 0.22, wet_mask);
-		SPECULAR = mix(0.12, 0.65, wet_mask);
+		float shoreline_z = 42.0 + sin(xz.x * 0.018) * 5.5 + cos(xz.x * 0.043) * 2.2;
+		float foam_shift = sin(TIME * 1.6 + xz.x * 0.08) * 0.42;
+		float foam_line = 1.0 - smoothstep(0.18, 1.15, abs(xz.y - shoreline_z - foam_shift));
+		float foam_noise = 0.5 + 0.5 * sin(TIME * 1.6 + xz.x * 0.08);
+		col = mix(col, vec3(0.91, 0.96, 0.96), foam_line * (0.62 + 0.22 * foam_noise));
+		ROUGHNESS = mix(0.92, 0.24, wet_mask);
+		SPECULAR = mix(0.12, 0.62, wet_mask);
 	} else {
 		ROUGHNESS = mix(0.92, 0.78, rock_blend);
 		SPECULAR = mix(0.12, 0.28, rock_blend);
