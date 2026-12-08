@@ -8,6 +8,7 @@ uniform sampler2D tex_mountain : source_color, filter_linear_mipmap, repeat_enab
 uniform sampler2D tex_asphalt : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_splat : filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_normal : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_beach_normal : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_cliff_normal : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_detail_normal : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_macro_ao : filter_linear_mipmap, repeat_enable;
@@ -115,11 +116,14 @@ void fragment() {
 	vec3 detail_b = texture(tex_detail_normal, vec2(xz.x * 0.11 - xz.y * 0.07, xz.x * 0.07 + xz.y * 0.11)).rgb * 2.0 - 1.0;
 	vec3 ground_n = normalize(mix(texture(tex_normal, xz * 0.18).rgb * 2.0 - 1.0, mix(detail_a, detail_b, 0.45), 0.72));
 	vec3 cliff_n = triplanar_normal(tex_cliff_normal, world_pos, normalize(world_norm), rock_tile * 1.5);
-	NORMAL_MAP = mix(ground_n, cliff_n, clamp(rock_blend + scree * 0.35, 0.0, 1.0));
+	float beach_wet_mask = has_ocean > 0.5 ? 1.0 - smoothstep(water_level - 0.3, water_level + 0.75, world_pos.y) : 0.0;
+	vec3 beach_n = texture(tex_beach_normal, xz * 0.16).rgb * 2.0 - 1.0;
+	vec3 ground_mix_n = normalize(mix(ground_n, beach_n, beach_wet_mask * 0.72));
+	NORMAL_MAP = mix(ground_mix_n, cliff_n, clamp(rock_blend + scree * 0.35, 0.0, 1.0));
 	NORMAL_MAP_DEPTH = mix(0.85, 1.35, rock_blend);
 
 	if (has_ocean > 0.5) {
-		float wet_mask = 1.0 - smoothstep(water_level - 0.3, water_level + 0.75, world_pos.y);
+		float wet_mask = beach_wet_mask;
 		col *= mix(1.0, 0.58, wet_mask);
 		float shoreline_z = 42.0 + sin(xz.x * 0.018) * 5.5 + cos(xz.x * 0.043) * 2.2;
 		float foam_shift = sin(TIME * 1.6 + xz.x * 0.08) * 0.42;
