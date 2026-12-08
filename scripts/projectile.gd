@@ -5,13 +5,15 @@ extends Node3D
 const VFX = preload("res://scripts/vfx.gd")
 const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
 
-signal exploded(pos: Vector3, radius: float, damage: float, armor_pen: float)
+signal exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool)
 
 var velocity: Vector3 = Vector3.ZERO
 var gravity_scale: float = 0.0
 var damage: float = 100.0
 var splash_radius: float = 8.0
 var armor_pen: float = 1.0
+var is_flak_shell: bool = false
+var airburst_radius: float = 4.5
 var homing_target: Node3D = null
 var homing_turn_rate: float = 6.5
 var speed: float = 60.0
@@ -32,7 +34,9 @@ func setup(
 	p_armor_pen: float,
 	p_gravity: float = 0.0,
 	p_homing_target: Node3D = null,
-	p_color: Color = Color(1.0, 0.65, 0.15)
+	p_color: Color = Color(1.0, 0.65, 0.15),
+	p_is_flak: bool = false,
+	p_airburst_radius: float = 4.5
 ) -> void:
 	global_position = start_pos
 	speed = p_speed
@@ -40,6 +44,8 @@ func setup(
 	damage = p_damage
 	splash_radius = p_splash
 	armor_pen = p_armor_pen
+	is_flak_shell = p_is_flak
+	airburst_radius = maxf(0.1, p_airburst_radius)
 	gravity_scale = p_gravity
 	homing_target = p_homing_target if is_instance_valid(p_homing_target) else null
 	_build_visual(p_color)
@@ -197,13 +203,26 @@ func _physics_process(delta: float) -> void:
 
 	var next_pos := global_position + velocity * delta
 
+	# Proximity fuze checks the swept segment, not just the current frame point.
+	if is_flak_shell:
+		var segment := next_pos - global_position
+		var segment_len_sq := maxf(segment.length_squared(), 0.0001)
+		for enemy in get_tree().get_nodes_in_group("enemies"):
+			if not is_instance_valid(enemy) or not _is_air_enemy(enemy):
+				continue
+			var t := clampf((enemy.global_position - global_position).dot(segment) / segment_len_sq, 0.0, 1.0)
+			var closest := global_position + segment * t
+			if enemy.global_position.distance_squared_to(closest) <= airburst_radius * airburst_radius:
+				_detonate(closest, true)
+				return
+
 	# Cek tabrakan sepanjang lintasan frame ini (Layer 1 = World, Layer 2 = Enemies)
 	var query := PhysicsRayQueryParameters3D.create(global_position, next_pos, 3)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
 		var hit_collider = hit.get("collider")
 		VFX.spawn_impact(get_parent(), hit.position, hit.get("normal", Vector3.UP), hit_collider != null and hit_collider.is_in_group("enemies"))
-		_detonate(hit.position)
+		_detonate(hit.position, is_flak_shell and _is_air_enemy(hit_collider))
 		return
 
 	if next_pos.y <= 0.05:
@@ -218,12 +237,21 @@ func _physics_process(delta: float) -> void:
 
 	_smoke_timer -= delta
 
-func _detonate(pos: Vector3) -> void:
+
+func _is_air_enemy(enemy: Object) -> bool:
+	if enemy == null or not is_instance_valid(enemy):
+		return false
+	if not enemy.is_in_group("enemies"):
+		return false
+	var enemy_type_value: Variant = enemy.get("enemy_type")
+	return int(enemy_type_value) == 3 or int(enemy_type_value) == 6
+
+func _detonate(pos: Vector3, airburst: bool = false) -> void:
 	if _exploded:
 		return
 	_exploded = true
 	var effect_parent := get_parent()
 	if is_instance_valid(effect_parent):
 		VFX.spawn_explosion(effect_parent, pos, splash_radius)
-	exploded.emit(pos, splash_radius, damage, armor_pen)
+	exploded.emit(pos, splash_radius, damage, armor_pen, airburst)
 	queue_free()
