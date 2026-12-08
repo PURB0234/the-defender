@@ -863,7 +863,7 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 			muzzle_point.position = weapon_mount.to_local(external_muzzle.global_position)
 		return
 
-	var parts := WeaponMeshes.build_weapon(weapon_mount, str(w["id"]))
+	var parts: Dictionary = WeaponMeshes.build_weapon(weapon_mount, str(w["id"]))
 	_base_mount_pos = parts.get("viewmodel_offset", _base_mount_pos)
 	weapon_mount.position = _base_mount_pos
 	muzzle_point.position = parts.get("muzzle_pos", Vector3(0.0, 0.04, -1.15))
