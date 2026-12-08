@@ -440,6 +440,114 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 			parts["mortar_muzzle_marker"] = muzzle_marker
 			parts["muzzle_pos"] = Vector3(0.0, 0.65, -0.50)
 
+		"dual_autocannon":
+			parts["viewmodel_offset"] = Vector3(0.0, -0.46, -0.80)
+			var autocannon_barrel_mat := StandardMaterial3D.new()
+			autocannon_barrel_mat.albedo_texture = MP.load_tex("res://assets/textures/weapons/cannon_barrel_worn.png")
+			autocannon_barrel_mat.normal_enabled = true
+			autocannon_barrel_mat.normal_texture = MP.load_tex("res://assets/textures/weapons/gunmetal_normal.png")
+			autocannon_barrel_mat.normal_scale = 0.62
+			autocannon_barrel_mat.albedo_color = Color(0.82, 0.85, 0.82)
+			autocannon_barrel_mat.metallic = 0.82
+			autocannon_barrel_mat.roughness = 0.34
+			var receiver_mat := StandardMaterial3D.new()
+			receiver_mat.albedo_texture = MP.load_tex("res://assets/textures/weapons/receiver_detail.png")
+			receiver_mat.normal_enabled = true
+			receiver_mat.normal_texture = MP.load_tex("res://assets/textures/weapons/gunmetal_normal.png")
+			receiver_mat.metallic = 0.76
+			receiver_mat.roughness = 0.42
+			var armor_mat := StandardMaterial3D.new()
+			armor_mat.albedo_texture = MP.load_tex("res://assets/textures/weapons/cannon_armor_shield.png")
+			armor_mat.normal_enabled = true
+			armor_mat.normal_texture = MP.load_tex("res://assets/textures/weapons/gunmetal_normal.png")
+			armor_mat.metallic = 0.48
+			armor_mat.roughness = 0.58
+			var brass_mat := StandardMaterial3D.new()
+			brass_mat.albedo_texture = MP.load_tex("res://assets/textures/weapons/cannon_hydraulic_brass.png")
+			brass_mat.metallic = 0.72
+			brass_mat.roughness = 0.36
+			var bore_mat := MP.make_solid(Color(0.018, 0.022, 0.021), 0.92, 0.12)
+
+			# Low-profile central receiver and twin breech housings.
+			MP.add_cyl(parent, 0.19, 0.23, 0.32, Vector3(0.0, -0.205, 0.06), receiver_mat, Vector3(90.0, 0.0, 0.0), 28)
+			MP.add_prism(parent, 0.39, 0.19, 0.34, 0.17, 0.30, Vector3(0.0, -0.20, 0.02), receiver_mat)
+			for side in [-1.0, 1.0]:
+				var bx := side * 0.175
+				MP.add_cyl(parent, 0.105, 0.125, 0.34, Vector3(bx, -0.10, -0.18), armor_mat, Vector3(90.0, 0.0, 0.0), 28)
+				MP.add_cyl(parent, 0.082, 0.095, 0.92, Vector3(bx, -0.025, -0.76), autocannon_barrel_mat, Vector3(90.0, 0.0, 0.0), 28)
+				# Tapered cooling jacket, machined ribs and muzzle collar.
+				var jacket := CylinderMesh.new()
+				jacket.top_radius = 0.073
+				jacket.bottom_radius = 0.105
+				jacket.height = 0.62
+				jacket.radial_segments = 28
+				var jacket_node := MeshInstance3D.new()
+				jacket_node.mesh = jacket
+				jacket_node.position = Vector3(bx, -0.025, -0.67)
+				jacket_node.rotation_degrees.x = 90.0
+				jacket_node.material_override = armor_mat
+				parent.add_child(jacket_node)
+				for rib in range(7):
+					var rz := -0.40 - float(rib) * 0.078
+					MP.add_cyl(parent, 0.108, 0.108, 0.018, Vector3(bx, -0.025, rz), brass_mat if rib == 0 else receiver_mat, Vector3(90.0, 0.0, 0.0), 28)
+				MP.add_cyl(parent, 0.112, 0.112, 0.045, Vector3(bx, -0.025, -1.17), receiver_mat, Vector3(90.0, 0.0, 0.0), 28)
+				MP.add_cyl(parent, 0.061, 0.061, 0.022, Vector3(bx, -0.025, -1.202), bore_mat, Vector3(90.0, 0.0, 0.0), 28)
+				# Bofors-style tapered flash cone, aligned to the bore.
+				var flash_cone := CylinderMesh.new()
+				flash_cone.top_radius = 0.105
+				flash_cone.bottom_radius = 0.067
+				flash_cone.height = 0.14
+				flash_cone.radial_segments = 28
+				var flash_node := MeshInstance3D.new()
+				flash_node.mesh = flash_cone
+				flash_node.position = Vector3(bx, -0.025, -1.255)
+				flash_node.rotation_degrees.x = 90.0
+				flash_node.material_override = brass_mat
+				parent.add_child(flash_node)
+				MP.add_cyl(parent, 0.055, 0.055, 0.018, Vector3(bx, -0.025, -1.33), bore_mat, Vector3(90.0, 0.0, 0.0), 28)
+				# Recoil guide and hydraulic return cylinder under each breech.
+				MP.add_cyl(parent, 0.026, 0.026, 0.42, Vector3(bx, -0.245, -0.36), brass_mat, Vector3(90.0, 0.0, 0.0), 16)
+				MP.add_cyl(parent, 0.038, 0.038, 0.10, Vector3(bx, -0.245, -0.17), receiver_mat, Vector3(90.0, 0.0, 0.0), 20)
+
+			# Twin spider-web AA ring sights sit outboard, leaving the center reticle clear.
+			for side in [-1.0, 1.0]:
+				var sight_x := side * 0.54
+				var sight := TorusMesh.new()
+				sight.inner_radius = 0.006
+				sight.outer_radius = 0.105
+				sight.rings = 8
+				sight.ring_segments = 28
+				var sight_node := MeshInstance3D.new()
+				sight_node.mesh = sight
+				sight_node.position = Vector3(sight_x, 0.145, -0.79)
+				sight_node.rotation_degrees.x = 90.0
+				sight_node.material_override = brass_mat
+				parent.add_child(sight_node)
+				for spoke in range(8):
+					var spoke_node := MeshInstance3D.new()
+					var spoke_mesh := BoxMesh.new()
+					spoke_mesh.size = Vector3(0.006, 0.19, 0.008)
+					spoke_node.mesh = spoke_mesh
+					spoke_node.position = Vector3(sight_x, 0.145, -0.79)
+					spoke_node.rotation.z = float(spoke) * PI / 8.0
+					spoke_node.material_override = receiver_mat
+					parent.add_child(spoke_node)
+				var sight_hub := SphereMesh.new()
+				sight_hub.radius = 0.012
+				sight_hub.height = 0.024
+				var hub_node := MeshInstance3D.new()
+				hub_node.mesh = sight_hub
+				hub_node.position = Vector3(sight_x, 0.145, -0.79)
+				hub_node.material_override = brass_mat
+				parent.add_child(hub_node)
+
+			# Compact armored cradle, breech latches and ammunition feed details.
+			MP.add_prism(parent, 0.48, 0.15, 0.42, 0.13, 0.18, Vector3(0.0, -0.34, 0.12), armor_mat)
+			for side in [-1.0, 1.0]:
+				MP.add_cyl(parent, 0.018, 0.018, 0.11, Vector3(side * 0.29, -0.31, 0.02), brass_mat, Vector3(90.0, 0.0, 0.0), 12)
+				MP.add_prism(parent, 0.06, 0.09, 0.05, 0.08, 0.12, Vector3(side * 0.30, -0.27, 0.18), receiver_mat)
+			parts["muzzle_pos"] = Vector3(0.0, -0.025, -1.33)
+
 		"shotgun":
 			parts["viewmodel_offset"] = Vector3(0.38, -0.32, -0.64)
 			MP.add_prism(parent, 0.104, 0.42, 0.090, 0.39, 0.122, Vector3(0.0, 0.004, -0.10), gunmetal)
