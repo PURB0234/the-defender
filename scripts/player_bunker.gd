@@ -575,8 +575,10 @@ func _try_fire() -> void:
 	w["ammo_in_mag"] -= 1
 	if str(w["id"]) == "dual_autocannon":
 		# Alternate left/right bore every round, including external GLB models.
-		var barrel_offset := -0.17 if _dual_barrel_next_left else 0.17
-		muzzle_point.global_position = weapon_mount.to_global(muzzle_point.position + Vector3(barrel_offset, 0.0, 0.0))
+		var muzzle_left_pos := Vector3(-0.14, 0.03, -1.48)
+		var muzzle_right_pos := Vector3(0.14, 0.03, -1.48)
+		var selected_muzzle_pos: Vector3 = muzzle_left_pos if _dual_barrel_next_left else muzzle_right_pos
+		muzzle_point.global_position = weapon_mount.to_global(selected_muzzle_pos)
 		_dual_barrel_next_left = not _dual_barrel_next_left
 	_fire_cooldown = w["fire_rate"]
 	_recoil_offset = minf(_recoil_offset + (float(w["recoil"]) * 0.28 if str(w["id"]) == "minigun" else float(w["recoil"])), 0.14)
@@ -827,7 +829,7 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 		if child != muzzle_point:
 			child.queue_free()
 
-	_base_mount_pos = Vector3(0.42, -0.40, -0.74) if str(w["id"]) == "mortar" else (Vector3(0.0, -0.45, -0.78) if str(w["id"]) == "minigun" else (Vector3(0.0, -0.46, -0.80) if str(w["id"]) in ["cannon", "dual_autocannon"] else Vector3(0.40, -0.33, -0.66)))
+	_base_mount_pos = Vector3(0.42, -0.40, -0.74) if str(w["id"]) == "mortar" else (Vector3(0.0, -0.40, -0.74) if str(w["id"]) == "dual_autocannon" else (Vector3(0.0, -0.45, -0.78) if str(w["id"]) == "minigun" else (Vector3(0.0, -0.46, -0.80) if str(w["id"]) == "cannon" else Vector3(0.40, -0.33, -0.66))))
 	weapon_mount.position = _base_mount_pos
 	if str(w["id"]) != "mortar" and str(w["id"]) != "missile" and AssetLoader.try_add_model(weapon_mount, "weapons", str(w["id"]), 0.35):
 		var external_muzzle := AssetLoader.find_muzzle(weapon_mount)
