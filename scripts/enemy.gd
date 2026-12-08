@@ -13,10 +13,11 @@ const VFX = preload("res://scripts/vfx.gd")
 const AssetLoader = preload("res://scripts/asset_loader.gd")
 const EnemyMeshes = preload("res://scripts/enemy_meshes.gd")
 
-enum EnemyType { INFANTRY, JEEP, TANK, HELICOPTER, SCOUT, BOSS, BOSS_JET }
+enum EnemyType { INFANTRY, JEEP, TANK, HELICOPTER, SCOUT, BOSS, BOSS_JET, LANDING_CRAFT }
 
 signal died(enemy: Node3D, reward_coins: int, score_value: int)
 signal attacked_bunker(damage: float, source_pos: Vector3)
+signal landing_deploy_requested(beach_position: Vector3, infantry_count: int, scout_count: int)
 
 var sfx: Node = null
 var terrain: Node3D = null
@@ -55,6 +56,12 @@ var _hp_bar_fill: MeshInstance3D
 var _hit_overlay_material: StandardMaterial3D
 var _hit_flash_tween: Tween
 var _is_dead: bool = false
+var _landing_ramp: Node3D
+var _landing_gun: Node3D
+var _landing_state: int = 0 # 0 approach, 1 ramp/deploy, 2 support
+var _landing_state_timer: float = 0.0
+var _landing_water_height: float = 0.0
+var _landing_deployed: bool = false
 
 func set_terrain(surface: Node3D) -> void:
 	terrain = surface
@@ -66,6 +73,7 @@ func is_vehicle() -> bool:
 		or enemy_type == EnemyType.HELICOPTER
 		or enemy_type == EnemyType.BOSS
 		or enemy_type == EnemyType.BOSS_JET
+		or enemy_type == EnemyType.LANDING_CRAFT
 	)
 
 func is_boss() -> bool:
@@ -80,6 +88,7 @@ func get_display_name() -> String:
 		EnemyType.HELICOPTER: return "GUNSHIP HELI"
 		EnemyType.BOSS: return "ARMORED COMMANDER TANK"
 		EnemyType.BOSS_JET: return "STRIKE JET OVERLORD"
+		EnemyType.LANDING_CRAFT: return "ARMORED LANDING CRAFT"
 	return "HOSTILE"
 
 func _terrain_height_at(x: float, z: float) -> float:
@@ -157,6 +166,18 @@ func setup(e_type: int, spawn_pos: Vector3, wave_multiplier: float = 1.0) -> voi
 			score_value = 600
 			_heli_orbit_dir = -1.0 if randf() < 0.5 else 1.0
 			_heli_altitude = randf_range(16.0, 24.0)
+		EnemyType.LANDING_CRAFT:
+			max_hp = 720.0 * wave_multiplier
+			armor = 0.68
+			move_speed = 9.0
+			stop_distance = 42.0
+			attack_damage = 10.0
+			attack_interval = 2.35
+			reward_coins = 420
+			score_value = 950
+			_landing_state = 0
+			_landing_state_timer = 0.0
+			_landing_deployed = false
 		EnemyType.BOSS_JET:
 			max_hp = 820.0 * wave_multiplier
 			armor = 0.52
@@ -178,6 +199,9 @@ func setup(e_type: int, spawn_pos: Vector3, wave_multiplier: float = 1.0) -> voi
 		global_position.y = _terrain_height_at(global_position.x, global_position.z) + _heli_altitude
 	elif enemy_type == EnemyType.BOSS_JET:
 		global_position.y = _terrain_height_at(global_position.x, global_position.z) + _jet_altitude
+	elif enemy_type == EnemyType.LANDING_CRAFT:
+		_landing_water_height = spawn_pos.y
+		global_position.y = _landing_water_height
 	else:
 		global_position.y = _terrain_height_at(global_position.x, global_position.z)
 
@@ -245,6 +269,14 @@ func _build_mesh_and_collider() -> void:
 				for n in parts.get("nav_lights", []):
 					if n is MeshInstance3D:
 						_nav_lights.append(n as MeshInstance3D)
+		EnemyType.LANDING_CRAFT:
+			var box := BoxShape3D.new()
+			box.size = Vector3(9.8, 4.8, 18.5)
+			col.shape = box
+			col.position = Vector3(0.0, 1.75, 0.0)
+			var parts := EnemyMeshes.build_landing_craft(_visual_root)
+			_landing_ramp = parts.get("ramp") as Node3D
+			_landing_gun = parts.get("gun") as Node3D
 		EnemyType.BOSS_JET:
 			var box := BoxShape3D.new()
 			box.size = Vector3(11.5, 3.6, 11.5)
@@ -269,6 +301,8 @@ func _build_hp_bar() -> void:
 		bar_y = 3.6
 	elif enemy_type == EnemyType.HELICOPTER:
 		bar_y = 3.1
+	elif enemy_type == EnemyType.LANDING_CRAFT:
+		bar_y = 5.0
 
 	_hp_bar_fill = MeshInstance3D.new()
 	var bm := BoxMesh.new()
@@ -312,7 +346,9 @@ func _physics_process(delta: float) -> void:
 	var flat_dist := to_bunker.length()
 	var dir_to_bunker := to_bunker.normalized() if flat_dist > 0.01 else Vector3.FORWARD
 
-	if enemy_type == EnemyType.HELICOPTER:
+	if enemy_type == EnemyType.LANDING_CRAFT:
+		_update_landing_craft(delta)
+	elif enemy_type == EnemyType.HELICOPTER:
 		_update_helicopter(delta, flat_dist, dir_to_bunker)
 	elif enemy_type == EnemyType.BOSS_JET:
 		_update_boss_jet(delta)
@@ -355,6 +391,34 @@ func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3)
 		rotation.x = lerp_angle(rotation.x, target_pitch, clampf(delta * 3.5, 0.0, 1.0))
 		rotation.z = lerp_angle(rotation.z, target_roll, clampf(delta * 3.5, 0.0, 1.0))
 
+func _update_landing_craft(delta: float) -> void:
+	# Vessel enters from the positive-Z sea lane, beaches and deploys its squad.
+	if _landing_state == 0:
+		global_position.z = move_toward(global_position.z, 43.0, move_speed * delta)
+		global_position.x = move_toward(global_position.x, 0.0, 2.2 * delta)
+		if global_position.z <= 43.2:
+			_landing_state = 1
+			_landing_state_timer = 2.0
+			if is_instance_valid(_landing_ramp):
+				var ramp_tween := create_tween()
+				ramp_tween.tween_property(_landing_ramp, "rotation:x", 0.0, 1.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	elif _landing_state == 1:
+		_landing_state_timer -= delta
+		if _landing_state_timer <= 0.0 and not _landing_deployed:
+			_landing_deployed = true
+			var beach_pos := global_position + Vector3(0.0, 0.0, -9.5)
+			landing_deploy_requested.emit(beach_pos, 5, 1)
+			_landing_state = 2
+			_landing_state_timer = 2.5
+	elif _landing_state == 2:
+		_landing_state_timer = maxf(0.0, _landing_state_timer - delta)
+
+	global_position.y = _landing_water_height + sin(_anim_time * 2.4) * 0.22
+	rotation.y = lerp_angle(rotation.y, 0.0, clampf(delta * 2.0, 0.0, 1.0))
+	if is_instance_valid(_landing_gun):
+		var desired_yaw := atan2(global_position.x, maxf(1.0, global_position.z))
+		_landing_gun.rotation.y = lerp_angle(_landing_gun.rotation.y, desired_yaw, clampf(delta * 1.8, 0.0, 1.0))
+
 func _update_helicopter(delta: float, flat_dist: float, dir_to_bunker: Vector3) -> void:
 	if _rotor_node:
 		_rotor_node.rotation.y += 24.0 * delta
@@ -393,6 +457,8 @@ func _update_boss_jet(delta: float) -> void:
 
 func _fire_at_bunker() -> void:
 	var muzzle := global_position + Vector3(0.0, 1.5, 0.0)
+	if enemy_type == EnemyType.LANDING_CRAFT:
+		muzzle = global_position + Vector3(0.0, 3.6, -1.2)
 	var bunker_pos := Vector3(randf_range(-1.8, 1.8), randf_range(0.8, 1.6), randf_range(-1.8, 1.8))
 	if (enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT) and _arm_l and _arm_r:
 		var arm_tween := create_tween()
@@ -450,7 +516,7 @@ func _die() -> void:
 	if enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT:
 		queue_free()
 		return
-	var exp_radius := 11.0 if is_boss() else 6.5
+	var exp_radius := 11.0 if is_boss() else (9.0 if enemy_type == EnemyType.LANDING_CRAFT else 6.5)
 	VFX.spawn_explosion(get_parent(), global_position + Vector3(0.0, 1.2, 0.0), exp_radius)
 	if enemy_type == EnemyType.BOSS_JET:
 		# Jet meledak di udara dengan efek ledakan ganda lalu jatuh terbakar

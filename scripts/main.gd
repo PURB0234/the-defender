@@ -109,6 +109,9 @@ func _setup_scene() -> void:
 	player.shell_pool = shell_pool
 	player.world_root = world_node
 	world_node.add_child(player)
+	if str(save_data.get("selected_map", "AIRFIELD")) == "BEACHHEAD":
+		player.yaw_rad = PI
+		player.yaw_pivot.rotation.y = PI
 
 	hud = HUDScript.new()
 	hud.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -295,6 +298,11 @@ func _start_next_wave() -> void:
 	for i in range(heli_count):
 		enemies_to_spawn.append(EnemyScript.EnemyType.HELICOPTER)
 
+	if str(env_builder.get("current_map_id")) == "BEACHHEAD" and current_wave >= 2:
+		var landing_craft_count := mini(3, 1 + int(current_wave / 5))
+		for i in range(landing_craft_count):
+			enemies_to_spawn.append(EnemyScript.EnemyType.LANDING_CRAFT)
+
 	# Boss Tank pada kelipatan Wave 5 (5, 15, ...), Boss Attack Jet pada kelipatan Wave 10 (10, 20, ...)
 	if current_wave % 10 == 0:
 		enemies_to_spawn.append(EnemyScript.EnemyType.BOSS_JET)
@@ -308,26 +316,49 @@ func _start_next_wave() -> void:
 	sfx.play("wave", -5.0, 0.02)
 
 func _spawn_enemy(e_type: int) -> void:
-	hud.update_tactical_hint("ANCAMAN TERDETEKSI | REKOMENDASI: %s" % TacticalData.get_recommendation(e_type))
+	var recommendation := "CANNON / MORTAR / MISSILE" if e_type == EnemyScript.EnemyType.LANDING_CRAFT else TacticalData.get_recommendation(e_type)
+	hud.update_tactical_hint("ANCAMAN TERDETEKSI | REKOMENDASI: %s" % recommendation)
 	if e_type == EnemyScript.EnemyType.BOSS:
 		hud.show_banner("WARNING: ARMORED COMMANDER TANK INCOMING!", 3.6)
 	elif e_type == EnemyScript.EnemyType.BOSS_JET:
 		hud.show_banner("WARNING: STRIKE JET OVERLORD INBOUND!", 3.6)
 		sfx.play("jet_flyby", -4.0, 0.05)
 
-	var ang := randf_range(0.0, TAU)
-	var dist := randf_range(76.0, 102.0)
-	var pos := Vector3(cos(ang) * dist, 0.0, sin(ang) * dist)
-	# Scaling HP dibatasi ringan; damage musuh tetap flat di semua wave.
-	var mult := minf(1.85, 1.0 + float(current_wave - 1) * 0.08)
+	var pos := _get_enemy_spawn_position(e_type)
+	_spawn_enemy_at(e_type, pos)
 
+func _get_enemy_spawn_position(e_type: int) -> Vector3:
+	if str(env_builder.get("current_map_id")) == "BEACHHEAD":
+		var x := randf_range(-82.0, 82.0)
+		match e_type:
+			EnemyScript.EnemyType.LANDING_CRAFT:
+				return Vector3(randf_range(-34.0, 34.0), float(env_builder.get_map_preset().get("water_height", 0.0)), randf_range(112.0, 132.0))
+			EnemyScript.EnemyType.TANK, EnemyScript.EnemyType.BOSS:
+				var z_inland := randf_range(-70.0, -58.0)
+				return Vector3(x, float((env_builder.get("terrain") as Node3D).call("get_terrain_height", x, z_inland)), z_inland)
+			EnemyScript.EnemyType.HELICOPTER, EnemyScript.EnemyType.BOSS_JET:
+				var z_air := randf_range(96.0, 116.0)
+				return Vector3(x, 0.0, z_air)
+			EnemyScript.EnemyType.JEEP:
+				var z_jeep := randf_range(30.0, 48.0)
+				return Vector3(x, float((env_builder.get("terrain") as Node3D).call("get_terrain_height", x, z_jeep)), z_jeep)
+			_:
+				var z_infantry := randf_range(27.0, 44.0)
+				return Vector3(x, float((env_builder.get("terrain") as Node3D).call("get_terrain_height", x, z_infantry)), z_infantry)
+	var angle := randf_range(0.0, TAU)
+	var distance := randf_range(76.0, 102.0)
+	return Vector3(cos(angle) * distance, 0.0, sin(angle) * distance)
+
+func _spawn_enemy_at(e_type: int, spawn_pos: Vector3) -> void:
+	var mult := minf(1.85, 1.0 + float(current_wave - 1) * 0.08)
 	var enemy := EnemyScript.new()
 	world_node.add_child(enemy)
 	enemy.sfx = sfx
 	enemy.set_terrain(env_builder.get("terrain") as Node3D)
-	enemy.setup(e_type, pos, mult)
+	enemy.setup(e_type, spawn_pos, mult)
 	enemy.died.connect(_on_enemy_died)
 	enemy.attacked_bunker.connect(_on_bunker_damaged)
+	enemy.landing_deploy_requested.connect(_on_landing_deploy_requested)
 
 	if enemy.is_boss():
 		active_boss = enemy
@@ -335,6 +366,16 @@ func _spawn_enemy(e_type: int) -> void:
 
 	active_enemies += 1
 	hud.update_wave(current_wave, enemies_to_spawn.size() + active_enemies)
+
+func _on_landing_deploy_requested(beach_position: Vector3, infantry_count: int, scout_count: int) -> void:
+	hud.show_banner("LANDING CRAFT DEPLOYING TROOPS!", 2.6)
+	hud.push_killfeed("AMPHIBIOUS ASSAULT: INFANTRY ON THE BEACH", Color(1.0, 0.78, 0.38))
+	for i in range(infantry_count):
+		var spawn := beach_position + Vector3(randf_range(-5.5, 5.5), 0.0, randf_range(-2.5, 2.5))
+		_spawn_enemy_at(EnemyScript.EnemyType.INFANTRY, spawn)
+	for i in range(scout_count):
+		var spawn := beach_position + Vector3(randf_range(-6.5, 6.5), 0.0, randf_range(-3.5, 3.5))
+		_spawn_enemy_at(EnemyScript.EnemyType.SCOUT, spawn)
 
 func _spawn_supply_airdrop() -> void:
 	var ang := randf_range(0.0, TAU)
@@ -469,6 +510,9 @@ func _on_map_selected(map_id: String) -> void:
 	save_data["selected_map"] = map_id
 	SaveManager.save_data(save_data)
 	env_builder.build_arena(map_id)
+	if is_instance_valid(player):
+		player.yaw_rad = PI if map_id == "BEACHHEAD" else 0.0
+		player.yaw_pivot.rotation.y = player.yaw_rad
 	GraphicsSettings.apply(str(save_data.get("graphics_quality", "MEDIUM")), env_builder)
 	day_night.setup(env_builder, str(save_data.get("selected_time", "DAY")))
 

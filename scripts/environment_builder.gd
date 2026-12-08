@@ -20,6 +20,7 @@ var _quality_allows_searchlights: bool = true
 var terrain: Node3D
 var _sky_panorama: PanoramaSkyMaterial
 var _sky_textures: Dictionary = {}
+var _ocean_material: StandardMaterial3D
 
 func _process(delta: float) -> void:
 	for pivot in _searchlight_pivots:
@@ -27,6 +28,8 @@ func _process(delta: float) -> void:
 			pivot.rotation.y += delta * 0.24
 	if is_instance_valid(_radar_pivot):
 		_radar_pivot.rotation.y += delta * 1.4
+	if is_instance_valid(_ocean_material):
+		_ocean_material.uv1_offset = Vector3(fposmod(_ocean_material.uv1_offset.x + delta * 0.012, 1.0), 0.0, 0.0)
 
 func get_map_preset() -> Dictionary:
 	if current_map_preset.is_empty():
@@ -41,6 +44,7 @@ func build_arena(map_id: String = "") -> void:
 	# Bersihkan arena sebelumnya jika dipanggil ulang untuk ganti map
 	_searchlight_pivots.clear()
 	_radar_pivot = null
+	_ocean_material = null
 	terrain = null
 	for child in get_children():
 		remove_child(child)
@@ -48,8 +52,13 @@ func build_arena(map_id: String = "") -> void:
 
 	_build_lighting_and_sky()
 	_build_terrain()
+	if bool(current_map_preset.get("has_ocean", false)):
+		_build_beachhead_coast()
 	_build_sandbag_bunker()
-	_build_military_base_props()
+	if current_map_id == "BEACHHEAD":
+		_build_beachhead_props()
+	else:
+		_build_military_base_props()
 
 func _build_lighting_and_sky() -> void:
 	_sky_textures["DAY"] = _load_tex(str(current_map_preset.get("sky_day", "res://assets/textures/terrain/sky_airfield_day.png")))
@@ -173,6 +182,107 @@ func _build_terrain() -> void:
 	terrain.name = "TerrainSystem"
 	add_child(terrain)
 	terrain.build(current_map_preset)
+
+
+func _build_beachhead_coast() -> void:
+	var water_height := float(current_map_preset.get("water_height", 0.0))
+	_ocean_material = StandardMaterial3D.new()
+	_ocean_material.albedo_texture = _load_tex(str(current_map_preset.get("ocean_albedo", "res://assets/textures/terrain/ocean_water_albedo.png")))
+	_ocean_material.normal_enabled = true
+	_ocean_material.normal_texture = _load_tex(str(current_map_preset.get("ocean_normal", "res://assets/textures/terrain/ocean_water_normal.png")))
+	_ocean_material.normal_scale = 0.42
+	_ocean_material.roughness = 0.30
+	_ocean_material.metallic = 0.06
+	_ocean_material.uv1_scale = Vector3(18.0, 18.0, 1.0)
+	var ocean := MeshInstance3D.new()
+	ocean.name = "CoastalOcean"
+	var ocean_mesh := PlaneMesh.new()
+	ocean_mesh.size = Vector2(480.0, 300.0)
+	ocean.mesh = ocean_mesh
+	ocean.material_override = _ocean_material
+	ocean.position = Vector3(0.0, water_height, 200.0)
+	ocean.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ocean)
+
+	var sand_mat := StandardMaterial3D.new()
+	sand_mat.albedo_texture = _load_tex(str(current_map_preset.get("tex_primary", "res://assets/textures/terrain/beach_wet_sand.png")))
+	sand_mat.normal_enabled = true
+	sand_mat.normal_texture = _load_tex(str(current_map_preset.get("wet_sand_normal", "res://assets/textures/terrain/beach_wet_sand_normal.png")))
+	sand_mat.normal_scale = 0.58
+	sand_mat.roughness = 0.94
+	sand_mat.uv1_scale = Vector3(5.0, 5.0, 1.0)
+	var beach := MeshInstance3D.new()
+	beach.name = "WetSandShoreline"
+	beach.mesh = _create_beach_sand_mesh()
+	beach.material_override = sand_mat
+	beach.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(beach)
+
+	var foam_mat := StandardMaterial3D.new()
+	foam_mat.albedo_color = Color(0.78, 0.88, 0.88, 0.42)
+	foam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	foam_mat.roughness = 0.88
+	for i in range(5):
+		var foam := MeshInstance3D.new()
+		var foam_mesh := PlaneMesh.new()
+		foam_mesh.size = Vector2(185.0 - float(i) * 9.0, 0.42 + float(i % 2) * 0.22)
+		foam.mesh = foam_mesh
+		foam.material_override = foam_mat
+		foam.position = Vector3(0.0, water_height + 0.035 + float(i) * 0.002, 51.0 + float(i) * 6.4)
+		foam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(foam)
+
+	# Inland rock escarpment behind the bunker, leaving the sea lane unobstructed.
+	var cliff_mat := StandardMaterial3D.new()
+	cliff_mat.albedo_texture = _load_tex(str(current_map_preset.get("tex_mountain", "res://assets/textures/terrain/coastal_cliff_rock.png")))
+	cliff_mat.roughness = 0.98
+	cliff_mat.uv1_scale = Vector3(3.0, 2.0, 1.0)
+	for i in range(6):
+		var cliff := MeshInstance3D.new()
+		var cliff_mesh := BoxMesh.new()
+		var width := 34.0 + float((i * 7) % 3) * 4.0
+		var height := 18.0 + float((i * 5) % 4) * 3.5
+		cliff_mesh.size = Vector3(width, height, 13.0)
+		cliff.mesh = cliff_mesh
+		cliff.material_override = cliff_mat
+		cliff.position = Vector3(-105.0 + float(i) * 42.0, height * 0.5 - 0.5, -82.0 + float(i % 2) * 4.0)
+		cliff.rotation.y = -0.06 if i % 2 == 0 else 0.08
+		cliff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(cliff)
+
+func _create_beach_sand_mesh() -> ArrayMesh:
+	var columns := 48
+	var rows := 16
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for zi in range(rows + 1):
+		var z := 8.0 + 44.0 * float(zi) / float(rows)
+		for xi in range(columns + 1):
+			var x := -96.0 + 192.0 * float(xi) / float(columns)
+			var shore_t := clampf((z - 8.0) / 44.0, 0.0, 1.0)
+			var y := maxf(0.0, _get_ground_height(x, z)) + 0.12 - shore_t * 0.12
+			surface.set_uv(Vector2(float(xi) / float(columns) * 5.0, float(zi) / float(rows) * 2.0))
+			surface.add_vertex(Vector3(x, y, z))
+	for zi in range(rows):
+		for xi in range(columns):
+			var a := zi * (columns + 1) + xi
+			var b := a + 1
+			var c := a + columns + 1
+			var d := c + 1
+			surface.add_index(a)
+			surface.add_index(b)
+			surface.add_index(c)
+			surface.add_index(b)
+			surface.add_index(d)
+			surface.add_index(c)
+	surface.generate_normals()
+	return surface.commit()
+
+func _build_beachhead_props() -> void:
+	_create_watchtower(Vector3(-44.0, 0.0, -43.0))
+	_create_watchtower(Vector3(44.0, 0.0, -43.0))
+	_create_radar_dish()
+	_create_concrete_barriers()
 
 func _build_sandbag_bunker() -> void:
 	var bunker := Node3D.new()

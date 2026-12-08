@@ -258,3 +258,41 @@ static func build_boss_jet(root: Node3D) -> Dictionary:
 		nav_lights.append(MP.add_sphere(root, 0.18, Vector3(side * 5.75, -0.22, 1.65), MP.make_emissive(nav_col, 3.6)))
 
 	return {"afterburners": afterburners, "nav_lights": nav_lights}
+
+static func build_landing_craft(root: Node3D) -> Dictionary:
+	# Armored LCVP-style landing craft with bow ramp and deck gun.
+	var hull_mat := MP.make_olive_armor(Color(0.72, 0.76, 0.67), 0.30, 0.66)
+	var deck_mat := MP.make_solid(Color(0.24, 0.28, 0.23), 0.88, 0.12)
+	var steel_mat := MP.make_gunmetal(Color(0.62, 0.65, 0.61), 0.72, 0.48)
+	var dark_mat := MP.make_solid(Color(0.10, 0.12, 0.11), 0.88, 0.10)
+	var accent_mat := MP.make_solid(Color(0.56, 0.18, 0.12), 0.78, 0.08)
+
+	MP.add_prism(root, 8.8, 15.8, 7.8, 14.4, 1.45, Vector3(0.0, 0.95, 0.15), hull_mat)
+	MP.add_prism(root, 7.8, 12.8, 7.4, 12.4, 0.32, Vector3(0.0, 1.82, 0.35), deck_mat)
+	for side in [-1.0, 1.0]:
+		MP.add_prism(root, 0.58, 14.2, 0.52, 13.6, 1.65, Vector3(side * 4.05, 2.05, 0.25), hull_mat)
+		MP.add_prism(root, 0.72, 4.8, 0.62, 4.2, 1.2, Vector3(side * 3.75, 1.95, -5.25), steel_mat)
+		MP.add_cyl(root, 0.16, 0.16, 0.65, Vector3(side * 4.32, 1.55, 4.8), dark_mat, Vector3(0.0, 0.0, 90.0), 8)
+
+	MP.add_prism(root, 6.4, 3.0, 6.0, 2.7, 1.15, Vector3(0.0, 2.18, 5.35), hull_mat)
+	for side in [-1.0, 1.0]:
+		MP.add_cyl(root, 0.20, 0.24, 1.25, Vector3(side * 2.25, 3.0, 5.2), steel_mat, Vector3.ZERO, 8)
+
+	var ramp_pivot := Node3D.new()
+	ramp_pivot.name = "LandingRampPivot"
+	ramp_pivot.position = Vector3(0.0, 1.78, -7.15)
+	ramp_pivot.rotation.x = PI * 0.5
+	root.add_child(ramp_pivot)
+	MP.add_prism(ramp_pivot, 7.1, 5.1, 6.7, 4.8, 0.38, Vector3(0.0, 0.0, -2.45), hull_mat)
+	for side in [-1.0, 1.0]:
+		MP.add_prism(ramp_pivot, 0.32, 4.9, 0.30, 4.7, 0.50, Vector3(side * 3.35, 0.28, -2.45), accent_mat)
+
+	var gun_pivot := Node3D.new()
+	gun_pivot.name = "DeckGunPivot"
+	gun_pivot.position = Vector3(0.0, 2.95, 2.15)
+	root.add_child(gun_pivot)
+	MP.add_cyl(gun_pivot, 0.78, 0.88, 0.30, Vector3.ZERO, steel_mat, Vector3.ZERO, 12)
+	MP.add_prism(gun_pivot, 1.45, 1.0, 1.30, 0.82, 0.62, Vector3(0.0, 0.48, 0.10), hull_mat)
+	MP.add_cyl(gun_pivot, 0.15, 0.19, 2.6, Vector3(0.0, 0.72, -1.42), steel_mat, Vector3(90.0, 0.0, 0.0), 12)
+	MP.add_cyl(gun_pivot, 0.23, 0.23, 0.52, Vector3(0.0, 0.72, -0.38), dark_mat, Vector3(90.0, 0.0, 0.0), 12)
+	return {"ramp": ramp_pivot, "gun": gun_pivot}

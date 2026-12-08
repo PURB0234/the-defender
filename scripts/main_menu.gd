@@ -12,12 +12,14 @@ signal quit_requested()
 var quality_option: OptionButton
 var map_option: OptionButton
 var time_option: OptionButton
+var _selected_map_id: String = "AIRFIELD"
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 20
 
 func setup(current_quality: String = "MEDIUM", current_map: String = "AIRFIELD", current_time: String = "DAY") -> void:
+	_selected_map_id = MapPresets.normalize_id(current_map)
 	# Latar semi-transparan agar pemain bisa melihat pratinjau map & waktu secara langsung
 	var backdrop := ColorRect.new()
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -31,7 +33,7 @@ func setup(current_quality: String = "MEDIUM", current_map: String = "AIRFIELD",
 	add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(460, 0)
+	panel.custom_minimum_size = Vector2(570, 0)
 	panel.add_theme_stylebox_override("panel", _panel_style())
 	center.add_child(panel)
 
@@ -70,9 +72,22 @@ func setup(current_quality: String = "MEDIUM", current_map: String = "AIRFIELD",
 	start_button.pressed.connect(func(): start_requested.emit())
 	content.add_child(start_button)
 
+
+	var map_heading := Label.new()
+	map_heading.text = "PILIH MEDAN OPERASI"
+	map_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	map_heading.add_theme_color_override("font_color", Color(0.84, 0.94, 0.78))
+	content.add_child(map_heading)
+	var map_cards := HBoxContainer.new()
+	map_cards.alignment = BoxContainer.ALIGNMENT_CENTER
+	map_cards.add_theme_constant_override("separation", 12)
+	content.add_child(map_cards)
+	_add_map_card(map_cards, "MAINLAND DEFENSE", "Pertahanan daratan utama", "res://assets/icons/map_mainland.png", "AIRFIELD")
+	_add_map_card(map_cards, "BEACHHEAD ASSAULT", "Serangan amfibi dari laut", "res://assets/icons/map_beachhead.png", "BEACHHEAD")
+
 	# Pilihan Map / Medan Tempur
 	var map_label := Label.new()
-	map_label.text = "PILIH MAP / MEDAN TEMPUR"
+	map_label.text = "MAP DARATAN LAINNYA / LEGACY"
 	map_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	map_label.add_theme_color_override("font_color", Color(0.84, 0.94, 0.78))
 	content.add_child(map_label)
@@ -82,11 +97,12 @@ func setup(current_quality: String = "MEDIUM", current_map: String = "AIRFIELD",
 	var display_names := MapPresets.get_display_names()
 	for name_str in display_names:
 		map_option.add_item(name_str)
-	var map_idx := MapPresets.MAP_ORDER.find(MapPresets.normalize_id(current_map))
+	var map_idx := MapPresets.MAP_ORDER.find(_selected_map_id)
 	map_option.select(maxi(0, map_idx))
 	map_option.item_selected.connect(func(index: int):
 		if index >= 0 and index < MapPresets.MAP_ORDER.size():
-			map_selected.emit(MapPresets.MAP_ORDER[index])
+			_selected_map_id = MapPresets.MAP_ORDER[index]
+			map_selected.emit(_selected_map_id)
 	)
 	content.add_child(map_option)
 
@@ -139,6 +155,51 @@ func setup(current_quality: String = "MEDIUM", current_map: String = "AIRFIELD",
 	footer.add_theme_font_size_override("font_size", 10)
 	footer.add_theme_color_override("font_color", Color(0.58, 0.68, 0.59))
 	content.add_child(footer)
+
+
+func _add_map_card(parent: HBoxContainer, title_text: String, subtitle_text: String, icon_path: String, map_id: String) -> void:
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(245, 112)
+	card.add_theme_stylebox_override("panel", _card_style(map_id == _selected_map_id))
+	parent.add_child(card)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 4)
+	card.add_child(stack)
+	var icon := TextureRect.new()
+	icon.custom_minimum_size = Vector2(220, 66)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	if ResourceLoader.exists(icon_path):
+		icon.texture = load(icon_path) as Texture2D
+	else:
+		icon.modulate = Color(0.42, 0.55, 0.43)
+	stack.add_child(icon)
+	var button := Button.new()
+	button.text = title_text + "\\n" + subtitle_text
+	button.custom_minimum_size = Vector2(0, 42)
+	button.add_theme_font_size_override("font_size", 12)
+	button.pressed.connect(func(): _select_map(map_id))
+	stack.add_child(button)
+
+func _select_map(map_id: String) -> void:
+	_selected_map_id = MapPresets.normalize_id(map_id)
+	if is_instance_valid(map_option):
+		var index := MapPresets.MAP_ORDER.find(_selected_map_id)
+		if index >= 0:
+			map_option.select(index)
+	map_selected.emit(_selected_map_id)
+
+func _card_style(selected: bool) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.07, 0.12, 0.08, 0.96)
+	style.border_color = Color(0.42, 0.90, 0.52, 1.0) if selected else Color(0.24, 0.42, 0.29, 0.95)
+	style.set_border_width_all(2 if selected else 1)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 8
+	style.content_margin_right = 8
+	style.content_margin_top = 8
+	style.content_margin_bottom = 8
+	return style
 
 func _panel_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()

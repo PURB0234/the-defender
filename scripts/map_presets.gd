@@ -1,13 +1,14 @@
 extends RefCounted
 class_name MapPresets
 
-const MAP_ORDER := ["AIRFIELD", "DESERT", "HIGHLAND"]
+const MAP_ORDER := ["AIRFIELD", "DESERT", "HIGHLAND", "BEACHHEAD"]
 
 static func get_display_names() -> Array[String]:
 	return [
-		"PANGKALAN UDARA (Airfield)",
+		"MAINLAND DEFENSE (Airfield)",
 		"GURUN PERBATASAN (Desert)",
-		"DATARAN TINGGI (Highland)"
+		"DATARAN TINGGI (Highland)",
+		"BEACHHEAD ASSAULT (Coastal Landing)"
 	]
 
 static func normalize_id(raw_id: String) -> String:
@@ -19,6 +20,40 @@ static func normalize_id(raw_id: String) -> String:
 static func get_preset(map_id: String) -> Dictionary:
 	var key := normalize_id(map_id)
 	match key:
+		"BEACHHEAD":
+			return {
+				"id": "BEACHHEAD",
+				"label": "BEACHHEAD ASSAULT",
+				"tex_primary": "res://assets/textures/terrain/beach_wet_sand.png",
+				"tex_secondary": "res://assets/textures/terrain/beach_wet_sand.png",
+				"tex_dark": "res://assets/textures/terrain/beach_wet_sand.png",
+				"tex_mountain": "res://assets/textures/terrain/airfield_mountain_cliff.png",
+				"tex_asphalt": "res://assets/textures/terrain/asphalt_cracked.png",
+				"sky_day": "res://assets/textures/terrain/sky_beach_day.png",
+				"sun_color": Color(1.0, 0.95, 0.84),
+				"sun_energy": 1.25,
+				"ambient_energy": 0.46,
+				"fog_color": Color(0.62, 0.72, 0.76),
+				"exposure": 0.90,
+				"wall_tint": Color(0.78, 0.76, 0.68),
+				"sandbag_tint": Color(0.72, 0.62, 0.42),
+				"hangar_tint": Color(0.78, 0.76, 0.68),
+				"shoulder_color": Color(0.36, 0.32, 0.24),
+				"road_enabled": 0.0,
+				"road_tint": Color(0.76, 0.68, 0.56),
+				"field_tile": 0.10,
+				"rock_tile": 0.028,
+				"noise_seed": 6319,
+				"mountain_height_mult": 0.0,
+				"mountain_ridge_sharpness": 1.32,
+				"has_ocean": true,
+				"water_height": 0.0,
+				"ocean_albedo": "res://assets/textures/terrain/ocean_water_albedo.png",
+				"ocean_normal": "res://assets/textures/terrain/ocean_water_normal.png",
+				"wet_sand_normal": "res://assets/textures/terrain/beach_wet_sand_normal.png",
+				"sea_sector_min_deg": -75.0,
+				"sea_sector_max_deg": 75.0
+			}
 		"DESERT":
 			return {
 				"id": "DESERT",
