@@ -57,6 +57,8 @@ var _pool: Array[AudioStreamPlayer] = []
 var _pool_index: int = 0
 var _motor_player: AudioStreamPlayer
 var _weapon_one_shot_players: Dictionary = {}
+var _weapon_loop_players: Dictionary = {}
+var _weapon_loop_streams: Dictionary = {}
 
 
 func _ready() -> void:
@@ -74,15 +76,23 @@ func _ready() -> void:
 	_motor_player.bus = "CombatSFX"
 	add_child(_motor_player)
 
-	# Satu voice khusus per kategori senjata. Ini mencegah bunyi tembakan
-	# dari kategori sama menumpuk ketika tombol tembak ditahan.
-	for sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "reload"]:
+	# Senjata berat memakai one-shot; klip selesai alami tanpa loop.
+	for sound_id in ["cannon", "missile", "mortar", "reload"]:
 		var one_shot_player := AudioStreamPlayer.new()
 		one_shot_player.volume_db = -8.0
 		one_shot_player.max_polyphony = 1
 		one_shot_player.bus = "CombatSFX"
 		add_child(one_shot_player)
 		_weapon_one_shot_players[sound_id] = one_shot_player
+
+	# LMG dan minigun memakai loop yang statusnya mengikuti trigger.
+	for sound_id in ["lmg", "minigun"]:
+		var loop_player := AudioStreamPlayer.new()
+		loop_player.volume_db = -8.0
+		loop_player.max_polyphony = 1
+		loop_player.bus = "CombatSFX"
+		add_child(loop_player)
+		_weapon_loop_players[sound_id] = loop_player
 
 	_build_all_sounds()
 
@@ -109,6 +119,9 @@ func _ensure_sfx_bus() -> void:
 
 # API kompatibel dengan pemanggilan lama dari player/main/enemy.
 func play(sound_name: String, volume_db: float = -6.0, pitch_jitter: float = 0.05) -> void:
+	# Automatic weapons are driven by set_weapon_fire_loop(), never by per-bullet play().
+	if _weapon_loop_players.has(sound_name):
+		return
 	if not _variants.has(sound_name):
 		return
 	var streams: Array = _variants[sound_name]
@@ -145,6 +158,44 @@ func play(sound_name: String, volume_db: float = -6.0, pitch_jitter: float = 0.0
 	var allowed_jitter := minf(absf(pitch_jitter), category_jitter)
 	player.pitch_scale = randf_range(1.0 - allowed_jitter, 1.0 + allowed_jitter)
 	player.play()
+
+
+# Mengaktifkan loop hanya selama trigger otomatis benar-benar ditahan.
+# Pemanggilan berulang per physics frame aman: stream tidak di-restart.
+func set_weapon_fire_loop(sound_name: String, active: bool) -> void:
+	if not _weapon_loop_players.has(sound_name):
+		return
+	var player := _weapon_loop_players[sound_name] as AudioStreamPlayer
+	if not active:
+		if player.playing:
+			player.stop()
+		return
+	if player.playing:
+		return
+	if not _weapon_loop_streams.has(sound_name):
+		return
+
+	player.stream = _weapon_loop_streams[sound_name] as AudioStream
+	var gain_trim := float(SOUND_GAIN_DB.get(sound_name, -4.0))
+	player.volume_db = clampf(-6.0 + gain_trim + randf_range(-0.35, 0.2), -30.0, -3.0)
+	var jitter := float(DEFAULT_PITCH_VARIATION.get(sound_name, 0.02)) * 0.5
+	player.pitch_scale = randf_range(1.0 - jitter, 1.0 + jitter)
+	player.play()
+
+
+# Dipakai saat ganti senjata, pause, menu, atau gameplay dihentikan.
+# Tail one-shot dihentikan pada transisi ini agar tidak tertinggal di senjata baru.
+func stop_weapon_audio() -> void:
+	for player_variant in _weapon_loop_players.values():
+		var loop_player := player_variant as AudioStreamPlayer
+		if is_instance_valid(loop_player) and loop_player.playing:
+			loop_player.stop()
+	for player_variant in _weapon_one_shot_players.values():
+		var one_shot_player := player_variant as AudioStreamPlayer
+		if is_instance_valid(one_shot_player) and one_shot_player.playing:
+			one_shot_player.stop()
+	if is_instance_valid(_motor_player) and _motor_player.playing:
+		_motor_player.stop()
 
 
 func update_minigun_motor(spin_ratio: float) -> void:
@@ -188,6 +239,13 @@ func _build_all_sounds() -> void:
 			if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "shotgun", "explosion", "enemy_fire", "bunker_hit"]:
 				loaded.append(_synthesize_clip(sound_id, 1))
 		_variants[sound_id] = loaded
+
+	# Siapkan salinan loop khusus untuk LMG/minigun; resource one-shot asli
+	# tetap non-loop dan tidak mengubah file asset global.
+	for automatic_id in ["lmg", "minigun"]:
+		var automatic_variants: Array = _variants.get(automatic_id, [])
+		if not automatic_variants.is_empty():
+			_weapon_loop_streams[automatic_id] = _make_loop_stream(automatic_variants[0] as AudioStream)
 
 	# UI dan feedback pendek tetap punya fallback sintetis tanpa file tambahan.
 	for utility_id in ["hit", "kill", "wave", "airdrop", "lock_beep", "combo"]:
@@ -236,6 +294,31 @@ func _make_one_shot_stream(source: AudioStream) -> AudioStream:
 	elif one_shot is AudioStreamOggVorbis:
 		(one_shot as AudioStreamOggVorbis).loop = false
 	return one_shot
+
+
+func _make_loop_stream(source: AudioStream) -> AudioStream:
+	# Loop hanya dipakai pada player otomatis dan langsung di-stop saat trigger dilepas.
+	var loop_stream := source.duplicate() as AudioStream
+	if loop_stream is AudioStreamMP3:
+		(loop_stream as AudioStreamMP3).loop = true
+	elif loop_stream is AudioStreamOggVorbis:
+		(loop_stream as AudioStreamOggVorbis).loop = true
+	elif loop_stream is AudioStreamWAV:
+		var wav := loop_stream as AudioStreamWAV
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		var bytes_per_sample := 1
+		match wav.format:
+			AudioStreamWAV.FORMAT_16_BITS:
+				bytes_per_sample = 2
+			AudioStreamWAV.FORMAT_32_BITS:
+				bytes_per_sample = 4
+			_:
+				bytes_per_sample = 1
+		var channel_count := 2 if wav.stereo else 1
+		var frame_count := maxi(1, int(wav.data.size() / (bytes_per_sample * channel_count)))
+		wav.loop_begin = 0
+		wav.loop_end = frame_count
+	return loop_stream
 
 
 func _audio_file_stems() -> Dictionary:
