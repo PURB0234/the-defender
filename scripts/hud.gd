@@ -457,9 +457,9 @@ func _build_controls_hint() -> void:
 
 	var strip := HBoxContainer.new()
 	strip.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	strip.offset_left = -224
+	strip.offset_left = -250
 	strip.offset_top = -88
-	strip.offset_right = 224
+	strip.offset_right = 250
 	strip.offset_bottom = -30
 	strip.add_theme_constant_override("separation", 8)
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
