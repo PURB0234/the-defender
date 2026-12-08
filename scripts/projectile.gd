@@ -51,6 +51,51 @@ func setup(
 	_build_visual(p_color)
 
 func _build_visual(color: Color) -> void:
+	if is_flak_shell:
+		# Compact solid-shot body: no rocket exhaust or persistent particle trail.
+		var shell_mat := StandardMaterial3D.new()
+		shell_mat.albedo_color = Color(0.30, 0.35, 0.32)
+		shell_mat.metallic = 0.86
+		shell_mat.roughness = 0.30
+		var shell_body := MeshInstance3D.new()
+		var shell_mesh := CylinderMesh.new()
+		shell_mesh.top_radius = 0.045
+		shell_mesh.bottom_radius = 0.058
+		shell_mesh.height = 0.30
+		shell_mesh.radial_segments = 12
+		shell_body.mesh = shell_mesh
+		shell_body.rotation_degrees.x = 90.0
+		shell_body.material_override = shell_mat
+		add_child(shell_body)
+
+		var shell_nose := MeshInstance3D.new()
+		var nose_mesh := CylinderMesh.new()
+		nose_mesh.top_radius = 0.0
+		nose_mesh.bottom_radius = 0.046
+		nose_mesh.height = 0.12
+		nose_mesh.radial_segments = 12
+		shell_nose.mesh = nose_mesh
+		shell_nose.rotation_degrees.x = -90.0
+		shell_nose.position.z = -0.20
+		shell_nose.material_override = shell_mat
+		add_child(shell_nose)
+
+		var tracer := MeshInstance3D.new()
+		var tracer_mesh := SphereMesh.new()
+		tracer_mesh.radius = 0.018
+		tracer_mesh.height = 0.036
+		tracer.mesh = tracer_mesh
+		tracer.position.z = -0.255
+		var tracer_mat := StandardMaterial3D.new()
+		tracer_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		tracer_mat.albedo_color = color
+		tracer_mat.emission_enabled = true
+		tracer_mat.emission = color
+		tracer_mat.emission_energy_multiplier = 1.8
+		tracer.material_override = tracer_mat
+		add_child(tracer)
+		return
+
 	var armor := StandardMaterial3D.new()
 	armor.albedo_color = Color(0.28, 0.32, 0.25)
 	armor.metallic = 0.68
