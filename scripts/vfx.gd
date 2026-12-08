@@ -246,79 +246,148 @@ static func build_player_muzzle_flash(parent: Node3D) -> Node3D:
 
 	return rig
 
+static func _ensure_muzzle_particle_assets() -> void:
+	if _spark_color_ramp == null:
+		var gradient := Gradient.new()
+		gradient.set_color(0, Color(1.0, 0.96, 0.78, 1.0))
+		gradient.set_color(1, Color(1.0, 0.35, 0.05, 0.0))
+		_spark_color_ramp = GradientTexture1D.new()
+		_spark_color_ramp.gradient = gradient
+	if _smoke_color_ramp == null:
+		var gradient := Gradient.new()
+		gradient.set_color(0, Color(0.72, 0.74, 0.72, 0.30))
+		gradient.set_color(1, Color(0.52, 0.54, 0.52, 0.0))
+		_smoke_color_ramp = GradientTexture1D.new()
+		_smoke_color_ramp.gradient = gradient
+	if _spark_quad_mesh == null:
+		_spark_quad_mesh = QuadMesh.new()
+		_spark_quad_mesh.size = Vector2(1.0, 1.0)
+		_spark_quad_mesh.material = _make_additive_flash_mat(get_soft_glow_texture(), Color.WHITE, true)
+	if _smoke_quad_mesh == null:
+		_smoke_quad_mesh = QuadMesh.new()
+		_smoke_quad_mesh.size = Vector2(1.0, 1.0)
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		material.albedo_texture = get_soft_glow_texture()
+		material.albedo_color = Color(0.62, 0.64, 0.62, 0.48)
+		_smoke_quad_mesh.material = material
+	if _spark_scale_curve == null:
+		_spark_scale_curve = Curve.new()
+		_spark_scale_curve.add_point(Vector2(0.0, 1.0))
+		_spark_scale_curve.add_point(Vector2(1.0, 0.0))
+	if _smoke_scale_curve == null:
+		_smoke_scale_curve = Curve.new()
+		_smoke_scale_curve.add_point(Vector2(0.0, 0.45))
+		_smoke_scale_curve.add_point(Vector2(1.0, 1.0))
+
+
+static func _get_muzzle_particle_pool(parent: Node3D, pool_kind: String) -> Dictionary:
+	_ensure_muzzle_particle_assets()
+	var pools: Dictionary = parent.get_meta(MUZZLE_POOL_META, {})
+	if not pools.has(pool_kind):
+		var slots: Array[CPUParticles3D] = []
+		var slot_count := 4 if pool_kind == "sparks" else 3
+		for slot_index in range(slot_count):
+			var particles := CPUParticles3D.new()
+			particles.name = "Muzzle_%s_Pool_%d" % [pool_kind, slot_index]
+			particles.local_coords = false
+			particles.one_shot = true
+			particles.explosiveness = 0.95 if pool_kind == "sparks" else 0.85
+			particles.lifetime = 0.16 if pool_kind == "sparks" else 0.48
+			particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			particles.emitting = false
+			if pool_kind == "sparks":
+				particles.mesh = _spark_quad_mesh
+				particles.color_ramp = _spark_color_ramp
+				particles.scale_amount_curve = _spark_scale_curve
+				particles.scale_amount_min = 0.045
+				particles.scale_amount_max = 0.085
+				particles.gravity = Vector3(0.0, -6.5, 0.0)
+				particles.color = Color.WHITE
+			else:
+				particles.mesh = _smoke_quad_mesh
+				particles.color_ramp = _smoke_color_ramp
+				particles.scale_amount_curve = _smoke_scale_curve
+				particles.scale_amount_min = 0.12
+				particles.scale_amount_max = 0.28
+				particles.gravity = Vector3(0.0, 0.35, 0.0)
+				particles.color = Color.WHITE
+			parent.add_child(particles)
+			slots.append(particles)
+		pools[pool_kind] = {"slots": slots, "cursor": 0}
+		parent.set_meta(MUZZLE_POOL_META, pools)
+	return pools[pool_kind]
+
+
 static func spawn_muzzle_sparks(parent: Node, pos: Vector3, forward_dir: Vector3, weapon_id: String = "lmg") -> void:
 	if parent == null or not (parent is Node3D):
 		return
-	var root := Node3D.new()
-	parent.add_child(root)
-	root.global_position = pos
-
 	var spark_count := 8
 	var speed_max := 9.0
 	var spread_deg := 26.0
-	var spark_scale := 0.055
-	var spark_color := Color(1.0, 0.82, 0.35, 1.0)
 	match weapon_id:
 		"minigun":
 			spark_count = 6
 			speed_max = 10.5
 			spread_deg = 22.0
-			spark_scale = 0.048
 		"shotgun":
 			spark_count = 14
 			speed_max = 11.5
 			spread_deg = 42.0
-			spark_scale = 0.068
-			spark_color = Color(1.0, 0.68, 0.24, 1.0)
 		"cannon":
 			spark_count = 18
 			speed_max = 15.0
 			spread_deg = 48.0
-			spark_scale = 0.11
-			spark_color = Color(1.0, 0.62, 0.18, 1.0)
 		"mortar":
 			spark_count = 16
 			speed_max = 12.0
 			spread_deg = 52.0
-			spark_scale = 0.095
 		"missile":
 			spark_count = 14
 			speed_max = 8.5
 			spread_deg = 36.0
-			spark_scale = 0.085
-			spark_color = Color(1.0, 0.72, 0.28, 1.0)
-
-	var particles := GPUParticles3D.new()
+	var pool := _get_muzzle_particle_pool(parent as Node3D, "sparks")
+	var slots: Array = pool["slots"]
+	var cursor := int(pool["cursor"]) % slots.size()
+	var particles := slots[cursor] as CPUParticles3D
+	pool["cursor"] = (cursor + 1) % slots.size()
+	var pools: Dictionary = parent.get_meta(MUZZLE_POOL_META, {})
+	pools["sparks"] = pool
+	parent.set_meta(MUZZLE_POOL_META, pools)
+	particles.global_position = pos
+	particles.direction = forward_dir.normalized() if forward_dir.length_squared() > 0.001 else Vector3.FORWARD
+	particles.spread = spread_deg
+	particles.initial_velocity_min = speed_max * 0.42
+	particles.initial_velocity_max = speed_max
 	particles.amount = GraphicsSettings.scale_particle_count(spark_count)
-	particles.lifetime = 0.18
-	particles.one_shot = true
-	particles.explosiveness = 0.96
+	particles.restart()
 	particles.emitting = true
 
-	var proc := ParticleProcessMaterial.new()
-	var dir := forward_dir.normalized() if forward_dir.length_squared() > 0.001 else Vector3.FORWARD
-	proc.direction = dir
-	proc.spread = spread_deg
-	proc.initial_velocity_min = speed_max * 0.42
-	proc.initial_velocity_max = speed_max
-	proc.gravity = Vector3(0.0, -6.5, 0.0)
-	proc.scale_min = spark_scale * 0.6
-	proc.scale_max = spark_scale * 1.35
-	proc.color = spark_color
-	var grad := Gradient.new()
-	grad.set_color(0, Color(1.0, 0.96, 0.78, 1.0))
-	grad.set_color(1, Color(1.0, 0.35, 0.05, 0.0))
-	var grad_tex := GradientTexture1D.new()
-	grad_tex.gradient = grad
-	proc.color_ramp = grad_tex
-	particles.process_material = proc
 
-	var quad := QuadMesh.new()
-	quad.size = Vector2(1.0, 1.0)
-	quad.material = _make_additive_flash_mat(get_soft_glow_texture(), Color.WHITE, true)
-	particles.draw_pass_1 = quad
-	root.add_child(particles)
-	_free_after(root, 0.32)
+static func spawn_muzzle_smoke(parent: Node, pos: Vector3) -> void:
+	if parent == null or not (parent is Node3D):
+		return
+	var pool := _get_muzzle_particle_pool(parent as Node3D, "smoke")
+	var slots: Array = pool["slots"]
+	var cursor := int(pool["cursor"]) % slots.size()
+	var particles := slots[cursor] as CPUParticles3D
+	pool["cursor"] = (cursor + 1) % slots.size()
+	var pools: Dictionary = parent.get_meta(MUZZLE_POOL_META, {})
+	pools["smoke"] = pool
+	parent.set_meta(MUZZLE_POOL_META, pools)
+	particles.global_position = pos
+	particles.direction = Vector3.UP
+	particles.spread = 12.0
+	particles.initial_velocity_min = 0.25
+	particles.initial_velocity_max = 1.2
+	particles.amount = GraphicsSettings.scale_particle_count(5)
+	particles.restart()
+	particles.emitting = true
+
 
 static func spawn_enemy_muzzle(parent: Node, pos: Vector3, tint: Color) -> void:
 	var flash := MeshInstance3D.new()
