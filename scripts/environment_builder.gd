@@ -107,10 +107,11 @@ func _build_lighting_and_sky() -> void:
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_light_color = current_map_preset.get("fog_color", Color(0.58, 0.64, 0.70))
-	env.fog_light_energy = 0.92
-	env.fog_depth_begin = float(current_map_preset.get("fog_depth_begin", 88.0))
-	env.fog_depth_end = float(current_map_preset.get("fog_depth_end", 265.0))
-	env.fog_aerial_perspective = 0.25
+	var has_ocean: bool = bool(current_map_preset.get("has_ocean", false))
+	env.fog_light_energy = 0.78 if has_ocean else 0.92
+	env.fog_depth_begin = 215.0 if has_ocean else float(current_map_preset.get("fog_depth_begin", 88.0))
+	env.fog_depth_end = 580.0 if has_ocean else float(current_map_preset.get("fog_depth_end", 265.0))
+	env.fog_aerial_perspective = 0.0 if has_ocean else 0.25
 
 	env.glow_enabled = false
 	env.ssao_enabled = false
@@ -187,8 +188,10 @@ func apply_graphics_quality(level: String) -> void:
 				sun.directional_shadow_max_distance = 170.0
 	if bool(current_map_preset.get("has_ocean", false)):
 		env.fog_enabled = true
-		env.fog_depth_begin = 165.0
-		env.fog_depth_end = 480.0
+		env.fog_depth_begin = 215.0
+		env.fog_depth_end = 580.0
+		env.fog_light_energy = 0.78
+		env.fog_aerial_perspective = 0.0
 
 func set_night_lighting(enabled: bool) -> void:
 	_is_night = enabled
@@ -358,9 +361,11 @@ func _build_beachhead_coast() -> void:
 	_ocean_material.albedo_texture = _load_tex(str(current_map_preset.get("ocean_albedo", "res://assets/textures/terrain/ocean_water_albedo.png")))
 	_ocean_material.normal_enabled = true
 	_ocean_material.normal_texture = _load_tex(str(current_map_preset.get("ocean_normal", "res://assets/textures/terrain/ocean_water_normal.png")))
-	_ocean_material.normal_scale = 0.65
-	_ocean_material.roughness = 0.20
-	_ocean_material.metallic = 0.14
+	_ocean_material.albedo_color = Color(0.68, 0.78, 0.88)
+	_ocean_material.normal_scale = 0.55
+	_ocean_material.roughness = 0.42
+	_ocean_material.metallic = 0.08
+	_ocean_material.specular = 0.22
 	_ocean_material.uv1_scale = Vector3(36.0, 20.0, 1.0)
 	_ocean_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var ocean := MeshInstance3D.new()
@@ -400,7 +405,7 @@ func _build_naval_invasion_fleet() -> void:
 	_fleet_pivots.clear()
 	var hull_mat := StandardMaterial3D.new()
 	hull_mat.albedo_texture = _load_tex("res://assets/textures/weapons/landing_craft_metal.png")
-	hull_mat.albedo_color = Color(0.46, 0.53, 0.56)
+	hull_mat.albedo_color = Color(0.32, 0.36, 0.40)
 	hull_mat.normal_enabled = true
 	hull_mat.normal_texture = _load_tex("res://assets/textures/weapons/landing_craft_normal.png")
 	hull_mat.normal_scale = 0.45
@@ -424,6 +429,7 @@ func _create_naval_ship(ship_name: String, world_pos: Vector3, length: float, be
 	var pivot := Node3D.new()
 	pivot.name = ship_name + "_SwayPivot"
 	pivot.position = Vector3(world_pos.x, float(current_map_preset.get("water_height", 0.0)) - 0.2, world_pos.z)
+	pivot.scale = Vector3.ONE * 1.25
 	add_child(pivot)
 	_fleet_pivots.append(pivot)
 
@@ -520,23 +526,28 @@ func _build_beachhead_props() -> void:
 func _build_beachhead_hedgehogs() -> void:
 	var steel_mat := StandardMaterial3D.new()
 	steel_mat.albedo_texture = _load_tex("res://assets/textures/weapons/receiver_detail.png")
-	steel_mat.albedo_color = Color(0.40, 0.45, 0.47)
-	steel_mat.metallic = 0.62
+	steel_mat.albedo_color = Color(0.45, 0.42, 0.38)
+	steel_mat.metallic = 0.55
 	steel_mat.roughness = 0.78
 	var positions: Array[float] = [-72.0, -55.0, -38.0, -21.0, -4.0, 13.0, 30.0, 47.0, 64.0]
 	for i in range(positions.size()):
-		var x := float(positions[i])
-		var z := 25.0 + float(i % 3) * 4.2
+		var x: float = float(positions[i])
+		var z: float = 25.0 + float(i % 3) * 4.2
 		var hedge := Node3D.new()
 		hedge.name = "CzechHedgehog_%02d" % i
-		hedge.position = Vector3(x, _get_ground_height(x, z), z)
+		hedge.position = Vector3(x, _get_ground_height(x, z) + 1.18, z)
+		hedge.rotation_degrees = Vector3(35.0, randf_range(0.0, 360.0), 45.0)
 		add_child(hedge)
-		var beam_a := _add_box(hedge, Vector3(4.0, 0.24, 0.28), Vector3(0.0, 1.05, 0.0), steel_mat)
-		beam_a.rotation.z = 0.72
-		var beam_b := _add_box(hedge, Vector3(4.0, 0.24, 0.28), Vector3(0.0, 1.05, 0.0), steel_mat)
-		beam_b.rotation.z = -0.72
-		var beam_c := _add_box(hedge, Vector3(3.5, 0.22, 0.26), Vector3(0.0, 0.92, 0.0), steel_mat)
-		beam_c.rotation.y = PI * 0.5
+
+		# Three full-length steel beams intersect at their centers on X, Y and Z axes.
+		var beam_y := _add_box(hedge, Vector3(0.22, 2.35, 0.22), Vector3.ZERO, steel_mat)
+		var beam_x := _add_box(hedge, Vector3(0.22, 2.35, 0.22), Vector3.ZERO, steel_mat)
+		beam_x.rotation.z = deg_to_rad(90.0)
+		var beam_z := _add_box(hedge, Vector3(0.22, 2.35, 0.22), Vector3.ZERO, steel_mat)
+		beam_z.rotation.x = deg_to_rad(90.0)
+		beam_y.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		beam_x.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		beam_z.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	# Low sandbag cover remains behind the bunker and below the horizon line.
 	var bag_mat := _make_mat(Color(0.48, 0.43, 0.32), 0.96)
 	for side_index in range(2):
