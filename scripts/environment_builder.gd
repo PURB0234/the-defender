@@ -520,8 +520,8 @@ func _build_beachhead_hedgehogs() -> void:
 		var x := float(positions[i])
 		var z := 25.0 + float(i % 3) * 4.2
 		var hedge := Node3D.new()
-		he dge.name = "CzechHedgehog_%02d" % i
-		he dge.position = Vector3(x, _get_ground_height(x, z), z)
+		hedge.name = "CzechHedgehog_%02d" % i
+		hedge.position = Vector3(x, _get_ground_height(x, z), z)
 		add_child(hedge)
 		var beam_a := _add_box(hedge, Vector3(4.0, 0.24, 0.28), Vector3(0.0, 1.05, 0.0), steel_mat)
 		beam_a.rotation.z = 0.72
