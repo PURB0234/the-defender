@@ -7,6 +7,10 @@ const POOL_SIZE: int = 24
 const AUDIO_DIR: String = "res://assets/audio/"
 const TARGET_PEAK: float = 0.88
 
+const EXTERNAL_AUDIO_STEMS: Array[String] = [
+	"cannon", "mortar", "reload_ammo", "missile", "m249_machine_gun", "minigun"
+]
+
 # Gain staging sengaja konservatif. AudioStreamPlayer tidak pernah didorong di atas 0 dB.
 const SOUND_GAIN_DB: Dictionary = {
 	"lmg": -2.5,
@@ -151,6 +155,10 @@ func _build_all_sounds() -> void:
 			var stream := AssetLoader.load_audio(str(stem))
 			if stream != null:
 				loaded.append(stream)
+				# Jika audio eksternal tersedia, gunakan sebagai suara utama tunggal.
+				# Variasi WAV lama hanya dipakai ketika file eksternal belum ada.
+				if str(stem) in EXTERNAL_AUDIO_STEMS:
+					break
 		if loaded.is_empty():
 			var single := AssetLoader.load_audio(sound_id)
 			if single != null:
