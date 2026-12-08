@@ -8,9 +8,9 @@ static var _muzzle_star_tex: Texture2D
 static var _muzzle_plume_tex: Texture2D
 static var _soft_glow_tex: Texture2D
 static var _spark_quad_mesh: QuadMesh
-static var _spark_color_ramp: GradientTexture1D
+static var _spark_color_ramp: Gradient
 static var _smoke_quad_mesh: QuadMesh
-static var _smoke_color_ramp: GradientTexture1D
+static var _smoke_color_ramp: Gradient
 static var _spark_scale_curve: Curve
 static var _smoke_scale_curve: Curve
 static var _tracer_mesh: CylinderMesh
@@ -251,14 +251,12 @@ static func _ensure_muzzle_particle_assets() -> void:
 		var spark_gradient := Gradient.new()
 		spark_gradient.set_color(0, Color(1.0, 0.96, 0.78, 1.0))
 		spark_gradient.set_color(1, Color(1.0, 0.35, 0.05, 0.0))
-		_spark_color_ramp = GradientTexture1D.new()
-		_spark_color_ramp.gradient = spark_gradient
+		_spark_color_ramp = spark_gradient
 	if _smoke_color_ramp == null:
 		var smoke_gradient := Gradient.new()
 		smoke_gradient.set_color(0, Color(0.72, 0.74, 0.72, 0.30))
 		smoke_gradient.set_color(1, Color(0.52, 0.54, 0.52, 0.0))
-		_smoke_color_ramp = GradientTexture1D.new()
-		_smoke_color_ramp.gradient = smoke_gradient
+		_smoke_color_ramp = smoke_gradient
 	if _spark_quad_mesh == null:
 		_spark_quad_mesh = QuadMesh.new()
 		_spark_quad_mesh.size = Vector2(1.0, 1.0)
