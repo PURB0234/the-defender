@@ -239,11 +239,12 @@ func _physics_process(delta: float) -> void:
 
 
 func _is_air_enemy(enemy: Object) -> bool:
-	if enemy == null or not is_instance_valid(enemy):
+	if enemy == null or not is_instance_valid(enemy) or not enemy is Node:
 		return false
-	if not enemy.is_in_group("enemies"):
+	var enemy_node := enemy as Node
+	if not enemy_node.is_in_group("enemies"):
 		return false
-	var enemy_type_value: Variant = enemy.get("enemy_type")
+	var enemy_type_value: Variant = enemy_node.get("enemy_type")
 	return int(enemy_type_value) == 3 or int(enemy_type_value) == 6
 
 func _detonate(pos: Vector3, airburst: bool = false) -> void:
