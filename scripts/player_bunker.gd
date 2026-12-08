@@ -64,6 +64,8 @@ var _reload_timer: float = 0.0
 var _recoil_offset: float = 0.0
 var _shake_strength: float = 0.0
 var _muzzle_flash_timer: float = 0.0
+var _muzzle_flash_max_time: float = 0.055
+var _muzzle_flash_base_scale: Vector3 = Vector3.ONE
 
 # Komponen animasi senjata 3D baru
 var _minigun_barrel: Node3D = null
@@ -314,8 +316,10 @@ func _physics_process(delta: float) -> void:
 
 	if _muzzle_flash_timer > 0.0:
 		_muzzle_flash_timer -= delta
-		var flash_ratio := clampf(_muzzle_flash_timer / 0.055, 0.0, 1.0)
+		var flash_ratio := clampf(_muzzle_flash_timer / maxf(_muzzle_flash_max_time, 0.001), 0.0, 1.0)
 		muzzle_light.light_energy = 4.5 * flash_ratio
+		var flash_scale := lerpf(0.65, 1.0, flash_ratio)
+		muzzle_flash.scale = _muzzle_flash_base_scale * flash_scale
 		if _muzzle_flash_timer <= 0.0:
 			muzzle_flash.visible = false
 			muzzle_light.light_energy = 0.0
@@ -612,14 +616,19 @@ func _try_fire() -> void:
 			"mortar": fscale = randf_range(1.55, 1.85)
 			"missile": fscale = randf_range(1.30, 1.60)
 		muzzle_flash.visible = true
-		muzzle_flash.scale = Vector3.ONE * fscale
+		_muzzle_flash_base_scale = Vector3.ONE * fscale
+		muzzle_flash.scale = _muzzle_flash_base_scale
 		muzzle_flash.rotation.z = randf_range(0.0, TAU)
 		muzzle_light.light_energy = 4.5
-		_muzzle_flash_timer = 0.055 if wid in ["cannon", "mortar", "shotgun"] else 0.042
+		_muzzle_flash_max_time = 0.055 if wid in ["cannon", "mortar", "shotgun"] else 0.042
+		_muzzle_flash_timer = _muzzle_flash_max_time
+		var flash_fwd := -camera.global_transform.basis.z
+		if wid == "mortar" and is_instance_valid(_mortar_pivot):
+			flash_fwd = _mortar_pivot.global_transform.basis.y.normalized()
+			muzzle_flash.global_basis = Basis(Vector3.UP, flash_fwd)
+		else:
+			muzzle_flash.basis = Basis.IDENTITY
 		if world_root:
-			var flash_fwd := -camera.global_transform.basis.z
-			if wid == "mortar" and is_instance_valid(_mortar_pivot):
-				flash_fwd = _mortar_pivot.global_transform.basis.y.normalized()
 			VFX.spawn_muzzle_sparks(world_root, muzzle_point.global_position, flash_fwd, wid)
 
 	# LMG/minigun sudah memiliki loop trigger-state; jangan memutar klip kedua
