@@ -21,15 +21,32 @@ var terrain: Node3D
 var _sky_panorama: PanoramaSkyMaterial
 var _sky_textures: Dictionary = {}
 var _ocean_material: StandardMaterial3D
+var _surf_foam_nodes: Array[MeshInstance3D] = []
+var _fleet_pivots: Array[Node3D] = []
+var _coast_time: float = 0.0
 
 func _process(delta: float) -> void:
+	_coast_time += delta
 	for pivot in _searchlight_pivots:
 		if is_instance_valid(pivot):
 			pivot.rotation.y += delta * 0.24
 	if is_instance_valid(_radar_pivot):
 		_radar_pivot.rotation.y += delta * 1.4
 	if is_instance_valid(_ocean_material):
-		_ocean_material.uv1_offset = Vector3(fposmod(_ocean_material.uv1_offset.x + delta * 0.012, 1.0), 0.0, 0.0)
+		_ocean_material.uv1_offset = Vector3(
+			fposmod(_ocean_material.uv1_offset.x + delta * 0.008, 1.0),
+			fposmod(_ocean_material.uv1_offset.y - delta * 0.028, 1.0),
+			0.0
+		)
+	for i in range(_surf_foam_nodes.size()):
+		var foam := _surf_foam_nodes[i]
+		if is_instance_valid(foam):
+			foam.position.z = 44.5 + float(i) * 2.6 + sin(_coast_time * 1.15 + float(i) * 0.8) * 0.42
+	for i in range(_fleet_pivots.size()):
+		var ship := _fleet_pivots[i]
+		if is_instance_valid(ship):
+			ship.rotation.z = sin(_coast_time * 0.7 + float(i) * 0.9) * deg_to_rad(0.6)
+			ship.rotation.x = cos(_coast_time * 0.7 + float(i) * 0.9) * deg_to_rad(0.35)
 
 func get_map_preset() -> Dictionary:
 	if current_map_preset.is_empty():
@@ -88,8 +105,8 @@ func _build_lighting_and_sky() -> void:
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_light_color = current_map_preset.get("fog_color", Color(0.58, 0.64, 0.70))
 	env.fog_light_energy = 0.92
-	env.fog_depth_begin = 88.0
-	env.fog_depth_end = 265.0
+	env.fog_depth_begin = float(current_map_preset.get("fog_depth_begin", 88.0))
+	env.fog_depth_end = float(current_map_preset.get("fog_depth_end", 265.0))
 	env.fog_aerial_perspective = 0.25
 
 	env.glow_enabled = false
@@ -165,6 +182,10 @@ func apply_graphics_quality(level: String) -> void:
 				sun.shadow_enabled = true
 				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 				sun.directional_shadow_max_distance = 170.0
+	if bool(current_map_preset.get("has_ocean", false)):
+		env.fog_enabled = true
+		env.fog_depth_begin = 165.0
+		env.fog_depth_end = 480.0
 
 func set_night_lighting(enabled: bool) -> void:
 	_is_night = enabled
@@ -213,7 +234,7 @@ func _build_natural_terrain_dressing() -> void:
 		if dist < 18.0 or _is_near_structure(x, z) or _is_on_main_road(x, z):
 			continue
 		var y := _get_ground_height(x, z)
-		if current_map_id == "BEACHHEAD" and y < -0.15:
+		if current_map_id == "BEACHHEAD" and (z >= 12.0 or y <= 1.2):
 			continue
 		var normal: Vector3 = Vector3.UP
 		if terrain != null and terrain.has_method("get_terrain_normal"):
@@ -289,7 +310,7 @@ func _build_natural_terrain_dressing() -> void:
 		if Vector2(x, z).length() < 16.0 or _is_near_structure(x, z) or _is_on_main_road(x, z):
 			continue
 		var y := _get_ground_height(x, z)
-		if current_map_id == "BEACHHEAD" and y < 0.45:
+		if current_map_id == "BEACHHEAD" and (z >= 12.0 or y <= 1.2):
 			continue
 		if current_map_id == "DESERT" and rng.randf() < 0.58:
 			continue
@@ -334,99 +355,187 @@ func _build_beachhead_coast() -> void:
 	_ocean_material.albedo_texture = _load_tex(str(current_map_preset.get("ocean_albedo", "res://assets/textures/terrain/ocean_water_albedo.png")))
 	_ocean_material.normal_enabled = true
 	_ocean_material.normal_texture = _load_tex(str(current_map_preset.get("ocean_normal", "res://assets/textures/terrain/ocean_water_normal.png")))
-	_ocean_material.normal_scale = 0.42
-	_ocean_material.roughness = 0.30
-	_ocean_material.metallic = 0.06
-	_ocean_material.uv1_scale = Vector3(18.0, 18.0, 1.0)
+	_ocean_material.normal_scale = 0.65
+	_ocean_material.roughness = 0.20
+	_ocean_material.metallic = 0.14
+	_ocean_material.uv1_scale = Vector3(36.0, 20.0, 1.0)
+	_ocean_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var ocean := MeshInstance3D.new()
 	ocean.name = "CoastalOcean"
 	var ocean_mesh := PlaneMesh.new()
-	ocean_mesh.size = Vector2(480.0, 300.0)
+	ocean_mesh.size = Vector2(1200.0, 560.0)
 	ocean.mesh = ocean_mesh
 	ocean.material_override = _ocean_material
-	ocean.position = Vector3(0.0, water_height, 200.0)
+	ocean.position = Vector3(0.0, water_height, 315.0)
 	ocean.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ocean)
 
-	var sand_mat := StandardMaterial3D.new()
-	sand_mat.albedo_texture = _load_tex(str(current_map_preset.get("tex_primary", "res://assets/textures/terrain/beach_wet_sand.png")))
-	sand_mat.normal_enabled = true
-	sand_mat.normal_texture = _load_tex(str(current_map_preset.get("wet_sand_normal", "res://assets/textures/terrain/beach_wet_sand_normal.png")))
-	sand_mat.normal_scale = 0.58
-	sand_mat.roughness = 0.94
-	sand_mat.uv1_scale = Vector3(5.0, 5.0, 1.0)
-	var beach := MeshInstance3D.new()
-	beach.name = "WetSandShoreline"
-	beach.mesh = _create_beach_sand_mesh()
-	beach.material_override = sand_mat
-	beach.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(beach)
-
+	# Three thin surf bands sit just above the water and drift gently along the shore.
+	_surf_foam_nodes.clear()
 	var foam_mat := StandardMaterial3D.new()
-	foam_mat.albedo_color = Color(0.78, 0.88, 0.88, 0.42)
+	foam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	foam_mat.albedo_color = Color(0.86, 0.94, 0.96, 0.34)
 	foam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	foam_mat.roughness = 0.88
-	for i in range(5):
+	foam_mat.roughness = 0.95
+	foam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	foam_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	for i in range(3):
 		var foam := MeshInstance3D.new()
+		foam.name = "SurfFoam_%d" % i
 		var foam_mesh := PlaneMesh.new()
-		foam_mesh.size = Vector2(185.0 - float(i) * 9.0, 0.42 + float(i % 2) * 0.22)
+		foam_mesh.size = Vector2(245.0 - float(i) * 12.0, 0.62)
 		foam.mesh = foam_mesh
 		foam.material_override = foam_mat
-		foam.position = Vector3(0.0, water_height + 0.035 + float(i) * 0.002, 51.0 + float(i) * 6.4)
+		foam.position = Vector3(0.0, water_height + 0.055 + float(i) * 0.003, 44.5 + float(i) * 2.6)
 		foam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(foam)
+		_surf_foam_nodes.append(foam)
 
-	# Inland rock escarpment behind the bunker, leaving the sea lane unobstructed.
-	var cliff_mat := StandardMaterial3D.new()
-	cliff_mat.albedo_texture = _load_tex(str(current_map_preset.get("tex_mountain", "res://assets/textures/terrain/coastal_cliff_rock.png")))
-	cliff_mat.roughness = 0.98
-	cliff_mat.uv1_scale = Vector3(3.0, 2.0, 1.0)
-	for i in range(6):
-		var cliff := MeshInstance3D.new()
-		var cliff_mesh := BoxMesh.new()
-		var width := 34.0 + float((i * 7) % 3) * 4.0
-		var height := 18.0 + float((i * 5) % 4) * 3.5
-		cliff_mesh.size = Vector3(width, height, 13.0)
-		cliff.mesh = cliff_mesh
-		cliff.material_override = cliff_mat
-		cliff.position = Vector3(-105.0 + float(i) * 42.0, height * 0.5 - 0.5, -82.0 + float(i % 2) * 4.0)
-		cliff.rotation.y = -0.06 if i % 2 == 0 else 0.08
-		cliff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(cliff)
+	_build_naval_invasion_fleet()
 
-func _create_beach_sand_mesh() -> ArrayMesh:
-	var columns := 48
-	var rows := 16
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for zi in range(rows + 1):
-		var z := 8.0 + 44.0 * float(zi) / float(rows)
-		for xi in range(columns + 1):
-			var x := -96.0 + 192.0 * float(xi) / float(columns)
-			var shore_t := clampf((z - 8.0) / 44.0, 0.0, 1.0)
-			var y := maxf(0.0, _get_ground_height(x, z)) + 0.12 - shore_t * 0.12
-			surface.set_uv(Vector2(float(xi) / float(columns) * 5.0, float(zi) / float(rows) * 2.0))
-			surface.add_vertex(Vector3(x, y, z))
-	for zi in range(rows):
-		for xi in range(columns):
-			var a := zi * (columns + 1) + xi
-			var b := a + 1
-			var c := a + columns + 1
-			var d := c + 1
-			surface.add_index(a)
-			surface.add_index(b)
-			surface.add_index(c)
-			surface.add_index(b)
-			surface.add_index(d)
-			surface.add_index(c)
-	surface.generate_normals()
-	return surface.commit()
+func _build_naval_invasion_fleet() -> void:
+	_fleet_pivots.clear()
+	var hull_mat := StandardMaterial3D.new()
+	hull_mat.albedo_texture = _load_tex("res://assets/textures/landing_craft_metal.png")
+	hull_mat.albedo_color = Color(0.46, 0.53, 0.56)
+	hull_mat.metallic = 0.62
+	hull_mat.roughness = 0.66
+	var deck_mat := StandardMaterial3D.new()
+	deck_mat.albedo_texture = _load_tex("res://assets/textures/receiver_detail.png")
+	deck_mat.albedo_color = Color(0.40, 0.46, 0.48)
+	deck_mat.metallic = 0.48
+	deck_mat.roughness = 0.76
+	var dark_mat := _make_mat(Color(0.20, 0.25, 0.27), 0.72)
+
+	_create_naval_ship("Battleship", Vector3(-68.0, 0.0, 178.0), 62.0, 15.0, "battleship", hull_mat, deck_mat, dark_mat)
+	_create_naval_ship("AircraftCarrier", Vector3(12.0, 0.0, 235.0), 72.0, 18.0, "carrier", hull_mat, deck_mat, dark_mat)
+	_create_naval_ship("Destroyer_Left", Vector3(-125.0, 0.0, 215.0), 36.0, 8.5, "destroyer", hull_mat, deck_mat, dark_mat)
+	_create_naval_ship("Destroyer_Right", Vector3(78.0, 0.0, 195.0), 36.0, 8.5, "destroyer", hull_mat, deck_mat, dark_mat)
+	_create_naval_ship("Cruiser_FarRight", Vector3(135.0, 0.0, 225.0), 40.0, 9.5, "destroyer", hull_mat, deck_mat, dark_mat)
+
+func _create_naval_ship(ship_name: String, world_pos: Vector3, length: float, beam: float, role: String, hull_mat: Material, deck_mat: Material, detail_mat: Material) -> void:
+	var pivot := Node3D.new()
+	pivot.name = ship_name + "_SwayPivot"
+	pivot.position = Vector3(world_pos.x, float(current_map_preset.get("water_height", 0.0)) - 0.2, world_pos.z)
+	add_child(pivot)
+	_fleet_pivots.append(pivot)
+
+	var hull := _add_box(pivot, Vector3(length, 2.8, beam), Vector3(0.0, 1.15, 0.0), hull_mat)
+	hull.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var deck := _add_box(pivot, Vector3(length * 0.96, 0.34, beam * 0.94), Vector3(0.0, 2.68, 0.0), deck_mat)
+	deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var bow := _add_box(pivot, Vector3(length * 0.16, 1.55, beam * 0.70), Vector3(-length * 0.43, 1.62, 0.0), hull_mat)
+	bow.rotation.z = -0.10
+	bow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	if role == "carrier":
+		var flight_deck := _add_box(pivot, Vector3(length * 0.98, 0.22, beam * 1.16), Vector3(0.0, 2.98, 0.0), deck_mat)
+		flight_deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_add_box(pivot, Vector3(9.0, 4.0, 5.0), Vector3(length * 0.22, 4.9, -beam * 0.24), hull_mat)
+		_add_box(pivot, Vector3(4.0, 0.65, 4.0), Vector3(length * 0.22, 7.2, -beam * 0.24), detail_mat)
+		_add_ship_mast(pivot, Vector3(length * 0.22, 8.2, -beam * 0.24), detail_mat)
+		return
+
+	var bridge_w := 8.0 if role == "battleship" else 5.2
+	var bridge_h := 3.0 if role == "battleship" else 2.2
+	_add_box(pivot, Vector3(bridge_w, bridge_h, beam * 0.48), Vector3(0.0, 4.25, 0.0), hull_mat)
+	_add_box(pivot, Vector3(bridge_w * 0.62, 1.6, beam * 0.38), Vector3(-1.0, 6.45, 0.0), detail_mat)
+	_add_ship_mast(pivot, Vector3(1.0, 7.5, 0.0), detail_mat)
+
+	if role == "battleship":
+		for funnel_x in [-8.0, 8.0]:
+			var funnel := MeshInstance3D.new()
+			var funnel_mesh := CylinderMesh.new()
+			funnel_mesh.top_radius = 0.82
+			funnel_mesh.bottom_radius = 1.0
+			funnel_mesh.height = 3.2
+			funnel_mesh.radial_segments = 8
+			funnel.mesh = funnel_mesh
+			funnel.position = Vector3(funnel_x, 5.0, -1.4)
+			funnel.material_override = dark_mat
+			funnel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			pivot.add_child(funnel)
+		_create_ship_turret(pivot, Vector3(-length * 0.34, 3.05, 0.0), detail_mat, 2)
+		_create_ship_turret(pivot, Vector3(length * 0.34, 3.05, 0.0), detail_mat, 2)
+		_create_ship_turret(pivot, Vector3(length * 0.12, 3.05, 0.0), detail_mat, 2)
+	else:
+		_create_ship_turret(pivot, Vector3(-length * 0.32, 3.05, 0.0), detail_mat, 1)
+
+func _add_ship_mast(parent: Node3D, pos: Vector3, mat: Material) -> void:
+	var mast := MeshInstance3D.new()
+	var mast_mesh := CylinderMesh.new()
+	mast_mesh.top_radius = 0.07
+	mast_mesh.bottom_radius = 0.12
+	mast_mesh.height = 4.2
+	mast_mesh.radial_segments = 6
+	mast.mesh = mast_mesh
+	mast.position = pos + Vector3(0.0, 2.1, 0.0)
+	mast.material_override = mat
+	mast.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mast)
+	var crossbar := _add_box(parent, Vector3(2.2, 0.10, 0.10), pos + Vector3(0.0, 2.9, 0.0), mat)
+	crossbar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func _create_ship_turret(parent: Node3D, pos: Vector3, mat: Material, barrel_count: int) -> void:
+	var turret := MeshInstance3D.new()
+	var turret_mesh := CylinderMesh.new()
+	turret_mesh.top_radius = 0.62
+	turret_mesh.bottom_radius = 0.82
+	turret_mesh.height = 0.75
+	turret_mesh.radial_segments = 10
+	turret.mesh = turret_mesh
+	turret.position = pos
+	turret.material_override = mat
+	turret.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(turret)
+	for i in range(barrel_count):
+		var barrel := MeshInstance3D.new()
+		var barrel_mesh := CylinderMesh.new()
+		barrel_mesh.top_radius = 0.075
+		barrel_mesh.bottom_radius = 0.10
+		barrel_mesh.height = 2.8
+		barrel_mesh.radial_segments = 6
+		barrel.mesh = barrel_mesh
+		barrel.rotation.z = -PI * 0.5
+		barrel.position = pos + Vector3(-1.55, 0.16, (float(i) - float(barrel_count - 1) * 0.5) * 0.25)
+		barrel.material_override = mat
+		barrel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(barrel)
 
 func _build_beachhead_props() -> void:
 	_create_watchtower(Vector3(-44.0, 0.0, -43.0))
 	_create_watchtower(Vector3(44.0, 0.0, -43.0))
 	_create_radar_dish()
 	_create_concrete_barriers()
+	_build_beachhead_hedgehogs()
+
+func _build_beachhead_hedgehogs() -> void:
+	var steel_mat := StandardMaterial3D.new()
+	steel_mat.albedo_texture = _load_tex("res://assets/textures/receiver_detail.png")
+	steel_mat.albedo_color = Color(0.40, 0.45, 0.47)
+	steel_mat.metallic = 0.62
+	steel_mat.roughness = 0.78
+	var positions := [-72.0, -55.0, -38.0, -21.0, -4.0, 13.0, 30.0, 47.0, 64.0]
+	for i in range(positions.size()):
+		var x := float(positions[i])
+		var z := 25.0 + float(i % 3) * 4.2
+		var hedge := Node3D.new()
+		he dge.name = "CzechHedgehog_%02d" % i
+		he dge.position = Vector3(x, _get_ground_height(x, z), z)
+		add_child(hedge)
+		var beam_a := _add_box(hedge, Vector3(4.0, 0.24, 0.28), Vector3(0.0, 1.05, 0.0), steel_mat)
+		beam_a.rotation.z = 0.72
+		var beam_b := _add_box(hedge, Vector3(4.0, 0.24, 0.28), Vector3(0.0, 1.05, 0.0), steel_mat)
+		beam_b.rotation.z = -0.72
+		var beam_c := _add_box(hedge, Vector3(3.5, 0.22, 0.26), Vector3(0.0, 0.92, 0.0), steel_mat)
+		beam_c.rotation.y = PI * 0.5
+	# Low sandbag cover remains behind the bunker and below the horizon line.
+	var bag_mat := _make_mat(Color(0.48, 0.43, 0.32), 0.96)
+	for side in [-1.0, 1.0]:
+		for i in range(3):
+			var x := side * (5.2 + float(i) * 1.0)
+			var bag := _add_box(self, Vector3(1.7, 0.48, 0.72), Vector3(x, _get_ground_height(x, -5.5) + 0.24, -5.5), bag_mat)
+			bag.rotation.y = side * 0.08
 
 func _build_sandbag_bunker() -> void:
 	var bunker := Node3D.new()
