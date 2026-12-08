@@ -198,9 +198,9 @@ func _build_natural_terrain_dressing() -> void:
 	rock_mesh.radius = 0.78
 	rock_mesh.height = 1.25
 	var rock_mat := StandardMaterial3D.new()
-	rock_mat.albedo_texture = _load_tex("res://assets/textures/terrain/boulder_rock_albedo.png", Color(0.36, 0.34, 0.30))
+	rock_mat.albedo_texture = _load_tex("res://assets/textures/terrain/boulder_rock_albedo.png")
 	rock_mat.normal_enabled = true
-	rock_mat.normal_texture = _load_tex("res://assets/textures/terrain/boulder_rock_normal.png", Color(0.5, 0.5, 1.0))
+	rock_mat.normal_texture = _load_tex("res://assets/textures/terrain/boulder_rock_normal.png")
 	rock_mat.roughness = 0.84
 	rock_mat.albedo_color = Color(0.66, 0.68, 0.70) if current_map_id == "HIGHLAND" else (Color(0.86, 0.77, 0.61) if current_map_id in ["DESERT", "BEACHHEAD"] else Color(0.78, 0.80, 0.70))
 	var rock_transforms: Array[Transform3D] = []
@@ -242,7 +242,7 @@ func _build_natural_terrain_dressing() -> void:
 	for blade in range(2):
 		var yaw := float(blade) * PI * 0.5
 		var axis := Vector3(cos(yaw), 0.0, sin(yaw)) * 0.575
-		var base := grass_surface.get_vertex_count()
+		var base: int = grass_surface.get_vertex_count()
 		grass_surface.set_uv(Vector2(0.0, 1.0))
 		grass_surface.add_vertex(Vector3(-axis.x, 0.0, -axis.z))
 		grass_surface.set_uv(Vector2(1.0, 1.0))
