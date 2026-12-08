@@ -361,7 +361,7 @@ func _physics_process(delta: float) -> void:
 		_try_fire()
 
 func _update_missile_lock(delta: float) -> void:
-	# Lock-on is completely disabled outside the held-RMB CLU mode.
+	# Lock-on is disabled whenever the toggled CLU mode is inactive.
 	if not is_missile_clu_active():
 		_lock_target = null
 		_lock_progress = 0.0
