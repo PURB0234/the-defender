@@ -639,7 +639,7 @@ func _try_fire() -> void:
 		muzzle_flash.scale = _muzzle_flash_base_scale
 		muzzle_flash.rotation.z = randf_range(0.0, TAU)
 		muzzle_light.light_energy = 4.5
-		_muzzle_flash_max_time = 0.055 if wid in ["cannon", "mortar", "shotgun"] else 0.042
+		_muzzle_flash_max_time = 0.055 if wid in ["cannon", "mortar", "shotgun", "dual_autocannon"] else 0.042
 		_muzzle_flash_timer = _muzzle_flash_max_time
 		var flash_fwd := -camera.global_transform.basis.z
 		if wid == "mortar" and is_instance_valid(_mortar_pivot):
