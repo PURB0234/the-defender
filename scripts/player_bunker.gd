@@ -130,7 +130,7 @@ func _ready() -> void:
 	camera = Camera3D.new()
 	camera.fov = 72.0
 	camera.near = 0.1
-	camera.far = 380.0
+	camera.far = 620.0
 	pitch_pivot.add_child(camera)
 
 	weapon_mount = Node3D.new()
@@ -156,6 +156,13 @@ func _ready() -> void:
 		_mortar_targeting.call("set_targeting_enabled", false)
 
 	select_weapon(0)
+
+func sync_ground_height() -> void:
+	var terrain_node := world_root.find_child("TerrainSystem", true, false) if is_instance_valid(world_root) else null
+	var ground_height := 0.0
+	if is_instance_valid(terrain_node) and terrain_node.has_method("get_terrain_height"):
+		ground_height = float(terrain_node.call("get_terrain_height", 0.0, 0.0))
+	global_position = Vector3(0.0, ground_height + 1.85, 0.0)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not controls_enabled:
