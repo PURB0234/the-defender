@@ -124,7 +124,6 @@ static func spawn_water_splash(parent: Node, pos: Vector3, scale_mult: float = 1
 	ring_mesh.rings = 4
 	ring_mesh.ring_segments = 28
 	foam_ring.mesh = ring_mesh
-	foam_ring.rotation.x = PI * 0.5
 	foam_ring.position.y = 0.08
 	var foam_mat := StandardMaterial3D.new()
 	foam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
