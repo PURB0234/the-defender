@@ -232,7 +232,6 @@ func _physics_process(delta: float) -> void:
 		_detonate(global_position)
 		return
 
-	# Homing tracking untuk Rudal
 	if is_instance_valid(homing_target):
 		var target_pos: Vector3 = homing_target.global_position + Vector3(0.0, 1.2, 0.0)
 		var desired_dir := (target_pos - global_position).normalized()
@@ -246,32 +245,47 @@ func _physics_process(delta: float) -> void:
 	if gravity_scale > 0.0:
 		velocity.y -= 26.0 * gravity_scale * delta
 
-	var next_pos := global_position + velocity * delta
+	var prev_pos: Vector3 = global_position
+	var next_pos: Vector3 = prev_pos + velocity * delta
 
-	# Proximity fuze checks the swept segment, not just the current frame point.
-	if is_flak_shell:
-		var segment := next_pos - global_position
-		var segment_len_sq := maxf(segment.length_squared(), 0.0001)
+	# Universal swept-segment proximity fuze for all living enemies.
+	if is_flak_shell and airburst_radius > 0.0 and not _exploded:
+		var seg: Vector3 = next_pos - prev_pos
+		var seg_len_sq: float = seg.length_squared()
 		for enemy in get_tree().get_nodes_in_group("enemies"):
-			if not is_instance_valid(enemy) or not _is_air_enemy(enemy):
+			if not is_instance_valid(enemy) or not enemy is Node3D:
 				continue
-			var t := clampf((enemy.global_position - global_position).dot(segment) / segment_len_sq, 0.0, 1.0)
-			var closest := global_position + segment * t
-			if enemy.global_position.distance_squared_to(closest) <= airburst_radius * airburst_radius:
-				_detonate(closest, true)
+			var enemy_node: Node3D = enemy as Node3D
+			var hp_value: Variant = enemy_node.get("hp")
+			if hp_value == null or float(hp_value) <= 0.0:
+				continue
+
+			var enemy_type_value: Variant = enemy_node.get("enemy_type")
+			var is_air_target: bool = int(enemy_type_value) == 3 or int(enemy_type_value) == 6 or enemy_node.global_position.y > 6.0
+			var target_center: Vector3 = enemy_node.global_position if is_air_target else enemy_node.global_position + Vector3(0.0, 1.3, 0.0)
+			var t: float = 0.0 if seg_len_sq <= 0.0001 else clampf((target_center - prev_pos).dot(seg) / seg_len_sq, 0.0, 1.0)
+			var closest_pt: Vector3 = prev_pos + seg * t
+
+			var trigger_r: float = airburst_radius * 0.50
+			if is_air_target or target_center.y > 6.0:
+				trigger_r = airburst_radius
+			elif enemy_node.has_method("is_vehicle") and bool(enemy_node.call("is_vehicle")):
+				trigger_r = airburst_radius * 0.72
+			if closest_pt.distance_to(target_center) <= trigger_r:
+				_detonate(closest_pt, true)
 				return
 
-	# Cek tabrakan sepanjang lintasan frame ini (Layer 1 = World, Layer 2 = Enemies)
-	var query := PhysicsRayQueryParameters3D.create(global_position, next_pos, 3)
+	# Retain the swept raycast for direct hits and world geometry.
+	var query := PhysicsRayQueryParameters3D.create(prev_pos, next_pos, 3)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
 		var hit_collider = hit.get("collider")
 		VFX.spawn_impact(get_parent(), hit.position, hit.get("normal", Vector3.UP), hit_collider != null and hit_collider.is_in_group("enemies"))
-		_detonate(hit.position, is_flak_shell and _is_air_enemy(hit_collider))
+		_detonate(hit.position, is_flak_shell)
 		return
 
 	if next_pos.y <= 0.05:
-		_detonate(Vector3(next_pos.x, 0.1, next_pos.z))
+		_detonate(Vector3(next_pos.x, 0.1, next_pos.z), is_flak_shell)
 		return
 
 	global_position = next_pos
@@ -279,9 +293,7 @@ func _physics_process(delta: float) -> void:
 		var look_target := global_position + velocity
 		if absf(velocity.normalized().dot(Vector3.UP)) < 0.99:
 			look_at(look_target, Vector3.UP)
-
 	_smoke_timer -= delta
-
 
 func _is_air_enemy(enemy: Object) -> bool:
 	if enemy == null or not is_instance_valid(enemy) or not enemy is Node:
@@ -298,6 +310,9 @@ func _detonate(pos: Vector3, airburst: bool = false) -> void:
 	_exploded = true
 	var effect_parent := get_parent()
 	if is_instance_valid(effect_parent):
-		VFX.spawn_explosion(effect_parent, pos, splash_radius)
+		if is_flak_shell:
+			VFX.spawn_flak_burst(effect_parent, pos, splash_radius)
+		else:
+			VFX.spawn_explosion(effect_parent, pos, splash_radius)
 	exploded.emit(pos, splash_radius, damage, armor_pen, airburst)
 	queue_free()
