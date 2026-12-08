@@ -1,7 +1,7 @@
 extends RefCounted
 class_name WeaponMeshes
 
-# Pembangun model 3D 7 senjata FPS bergaya militer realistis berdetail tinggi.
+# Pembangun model 3D 8 senjata FPS bergaya militer realistis berdetail tinggi.
 # Seluruh kunci `parts` kompatibel penuh dengan scripts/player_bunker.gd.
 
 const MP = preload("res://scripts/mesh_primitives.gd")
