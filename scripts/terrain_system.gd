@@ -151,20 +151,25 @@ func get_terrain_height(x: float, z: float) -> float:
 	var erosion := _erosion_noise.get_noise_2d(x, z)
 
 	if _has_ocean:
-		var forward_angle := absf(wrapf(ang - PI * 0.5, -PI, PI))
-		var bay_width := 1.0 - smoothstep(deg_to_rad(48.0), deg_to_rad(78.0), forward_angle)
-		var bunker_mound := 2.4 * (1.0 - smoothstep(17.0, 25.0, dist))
-		var beach_profile := 2.4 - 1.6 * smoothstep(18.0, 48.0, z)
-		var dunes := (field_noise * 0.48 + sin(x * 0.095 + erosion * 2.0) * 0.20) * smoothstep(18.0, 30.0, dist) * (1.0 - smoothstep(44.0, 58.0, z))
-		var sea_floor := -4.8 * smoothstep(53.0, 132.0, z)
-		var shore_mask := 1.0 - smoothstep(46.0, 58.0, z)
-		var height := lerpf(beach_profile + dunes, sea_floor, 1.0 - shore_mask)
-		var side_cliff := pow(clampf(1.0 - bay_width, 0.0, 1.0), 1.25) * smoothstep(28.0, 58.0, dist)
-		var rear_cliff := (1.0 - smoothstep(28.0, 62.0, z)) * smoothstep(22.0, 48.0, dist)
-		var cliff_noise := 16.0 + 24.0 * smoothstep(34.0, 112.0, dist) + absf(_ridge_noise.get_noise_2d(x, z)) * 7.0
-		height += maxf(side_cliff, rear_cliff) * cliff_noise
-		height = lerpf(height, height + field_noise * 0.7, bay_width * smoothstep(18.0, 40.0, dist))
-		return maxf(height, bunker_mound)
+		# Beachhead faces +Z: bunker and low dunes are behind the shoreline.
+		var shoreline_z := 42.0 + sin(x * 0.018) * 5.5 + cos(x * 0.043) * 2.2
+		if z <= 12.0:
+			var rear_t := 1.0 - smoothstep(-36.0, -12.0, z)
+			var dune_wave := field_noise * 2.8 + sin(x * 0.052 + z * 0.031) * 0.42
+			var rear_height := clampf(2.4 + rear_t * 3.4 + dune_wave * (0.38 + rear_t * 0.62), 2.4, 7.5)
+			var bunker_flat := 1.0 - smoothstep(11.5, 16.0, dist)
+			return lerpf(rear_height, 2.6, bunker_flat)
+		if z <= shoreline_z:
+			var beach_t := clampf((z - 12.0) / maxf(1.0, shoreline_z - 12.0), 0.0, 1.0)
+			var beach_ripple := field_noise * 0.16 + sin(x * 0.11 + z * 0.08) * 0.10
+			var beach_height := lerpf(2.6, 0.05, beach_t) + beach_ripple
+			var crater_a := exp(-pow(Vector2(x + 58.0, z - 29.0).length() / 5.5, 2.0))
+			var crater_b := exp(-pow(Vector2(x + 18.0, z - 36.0).length() / 6.0, 2.0))
+			var crater_c := exp(-pow(Vector2(x - 27.0, z - 31.0).length() / 5.0, 2.0))
+			var crater_d := exp(-pow(Vector2(x - 64.0, z - 39.0).length() / 6.5, 2.0))
+			return beach_height - (crater_a + crater_b + crater_c + crater_d) * 0.45
+		var sea_t := clampf((z - shoreline_z) / 50.0, 0.0, 1.0)
+		return -6.0 * smoothstep(0.0, 1.0, sea_t)
 
 	var height := 1.35 * (1.0 - smoothstep(18.0, 26.0, dist))
 	var field_blend := smoothstep(20.0, 32.0, dist) * (1.0 - smoothstep(105.0, 124.0, dist))
