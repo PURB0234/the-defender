@@ -586,7 +586,7 @@ func _build_weapon_grid_menu() -> void:
 		weapon_menu_names.append(weapon_title)
 		weapon_menu_ammo.append(weapon_ammo)
 
-	# Slot 8: Perbaiki Bunker (+35 HP)
+	# Slot aksi setelah delapan senjata: Perbaiki Bunker (+35 HP)
 	var repair_btn := Button.new()
 	repair_btn.custom_minimum_size = Vector2(148, 96)
 	repair_btn.text = "REPAIR BUNKER
