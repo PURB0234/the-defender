@@ -10,7 +10,8 @@ const CONFIG := {
 		"bazooka": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.65, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
 		"missile": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.55, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
 		"mortar": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.45, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
-		"pda": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 0.65, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"}
+		"pda": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 0.65, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
+		"dual_autocannon": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.85, "muzzle_offset": Vector3(0.0, 0.02, -0.62), "run_anim": "idle"}
 	},
 	"enemies": {
 		"infantry": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 2.0, "run_anim": "run"},
