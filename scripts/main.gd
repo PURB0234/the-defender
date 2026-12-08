@@ -336,17 +336,20 @@ func _get_enemy_spawn_position(e_type: int) -> Vector3:
 				return Vector3(randf_range(-65.0, 65.0), float(env_builder.get_map_preset().get("water_height", 0.0)), randf_range(115.0, 145.0))
 			EnemyScript.EnemyType.TANK, EnemyScript.EnemyType.BOSS:
 				var tank_x := randf_range(-68.0, 68.0)
-				var tank_z := randf_range(40.0, 48.0)
+				var tank_shoreline := 42.0 + sin(tank_x * 0.018) * 5.5 + cos(tank_x * 0.043) * 2.2
+				var tank_z := minf(randf_range(40.0, 48.0), tank_shoreline - 1.0)
 				var tank_y := float(terrain_ref.call("get_terrain_height", tank_x, tank_z)) if is_instance_valid(terrain_ref) else 0.0
 				return Vector3(tank_x, tank_y, tank_z)
 			EnemyScript.EnemyType.HELICOPTER, EnemyScript.EnemyType.BOSS_JET:
 				return Vector3(x, 0.0, randf_range(120.0, 165.0))
 			EnemyScript.EnemyType.JEEP:
-				var jeep_z := randf_range(38.0, 46.0)
+				var jeep_shoreline := 42.0 + sin(x * 0.018) * 5.5 + cos(x * 0.043) * 2.2
+				var jeep_z := minf(randf_range(38.0, 46.0), jeep_shoreline - 1.0)
 				var jeep_y := float(terrain_ref.call("get_terrain_height", x, jeep_z)) if is_instance_valid(terrain_ref) else 0.0
 				return Vector3(x, jeep_y, jeep_z)
 			_:
-				var infantry_z := randf_range(38.0, 46.0)
+				var infantry_shoreline := 42.0 + sin(x * 0.018) * 5.5 + cos(x * 0.043) * 2.2
+				var infantry_z := minf(randf_range(38.0, 46.0), infantry_shoreline - 1.0)
 				var infantry_y := float(terrain_ref.call("get_terrain_height", x, infantry_z)) if is_instance_valid(terrain_ref) else 0.0
 				return Vector3(x, infantry_y, infantry_z)
 	var angle := randf_range(0.0, TAU)
