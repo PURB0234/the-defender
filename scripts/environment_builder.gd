@@ -52,6 +52,7 @@ func build_arena(map_id: String = "") -> void:
 
 	_build_lighting_and_sky()
 	_build_terrain()
+	_build_natural_terrain_dressing()
 	if bool(current_map_preset.get("has_ocean", false)):
 		_build_beachhead_coast()
 	_build_sandbag_bunker()
@@ -104,8 +105,8 @@ func _build_lighting_and_sky() -> void:
 	sun.shadow_enabled = true
 	sun.shadow_opacity = 0.86
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 125.0
-	sun.rotation_degrees = Vector3(-40.0, -34.0, 0.0)
+	sun.directional_shadow_max_distance = 170.0
+	sun.rotation_degrees = Vector3(-28.0, -38.0, 0.0)
 	add_child(sun)
 
 	apply_graphics_quality(graphics_quality)
@@ -152,7 +153,7 @@ func apply_graphics_quality(level: String) -> void:
 			env.glow_enabled = false
 			if sun:
 				sun.shadow_enabled = true
-				sun.directional_shadow_max_distance = 105.0
+				sun.directional_shadow_max_distance = 135.0
 		"high", _:
 			env.fog_enabled = true
 			env.fog_depth_begin = 88.0
@@ -163,7 +164,7 @@ func apply_graphics_quality(level: String) -> void:
 			if sun:
 				sun.shadow_enabled = true
 				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-				sun.directional_shadow_max_distance = 130.0
+				sun.directional_shadow_max_distance = 170.0
 
 func set_night_lighting(enabled: bool) -> void:
 	_is_night = enabled
@@ -182,6 +183,149 @@ func _build_terrain() -> void:
 	terrain.name = "TerrainSystem"
 	add_child(terrain)
 	terrain.build(current_map_preset)
+
+
+func _build_natural_terrain_dressing() -> void:
+	var quality := graphics_quality.to_lower()
+	var rock_target := 92 if quality == "low" else (116 if quality == "medium" else 140)
+	var grass_target := 220 if quality == "low" else (300 if quality == "medium" else 380)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(current_map_preset.get("noise_seed", 4217)) + 5501
+
+	var rock_mesh := SphereMesh.new()
+	rock_mesh.radial_segments = 8
+	rock_mesh.rings = 5
+	rock_mesh.radius = 0.78
+	rock_mesh.height = 1.25
+	var rock_mat := StandardMaterial3D.new()
+	rock_mat.albedo_texture = _load_tex("res://assets/textures/terrain/boulder_rock_albedo.png", Color(0.36, 0.34, 0.30))
+	rock_mat.normal_enabled = true
+	rock_mat.normal_texture = _load_tex("res://assets/textures/terrain/boulder_rock_normal.png", Color(0.5, 0.5, 1.0))
+	rock_mat.roughness = 0.84
+	rock_mat.albedo_color = Color(0.66, 0.68, 0.70) if current_map_id == "HIGHLAND" else (Color(0.86, 0.77, 0.61) if current_map_id in ["DESERT", "BEACHHEAD"] else Color(0.78, 0.80, 0.70))
+	var rock_transforms: Array[Transform3D] = []
+	var attempts := 0
+	while rock_transforms.size() < rock_target and attempts < rock_target * 10:
+		attempts += 1
+		var x := rng.randf_range(-220.0, 220.0)
+		var z := rng.randf_range(-220.0, 220.0)
+		var dist := Vector2(x, z).length()
+		if dist < 18.0 or _is_near_structure(x, z) or _is_on_main_road(x, z):
+			continue
+		var y := _get_ground_height(x, z)
+		if current_map_id == "BEACHHEAD" and y < -0.15:
+			continue
+		var normal: Vector3 = Vector3.UP
+		if terrain != null and terrain.has_method("get_terrain_normal"):
+			normal = terrain.call("get_terrain_normal", x, z)
+		if 1.0 - normal.y < 0.12 and dist < 72.0:
+			continue
+		var scale := Vector3(rng.randf_range(0.65, 1.65), rng.randf_range(0.55, 1.25), rng.randf_range(0.65, 1.55))
+		var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(scale)
+		rock_transforms.append(Transform3D(basis, Vector3(x, y - rng.randf_range(0.25, 0.45), z)))
+	var rocks := MultiMesh.new()
+	rocks.transform_format = MultiMesh.TRANSFORM_3D
+	rocks.mesh = rock_mesh
+	rocks.instance_count = rock_transforms.size()
+	for i in range(rock_transforms.size()):
+		rocks.set_instance_transform(i, rock_transforms[i])
+	if not rock_transforms.is_empty():
+		var rock_instance := MultiMeshInstance3D.new()
+		rock_instance.name = "NaturalBoulderMultiMesh"
+		rock_instance.multimesh = rocks
+		rock_instance.material_override = rock_mat
+		rock_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		add_child(rock_instance)
+
+	var grass_surface := SurfaceTool.new()
+	grass_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for blade in range(2):
+		var yaw := float(blade) * PI * 0.5
+		var axis := Vector3(cos(yaw), 0.0, sin(yaw)) * 0.575
+		var base := grass_surface.get_vertex_count()
+		grass_surface.set_uv(Vector2(0.0, 1.0))
+		grass_surface.add_vertex(Vector3(-axis.x, 0.0, -axis.z))
+		grass_surface.set_uv(Vector2(1.0, 1.0))
+		grass_surface.add_vertex(Vector3(axis.x, 0.0, axis.z))
+		grass_surface.set_uv(Vector2(1.0, 0.0))
+		grass_surface.add_vertex(Vector3(axis.x, 0.85, axis.z))
+		grass_surface.set_uv(Vector2(0.0, 0.0))
+		grass_surface.add_vertex(Vector3(-axis.x, 0.85, -axis.z))
+		grass_surface.add_index(base)
+		grass_surface.add_index(base + 1)
+		grass_surface.add_index(base + 2)
+		grass_surface.add_index(base)
+		grass_surface.add_index(base + 2)
+		grass_surface.add_index(base + 3)
+	grass_surface.generate_normals()
+	var grass_mesh := grass_surface.commit()
+	var foliage_path := "res://assets/textures/terrain/foliage_tuft_albedo.png"
+	var foliage: Texture2D
+	if ResourceLoader.exists(foliage_path):
+		foliage = load(foliage_path) as Texture2D
+	else:
+		var img := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0.0, 0.0, 0.0, 0.0))
+		for yy in range(8):
+			for xx in range(8):
+				if float(yy) > absf(float(xx) - 3.5) * 1.35:
+					img.set_pixel(xx, yy, Color(0.42, 0.55, 0.27, 1.0))
+		foliage = ImageTexture.create_from_image(img)
+	var grass_mat := StandardMaterial3D.new()
+	grass_mat.albedo_texture = foliage
+	grass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	grass_mat.alpha_scissor_threshold = 0.45
+	grass_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	grass_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	grass_mat.roughness = 0.98
+	grass_mat.vertex_color_use_as_albedo = true
+	var grass_transforms: Array[Transform3D] = []
+	var grass_colors: Array[Color] = []
+	attempts = 0
+	while grass_transforms.size() < grass_target and attempts < grass_target * 12:
+		attempts += 1
+		var x := rng.randf_range(-218.0, 218.0)
+		var z := rng.randf_range(-218.0, 218.0)
+		if Vector2(x, z).length() < 16.0 or _is_near_structure(x, z) or _is_on_main_road(x, z):
+			continue
+		var y := _get_ground_height(x, z)
+		if current_map_id == "BEACHHEAD" and y < 0.45:
+			continue
+		if current_map_id == "DESERT" and rng.randf() < 0.58:
+			continue
+		var normal: Vector3 = Vector3.UP
+		if terrain != null and terrain.has_method("get_terrain_normal"):
+			normal = terrain.call("get_terrain_normal", x, z)
+		if normal.y < 0.70:
+			continue
+		var scale := Vector3(rng.randf_range(0.72, 1.30), rng.randf_range(0.70, 1.18), 1.0)
+		var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(scale)
+		grass_transforms.append(Transform3D(basis, Vector3(x, y - 0.02, z)))
+		grass_colors.append(Color(0.76, 0.69, 0.49) if current_map_id == "DESERT" else (Color(0.82, 0.90, 0.72) if current_map_id == "BEACHHEAD" else Color(0.72, 0.88, 0.62)))
+	var grass_mm := MultiMesh.new()
+	grass_mm.transform_format = MultiMesh.TRANSFORM_3D
+	grass_mm.use_colors = true
+	grass_mm.mesh = grass_mesh
+	grass_mm.instance_count = grass_transforms.size()
+	for i in range(grass_transforms.size()):
+		grass_mm.set_instance_transform(i, grass_transforms[i])
+		grass_mm.set_instance_color(i, grass_colors[i])
+	if not grass_transforms.is_empty():
+		var grass_instance := MultiMeshInstance3D.new()
+		grass_instance.name = "WildGrassMultiMesh"
+		grass_instance.multimesh = grass_mm
+		grass_instance.material_override = grass_mat
+		grass_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(grass_instance)
+
+func _is_on_main_road(x: float, z: float) -> bool:
+	return absf(x + 28.0) < 11.0 or absf(z + 48.0) < 11.0
+
+func _is_near_structure(x: float, z: float) -> bool:
+	for point in [Vector2(-42.0, -56.0), Vector2(-64.0, -20.0), Vector2(54.0, -34.0), Vector2(-56.0, 42.0), Vector2(34.0, -76.0), Vector2(-44.0, -43.0), Vector2(44.0, -43.0)]:
+		if Vector2(x, z).distance_to(point) < 18.0:
+			return true
+	return false
 
 
 func _build_beachhead_coast() -> void:
@@ -287,6 +431,7 @@ func _build_beachhead_props() -> void:
 func _build_sandbag_bunker() -> void:
 	var bunker := Node3D.new()
 	bunker.name = "SandbagBunker"
+	bunker.position.y = _get_ground_height(0.0, 0.0)
 	add_child(bunker)
 
 	var burlap_tex := _load_tex("res://assets/textures/terrain/burlap_sandbag_gritty.png")

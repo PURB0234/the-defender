@@ -9,13 +9,17 @@ class_name TerrainSystem
 const MapPresets = preload("res://scripts/map_presets.gd")
 
 const TERRAIN_SIZE := 470.0
-const GRID_SEGMENTS := 104
-const COLLISION_SEGMENTS := 44
+const GRID_SEGMENTS := 148
+const COLLISION_SEGMENTS := 56
 const HALF_SIZE := TERRAIN_SIZE * 0.5
 
 var _field_noise := FastNoiseLite.new()
 var _mountain_noise := FastNoiseLite.new()
 var _ridge_noise := FastNoiseLite.new()
+var _erosion_noise := FastNoiseLite.new()
+var _crater_noise := FastNoiseLite.new()
+var _has_ocean: bool = false
+var _water_level: float = 0.0
 var _terrain_material: ShaderMaterial
 var _preset: Dictionary = {}
 var _mountain_height_mult: float = 1.08
@@ -44,6 +48,16 @@ func _setup_noises(base_seed: int) -> void:
 	_ridge_noise.fractal_lacunarity = 2.15
 	_ridge_noise.fractal_gain = 0.52
 
+	_erosion_noise.seed = base_seed + 7731
+	_erosion_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_erosion_noise.frequency = 0.028
+	_erosion_noise.fractal_octaves = 3
+
+	_crater_noise.seed = base_seed + 9187
+	_crater_noise.noise_type = FastNoiseLite.TYPE_PERLIN
+	_crater_noise.frequency = 0.045
+	_crater_noise.fractal_octaves = 2
+
 func build(map_preset: Dictionary = {}) -> void:
 	for child in get_children():
 		child.queue_free()
@@ -51,6 +65,8 @@ func build(map_preset: Dictionary = {}) -> void:
 	_preset = map_preset if not map_preset.is_empty() else MapPresets.get_preset("AIRFIELD")
 	_mountain_height_mult = float(_preset.get("mountain_height_mult", 1.08))
 	_mountain_ridge_sharpness = float(_preset.get("mountain_ridge_sharpness", 1.25))
+	_has_ocean = bool(_preset.get("has_ocean", false))
+	_water_level = float(_preset.get("water_height", 0.0))
 	_setup_noises(int(_preset.get("noise_seed", 4217)))
 
 	_terrain_material = ShaderMaterial.new()
@@ -62,6 +78,11 @@ func build(map_preset: Dictionary = {}) -> void:
 	_terrain_material.set_shader_parameter("tex_asphalt", _load_tex(str(_preset.get("tex_asphalt", ""))))
 	_terrain_material.set_shader_parameter("tex_splat", _load_tex("res://assets/textures/terrain/ground_splat_macro.png"))
 	_terrain_material.set_shader_parameter("tex_normal", _load_tex("res://assets/textures/terrain/ground_normal.png"))
+	_terrain_material.set_shader_parameter("tex_cliff_normal", _load_tex("res://assets/textures/terrain/cliff_rock_normal.png", Color(0.5, 0.5, 1.0)))
+	_terrain_material.set_shader_parameter("tex_detail_normal", _load_tex("res://assets/textures/terrain/terrain_detail_normal.png", Color(0.5, 0.5, 1.0)))
+	_terrain_material.set_shader_parameter("tex_macro_ao", _load_tex("res://assets/textures/terrain/terrain_macro_ao.png", Color(0.72, 0.78, 0.72)))
+	_terrain_material.set_shader_parameter("has_ocean", 1.0 if _has_ocean else 0.0)
+	_terrain_material.set_shader_parameter("water_level", _water_level)
 	_terrain_material.set_shader_parameter("field_tile", float(_preset.get("field_tile", 0.10)))
 	_terrain_material.set_shader_parameter("rock_tile", float(_preset.get("rock_tile", 0.028)))
 	_terrain_material.set_shader_parameter("road_enabled", float(_preset.get("road_enabled", 1.0)))
@@ -76,7 +97,7 @@ func build(map_preset: Dictionary = {}) -> void:
 	visual.name = "ClassicTerrainMesh"
 	visual.mesh = visual_mesh
 	visual.material_override = _terrain_material
-	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	add_child(visual)
 
 	var collision_mesh := _create_terrain_mesh(COLLISION_SEGMENTS, false)
@@ -89,11 +110,11 @@ func build(map_preset: Dictionary = {}) -> void:
 	terrain_body.add_child(collision)
 	add_child(terrain_body)
 
-func _load_tex(path: String) -> Texture2D:
+func _load_tex(path: String, fallback_color: Color = Color(0.30, 0.31, 0.22)) -> Texture2D:
 	if path != "" and ResourceLoader.exists(path):
 		return load(path) as Texture2D
 	var fallback_img := Image.create(2, 2, false, Image.FORMAT_RGB8)
-	fallback_img.fill(Color(0.30, 0.31, 0.22))
+	fallback_img.fill(fallback_color)
 	return ImageTexture.create_from_image(fallback_img)
 
 func _create_terrain_mesh(segments: int, with_tangents: bool) -> ArrayMesh:
@@ -125,38 +146,67 @@ func _create_terrain_mesh(segments: int, with_tangents: bool) -> ArrayMesh:
 
 func get_terrain_height(x: float, z: float) -> float:
 	var dist := Vector2(x, z).length()
-	if dist <= 22.0:
-		return 0.0
+	var ang := atan2(z, x)
+	var field_noise := _field_noise.get_noise_2d(x, z)
+	var erosion := _erosion_noise.get_noise_2d(x, z)
 
-	# Kontur medan tempur sangat halus (radius 22..98m) agar garis pandang tetap terbuka
-	var field_blend := smoothstep(22.0, 40.0, dist) * (1.0 - smoothstep(86.0, 104.0, dist))
-	var height := _field_noise.get_noise_2d(x, z) * 0.36 * field_blend
+	if _has_ocean:
+		var forward_angle := absf(wrapf(ang - PI * 0.5, -PI, PI))
+		var bay_width := 1.0 - smoothstep(deg_to_rad(48.0), deg_to_rad(78.0), forward_angle)
+		var bunker_mound := 2.4 * (1.0 - smoothstep(17.0, 25.0, dist))
+		var beach_profile := 2.4 - 1.6 * smoothstep(18.0, 48.0, z)
+		var dunes := (field_noise * 0.48 + sin(x * 0.095 + erosion * 2.0) * 0.20) * smoothstep(18.0, 30.0, dist) * (1.0 - smoothstep(44.0, 58.0, z))
+		var sea_floor := -4.8 * smoothstep(53.0, 132.0, z)
+		var shore_mask := 1.0 - smoothstep(46.0, 58.0, z)
+		var height := lerpf(beach_profile + dunes, sea_floor, 1.0 - shore_mask)
+		var side_cliff := pow(clampf(1.0 - bay_width, 0.0, 1.0), 1.25) * smoothstep(28.0, 58.0, dist)
+		var rear_cliff := (1.0 - smoothstep(28.0, 62.0, z)) * smoothstep(22.0, 48.0, dist)
+		var cliff_noise := 16.0 + 24.0 * smoothstep(34.0, 112.0, dist) + absf(_ridge_noise.get_noise_2d(x, z)) * 7.0
+		height += maxf(side_cliff, rear_cliff) * cliff_noise
+		height = lerpf(height, height + field_noise * 0.7, bay_width * smoothstep(18.0, 40.0, dist))
+		return maxf(height, bunker_mound)
 
-	# Ratakan jalur jalan pangkalan
-	var road_x := 1.0 - smoothstep(7.0, 14.0, absf(x + 28.0))
-	var road_z := 1.0 - smoothstep(7.0, 14.0, absf(z + 48.0))
-	height = lerpf(height, 0.0, maxf(road_x, road_z))
+	var height := 1.35 * (1.0 - smoothstep(18.0, 26.0, dist))
+	var field_blend := smoothstep(20.0, 32.0, dist) * (1.0 - smoothstep(105.0, 124.0, dist))
+	var broad_wave := field_noise * 2.4
+	var elongated_berm := pow(absf(_ridge_noise.get_noise_2d(x * 0.78, z * 0.78)), 1.7) * 1.1
+	var field_detail := erosion * 0.55 + _crater_noise.get_noise_2d(x, z) * 0.35
+	height += (broad_wave + elongated_berm + field_detail) * field_blend
 
-	# Kaki bukit & pegunungan berlekuk tajam 360 derajat (radius 98..235m)
-	if dist > 98.0:
-		var ring_t := clampf((dist - 98.0) / 128.0, 0.0, 1.0)
-		var rise := smoothstep(0.0, 1.0, ring_t)
-		var ang := atan2(z, x)
-		var harmonic := (
-			0.46
-			+ 0.25 * sin(ang * 3.0 + 0.8)
-			+ 0.17 * cos(ang * 5.0 - 1.3)
-			+ 0.12 * sin(ang * 8.0 + 2.1)
-			+ 0.07 * cos(ang * 13.0 - 0.5)
-		)
-		var raw_ridge := 1.0 - absf(_ridge_noise.get_noise_2d(x, z))
-		var sharp_ridge := pow(clampf(raw_ridge, 0.0, 1.0), _mountain_ridge_sharpness)
-		var detail := _mountain_noise.get_noise_2d(x, z) * 0.5 + 0.5
-		var peak_height := (18.0 + harmonic * 25.0 + sharp_ridge * 24.0 + detail * 10.0) * _mountain_height_mult
-		var profile := pow(rise, 1.38) * (1.0 - 0.10 * smoothstep(0.86, 1.0, ring_t))
-		height += profile * peak_height
+	var crater_centers := [
+		Vector2(-48.0, 43.0), Vector2(56.0, 32.0), Vector2(-72.0, -16.0),
+		Vector2(74.0, -42.0), Vector2(-24.0, -82.0), Vector2(24.0, 78.0)
+	]
+	for i in range(crater_centers.size()):
+		var center: Vector2 = crater_centers[i]
+		var crater_dist := Vector2(x, z).distance_to(center)
+		var radius := 7.0 + float(i % 3) * 1.8
+		var bowl := -1.15 * exp(-pow(crater_dist / radius, 2.0) * 1.35)
+		var lip := 0.42 * exp(-pow((crater_dist - radius * 1.16) / 2.0, 2.0))
+		var road_clear := maxf(1.0 - smoothstep(0.0, 18.0, absf(x + 28.0) - 7.0), 1.0 - smoothstep(0.0, 18.0, absf(z + 48.0) - 7.0))
+		height += (bowl + lip) * field_blend * (1.0 - road_clear)
 
-	return height
+	var road_x := 1.0 - smoothstep(6.0, 13.0, absf(x + 28.0))
+	var road_z := 1.0 - smoothstep(6.0, 13.0, absf(z + 48.0))
+	var road_mask := maxf(road_x, road_z) * float(_preset.get("road_enabled", 1.0))
+	var pads := 0.0
+	for pad in [Vector2(-42.0, -56.0), Vector2(-64.0, -20.0), Vector2(54.0, -34.0), Vector2(-56.0, 42.0), Vector2(34.0, -76.0)]:
+		pads = maxf(pads, 1.0 - smoothstep(11.0, 17.0, Vector2(x, z).distance_to(pad)))
+	height = lerpf(height, 0.0, maxf(road_mask, pads) * 0.96)
+
+	var mountain_start := 92.0 + 24.0 * sin(ang * 2.0 + 0.6) + 14.0 * cos(ang * 3.0 - 1.1)
+	var mountain_t := clampf((dist - mountain_start) / 112.0, 0.0, 1.0)
+	var foothills := smoothstep(0.0, 0.28, mountain_t) * (1.0 - smoothstep(0.25, 0.55, mountain_t))
+	var stratified := smoothstep(0.16, 0.90, mountain_t)
+	var ridge := pow(clampf(1.0 - absf(_ridge_noise.get_noise_2d(x, z)), 0.0, 1.0), _mountain_ridge_sharpness)
+	var peak := 26.0 + ridge * 23.0 + absf(_mountain_noise.get_noise_2d(x, z)) * 13.0
+	var valley_cut := pow(clampf(1.0 - absf(_erosion_noise.get_noise_2d(x * 0.72, z * 0.72)), 0.0, 1.0), 1.6)
+	var foothill_height := (6.0 + absf(_mountain_noise.get_noise_2d(x * 1.2, z * 1.2)) * 8.0) * foothills
+	var mountain_height := peak * stratified * valley_cut
+	height += (foothill_height + mountain_height) * smoothstep(0.0, 1.0, mountain_t) * _mountain_height_mult
+	if dist < 50.0:
+		height = minf(height, 1.8)
+	return clampf(height, -2.0, 70.0)
 
 func get_terrain_normal(x: float, z: float) -> Vector3:
 	var sample := 1.5
