@@ -104,6 +104,13 @@ var _sway_target: Vector2 = Vector2.ZERO
 var _sway_offset: Vector2 = Vector2.ZERO
 var _breathing_time: float = 0.0
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		# Alt-tab/window focus loss must never leave a weapon loop playing.
+		if is_instance_valid(sfx) and sfx.has_method("stop_weapon_audio"):
+			sfx.call("stop_weapon_audio")
+
+
 func _ready() -> void:
 	position = Vector3(0.0, 1.85, 0.0)
 	weapons = WeaponData.get_weapons()
@@ -532,6 +539,7 @@ func start_reload() -> void:
 		return
 	if w["reserve_ammo"] == 0:
 		return
+	_stop_automatic_fire_audio()
 	is_reloading = true
 	_reload_timer = w["reload_time"] * reload_multiplier
 	var reload_tween := create_tween()
