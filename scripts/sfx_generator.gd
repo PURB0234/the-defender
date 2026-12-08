@@ -77,7 +77,7 @@ func _ready() -> void:
 	add_child(_motor_player)
 
 	# Senjata berat memakai one-shot; klip selesai alami tanpa loop.
-	for sound_id in ["cannon", "missile", "mortar", "reload"]:
+	for sound_id in ["cannon", "missile", "mortar", "shotgun", "airstrike", "reload"]:
 		var one_shot_player := AudioStreamPlayer.new()
 		one_shot_player.volume_db = -8.0
 		one_shot_player.max_polyphony = 1
@@ -225,7 +225,7 @@ func _build_all_sounds() -> void:
 		for stem in stems:
 			var stream := AssetLoader.load_audio(str(stem))
 			if stream != null:
-				loaded.append(_make_one_shot_stream(stream) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "reload"] else stream)
+				loaded.append(_make_one_shot_stream(stream) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "shotgun", "airstrike", "reload"] else stream)
 				# Jika audio eksternal tersedia, gunakan sebagai suara utama tunggal.
 				# Variasi WAV lama hanya dipakai ketika file eksternal belum ada.
 				if str(stem) in EXTERNAL_AUDIO_STEMS:
@@ -233,11 +233,11 @@ func _build_all_sounds() -> void:
 		if loaded.is_empty():
 			var single := AssetLoader.load_audio(sound_id)
 			if single != null:
-				loaded.append(_make_one_shot_stream(single) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "reload"] else single)
+				loaded.append(_make_one_shot_stream(single) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "shotgun", "airstrike", "reload"] else single)
 		if loaded.is_empty():
-			loaded.append(_make_one_shot_stream(_synthesize_clip(sound_id, 0)) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "reload"] else _synthesize_clip(sound_id, 0))
+			loaded.append(_make_one_shot_stream(_synthesize_clip(sound_id, 0)) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "shotgun", "airstrike", "reload"] else _synthesize_clip(sound_id, 0))
 			if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "shotgun", "explosion", "enemy_fire", "bunker_hit"]:
-				loaded.append(_synthesize_clip(sound_id, 1))
+				loaded.append(_make_one_shot_stream(_synthesize_clip(sound_id, 1)) if sound_id in ["shotgun"] else _synthesize_clip(sound_id, 1))
 		_variants[sound_id] = loaded
 
 	# Siapkan salinan loop khusus untuk LMG/minigun; resource one-shot asli
