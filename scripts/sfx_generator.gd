@@ -247,10 +247,10 @@ func _synthesize_clip(sound_id: String, variant_index: int) -> AudioStreamWAV:
 	var samples := PackedFloat32Array()
 	samples.resize(count)
 
-	var seed_value := hash("%s_%d" % [sound_id, variant_index])
-	seed(seed_value)
-	var phase_a := randf_range(0.0, TAU)
-	var phase_b := randf_range(0.0, TAU)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("%s_%d" % [sound_id, variant_index])
+	var phase_a := rng.randf_range(0.0, TAU)
+	var phase_b := rng.randf_range(0.0, TAU)
 	var low_state := 0.0
 	var mid_state := 0.0
 	var high_state := 0.0
@@ -263,7 +263,7 @@ func _synthesize_clip(sound_id: String, variant_index: int) -> AudioStreamWAV:
 	var crack_gain := float(spec["crack"])
 	var tail_gain := float(spec["tail"])
 	var decay := float(spec["decay"])
-	var pitch_offset := randf_range(-0.035, 0.035) * float(variant_index)
+	var pitch_offset := rng.randf_range(-0.035, 0.035) * float(variant_index)
 
 	for i in range(count):
 		var t := float(i) / float(count - 1)
@@ -271,7 +271,7 @@ func _synthesize_clip(sound_id: String, variant_index: int) -> AudioStreamWAV:
 		var body_env := exp(-t * decay * 5.0)
 		var tail_env := pow(maxf(0.0, 1.0 - t), float(spec["tail_curve"]))
 		var sweep := lerpf(1.55, 0.62, t)
-		var noise := randf_range(-1.0, 1.0)
+		var noise := rng.randf_range(-1.0, 1.0)
 
 		low_state = lerpf(low_state, noise, 0.018)
 		mid_state = lerpf(mid_state, noise, 0.13)
