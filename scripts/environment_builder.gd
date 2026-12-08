@@ -242,7 +242,7 @@ func _build_natural_terrain_dressing() -> void:
 	for blade in range(2):
 		var yaw := float(blade) * PI * 0.5
 		var axis := Vector3(cos(yaw), 0.0, sin(yaw)) * 0.575
-		var base: int = grass_surface.get_vertex_count()
+		var base: int = blade * 4
 		grass_surface.set_uv(Vector2(0.0, 1.0))
 		grass_surface.add_vertex(Vector3(-axis.x, 0.0, -axis.z))
 		grass_surface.set_uv(Vector2(1.0, 1.0))
