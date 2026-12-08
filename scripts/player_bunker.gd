@@ -191,7 +191,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed and not mb.echo:
+		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
 			if weapons.is_empty():
 				return
 			var weapon_id := str(weapons[current_index].get("id", ""))
