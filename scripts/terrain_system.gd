@@ -78,6 +78,7 @@ func build(map_preset: Dictionary = {}) -> void:
 	_terrain_material.set_shader_parameter("tex_asphalt", _load_tex(str(_preset.get("tex_asphalt", ""))))
 	_terrain_material.set_shader_parameter("tex_splat", _load_tex("res://assets/textures/terrain/ground_splat_macro.png"))
 	_terrain_material.set_shader_parameter("tex_normal", _load_tex("res://assets/textures/terrain/ground_normal.png"))
+	_terrain_material.set_shader_parameter("tex_beach_normal", _load_tex(str(_preset.get("wet_sand_normal", ""))))
 	_terrain_material.set_shader_parameter("tex_cliff_normal", _load_tex("res://assets/textures/terrain/cliff_rock_normal.png", Color(0.5, 0.5, 1.0)))
 	_terrain_material.set_shader_parameter("tex_detail_normal", _load_tex("res://assets/textures/terrain/terrain_detail_normal.png", Color(0.5, 0.5, 1.0)))
 	_terrain_material.set_shader_parameter("tex_macro_ao", _load_tex("res://assets/textures/terrain/terrain_macro_ao.png", Color(0.72, 0.78, 0.72)))
