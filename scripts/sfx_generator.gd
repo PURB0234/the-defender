@@ -272,7 +272,7 @@ func _build_all_sounds() -> void:
 		var loop_wav := (motor as AudioStreamWAV).duplicate() as AudioStreamWAV
 		loop_wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		loop_wav.loop_begin = 0
-		loop_wav.loop_end = int(loop_wav.data.size() / (2 if loop_wav.format == AudioStreamWAV.FORMAT_16_BITS else 4))
+		loop_wav.loop_end = _get_wav_frame_count(loop_wav)
 		_motor_player.stream = loop_wav
 	elif motor != null:
 		_motor_player.stream = motor
@@ -296,6 +296,24 @@ func _make_one_shot_stream(source: AudioStream) -> AudioStream:
 	return one_shot
 
 
+func _get_wav_frame_count(wav: AudioStreamWAV) -> int:
+	# Godot AudioStreamWAV hanya menyediakan PCM 8/16-bit dan IMA ADPCM.
+	# Untuk IMA ADPCM, loop_end = 0 meminta Godot memakai akhir stream.
+	var bytes_per_sample := 0
+	match wav.format:
+		AudioStreamWAV.FORMAT_8_BITS:
+			bytes_per_sample = 1
+		AudioStreamWAV.FORMAT_16_BITS:
+			bytes_per_sample = 2
+		AudioStreamWAV.FORMAT_IMA_ADPCM:
+			return 0
+		_:
+			return 0
+
+	var channel_count := 2 if wav.stereo else 1
+	return maxi(1, int(wav.data.size() / (bytes_per_sample * channel_count)))
+
+
 func _make_loop_stream(source: AudioStream) -> AudioStream:
 	# Loop hanya dipakai pada player otomatis dan langsung di-stop saat trigger dilepas.
 	var loop_stream := source.duplicate() as AudioStream
@@ -306,18 +324,8 @@ func _make_loop_stream(source: AudioStream) -> AudioStream:
 	elif loop_stream is AudioStreamWAV:
 		var wav := loop_stream as AudioStreamWAV
 		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		var bytes_per_sample := 1
-		match wav.format:
-			AudioStreamWAV.FORMAT_16_BITS:
-				bytes_per_sample = 2
-			AudioStreamWAV.FORMAT_32_BITS:
-				bytes_per_sample = 4
-			_:
-				bytes_per_sample = 1
-		var channel_count := 2 if wav.stereo else 1
-		var frame_count := maxi(1, int(wav.data.size() / (bytes_per_sample * channel_count)))
 		wav.loop_begin = 0
-		wav.loop_end = frame_count
+		wav.loop_end = _get_wav_frame_count(wav)
 	return loop_stream
 
 
