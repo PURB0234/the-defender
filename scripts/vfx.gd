@@ -7,6 +7,15 @@ static var _scorch_texture: Texture2D
 static var _muzzle_star_tex: Texture2D
 static var _muzzle_plume_tex: Texture2D
 static var _soft_glow_tex: Texture2D
+static var _spark_quad_mesh: QuadMesh
+static var _spark_color_ramp: GradientTexture1D
+static var _smoke_quad_mesh: QuadMesh
+static var _smoke_color_ramp: GradientTexture1D
+static var _spark_scale_curve: Curve
+static var _smoke_scale_curve: Curve
+static var _tracer_mesh: CylinderMesh
+static var _tracer_mat: Dictionary = {}
+const MUZZLE_POOL_META: String = "_vfx_muzzle_particle_pool_v1"
 
 static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> void:
 	var root := Node3D.new()
@@ -70,22 +79,27 @@ static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> 
 
 static func spawn_tracer(parent: Node, from_pos: Vector3, to_pos: Vector3, color: Color = Color(1.0, 0.86, 0.35)) -> void:
 	var dist := from_pos.distance_to(to_pos)
-	if dist < 0.2:
+	if dist < 0.2 or parent == null:
 		return
+	if _tracer_mesh == null:
+		_tracer_mesh = CylinderMesh.new()
+		_tracer_mesh.top_radius = 0.008
+		_tracer_mesh.bottom_radius = 0.026
+		_tracer_mesh.height = 1.25
+		_tracer_mesh.radial_segments = 6
+	var color_key := color.to_html(false)
+	if not _tracer_mat.has(color_key):
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = color
+		mat.emission_enabled = true
+		mat.emission = color
+		mat.emission_energy_multiplier = 4.2
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_tracer_mat[color_key] = mat
 	var beam := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.008
-	mesh.bottom_radius = 0.026
-	mesh.height = 1.25
-	mesh.radial_segments = 6
-	beam.mesh = mesh
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.emission_enabled = true
-	mat.emission = color
-	mat.emission_energy_multiplier = 4.2
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	beam.material_override = mat
+	beam.mesh = _tracer_mesh
+	beam.material_override = _tracer_mat[color_key] as StandardMaterial3D
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(beam)
 	beam.global_position = from_pos
 	var dir := (to_pos - from_pos).normalized()
@@ -94,6 +108,7 @@ static func spawn_tracer(parent: Node, from_pos: Vector3, to_pos: Vector3, color
 	var tw := beam.create_tween()
 	tw.tween_property(beam, "global_position", to_pos, clampf(dist / 900.0, 0.025, 0.16))
 	tw.tween_callback(beam.queue_free)
+
 
 static func spawn_impact(parent: Node, pos: Vector3, normal: Vector3, armored: bool = false) -> void:
 	var root := Node3D.new()
@@ -204,6 +219,7 @@ static func build_player_muzzle_flash(parent: Node3D) -> Node3D:
 	var fq_mesh := QuadMesh.new()
 	fq_mesh.size = Vector2(0.42, 0.42)
 	front_quad.mesh = fq_mesh
+	front_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	front_quad.position = Vector3(0.0, 0.0, -0.05)
 	front_quad.material_override = star_mat
 	rig.add_child(front_quad)
@@ -211,10 +227,11 @@ static func build_player_muzzle_flash(parent: Node3D) -> Node3D:
 	for i in range(3):
 		var plume := MeshInstance3D.new()
 		var pq := QuadMesh.new()
-		pq.size = Vector2(0.32, 0.56)
+		pq.size = Vector2(0.28, 0.58)
 		plume.mesh = pq
-		plume.position = Vector3(0.0, 0.0, -0.26)
-		plume.rotation = Vector3(-PI * 0.5, 0.0, float(i) * (PI / 3.0))
+		plume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		plume.position = Vector3(0.0, 0.0, -0.29)
+		plume.basis = Basis(Vector3.FORWARD, float(i) * (PI / 3.0)) * Basis(Vector3.RIGHT, PI * 0.5)
 		plume.material_override = plume_mat
 		rig.add_child(plume)
 
@@ -222,6 +239,7 @@ static func build_player_muzzle_flash(parent: Node3D) -> Node3D:
 	var cg := QuadMesh.new()
 	cg.size = Vector2(0.30, 0.30)
 	core_glow.mesh = cg
+	core_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	core_glow.position = Vector3(0.0, 0.0, -0.04)
 	core_glow.material_override = glow_mat
 	rig.add_child(core_glow)
