@@ -13,7 +13,6 @@ const EXTERNAL_AUDIO_STEMS: Array[String] = [
 
 const ONE_SHOT_VOICES_PER_WEAPON: int = 3
 const MIN_RETRIGGER_MS: int = 45
-const AUTO_RELEASE_TAIL_SEC: float = 0.075
 const AUTO_LOOP_RELEASE_SEC: float = 0.065
 const AUTO_LOOP_WINDOWS: Dictionary = {"minigun": {"start": 3.92, "end": 4.78, "fade": 0.08}, "lmg": {"start": 0.02, "end": 29.60, "fade": 0.10}}
 const ONE_SHOT_START_OFFSET: Dictionary = {"cannon": 0.08, "reload": 0.06}
@@ -180,7 +179,7 @@ func _process(delta: float) -> void:
 			var base_db := float(fade["base_db"])
 			var old_deck := decks[int(fade["old_index"])] as AudioStreamPlayer
 			var new_deck := decks[int(fade["new_index"])] as AudioStreamPlayer
-			old_deck.volume_db = base_db + linear_to_db(maxf(0.0001, cos(angle)))
+			old_deck.volume_db = maxf(-34.0, base_db + linear_to_db(maxf(0.0001, cos(angle))))
 			new_deck.volume_db = base_db + linear_to_db(maxf(0.0001, sin(angle)))
 			if ratio >= 1.0:
 				old_deck.stop()
