@@ -396,12 +396,12 @@ func _build_beachhead_coast() -> void:
 func _build_naval_invasion_fleet() -> void:
 	_fleet_pivots.clear()
 	var hull_mat := StandardMaterial3D.new()
-	hull_mat.albedo_texture = _load_tex("res://assets/textures/landing_craft_metal.png")
+	hull_mat.albedo_texture = _load_tex("res://assets/textures/weapons/landing_craft_metal.png")
 	hull_mat.albedo_color = Color(0.46, 0.53, 0.56)
 	hull_mat.metallic = 0.62
 	hull_mat.roughness = 0.66
 	var deck_mat := StandardMaterial3D.new()
-	deck_mat.albedo_texture = _load_tex("res://assets/textures/receiver_detail.png")
+	deck_mat.albedo_texture = _load_tex("res://assets/textures/weapons/receiver_detail.png")
 	deck_mat.albedo_color = Color(0.40, 0.46, 0.48)
 	deck_mat.metallic = 0.48
 	deck_mat.roughness = 0.76
@@ -443,7 +443,8 @@ func _create_naval_ship(ship_name: String, world_pos: Vector3, length: float, be
 	_add_ship_mast(pivot, Vector3(1.0, 7.5, 0.0), detail_mat)
 
 	if role == "battleship":
-		for funnel_x in [-8.0, 8.0]:
+		for funnel_index in range(2):
+			var funnel_x: float = -8.0 if funnel_index == 0 else 8.0
 			var funnel := MeshInstance3D.new()
 			var funnel_mesh := CylinderMesh.new()
 			funnel_mesh.top_radius = 0.82
@@ -511,11 +512,11 @@ func _build_beachhead_props() -> void:
 
 func _build_beachhead_hedgehogs() -> void:
 	var steel_mat := StandardMaterial3D.new()
-	steel_mat.albedo_texture = _load_tex("res://assets/textures/receiver_detail.png")
+	steel_mat.albedo_texture = _load_tex("res://assets/textures/weapons/receiver_detail.png")
 	steel_mat.albedo_color = Color(0.40, 0.45, 0.47)
 	steel_mat.metallic = 0.62
 	steel_mat.roughness = 0.78
-	var positions := [-72.0, -55.0, -38.0, -21.0, -4.0, 13.0, 30.0, 47.0, 64.0]
+	var positions: Array[float] = [-72.0, -55.0, -38.0, -21.0, -4.0, 13.0, 30.0, 47.0, 64.0]
 	for i in range(positions.size()):
 		var x := float(positions[i])
 		var z := 25.0 + float(i % 3) * 4.2
@@ -531,9 +532,10 @@ func _build_beachhead_hedgehogs() -> void:
 		beam_c.rotation.y = PI * 0.5
 	# Low sandbag cover remains behind the bunker and below the horizon line.
 	var bag_mat := _make_mat(Color(0.48, 0.43, 0.32), 0.96)
-	for side in [-1.0, 1.0]:
+	for side_index in range(2):
+		var side: float = -1.0 if side_index == 0 else 1.0
 		for i in range(3):
-			var x := side * (5.2 + float(i) * 1.0)
+			var x: float = side * (5.2 + float(i) * 1.0)
 			var bag := _add_box(self, Vector3(1.7, 0.48, 0.72), Vector3(x, _get_ground_height(x, -5.5) + 0.24, -5.5), bag_mat)
 			bag.rotation.y = side * 0.08
 
