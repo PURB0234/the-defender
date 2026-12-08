@@ -453,10 +453,10 @@ func _build_all_sounds() -> void:
 		if loaded.is_empty():
 			var single := AssetLoader.load_audio(sound_id)
 			if single != null:
-				loaded.append(_make_one_shot_stream(single) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "shotgun", "airstrike", "reload"] else single)
+				loaded.append(_make_one_shot_stream(single) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "shotgun", "autocannon", "airstrike", "reload"] else single)
 		if loaded.is_empty():
 			loaded.append(_make_one_shot_stream(_synthesize_clip(sound_id, 0)) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "shotgun", "airstrike", "reload"] else _synthesize_clip(sound_id, 0))
-			if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "shotgun", "explosion", "enemy_fire", "bunker_hit"]:
+			if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "shotgun", "autocannon", "explosion", "enemy_fire", "bunker_hit"]:
 				loaded.append(_make_one_shot_stream(_synthesize_clip(sound_id, 1)) if sound_id in ["shotgun"] else _synthesize_clip(sound_id, 1))
 		_variants[sound_id] = loaded
 
