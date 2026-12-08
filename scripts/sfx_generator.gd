@@ -199,18 +199,20 @@ func _build_all_sounds() -> void:
 
 
 func _audio_file_stems() -> Dictionary:
+	# Stem eksternal ditempatkan paling depan. AssetLoader mencari .ogg/.wav/.mp3
+	# untuk setiap stem, sehingga MP3 asli menang selama tidak ada WAV bernama sama.
 	return {
-		"lmg": ["lmg_01", "lmg_02", "lmg_03"],
-		"minigun": ["minigun_01", "minigun_02", "minigun_03"],
-		"cannon": ["cannon_01", "cannon_02"],
-		"missile": ["missile_01", "missile_02"],
-		"mortar": ["mortar_01", "mortar_02"],
+		"lmg": ["m249_machine_gun", "lmg_01", "lmg_02", "lmg_03"],
+		"minigun": ["minigun", "minigun_01", "minigun_02", "minigun_03"],
+		"cannon": ["cannon", "cannon_01", "cannon_02"],
+		"missile": ["missile", "missile_01", "missile_02"],
+		"mortar": ["mortar", "mortar_01", "mortar_02"],
 		"airstrike": ["airstrike"],
 		"shotgun": ["shotgun_01", "shotgun_02"],
 		"explosion": ["explosion_01", "explosion_02"],
 		"enemy_fire": ["enemy_fire_01", "enemy_fire_02"],
 		"bunker_hit": ["bunker_hit_01", "bunker_hit_02"],
-		"reload": ["reload"],
+		"reload": ["reload_ammo", "reload"],
 		"empty": ["empty"],
 		"switch": ["switch"],
 		"jet_flyby": ["jet_flyby"]
@@ -233,7 +235,14 @@ func generate_audio_assets(force_overwrite: bool = false) -> Dictionary:
 	for sound_id in file_map.keys():
 		var stems: Array = file_map[sound_id]
 		for variant_index in range(stems.size()):
-			var output_path := AUDIO_DIR + str(stems[variant_index]) + ".wav"
+			var stem := str(stems[variant_index])
+			var output_path := AUDIO_DIR + stem + ".wav"
+			var source_mp3_path := AUDIO_DIR + stem + ".mp3"
+			# MP3 eksternal adalah source-of-truth: jangan pernah membuat atau
+			# menimpanya dengan WAV sintetis, termasuk saat --force digunakan.
+			if ResourceLoader.exists(source_mp3_path):
+				skipped += 1
+				continue
 			if FileAccess.file_exists(output_path) and not force_overwrite:
 				skipped += 1
 				continue
