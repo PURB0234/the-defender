@@ -56,6 +56,7 @@ var _last_variant_idx: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
 var _pool_index: int = 0
 var _motor_player: AudioStreamPlayer
+var _weapon_one_shot_players: Dictionary = {}
 
 
 func _ready() -> void:
@@ -72,6 +73,16 @@ func _ready() -> void:
 	_motor_player.volume_db = -36.0
 	_motor_player.bus = "CombatSFX"
 	add_child(_motor_player)
+
+	# Satu voice khusus per kategori senjata. Ini mencegah bunyi tembakan
+	# dari kategori sama menumpuk ketika tombol tembak ditahan.
+	for sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "reload"]:
+		var one_shot_player := AudioStreamPlayer.new()
+		one_shot_player.volume_db = -8.0
+		one_shot_player.max_polyphony = 1
+		one_shot_player.bus = "CombatSFX"
+		add_child(one_shot_player)
+		_weapon_one_shot_players[sound_id] = one_shot_player
 
 	_build_all_sounds()
 
@@ -112,9 +123,18 @@ func play(sound_name: String, volume_db: float = -6.0, pitch_jitter: float = 0.0
 			variant_index = (variant_index + randi_range(1, streams.size() - 1)) % streams.size()
 		_last_variant_idx[sound_name] = variant_index
 
-	var player: AudioStreamPlayer = _pool[_pool_index]
-	_pool_index = (_pool_index + 1) % _pool.size()
-	player.stop()
+	var player: AudioStreamPlayer
+	if _weapon_one_shot_players.has(sound_name):
+		player = _weapon_one_shot_players[sound_name] as AudioStreamPlayer
+		# Jangan memulai ulang suara yang masih berjalan: ini menghindari
+		# efek seperti looping/ratatat bertumpuk dari satu rekaman panjang.
+		if player.playing:
+			return
+	else:
+		player = _pool[_pool_index]
+		_pool_index = (_pool_index + 1) % _pool.size()
+		player.stop()
+
 	player.stream = streams[variant_index] as AudioStream
 
 	var gain_trim := float(SOUND_GAIN_DB.get(sound_name, -4.0))
@@ -154,7 +174,7 @@ func _build_all_sounds() -> void:
 		for stem in stems:
 			var stream := AssetLoader.load_audio(str(stem))
 			if stream != null:
-				loaded.append(stream)
+				loaded.append(_make_one_shot_stream(stream) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "reload"] else stream)
 				# Jika audio eksternal tersedia, gunakan sebagai suara utama tunggal.
 				# Variasi WAV lama hanya dipakai ketika file eksternal belum ada.
 				if str(stem) in EXTERNAL_AUDIO_STEMS:
@@ -162,9 +182,9 @@ func _build_all_sounds() -> void:
 		if loaded.is_empty():
 			var single := AssetLoader.load_audio(sound_id)
 			if single != null:
-				loaded.append(single)
+				loaded.append(_make_one_shot_stream(single) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "reload"] else single)
 		if loaded.is_empty():
-			loaded.append(_synthesize_clip(sound_id, 0))
+			loaded.append(_make_one_shot_stream(_synthesize_clip(sound_id, 0)) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "reload"] else _synthesize_clip(sound_id, 0))
 			if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "shotgun", "explosion", "enemy_fire", "bunker_hit"]:
 				loaded.append(_synthesize_clip(sound_id, 1))
 		_variants[sound_id] = loaded
@@ -204,6 +224,18 @@ func _build_all_sounds() -> void:
 		generated_motor.loop_begin = 0
 		generated_motor.loop_end = SAMPLE_RATE
 		_motor_player.stream = generated_motor
+
+
+func _make_one_shot_stream(source: AudioStream) -> AudioStream:
+	# Duplikasi resource agar pengaturan loop tidak mengubah asset global.
+	var one_shot := source.duplicate() as AudioStream
+	if one_shot is AudioStreamMP3:
+		(one_shot as AudioStreamMP3).loop = false
+	elif one_shot is AudioStreamWAV:
+		(one_shot as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_DISABLED
+	elif one_shot is AudioStreamOggVorbis:
+		(one_shot as AudioStreamOggVorbis).loop = false
+	return one_shot
 
 
 func _audio_file_stems() -> Dictionary:
