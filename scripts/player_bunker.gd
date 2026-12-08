@@ -625,7 +625,7 @@ func _try_fire() -> void:
 		var flash_fwd := -camera.global_transform.basis.z
 		if wid == "mortar" and is_instance_valid(_mortar_pivot):
 			flash_fwd = _mortar_pivot.global_transform.basis.y.normalized()
-			muzzle_flash.global_basis = Basis(Vector3.UP, flash_fwd)
+			muzzle_flash.global_basis = Basis(Quaternion(Vector3.UP, flash_fwd.normalized()))
 		else:
 			muzzle_flash.basis = Basis.IDENTITY
 		if world_root:
