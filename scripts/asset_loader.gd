@@ -173,6 +173,7 @@ static func _ensure_weapon_mesh_tangents(root: Node, source_path: String, strip_
 			surface_tool.set_material(source_mesh.surface_get_material(surface_index))
 
 			var triangle_count := indices.size() if not indices.is_empty() else verts.size()
+			var rebuilt_vertex_count := 0
 			for triangle_start in range(0, triangle_count - 2, 3):
 				var i0 := indices[triangle_start] if not indices.is_empty() else triangle_start
 				var i1 := indices[triangle_start + 1] if not indices.is_empty() else triangle_start + 1
@@ -188,8 +189,9 @@ static func _ensure_weapon_mesh_tangents(root: Node, source_path: String, strip_
 				_append_mesh_vertex(surface_tool, verts, normals, uvs, colors, i0, has_normals, has_uvs, has_colors)
 				_append_mesh_vertex(surface_tool, verts, normals, uvs, colors, i1, has_normals, has_uvs, has_colors)
 				_append_mesh_vertex(surface_tool, verts, normals, uvs, colors, i2, has_normals, has_uvs, has_colors)
+				rebuilt_vertex_count += 3
 
-			if surface_tool.get_vertex_count() == 0:
+			if rebuilt_vertex_count == 0:
 				continue
 			if not has_normals:
 				surface_tool.generate_normals()
