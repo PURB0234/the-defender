@@ -820,7 +820,7 @@ func _call_airstrike(w: Dictionary) -> void:
 		strike_pos = res.position
 	airstrike_requested.emit(strike_pos, w)
 
-func _on_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool, direct_target: Node) -> void:
+func _on_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool, direct_target: Node, proximity_trigger: bool) -> void:
 	_shake_strength = maxf(_shake_strength, 0.09)
 	if sfx:
 		sfx.play("explosion", -3.0, 0.12)
@@ -828,7 +828,7 @@ func _on_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_p
 		var terrain_node: Node = world_root.find_child("TerrainSystem", true, false)
 		if is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean")):
 			VFX.spawn_water_splash(world_root, Vector3(pos.x, 0.05, pos.z), clampf(radius / 6.0, 0.75, 1.6))
-	apply_splash_damage(pos, radius, damage, armor_pen, airburst, direct_target)
+	apply_splash_damage(pos, radius, damage, armor_pen, airburst, direct_target, proximity_trigger)
 
 static func resolve_enemy_node(collider: Object) -> Node:
 	var cur := collider as Node
@@ -841,13 +841,13 @@ static func resolve_enemy_node(collider: Object) -> Node:
 	return null
 
 
-func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool = false, direct_target: Node = null) -> void:
+func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool = false, direct_target: Node = null, proximity_trigger: bool = false) -> void:
 	var any_hit := false
 	var any_kill := false
 	var direct_enemy: Node = direct_target if is_instance_valid(direct_target) and direct_target.has_method("take_damage") else null
 	if direct_enemy != null:
 		var direct_type := int(direct_enemy.get("enemy_type"))
-		var direct_multiplier := 0.90 if airburst else 1.0
+		var direct_multiplier := 0.90 if proximity_trigger else 1.0
 		if airburst and direct_type in [3, 6]:
 			direct_multiplier *= 1.35
 		var direct_killed := bool(direct_enemy.call("take_damage", damage * direct_multiplier, armor_pen))
