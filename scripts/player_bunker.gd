@@ -853,11 +853,12 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	_dual_barrel_right_recoil = 0.0
 	for child in weapon_mount.get_children():
 		if child != muzzle_point:
+			weapon_mount.remove_child(child)
 			child.queue_free()
 
 	_base_mount_pos = Vector3(0.42, -0.40, -0.74) if str(w["id"]) == "mortar" else (Vector3(0.0, -0.40, -0.74) if str(w["id"]) == "dual_autocannon" else (Vector3(0.0, -0.45, -0.78) if str(w["id"]) == "minigun" else (Vector3(0.0, -0.46, -0.80) if str(w["id"]) == "cannon" else Vector3(0.40, -0.33, -0.66))))
 	weapon_mount.position = _base_mount_pos
-	if str(w["id"]) != "mortar" and str(w["id"]) != "missile" and AssetLoader.try_add_model(weapon_mount, "weapons", str(w["id"]), 0.35):
+	if AssetLoader.try_add_model(weapon_mount, "weapons", str(w["id"]), 1.0):
 		var external_muzzle := AssetLoader.find_muzzle(weapon_mount)
 		if external_muzzle != null:
 			muzzle_point.position = weapon_mount.to_local(external_muzzle.global_position)
