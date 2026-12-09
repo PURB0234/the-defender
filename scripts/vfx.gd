@@ -91,7 +91,8 @@ static func spawn_flak_burst(parent: Node, pos: Vector3, radius: float = 6.0) ->
 
 	var flash := MeshInstance3D.new()
 	var flash_mesh := SphereMesh.new()
-	flash_mesh.radius = maxf(0.45, radius * 0.16)
+	var visual_radius := minf(radius * 1.55, 18.0)
+	flash_mesh.radius = maxf(0.45, visual_radius * 0.16)
 	flash_mesh.height = flash_mesh.radius * 2.0
 	flash.mesh = flash_mesh
 	var flash_mat := StandardMaterial3D.new()
@@ -106,8 +107,8 @@ static func spawn_flak_burst(parent: Node, pos: Vector3, radius: float = 6.0) ->
 
 	var shockwave := MeshInstance3D.new()
 	var shock_mesh := TorusMesh.new()
-	shock_mesh.inner_radius = maxf(0.18, radius * 0.27)
-	shock_mesh.outer_radius = maxf(0.24, radius * 0.34)
+	shock_mesh.inner_radius = maxf(0.18, visual_radius * 0.27)
+	shock_mesh.outer_radius = maxf(0.24, visual_radius * 0.34)
 	shock_mesh.rings = 4
 	shock_mesh.ring_segments = 28
 	shockwave.mesh = shock_mesh
@@ -120,12 +121,13 @@ static func spawn_flak_burst(parent: Node, pos: Vector3, radius: float = 6.0) ->
 	var burst_light := OmniLight3D.new()
 	burst_light.light_color = Color(1.0, 0.42, 0.12)
 	burst_light.light_energy = 6.0
-	burst_light.omni_range = radius * 2.0
+	burst_light.omni_range = minf(visual_radius * 1.45, 22.0)
+	burst_light.light_energy = 4.8
 	burst_light.shadow_enabled = false
 	burst_root.add_child(burst_light)
 
-	_add_particle_layer(burst_root, 18, 1.4, Color(0.14, 0.14, 0.15, 0.82), 0.8, 3.8, 0.18, 0.48, radius * 0.16, 32.0)
-	_add_particle_layer(burst_root, 22, 1.4, Color(1.0, 0.62, 0.18, 1.0), 4.0, 13.0, 0.035, 0.10, radius * 0.10, 48.0)
+	_add_particle_layer(burst_root, 18, 1.4, Color(0.14, 0.14, 0.15, 0.82), 0.8, 3.8, 0.18, 0.48, visual_radius * 0.13, 32.0)
+	_add_particle_layer(burst_root, 22, 1.4, Color(1.0, 0.62, 0.18, 1.0), 4.0, 13.0, 0.035, 0.10, visual_radius * 0.085, 48.0)
 
 	var burst_tween := burst_root.create_tween()
 	burst_tween.set_parallel(true)
@@ -136,7 +138,7 @@ static func spawn_flak_burst(parent: Node, pos: Vector3, radius: float = 6.0) ->
 	burst_tween.tween_property(shock_mat, "albedo_color:a", 0.0, 0.48)
 
 	if pos.y <= 2.5:
-		_add_scorch_decal(parent, pos, radius)
+		_add_scorch_decal(parent, pos, minf(visual_radius, 10.0))
 	_free_after(burst_root, 1.6)
 
 static func spawn_water_splash(parent: Node, pos: Vector3, scale_mult: float = 1.0) -> void:
