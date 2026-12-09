@@ -17,7 +17,7 @@ enum EnemyType { INFANTRY, JEEP, TANK, HELICOPTER, SCOUT, BOSS, BOSS_JET, LANDIN
 
 signal died(enemy: Node3D, reward_coins: int, score_value: int)
 signal attacked_bunker(damage: float, source_pos: Vector3)
-signal landing_deploy_requested(beach_position: Vector3, infantry_count: int, scout_count: int)
+signal landing_deploy_requested(beach_position: Vector3, infantry_count: int, scout_count: int, landing_craft: PhysicsBody3D)
 
 var sfx: Node = null
 var terrain: Node3D = null
@@ -203,7 +203,8 @@ func setup(e_type: int, spawn_pos: Vector3, wave_multiplier: float = 1.0) -> voi
 		_landing_water_height = spawn_pos.y
 		global_position.y = _landing_water_height
 	else:
-		global_position.y = _terrain_height_at(global_position.x, global_position.z)
+		var ground_offset := 0.05 if enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT else 0.0
+		global_position.y = _terrain_height_at(global_position.x, global_position.z) + ground_offset
 
 	_build_mesh_and_collider()
 	_build_hp_bar()
@@ -406,8 +407,9 @@ func _update_landing_craft(delta: float) -> void:
 		_landing_state_timer -= delta
 		if _landing_state_timer <= 0.0 and not _landing_deployed:
 			_landing_deployed = true
-			var beach_pos := global_position + Vector3(0.0, 0.0, -9.5)
-			landing_deploy_requested.emit(beach_pos, 5, 1)
+			# Deploy safely beyond the 9.25 m hull half-length, toward the beach/bunker (-Z).
+			var beach_pos := global_position + Vector3(0.0, 0.0, -12.5)
+			landing_deploy_requested.emit(beach_pos, 5, 1, self)
 			_landing_state = 2
 			_landing_state_timer = 2.5
 	elif _landing_state == 2:
@@ -511,7 +513,7 @@ func _die() -> void:
 	collision_mask = 0
 	var collider := get_node_or_null("CollisionShape3D") as CollisionShape3D
 	if collider:
-		collider.set_deferred("disabled", true)
+		collider.disabled = true
 	died.emit(self, reward_coins, score_value)
 	if enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT:
 		queue_free()
