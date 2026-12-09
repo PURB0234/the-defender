@@ -15,6 +15,7 @@ signal ammo_changed(weapon: Dictionary)
 signal hit_confirmed(is_kill: bool)
 signal reload_state_changed(is_reloading: bool)
 signal zoom_changed(is_zoomed: bool)
+signal ads_blend_changed(blend: float)
 signal airstrike_requested(target_pos: Vector3, weapon: Dictionary)
 
 var camera: Camera3D
@@ -45,6 +46,8 @@ var controls_enabled: bool = true:
 		if not value:
 			# Leaving gameplay always clears every aim mode to prevent stale scope state.
 			is_zoomed = false
+			_dual_aa_ads_blend = 0.0
+			ads_blend_changed.emit(0.0)
 			_missile_clu_toggled = false
 			if is_instance_valid(camera):
 				camera.fov = 72.0
@@ -89,6 +92,9 @@ var _cannon_camera_kick: float = 0.0
 var _dual_barrel_next_left: bool = true
 var _dual_autocannon_external: bool = false
 var _dual_external_recoil: float = 0.0
+var _dual_aa_ads_blend: float = 0.0
+var _dual_aa_sight_point: Marker3D = null
+var _dual_aa_sight_local_pos: Vector3 = Vector3.ZERO
 var _muzzle_left_pos: Vector3 = Vector3(-0.145, 0.03, -1.60)
 var _muzzle_right_pos: Vector3 = Vector3(0.145, 0.03, -1.60)
 var _dual_barrel_left: Node3D = null
@@ -200,7 +206,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Mouse motion is processed only in captured gameplay, but zoom never disables aim.
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			return
-		var zoom_mult: float = 0.42 if is_zoomed else 1.0
+		var current_weapon_id := str(weapons[current_index].get("id", "")) if not weapons.is_empty() else ""
+		var zoom_mult: float = 0.55 if current_weapon_id == "dual_autocannon" and is_zoomed else (0.42 if is_zoomed else 1.0)
 		var sens: float = mouse_sensitivity * zoom_mult
 		yaw_rad -= event.relative.x * sens
 		yaw_pivot.rotation.y = yaw_rad
@@ -262,11 +269,15 @@ func _physics_process(delta: float) -> void:
 	if controls_enabled and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
-	# Zoom FOV halus dan kamera elevasi khusus mortar.
-	var target_fov := 32.0 if is_zoomed else 72.0
+	# Dual AA memakai ADS pisir 3D; senjata lain mempertahankan zoom optik lama.
+	var current_weapon_id := str(weapons[current_index]["id"]) if not weapons.is_empty() else ""
+	var dual_ads_target := 1.0 if current_weapon_id == "dual_autocannon" and is_zoomed and not is_reloading else 0.0
+	_dual_aa_ads_blend = move_toward(_dual_aa_ads_blend, dual_ads_target, delta * 5.2)
+	ads_blend_changed.emit(_dual_aa_ads_blend)
+	var dual_ads_curve := _dual_aa_ads_blend * _dual_aa_ads_blend * (3.0 - 2.0 * _dual_aa_ads_blend)
+	var target_fov := 42.0 if current_weapon_id == "dual_autocannon" and is_zoomed else (32.0 if is_zoomed else 72.0)
 	camera.fov = lerpf(camera.fov, target_fov, delta * 12.0)
 	_cannon_camera_kick = lerpf(_cannon_camera_kick, 0.0, delta * 11.0)
-	var current_weapon_id := str(weapons[current_index]["id"]) if not weapons.is_empty() else ""
 	if current_weapon_id == "mortar":
 		var range_t := inverse_lerp(16.0, 108.0, _mortar_range)
 		var desired_mortar_pitch := lerpf(deg_to_rad(-16.0), deg_to_rad(6.0), range_t)
@@ -301,10 +312,16 @@ func _physics_process(delta: float) -> void:
 	# Efek recoil kembali ke posisi normal
 	_recoil_offset = lerpf(_recoil_offset, 0.0, delta * 14.0)
 	_dual_external_recoil = lerpf(_dual_external_recoil, 0.0, delta * 18.0)
+	var ads_recoil_scale := lerpf(1.0, 0.45, dual_ads_curve) if current_weapon_id == "dual_autocannon" else 1.0
 	var generic_recoil_scale := 0.0 if current_weapon_id == "mortar" else (1.25 if current_weapon_id == "minigun" else 2.8)
-	weapon_mount.position.z = _base_mount_pos.z + mount_zoom_offset.z + _recoil_offset * generic_recoil_scale + (_dual_external_recoil if _dual_autocannon_external else 0.0)
+	weapon_mount.position.z = _base_mount_pos.z + mount_zoom_offset.z + _recoil_offset * generic_recoil_scale * ads_recoil_scale + (_dual_external_recoil if _dual_autocannon_external else 0.0) * ads_recoil_scale
 	var generic_tilt_scale := 0.0 if current_weapon_id == "mortar" else (0.22 if current_weapon_id == "minigun" else 1.35)
-	weapon_mount.rotation.x = _recoil_offset * generic_tilt_scale
+	weapon_mount.rotation.x = _recoil_offset * generic_tilt_scale * ads_recoil_scale
+	if current_weapon_id == "dual_autocannon" and is_instance_valid(_dual_aa_sight_point):
+		_dual_aa_sight_local_pos = weapon_mount.to_local(_dual_aa_sight_point.global_position)
+		var desired_sight_mount_pos := Vector3(0.0, 0.0, -0.56) - _dual_aa_sight_local_pos
+		var normal_mount_pos := weapon_mount.position
+		weapon_mount.position = normal_mount_pos.lerp(desired_sight_mount_pos, dual_ads_curve)
 
 	# Bolt carrier dan sabuk peluru bergerak ringan saat firing.
 	if is_instance_valid(_bolt_carrier):
@@ -470,6 +487,8 @@ func get_minigun_heat() -> float:
 func select_weapon(index: int) -> void:
 	if index < 0 or index >= weapons.size():
 		return
+	_dual_aa_ads_blend = 0.0
+	ads_blend_changed.emit(0.0)
 	if is_instance_valid(sfx) and sfx.has_method("stop_weapon_audio"):
 		sfx.call("stop_weapon_audio")
 	if is_reloading:
@@ -556,6 +575,9 @@ func start_reload() -> void:
 	if w["reserve_ammo"] == 0:
 		return
 	_stop_automatic_fire_audio(true)
+	if str(weapons[current_index].get("id", "")) == "dual_autocannon" and is_zoomed:
+		is_zoomed = false
+		zoom_changed.emit(false)
 	is_reloading = true
 	_reload_timer = w["reload_time"] * reload_multiplier
 	var reload_tween := create_tween()
@@ -726,10 +748,11 @@ func _fire_hitscan(w: Dictionary) -> void:
 			continue
 		tracer_end = result.position
 		var col = result.collider
+		var hit_enemy := resolve_enemy_node(col)
 		if world_root:
-			VFX.spawn_impact(world_root, result.position, result.normal, col != null and col.is_in_group("enemies"))
-		if col != null and col.has_method("take_damage"):
-			var killed: bool = col.take_damage(w["damage"] * damage_multiplier, w["armor_pen"])
+			VFX.spawn_impact(world_root, result.position, result.normal, hit_enemy != null)
+		if hit_enemy != null and hit_enemy.has_method("take_damage"):
+			var killed: bool = bool(hit_enemy.call("take_damage", w["damage"] * damage_multiplier, w["armor_pen"]))
 			any_hit = true
 			any_kill = any_kill or killed
 	if world_root:
@@ -796,7 +819,7 @@ func _call_airstrike(w: Dictionary) -> void:
 		strike_pos = res.position
 	airstrike_requested.emit(strike_pos, w)
 
-func _on_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool) -> void:
+func _on_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool, direct_target: Node) -> void:
 	_shake_strength = maxf(_shake_strength, 0.09)
 	if sfx:
 		sfx.play("explosion", -3.0, 0.12)
@@ -804,22 +827,55 @@ func _on_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_p
 		var terrain_node: Node = world_root.find_child("TerrainSystem", true, false)
 		if is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean")):
 			VFX.spawn_water_splash(world_root, Vector3(pos.x, 0.05, pos.z), clampf(radius / 6.0, 0.75, 1.6))
-	apply_splash_damage(pos, radius, damage, armor_pen, airburst)
+	apply_splash_damage(pos, radius, damage, armor_pen, airburst, direct_target)
 
-func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool = false) -> void:
+static func resolve_enemy_node(collider: Object) -> Node:
+	var cur := collider as Node
+	var depth := 0
+	while cur != null and depth < 6:
+		if cur.is_in_group("enemies") or cur.has_method("take_damage"):
+			return cur
+		cur = cur.get_parent()
+		depth += 1
+	return null
+
+
+func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool = false, direct_target: Node = null) -> void:
 	var any_hit := false
 	var any_kill := false
+	var direct_enemy: Node = direct_target if is_instance_valid(direct_target) and direct_target.has_method("take_damage") else null
+	if direct_enemy != null:
+		var direct_type := int(direct_enemy.get("enemy_type"))
+		var direct_multiplier := 0.90 if airburst else 1.0
+		if airburst and direct_type in [3, 6]:
+			direct_multiplier *= 1.35
+		var direct_killed := bool(direct_enemy.call("take_damage", damage * direct_multiplier, armor_pen))
+		any_hit = true
+		any_kill = any_kill or direct_killed
+
+	var safe_radius := maxf(radius, 0.001)
 	for enemy in get_tree().get_nodes_in_group("enemies"):
-		if not is_instance_valid(enemy):
+		if not is_instance_valid(enemy) or enemy == direct_enemy or not enemy.has_method("take_damage"):
 			continue
-		var dist: float = enemy.global_position.distance_to(pos)
-		if dist <= radius:
-			var falloff := 1.0 - (dist / radius) * 0.55
-			var air_multiplier := 1.35 if airburst and int(enemy.get("enemy_type")) in [3, 6] else 1.0
-			var killed: bool = enemy.take_damage(damage * falloff * air_multiplier, armor_pen)
+		var enemy_node := enemy as Node3D
+		if enemy_node == null:
+			continue
+		var enemy_type := int(enemy_node.get("enemy_type"))
+		var is_air_target := enemy_type in [3, 6]
+		var center := enemy_node.global_position if is_air_target else enemy_node.global_position + Vector3(0.0, 1.2, 0.0)
+		var raw_dist := pos.distance_to(center)
+		var body_pad := 0.6
+		if enemy_type in [7, 5]:
+			body_pad = 4.5
+		elif enemy_type in [1, 2, 3, 6]:
+			body_pad = 2.5
+		var eff_dist := maxf(0.0, raw_dist - body_pad)
+		if eff_dist <= radius:
+			var falloff := 1.0 - (eff_dist / safe_radius) * 0.55
+			var air_multiplier := 1.35 if airburst and is_air_target else 1.0
+			var killed := bool(enemy_node.call("take_damage", damage * falloff * air_multiplier, armor_pen))
 			any_hit = true
-			if killed:
-				any_kill = true
+			any_kill = any_kill or killed
 	if any_hit:
 		hit_confirmed.emit(any_kill)
 		if sfx:
@@ -864,6 +920,8 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	_dual_barrel_right_recoil = 0.0
 	_dual_autocannon_external = false
 	_dual_external_recoil = 0.0
+	_dual_aa_sight_point = null
+	_dual_aa_sight_local_pos = Vector3.ZERO
 	for child in weapon_mount.get_children():
 		if child != muzzle_point:
 			weapon_mount.remove_child(child)
@@ -873,12 +931,15 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	weapon_mount.position = _base_mount_pos
 	if AssetLoader.try_add_model(weapon_mount, "weapons", str(w["id"]), 1.0):
 		_dual_autocannon_external = str(w["id"]) == "dual_autocannon"
+		if _dual_autocannon_external:
+			_dual_aa_sight_point = AssetLoader.find_named_marker(weapon_mount, "AASightPoint")
 		var external_muzzle := AssetLoader.find_muzzle(weapon_mount)
 		if external_muzzle != null:
 			muzzle_point.position = weapon_mount.to_local(external_muzzle.global_position)
 		return
 
 	var parts: Dictionary = WeaponMeshes.build_weapon(weapon_mount, str(w["id"]))
+	_dual_aa_sight_point = parts.get("aa_sight_point") as Marker3D
 	_base_mount_pos = parts.get("viewmodel_offset", _base_mount_pos)
 	weapon_mount.position = _base_mount_pos
 	muzzle_point.position = parts.get("muzzle_pos", Vector3(0.0, 0.04, -1.15))
@@ -901,6 +962,15 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 
 func get_crosshair_spread() -> float:
 	return _dynamic_spread
+
+func is_dual_aa_ads_active() -> bool:
+	return (
+		controls_enabled
+		and _dual_aa_ads_blend > 0.65
+		and not weapons.is_empty()
+		and str(weapons[current_index]["id"]) == "dual_autocannon"
+	)
+
 
 func is_missile_clu_active() -> bool:
 	return (
