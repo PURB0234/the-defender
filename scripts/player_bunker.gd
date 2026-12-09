@@ -99,8 +99,12 @@ var _muzzle_left_pos: Vector3 = Vector3(-0.145, 0.03, -1.60)
 var _muzzle_right_pos: Vector3 = Vector3(0.145, 0.03, -1.60)
 var _dual_barrel_left: Node3D = null
 var _dual_barrel_right: Node3D = null
-var _dual_barrel_left_recoil: float = 0.0
-var _dual_barrel_right_recoil: float = 0.0
+var _dual_barrel_left_base_pos: Vector3 = Vector3.ZERO
+var _dual_barrel_right_base_pos: Vector3 = Vector3.ZERO
+var _dual_barrel_recoil_axis: Vector3 = Vector3(0.0, 0.0, 1.0)
+var _dual_barrel_kick_amount: float = 0.22
+var _dual_left_recoil: float = 0.0
+var _dual_right_recoil: float = 0.0
 var _mortar_targeting: Node3D = null
 var _mortar_pivot: Node3D = null
 var _mortar_slide: Node3D = null
@@ -277,7 +281,7 @@ func _physics_process(delta: float) -> void:
 	var dual_ads_curve := _dual_aa_ads_blend * _dual_aa_ads_blend * (3.0 - 2.0 * _dual_aa_ads_blend)
 	var target_fov := 42.0 if current_weapon_id == "dual_autocannon" and is_zoomed else (32.0 if is_zoomed else 72.0)
 	camera.fov = lerpf(camera.fov, target_fov, delta * 12.0)
-	_cannon_camera_kick = lerpf(_cannon_camera_kick, 0.0, delta * 11.0)
+	_cannon_camera_kick = 0.0 if current_weapon_id == "dual_autocannon" else lerpf(_cannon_camera_kick, 0.0, delta * 11.0)
 	if current_weapon_id == "mortar":
 		var range_t := inverse_lerp(16.0, 108.0, _mortar_range)
 		var desired_mortar_pitch := lerpf(deg_to_rad(-16.0), deg_to_rad(6.0), range_t)
@@ -301,7 +305,11 @@ func _physics_process(delta: float) -> void:
 	_minigun_vibration_time += delta * 52.0
 	var turret_x := sin(_minigun_vibration_time * 1.17) * _minigun_vibration * 0.0025 if current_weapon_id == "minigun" else 0.0
 	var turret_y := cos(_minigun_vibration_time * 0.93) * _minigun_vibration * 0.0020 if current_weapon_id == "minigun" else 0.0
-	if current_weapon_id == "cannon":
+	if current_weapon_id == "dual_autocannon":
+		# Keep the complete AA sight assembly locked; only the two barrel meshes animate.
+		weapon_mount.position.x = _base_mount_pos.x + mount_zoom_offset.x
+		weapon_mount.position.y = _base_mount_pos.y + mount_zoom_offset.y
+	elif current_weapon_id == "cannon":
 		# Keep the heavy cannon locked to exact screen center on X.
 		weapon_mount.position.x = _base_mount_pos.x
 		weapon_mount.position.y = _base_mount_pos.y + mount_zoom_offset.y + _sway_offset.y * 0.18 + cos(_breathing_time * 1.4) * 0.0015
@@ -314,9 +322,10 @@ func _physics_process(delta: float) -> void:
 	_dual_external_recoil = lerpf(_dual_external_recoil, 0.0, delta * 18.0)
 	var ads_recoil_scale := lerpf(1.0, 0.45, dual_ads_curve) if current_weapon_id == "dual_autocannon" else 1.0
 	var generic_recoil_scale := 0.0 if current_weapon_id == "mortar" else (1.25 if current_weapon_id == "minigun" else 2.8)
-	weapon_mount.position.z = _base_mount_pos.z + mount_zoom_offset.z + _recoil_offset * generic_recoil_scale * ads_recoil_scale + (_dual_external_recoil if _dual_autocannon_external else 0.0) * ads_recoil_scale
+	var whole_mount_recoil: float = 0.0 if current_weapon_id == "dual_autocannon" else _recoil_offset * generic_recoil_scale * ads_recoil_scale
+	weapon_mount.position.z = _base_mount_pos.z + mount_zoom_offset.z + whole_mount_recoil
 	var generic_tilt_scale := 0.0 if current_weapon_id == "mortar" else (0.22 if current_weapon_id == "minigun" else 1.35)
-	weapon_mount.rotation.x = _recoil_offset * generic_tilt_scale * ads_recoil_scale
+	weapon_mount.rotation.x = 0.0 if current_weapon_id == "dual_autocannon" else _recoil_offset * generic_tilt_scale * ads_recoil_scale
 	if current_weapon_id == "dual_autocannon" and is_instance_valid(_dual_aa_sight_point):
 		_dual_aa_sight_local_pos = weapon_mount.to_local(_dual_aa_sight_point.global_position)
 		var sight_offset_in_camera_space := weapon_mount.basis * _dual_aa_sight_local_pos
@@ -341,24 +350,26 @@ func _physics_process(delta: float) -> void:
 		_recoil_slide_offset = lerpf(_recoil_slide_offset, 0.0, delta * slide_return_speed)
 		_recoil_slide.position.z = _recoil_slide_offset
 
-	# Independent alternating recoil on the two autocannon barrels.
-	_dual_barrel_left_recoil = lerpf(_dual_barrel_left_recoil, 0.0, delta * 18.0)
-	_dual_barrel_right_recoil = lerpf(_dual_barrel_right_recoil, 0.0, delta * 18.0)
-	var dual_barrel_recoil_scale := lerpf(1.0, 0.45, dual_ads_curve) if current_weapon_id == "dual_autocannon" else 1.0
+	# Independent hydraulic return on the two alternating autocannon barrels.
+	_dual_left_recoil = lerpf(_dual_left_recoil, 0.0, clampf(delta * 13.5, 0.0, 1.0))
+	_dual_right_recoil = lerpf(_dual_right_recoil, 0.0, clampf(delta * 13.5, 0.0, 1.0))
 	if is_instance_valid(_dual_barrel_left):
-		_dual_barrel_left.position.z = _dual_barrel_left_recoil * dual_barrel_recoil_scale
+		_dual_barrel_left.position = _dual_barrel_left_base_pos + _dual_barrel_recoil_axis * _dual_left_recoil
 	if is_instance_valid(_dual_barrel_right):
-		_dual_barrel_right.position.z = _dual_barrel_right_recoil * dual_barrel_recoil_scale
+		_dual_barrel_right.position = _dual_barrel_right_base_pos + _dual_barrel_recoil_axis * _dual_right_recoil
 
 	# Animasi sapuan layar radar PDA
 	if is_instance_valid(_pda_sweep):
 		_pda_sweep.rotation.z -= delta * 2.6
 
-	# Screen shake halus
-	if _shake_strength > 0.001:
-		var shake_scale := lerpf(1.0, 0.45, dual_ads_curve) if current_weapon_id == "dual_autocannon" else 1.0
-		camera.h_offset = randf_range(-_shake_strength, _shake_strength) * shake_scale
-		camera.v_offset = randf_range(-_shake_strength, _shake_strength) * shake_scale
+	# Dual AA tidak menggunakan camera/screen shake sama sekali.
+	if current_weapon_id == "dual_autocannon":
+		_shake_strength = 0.0
+		camera.h_offset = 0.0
+		camera.v_offset = 0.0
+	elif _shake_strength > 0.001:
+		camera.h_offset = randf_range(-_shake_strength, _shake_strength)
+		camera.v_offset = randf_range(-_shake_strength, _shake_strength)
 		_shake_strength = lerpf(_shake_strength, 0.0, delta * 10.0)
 	else:
 		camera.h_offset = 0.0
@@ -627,14 +638,13 @@ func _try_fire() -> void:
 		var selected_muzzle_pos: Vector3 = _muzzle_left_pos if fired_left else _muzzle_right_pos
 		muzzle_point.global_position = weapon_mount.to_global(selected_muzzle_pos)
 		if fired_left:
-			_dual_barrel_left_recoil = 0.085
+			_dual_left_recoil = _dual_barrel_kick_amount
 		else:
-			_dual_barrel_right_recoil = 0.085
-		if _dual_autocannon_external:
-			_dual_external_recoil = 0.055
+			_dual_right_recoil = _dual_barrel_kick_amount
 		_dual_barrel_next_left = not _dual_barrel_next_left
 	_fire_cooldown = w["fire_rate"]
-	_recoil_offset = minf(_recoil_offset + (float(w["recoil"]) * 0.28 if str(w["id"]) == "minigun" else float(w["recoil"])), 0.14)
+	if str(w["id"]) != "dual_autocannon":
+		_recoil_offset = minf(_recoil_offset + (float(w["recoil"]) * 0.28 if str(w["id"]) == "minigun" else float(w["recoil"])), 0.14)
 	if str(w["id"]) == "minigun":
 		_minigun_vibration = 1.0
 	_dynamic_spread = minf(_dynamic_spread + float(w["spread"]) * 150.0 + float(w["recoil"]) * 32.0, 28.0)
@@ -675,7 +685,8 @@ func _try_fire() -> void:
 		else:
 			eject_pos = weapon_mount.global_position + camera.global_transform.basis.x * 0.20 + camera.global_transform.basis.y * 0.04
 			shell_pool.eject(eject_pos, eject_direction, false)
-	_shake_strength = maxf(_shake_strength, 0.085 if str(w["id"]) == "cannon" else float(w["recoil"]) * 1.4)
+	if str(w["id"]) != "dual_autocannon":
+		_shake_strength = maxf(_shake_strength, 0.085 if str(w["id"]) == "cannon" else float(w["recoil"]) * 1.4)
 	ammo_changed.emit(w)
 
 	if w["fire_type"] != WeaponData.FireType.AIRSTRIKE_PDA:
@@ -807,9 +818,9 @@ func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_u
 		homing_target,
 		w.get("color", Color(1.0, 0.65, 0.15)),
 		is_flak,
-		p_flak_radius if is_flak else 4.5
+		p_flak_radius if is_flak else 0.0
 	)
-	proj.exploded.connect(_on_projectile_exploded)
+	proj.exploded.connect(_on_projectile_exploded.bind(proj.suppress_explosion_shake))
 
 func _call_airstrike(w: Dictionary) -> void:
 	var cam_origin := camera.global_position
@@ -822,8 +833,9 @@ func _call_airstrike(w: Dictionary) -> void:
 		strike_pos = res.position
 	airstrike_requested.emit(strike_pos, w)
 
-func _on_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool, direct_target: Node, proximity_trigger: bool) -> void:
-	_shake_strength = maxf(_shake_strength, 0.09)
+func _on_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool, direct_target: Node, proximity_trigger: bool, suppress_explosion_shake: bool = false) -> void:
+	if not suppress_explosion_shake:
+		_shake_strength = maxf(_shake_strength, 0.09)
 	if sfx:
 		sfx.play("explosion", -3.0, 0.12)
 	if world_root != null and pos.y <= 1.2 and pos.z > 44.0:
@@ -905,6 +917,14 @@ func _find_best_homing_target() -> Node3D:
 	return best_enemy
 
 func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
+	_dual_barrel_left = null
+	_dual_barrel_right = null
+	_dual_barrel_left_base_pos = Vector3.ZERO
+	_dual_barrel_right_base_pos = Vector3.ZERO
+	_dual_left_recoil = 0.0
+	_dual_right_recoil = 0.0
+	_dual_barrel_recoil_axis = Vector3(0.0, 0.0, 1.0)
+	_dual_barrel_kick_amount = 0.22
 	_minigun_barrel = null
 	_minigun_glow = null
 	_recoil_slide = null
@@ -919,8 +939,6 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	_ammo_belt = null
 	_dual_barrel_left = null
 	_dual_barrel_right = null
-	_dual_barrel_left_recoil = 0.0
-	_dual_barrel_right_recoil = 0.0
 	_dual_autocannon_external = false
 	_dual_external_recoil = 0.0
 	_dual_aa_sight_point = null
@@ -936,6 +954,14 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 		_dual_autocannon_external = str(w["id"]) == "dual_autocannon"
 		if _dual_autocannon_external:
 			_dual_aa_sight_point = AssetLoader.find_named_marker(weapon_mount, "AASightPoint")
+			_dual_barrel_left = weapon_mount.find_child("DualBarrelLeft", true, false) as Node3D
+			_dual_barrel_right = weapon_mount.find_child("DualBarrelRight", true, false) as Node3D
+			if _dual_barrel_left != null:
+				_dual_barrel_left_base_pos = _dual_barrel_left.position
+			if _dual_barrel_right != null:
+				_dual_barrel_right_base_pos = _dual_barrel_right.position
+			_dual_barrel_recoil_axis = Vector3(1.0, 0.0, 0.0)
+			_dual_barrel_kick_amount = 0.088
 		var external_muzzle := AssetLoader.find_muzzle(weapon_mount)
 		if external_muzzle != null:
 			muzzle_point.position = weapon_mount.to_local(external_muzzle.global_position)
@@ -960,6 +986,13 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	_ammo_belt = parts.get("ammo_belt") as Node3D
 	_dual_barrel_left = parts.get("dual_barrel_left") as Node3D
 	_dual_barrel_right = parts.get("dual_barrel_right") as Node3D
+	if _dual_barrel_left != null:
+		_dual_barrel_left_base_pos = _dual_barrel_left.position
+	if _dual_barrel_right != null:
+		_dual_barrel_right_base_pos = _dual_barrel_right.position
+	if str(w["id"]) == "dual_autocannon":
+		_dual_barrel_recoil_axis = Vector3(0.0, 0.0, 1.0)
+		_dual_barrel_kick_amount = 0.22
 	if _bolt_carrier != null:
 		_bolt_base_z = _bolt_carrier.position.z
 
