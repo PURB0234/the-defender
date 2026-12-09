@@ -1,6 +1,17 @@
 extends RefCounted
 class_name ModelCalibration
 
+const USE_EXTERNAL_GLB := {
+	"dual_autocannon": true
+}
+
+
+static func is_external_enabled(category: String, asset_id: String) -> bool:
+	if category != "weapons":
+		return true
+	return bool(USE_EXTERNAL_GLB.get(asset_id, true))
+
+
 # Weapon model placement guide:
 # Put files at res://assets/models/weapons/<weapon_id>.glb (or .gltf).
 # If an AI model faces the wrong direction, try rotation_degrees.y = 90.0, -90.0, or 180.0.
@@ -13,7 +24,7 @@ const CONFIG := {
 		"mortar": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.05, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
 		"pda": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 0.45, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
 		"shotgun": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 0.98, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
-		"dual_autocannon": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.45, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"}
+		"dual_autocannon": {"rotation_degrees": Vector3(0.0, -90.0, 0.0), "position_offset": Vector3(0.043, -0.14, -0.08), "target_size": 1.45, "muzzle_offset": Vector3(-0.493, 0.281, 0.030), "run_anim": "idle"}
 	},
 	"enemies": {
 		"infantry": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 2.0, "run_anim": "run"},
