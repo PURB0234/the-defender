@@ -5,7 +5,7 @@ extends Node3D
 const VFX = preload("res://scripts/vfx.gd")
 const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
 
-signal exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool, direct_target: Node)
+signal exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool, direct_target: Node, proximity_trigger: bool)
 
 var velocity: Vector3 = Vector3.ZERO
 var gravity_scale: float = 0.0
@@ -239,7 +239,7 @@ func _physics_process(delta: float) -> void:
 		var new_dir := cur_dir.lerp(desired_dir, clampf(homing_turn_rate * delta, 0.0, 1.0)).normalized()
 		velocity = new_dir * speed
 		if global_position.distance_to(target_pos) < 2.4:
-			_detonate(target_pos, false, homing_target)
+			_detonate(target_pos, false, homing_target, true)
 			return
 
 	if gravity_scale > 0.0:
@@ -272,7 +272,7 @@ func _physics_process(delta: float) -> void:
 			elif enemy_node.has_method("is_vehicle") and bool(enemy_node.call("is_vehicle")):
 				trigger_r = airburst_radius * 0.72
 			if closest_pt.distance_to(target_center) <= trigger_r:
-				_detonate(closest_pt, true, enemy_node)
+				_detonate(closest_pt, true, enemy_node, true)
 				return
 
 	# Retain the swept raycast for direct hits and world geometry.
@@ -282,7 +282,7 @@ func _physics_process(delta: float) -> void:
 		var hit_collider: Object = hit.get("collider")
 		var hit_enemy := resolve_enemy_node(hit_collider)
 		VFX.spawn_impact(get_parent(), hit.position, hit.get("normal", Vector3.UP), hit_enemy != null)
-		_detonate(hit.position, is_flak_shell, hit_enemy)
+		_detonate(hit.position, is_flak_shell, hit_enemy, false)
 		return
 
 	if next_pos.y <= 0.05:
@@ -316,7 +316,7 @@ func _is_air_enemy(enemy: Object) -> bool:
 	var enemy_type_value: Variant = enemy_node.get("enemy_type")
 	return int(enemy_type_value) == 3 or int(enemy_type_value) == 6
 
-func _detonate(pos: Vector3, airburst: bool = false, direct_target: Node = null) -> void:
+func _detonate(pos: Vector3, airburst: bool = false, direct_target: Node = null, proximity_trigger: bool = false) -> void:
 	if _exploded:
 		return
 	_exploded = true
@@ -326,5 +326,5 @@ func _detonate(pos: Vector3, airburst: bool = false, direct_target: Node = null)
 			VFX.spawn_flak_burst(effect_parent, pos, splash_radius)
 		else:
 			VFX.spawn_explosion(effect_parent, pos, splash_radius)
-	exploded.emit(pos, splash_radius, damage, armor_pen, airburst, direct_target)
+	exploded.emit(pos, splash_radius, damage, armor_pen, airburst, direct_target, proximity_trigger)
 	queue_free()
