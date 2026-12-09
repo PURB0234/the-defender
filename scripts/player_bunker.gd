@@ -848,9 +848,9 @@ func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: 
 	var any_kill := false
 	var direct_enemy: Node = direct_target if is_instance_valid(direct_target) and direct_target.has_method("take_damage") else null
 	if direct_enemy != null:
-		var direct_type := int(direct_enemy.get("enemy_type"))
+		var direct_type: Variant = direct_enemy.get("enemy_type")
 		var direct_multiplier := 0.90 if proximity_trigger else 1.0
-		if airburst and direct_type in [3, 6]:
+		if airburst and (direct_type == 3 or direct_type == 6):
 			direct_multiplier *= 1.35
 		var direct_killed := bool(direct_enemy.call("take_damage", damage * direct_multiplier, armor_pen))
 		any_hit = true
@@ -863,8 +863,8 @@ func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: 
 		var enemy_node := enemy as Node3D
 		if enemy_node == null:
 			continue
-		var enemy_type := int(enemy_node.get("enemy_type"))
-		var is_air_target := enemy_type in [3, 6]
+		var enemy_type: Variant = enemy_node.get("enemy_type")
+		var is_air_target := enemy_type == 3 or enemy_type == 6
 		var center := enemy_node.global_position if is_air_target else enemy_node.global_position + Vector3(0.0, 1.2, 0.0)
 		var raw_dist := pos.distance_to(center)
 		var body_pad := 0.6
