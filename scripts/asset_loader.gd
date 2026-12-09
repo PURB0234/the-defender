@@ -3,6 +3,7 @@ extends RefCounted
 const Calibration = preload("res://scripts/model_calibration.gd")
 
 static var _weapon_mesh_cache: Dictionary = {}
+static var _dual_autocannon_mesh_cache: Dictionary = {}
 
 const WEAPON_ALIASES := {
 	"dual_autocannon": ["dual_aa_cannon", "dual-autocannon", "autocannon", "aa_cannon", "bofors"],
@@ -132,6 +133,9 @@ static func _ensure_weapon_mesh_tangents(root: Node, source_path: String, strip_
 		var source_mesh := mesh_inst.mesh as ArrayMesh
 		if source_mesh == null:
 			continue
+		if strip_dual_sights:
+			_split_dual_autocannon_mesh(mesh_inst, source_mesh, source_path)
+			continue
 
 		var cache_key := "%s::%d::strip=%s" % [source_path, source_mesh.get_instance_id(), str(strip_dual_sights)]
 		var cached_mesh := _weapon_mesh_cache.get(cache_key) as ArrayMesh
@@ -204,6 +208,123 @@ static func _ensure_weapon_mesh_tangents(root: Node, source_path: String, strip_
 		_weapon_mesh_cache[cache_key] = rebuilt_mesh
 		mesh_inst.mesh = rebuilt_mesh
 		print("[AssetLoader] Rebuilt weapon mesh: %s surfaces=%d strip_sights=%s" % [mesh_inst.name, rebuilt_mesh.get_surface_count(), str(strip_dual_sights)])
+
+
+static func _split_dual_autocannon_mesh(mesh_inst: MeshInstance3D, source_mesh: ArrayMesh, source_path: String) -> void:
+	var cache_key := "%s::%d::dual_split_v1" % [source_path, source_mesh.get_instance_id()]
+	var cached: Dictionary = _dual_autocannon_mesh_cache.get(cache_key, {})
+	var body_mesh: ArrayMesh = cached.get("body") as ArrayMesh
+	var left_mesh: ArrayMesh = cached.get("left") as ArrayMesh
+	var right_mesh: ArrayMesh = cached.get("right") as ArrayMesh
+
+	if body_mesh == null or left_mesh == null or right_mesh == null:
+		body_mesh = ArrayMesh.new()
+		left_mesh = ArrayMesh.new()
+		right_mesh = ArrayMesh.new()
+
+		for surface_index in range(source_mesh.get_surface_count()):
+			var arrays: Array = source_mesh.surface_get_arrays(surface_index)
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+			var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+			var color_data: Variant = arrays[Mesh.ARRAY_COLOR]
+			var colors: PackedColorArray = color_data if typeof(color_data) == TYPE_PACKED_COLOR_ARRAY else PackedColorArray()
+			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			var has_normals: bool = normals.size() == verts.size()
+			var has_uvs: bool = uvs.size() == verts.size()
+			var has_colors: bool = colors.size() == verts.size()
+			var st_body := SurfaceTool.new()
+			var st_left := SurfaceTool.new()
+			var st_right := SurfaceTool.new()
+			st_body.begin(Mesh.PRIMITIVE_TRIANGLES)
+			st_left.begin(Mesh.PRIMITIVE_TRIANGLES)
+			st_right.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var source_material: Material = source_mesh.surface_get_material(surface_index)
+			st_body.set_material(source_material)
+			st_left.set_material(source_material)
+			st_right.set_material(source_material)
+
+			var triangle_count: int = indices.size() if not indices.is_empty() else verts.size()
+			var body_count: int = 0
+			var left_count: int = 0
+			var right_count: int = 0
+			for triangle_start in range(0, triangle_count - 2, 3):
+				var i0: int = indices[triangle_start] if not indices.is_empty() else triangle_start
+				var i1: int = indices[triangle_start + 1] if not indices.is_empty() else triangle_start + 1
+				var i2: int = indices[triangle_start + 2] if not indices.is_empty() else triangle_start + 2
+				if i0 < 0 or i1 < 0 or i2 < 0 or i0 >= verts.size() or i1 >= verts.size() or i2 >= verts.size():
+					continue
+				var v0: Vector3 = verts[i0]
+				var v1: Vector3 = verts[i1]
+				var v2: Vector3 = verts[i2]
+				if _is_damaged_dual_sight_vertex(v0) or _is_damaged_dual_sight_vertex(v1) or _is_damaged_dual_sight_vertex(v2):
+					continue
+
+				var tri_center: Vector3 = (v0 + v1 + v2) / 3.0
+				var target_tool: SurfaceTool = st_body
+				if tri_center.x < -0.145 and tri_center.y > 0.245:
+					if tri_center.z > 0.03:
+						target_tool = st_left
+						left_count += 3
+					else:
+						target_tool = st_right
+						right_count += 3
+				else:
+					body_count += 3
+				_append_mesh_vertex(target_tool, verts, normals, uvs, colors, i0, has_normals, has_uvs, has_colors)
+				_append_mesh_vertex(target_tool, verts, normals, uvs, colors, i1, has_normals, has_uvs, has_colors)
+				_append_mesh_vertex(target_tool, verts, normals, uvs, colors, i2, has_normals, has_uvs, has_colors)
+
+			if body_count > 0:
+				if not has_normals:
+					st_body.generate_normals()
+				if has_uvs:
+					st_body.generate_tangents()
+				st_body.commit(body_mesh)
+			if left_count > 0:
+				if not has_normals:
+					st_left.generate_normals()
+				if has_uvs:
+					st_left.generate_tangents()
+				st_left.commit(left_mesh)
+			if right_count > 0:
+				if not has_normals:
+					st_right.generate_normals()
+				if has_uvs:
+					st_right.generate_tangents()
+				st_right.commit(right_mesh)
+
+		body_mesh.custom_aabb = source_mesh.custom_aabb
+		left_mesh.custom_aabb = source_mesh.custom_aabb
+		right_mesh.custom_aabb = source_mesh.custom_aabb
+		_dual_autocannon_mesh_cache[cache_key] = {
+			"body": body_mesh,
+			"left": left_mesh,
+			"right": right_mesh
+		}
+
+	mesh_inst.mesh = body_mesh
+	var mesh_parent := mesh_inst.get_parent() as Node3D
+	if mesh_parent == null:
+		return
+	_attach_dual_barrel_sibling(mesh_inst, mesh_parent, "DualBarrelLeft", left_mesh)
+	_attach_dual_barrel_sibling(mesh_inst, mesh_parent, "DualBarrelRight", right_mesh)
+
+
+static func _attach_dual_barrel_sibling(source_inst: MeshInstance3D, mesh_parent: Node3D, node_name: String, barrel_mesh: ArrayMesh) -> void:
+	if barrel_mesh == null or barrel_mesh.get_surface_count() == 0:
+		return
+	var existing := mesh_parent.get_node_or_null(NodePath(node_name)) as MeshInstance3D
+	if existing != null:
+		existing.mesh = barrel_mesh
+		existing.transform = source_inst.transform
+		return
+	var barrel_node := MeshInstance3D.new()
+	barrel_node.name = node_name
+	barrel_node.mesh = barrel_mesh
+	barrel_node.transform = source_inst.transform
+	barrel_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mesh_parent.add_child(barrel_node)
 
 
 static func _is_damaged_dual_sight_vertex(vertex: Vector3) -> bool:
