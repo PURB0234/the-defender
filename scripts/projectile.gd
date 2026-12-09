@@ -5,7 +5,7 @@ extends Node3D
 const VFX = preload("res://scripts/vfx.gd")
 const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
 
-signal exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool)
+signal exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool, direct_target: Node)
 
 var velocity: Vector3 = Vector3.ZERO
 var gravity_scale: float = 0.0
@@ -239,7 +239,7 @@ func _physics_process(delta: float) -> void:
 		var new_dir := cur_dir.lerp(desired_dir, clampf(homing_turn_rate * delta, 0.0, 1.0)).normalized()
 		velocity = new_dir * speed
 		if global_position.distance_to(target_pos) < 2.4:
-			_detonate(target_pos)
+			_detonate(target_pos, false, homing_target)
 			return
 
 	if gravity_scale > 0.0:
@@ -272,16 +272,17 @@ func _physics_process(delta: float) -> void:
 			elif enemy_node.has_method("is_vehicle") and bool(enemy_node.call("is_vehicle")):
 				trigger_r = airburst_radius * 0.72
 			if closest_pt.distance_to(target_center) <= trigger_r:
-				_detonate(closest_pt, true)
+				_detonate(closest_pt, true, enemy_node)
 				return
 
 	# Retain the swept raycast for direct hits and world geometry.
 	var query := PhysicsRayQueryParameters3D.create(prev_pos, next_pos, 3)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
-		var hit_collider = hit.get("collider")
-		VFX.spawn_impact(get_parent(), hit.position, hit.get("normal", Vector3.UP), hit_collider != null and hit_collider.is_in_group("enemies"))
-		_detonate(hit.position, is_flak_shell)
+		var hit_collider: Object = hit.get("collider")
+		var hit_enemy := resolve_enemy_node(hit_collider)
+		VFX.spawn_impact(get_parent(), hit.position, hit.get("normal", Vector3.UP), hit_enemy != null)
+		_detonate(hit.position, is_flak_shell, hit_enemy)
 		return
 
 	if next_pos.y <= 0.05:
@@ -295,6 +296,17 @@ func _physics_process(delta: float) -> void:
 			look_at(look_target, Vector3.UP)
 	_smoke_timer -= delta
 
+static func resolve_enemy_node(collider: Object) -> Node:
+	var cur := collider as Node
+	var depth := 0
+	while cur != null and depth < 6:
+		if cur.is_in_group("enemies") or cur.has_method("take_damage"):
+			return cur
+		cur = cur.get_parent()
+		depth += 1
+	return null
+
+
 func _is_air_enemy(enemy: Object) -> bool:
 	if enemy == null or not is_instance_valid(enemy) or not enemy is Node:
 		return false
@@ -304,7 +316,7 @@ func _is_air_enemy(enemy: Object) -> bool:
 	var enemy_type_value: Variant = enemy_node.get("enemy_type")
 	return int(enemy_type_value) == 3 or int(enemy_type_value) == 6
 
-func _detonate(pos: Vector3, airburst: bool = false) -> void:
+func _detonate(pos: Vector3, airburst: bool = false, direct_target: Node = null) -> void:
 	if _exploded:
 		return
 	_exploded = true
@@ -314,5 +326,5 @@ func _detonate(pos: Vector3, airburst: bool = false) -> void:
 			VFX.spawn_flak_burst(effect_parent, pos, splash_radius)
 		else:
 			VFX.spawn_explosion(effect_parent, pos, splash_radius)
-	exploded.emit(pos, splash_radius, damage, armor_pen, airburst)
+	exploded.emit(pos, splash_radius, damage, armor_pen, airburst, direct_target)
 	queue_free()
