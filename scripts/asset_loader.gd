@@ -188,6 +188,8 @@ static func _ensure_weapon_mesh_tangents(root: Node, source_path: String, strip_
 				_append_mesh_vertex(surface_tool, verts, normals, uvs, colors, i1, has_normals, has_uvs, has_colors)
 				_append_mesh_vertex(surface_tool, verts, normals, uvs, colors, i2, has_normals, has_uvs, has_colors)
 
+			if surface_tool.get_vertex_count() == 0:
+				continue
 			if not has_normals:
 				surface_tool.generate_normals()
 			if has_uvs:
