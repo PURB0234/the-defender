@@ -43,8 +43,12 @@ static func get_config(category: String, asset_id: String) -> Dictionary:
 static func measure_bounds(root: Node3D) -> AABB:
 	var result := AABB()
 	var has_bounds := false
+	var mesh_instances: Array[MeshInstance3D] = []
+	if root is MeshInstance3D:
+		mesh_instances.append(root as MeshInstance3D)
 	for item in root.find_children("*", "MeshInstance3D", true, false):
-		var mesh_instance := item as MeshInstance3D
+		mesh_instances.append(item as MeshInstance3D)
+	for mesh_instance in mesh_instances:
 		if mesh_instance.mesh == null:
 			continue
 		var relative_transform: Transform3D = root.global_transform.affine_inverse() * mesh_instance.global_transform
