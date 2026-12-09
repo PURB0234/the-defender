@@ -214,7 +214,7 @@ static func _enhance_weapon_glb_materials(root: Node) -> void:
 					enhanced_material.roughness = clampf(minf(enhanced_material.roughness, 0.82), 0.35, 0.88)
 					if worn_texture != null:
 						enhanced_material.detail_enabled = true
-						enhanced_material.detail_blend_mode = BaseMaterial3D.DETAIL_BLEND_MODE_MUL
+						enhanced_material.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
 						enhanced_material.detail_uv_layer = BaseMaterial3D.DETAIL_UV_1
 						enhanced_material.detail_albedo = worn_texture
 						if normal_texture != null:
