@@ -1,111 +1,764 @@
 extends Node
 
-# Generator efek suara prosedural (tanpa perlu file .wav/.mp3 eksternal).
-# Kamu bisa mengganti stream di sini dengan file audio asli kapan saja.
+const AssetLoader = preload("res://scripts/asset_loader.gd")
 
-var _streams: Dictionary = {}
+const SAMPLE_RATE: int = 22050
+const POOL_SIZE: int = 24
+const AUDIO_DIR: String = "res://assets/audio/"
+const TARGET_PEAK: float = 0.88
+
+const EXTERNAL_AUDIO_STEMS: Array[String] = [
+	"cannon", "mortar", "reload_ammo", "missile", "m249_machine_gun", "minigun"
+]
+
+const ONE_SHOT_VOICES_PER_WEAPON: int = 3
+const MIN_RETRIGGER_MS: int = 45
+const AUTO_LOOP_RELEASE_SEC: float = 0.065
+const AUTO_LOOP_WINDOWS: Dictionary = {"minigun": {"start": 3.92, "end": 4.78, "fade": 0.08}, "lmg": {"start": 0.02, "end": 29.60, "fade": 0.10}}
+const ONE_SHOT_START_OFFSET: Dictionary = {"cannon": 0.08, "reload": 0.06}
+
+# Batas durasi maksimum tiap suara senjata one-shot (detik) dengan fade-out halus.
+# Mencegah rekaman MP3 panjang (mis. missile.mp3 22.9 dtk, cannon.mp3 5.4 dtk, mortar.mp3 4.8 dtk)
+# memblokir tembakan berikutnya atau terus berbunyi terlalu lama setelah satu tembakan.
+const MAX_ONE_SHOT_DURATION: Dictionary = {
+	"cannon": 1.55,
+	"missile": 1.85,
+	"mortar": 1.45,
+	"shotgun": 1.05,
+	"autocannon": 0.72,
+	"airstrike": 2.10,
+	"reload": 1.35
+}
+const ONE_SHOT_FADE_SEC: float = 0.24
+
+# Gain staging sengaja konservatif. AudioStreamPlayer tidak pernah didorong di atas 0 dB.
+const SOUND_GAIN_DB: Dictionary = {
+	"lmg": -2.5,
+	"minigun": -5.0,
+	"cannon": -3.5,
+	"missile": -4.0,
+	"mortar": -3.5,
+	"airstrike": -5.0,
+	"shotgun": -3.0,
+	"autocannon": -3.8,
+	"explosion": -5.0,
+	"enemy_fire": -4.0,
+	"bunker_hit": -4.0,
+	"reload": -5.0,
+	"empty": -7.0,
+	"switch": -6.0,
+	"jet_flyby": -7.0,
+	"hit": -8.0,
+	"kill": -7.0,
+	"wave": -8.0,
+	"airdrop": -7.0,
+	"lock_beep": -8.0,
+	"combo": -8.0
+}
+
+# Pitch jitter maksimum per kategori; tetap kecil agar identitas senjata konsisten.
+const DEFAULT_PITCH_VARIATION: Dictionary = {
+	"lmg": 0.025,
+	"minigun": 0.012,
+	"cannon": 0.018,
+	"missile": 0.025,
+	"mortar": 0.022,
+	"shotgun": 0.03,
+	"autocannon": 0.025,
+	"explosion": 0.035,
+	"enemy_fire": 0.025,
+	"bunker_hit": 0.025,
+	"reload": 0.018,
+	"empty": 0.012,
+	"switch": 0.018
+}
+
+var _variants: Dictionary = {}
+var _last_variant_idx: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
 var _pool_index: int = 0
-const SAMPLE_RATE := 22050
-const POOL_SIZE := 16
+var _motor_player: AudioStreamPlayer
+var _weapon_one_shot_pools: Dictionary = {}
+var _weapon_one_shot_cursor: Dictionary = {}
+var _one_shot_envelopes: Array[Dictionary] = []
+var _last_play_time_ms: Dictionary = {}
+var _weapon_loop_decks: Dictionary = {}
+var _weapon_loop_streams: Dictionary = {}
+var _loop_active_deck: Dictionary = {}
+var _loop_crossfades: Dictionary = {}
+var _loop_release_timers: Dictionary = {}
+var _loop_release_start_db: Dictionary = {}
+var _loop_resume_timers: Dictionary = {}
+var _loop_resume_start_db: Dictionary = {}
+var _loop_base_db: Dictionary = {}
+
 
 func _ready() -> void:
+	_ensure_sfx_bus()
 	for i in range(POOL_SIZE):
-		var p := AudioStreamPlayer.new()
-		p.volume_db = -6.0
-		add_child(p)
-		_pool.append(p)
+		var player := AudioStreamPlayer.new()
+		player.volume_db = -8.0
+		player.max_polyphony = 1
+		player.bus = "CombatSFX"
+		add_child(player)
+		_pool.append(player)
+
+	_motor_player = AudioStreamPlayer.new()
+	_motor_player.volume_db = -36.0
+	_motor_player.bus = "CombatSFX"
+	add_child(_motor_player)
+
+	# Setiap senjata berat/one-shot punya voice pool (round-robin) agar tembakan berikutnya
+	# selalu langsung berbunyi tanpa harus menunggu audio sebelumnya selesai.
+	for sound_id in ["cannon", "missile", "mortar", "shotgun", "autocannon", "airstrike", "reload"]:
+		var voices: Array[AudioStreamPlayer] = []
+		var voice_count := 1 if sound_id == "reload" else ONE_SHOT_VOICES_PER_WEAPON
+		for _v in range(voice_count):
+			var one_shot_player := AudioStreamPlayer.new()
+			one_shot_player.volume_db = -8.0
+			one_shot_player.max_polyphony = 1
+			one_shot_player.bus = "CombatSFX"
+			add_child(one_shot_player)
+			voices.append(one_shot_player)
+		_weapon_one_shot_pools[sound_id] = voices
+		_weapon_one_shot_cursor[sound_id] = 0
+
+	# Dua deck non-loop per senjata otomatis.
+	for sound_id in ["lmg", "minigun"]:
+		var decks: Array[AudioStreamPlayer] = []
+		for _deck_index in range(2):
+			var deck := AudioStreamPlayer.new()
+			deck.volume_db = -34.0
+			deck.max_polyphony = 1
+			deck.bus = "CombatSFX"
+			add_child(deck)
+			decks.append(deck)
+		_weapon_loop_decks[sound_id] = decks
+		_loop_active_deck[sound_id] = 0
+		_loop_release_timers[sound_id] = 0.0
+		_loop_resume_timers[sound_id] = 0.0
+		_loop_base_db[sound_id] = -9.0
+
 	_build_all_sounds()
 
-func play(sound_name: String, volume_db: float = -6.0, pitch_jitter: float = 0.08) -> void:
-	if not _streams.has(sound_name):
+
+func _process(delta: float) -> void:
+	for id_variant in _weapon_loop_decks.keys():
+		var sound_id := str(id_variant)
+		var decks: Array = _weapon_loop_decks[sound_id]
+		var active_index := int(_loop_active_deck.get(sound_id, 0))
+		var active_deck := decks[active_index] as AudioStreamPlayer
+		var inactive_index := 1 - active_index
+		var inactive_deck := decks[inactive_index] as AudioStreamPlayer
+
+		var release_left := maxf(0.0, float(_loop_release_timers.get(sound_id, 0.0)) - delta)
+		if release_left > 0.0 or float(_loop_release_timers.get(sound_id, 0.0)) > 0.0:
+			_loop_release_timers[sound_id] = release_left
+			var starts: Array = _loop_release_start_db.get(sound_id, [-9.0, -9.0])
+			var ratio := clampf(release_left / AUTO_LOOP_RELEASE_SEC, 0.0, 1.0)
+			for i in range(2):
+				var deck := decks[i] as AudioStreamPlayer
+				if is_instance_valid(deck) and deck.playing:
+					deck.volume_db = lerpf(-34.0, float(starts[i]), ratio)
+			if release_left <= 0.0:
+				for deck_variant in decks:
+					(deck_variant as AudioStreamPlayer).stop()
+				_loop_crossfades.erase(sound_id)
+			continue
+
+		var resume_left := maxf(0.0, float(_loop_resume_timers.get(sound_id, 0.0)) - delta)
+		if resume_left > 0.0 or float(_loop_resume_timers.get(sound_id, 0.0)) > 0.0:
+			_loop_resume_timers[sound_id] = resume_left
+			var ratio := 1.0 - clampf(resume_left / AUTO_LOOP_RELEASE_SEC, 0.0, 1.0)
+			if active_deck.playing:
+				active_deck.volume_db = lerpf(float(_loop_resume_start_db.get(sound_id, -34.0)), float(_loop_base_db[sound_id]), ratio)
+
+		if _loop_crossfades.has(sound_id):
+			var fade: Dictionary = _loop_crossfades[sound_id]
+			var elapsed := minf(float(fade["elapsed"]) + delta, float(fade["duration"]))
+			fade["elapsed"] = elapsed
+			var ratio := clampf(elapsed / maxf(0.001, float(fade["duration"])), 0.0, 1.0)
+			var angle := ratio * PI * 0.5
+			var base_db := float(fade["base_db"])
+			var old_deck := decks[int(fade["old_index"])] as AudioStreamPlayer
+			var new_deck := decks[int(fade["new_index"])] as AudioStreamPlayer
+			old_deck.volume_db = maxf(-34.0, base_db + linear_to_db(maxf(0.0001, cos(angle))))
+			new_deck.volume_db = base_db + linear_to_db(maxf(0.0001, sin(angle)))
+			if ratio >= 1.0:
+				old_deck.stop()
+				new_deck.volume_db = base_db
+				_loop_active_deck[sound_id] = int(fade["new_index"])
+				_loop_crossfades.erase(sound_id)
+				active_index = int(_loop_active_deck[sound_id])
+				active_deck = decks[active_index] as AudioStreamPlayer
+				inactive_index = 1 - active_index
+				inactive_deck = decks[inactive_index] as AudioStreamPlayer
+			else:
+				continue
+
+		if not active_deck.playing:
+			continue
+		var window := _get_auto_loop_window(sound_id, active_deck.stream)
+		if active_deck.get_playback_position() >= float(window["end"]) - float(window["fade"]):
+			inactive_deck.stop()
+			inactive_deck.stream = _weapon_loop_streams[sound_id] as AudioStream
+			inactive_deck.pitch_scale = active_deck.pitch_scale
+			inactive_deck.volume_db = -30.0
+			inactive_deck.play(float(window["start"]))
+			_loop_crossfades[sound_id] = {"old_index": active_index, "new_index": inactive_index, "elapsed": 0.0, "duration": float(window["fade"]), "base_db": float(_loop_base_db[sound_id])}
+
+	for i in range(_one_shot_envelopes.size() - 1, -1, -1):
+		var env: Dictionary = _one_shot_envelopes[i]
+		var player := env.get("player") as AudioStreamPlayer
+		if not is_instance_valid(player) or not player.playing:
+			_one_shot_envelopes.remove_at(i)
+			continue
+		var remaining := float(env["remaining"]) - delta
+		env["remaining"] = remaining
+		var fade_sec := float(env["fade_sec"])
+		if remaining <= 0.0:
+			player.stop()
+			_one_shot_envelopes.remove_at(i)
+		elif remaining < fade_sec and fade_sec > 0.001:
+			player.volume_db = lerpf(-36.0, float(env["base_db"]), clampf(remaining / fade_sec, 0.0, 1.0))
+
+
+func _get_auto_loop_window(sound_id: String, stream: AudioStream) -> Dictionary:
+	var requested: Dictionary = AUTO_LOOP_WINDOWS.get(sound_id, {"start": 0.0, "end": 0.0, "fade": 0.08})
+	var length := stream.get_length() if stream != null else 0.0
+	var start_time := float(requested["start"])
+	var end_time := float(requested["end"])
+	var fade_time := float(requested["fade"])
+	if length <= end_time + 0.05:
+		start_time = 0.0
+		end_time = maxf(0.18, length - 0.04)
+	fade_time = minf(fade_time, maxf(0.025, (end_time - start_time) * 0.35))
+	return {"start": start_time, "end": end_time, "fade": fade_time}
+
+
+func _ensure_sfx_bus() -> void:
+	var bus_index := AudioServer.get_bus_index("CombatSFX")
+	if bus_index < 0:
+		bus_index = AudioServer.bus_count
+		AudioServer.add_bus(bus_index)
+		AudioServer.set_bus_name(bus_index, "CombatSFX")
+		AudioServer.set_bus_send(bus_index, "Master")
+
+	var has_limiter := false
+	for effect_index in range(AudioServer.get_bus_effect_count(bus_index)):
+		if AudioServer.get_bus_effect(bus_index, effect_index) is AudioEffectLimiter:
+			has_limiter = true
+			break
+	if not has_limiter:
+		var limiter := AudioEffectLimiter.new()
+		limiter.threshold_db = -2.0
+		limiter.ceiling_db = -1.0
+		AudioServer.add_bus_effect(bus_index, limiter)
+
+
+func _register_one_shot_envelope(player: AudioStreamPlayer, sound_name: String, base_db: float) -> void:
+	for i in range(_one_shot_envelopes.size() - 1, -1, -1):
+		if _one_shot_envelopes[i].get("player") == player:
+			_one_shot_envelopes.remove_at(i)
+	if not MAX_ONE_SHOT_DURATION.has(sound_name):
 		return
-	var player: AudioStreamPlayer = _pool[_pool_index]
-	_pool_index = (_pool_index + 1) % POOL_SIZE
-	player.stream = _streams[sound_name]
-	player.volume_db = volume_db
-	player.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter)
-	player.play()
+	var max_dur := float(MAX_ONE_SHOT_DURATION[sound_name])
+	_one_shot_envelopes.append({
+		"player": player,
+		"remaining": max_dur,
+		"fade_sec": minf(ONE_SHOT_FADE_SEC, max_dur * 0.3),
+		"base_db": base_db
+	})
+
+
+# API kompatibel dengan pemanggilan lama dari player/main/enemy.
+func play(sound_name: String, volume_db: float = -6.0, pitch_jitter: float = 0.05) -> void:
+	# Senjata otomatis dikendalikan oleh set_weapon_fire_loop(), bukan play() per peluru.
+	if _weapon_loop_decks.has(sound_name):
+		return
+	if not _variants.has(sound_name):
+		return
+	var streams: Array = _variants[sound_name]
+	if streams.is_empty():
+		return
+
+	var now_ms := Time.get_ticks_msec()
+	var last_ms := int(_last_play_time_ms.get(sound_name, -9999))
+	if _weapon_one_shot_pools.has(sound_name) and sound_name != "reload":
+		if now_ms - last_ms < MIN_RETRIGGER_MS:
+			return
+	_last_play_time_ms[sound_name] = now_ms
+
+	var variant_index := 0
+	if streams.size() > 1:
+		var last_index := int(_last_variant_idx.get(sound_name, -1))
+		variant_index = randi_range(0, streams.size() - 1)
+		if variant_index == last_index:
+			variant_index = (variant_index + randi_range(1, streams.size() - 1)) % streams.size()
+		_last_variant_idx[sound_name] = variant_index
+
+	var player: AudioStreamPlayer = null
+	var is_weapon_one_shot := _weapon_one_shot_pools.has(sound_name)
+	if is_weapon_one_shot:
+		var voices: Array = _weapon_one_shot_pools[sound_name]
+		# Prioritaskan voice yang idle; jika semua aktif, ambil voice tertua (round-robin).
+		for voice in voices:
+			var candidate := voice as AudioStreamPlayer
+			if is_instance_valid(candidate) and not candidate.playing:
+				player = candidate
+				break
+		if player == null:
+			var cursor := int(_weapon_one_shot_cursor.get(sound_name, 0)) % voices.size()
+			player = voices[cursor] as AudioStreamPlayer
+			_weapon_one_shot_cursor[sound_name] = (cursor + 1) % voices.size()
+			if is_instance_valid(player):
+				player.stop()
+	else:
+		player = _pool[_pool_index]
+		_pool_index = (_pool_index + 1) % _pool.size()
+		player.stop()
+
+	if not is_instance_valid(player):
+		return
+
+	player.stream = streams[variant_index] as AudioStream
+
+	var gain_trim := float(SOUND_GAIN_DB.get(sound_name, -4.0))
+	var random_gain := randf_range(-0.55, 0.40)
+	var final_db := clampf(volume_db + gain_trim + random_gain, -36.0, 0.0)
+	player.volume_db = final_db
+
+	var category_jitter := float(DEFAULT_PITCH_VARIATION.get(sound_name, 0.02))
+	var allowed_jitter := minf(absf(pitch_jitter), category_jitter)
+	player.pitch_scale = randf_range(1.0 - allowed_jitter, 1.0 + allowed_jitter)
+	var start_offset := float(ONE_SHOT_START_OFFSET.get(sound_name, 0.0))
+	if start_offset > 0.0 and player.stream.get_length() > start_offset + 0.35:
+		player.play(start_offset)
+	else:
+		player.play(0.0)
+	if is_weapon_one_shot:
+		_register_one_shot_envelope(player, sound_name, final_db)
+
+
+# Mengaktifkan loop selama trigger otomatis ditahan; pelepasan memakai fade-out singkat
+# agar tap cepat tetap terdengar tegas dan tidak terpotong sebelum transien berbunyi.
+func set_weapon_fire_loop(sound_name: String, active: bool, immediate_stop: bool = false) -> void:
+	if not _weapon_loop_decks.has(sound_name):
+		return
+	var decks: Array = _weapon_loop_decks[sound_name]
+	if not active:
+		if immediate_stop:
+			_loop_release_timers[sound_name] = 0.0
+			_loop_resume_timers[sound_name] = 0.0
+			_loop_crossfades.erase(sound_name)
+			for deck_variant in decks:
+				var deck := deck_variant as AudioStreamPlayer
+				deck.stop()
+				deck.volume_db = -34.0
+		elif float(_loop_release_timers.get(sound_name, 0.0)) <= 0.0:
+			var starts: Array[float] = []
+			for deck_variant in decks:
+				var deck := deck_variant as AudioStreamPlayer
+				starts.append(deck.volume_db)
+			_loop_release_start_db[sound_name] = starts
+			_loop_release_timers[sound_name] = AUTO_LOOP_RELEASE_SEC
+		return
+
+	for other_id_variant in _weapon_loop_decks.keys():
+		var other_id := str(other_id_variant)
+		if other_id == sound_name:
+			continue
+		for other_variant in _weapon_loop_decks[other_id]:
+			(other_variant as AudioStreamPlayer).stop()
+		_loop_release_timers[other_id] = 0.0
+		_loop_resume_timers[other_id] = 0.0
+		_loop_crossfades.erase(other_id)
+
+	var was_releasing := float(_loop_release_timers.get(sound_name, 0.0)) > 0.0
+	_loop_release_timers[sound_name] = 0.0
+	var active_index := int(_loop_active_deck.get(sound_name, 0))
+	var active_deck := decks[active_index] as AudioStreamPlayer
+	if active_deck.playing:
+		if was_releasing:
+			_loop_resume_start_db[sound_name] = active_deck.volume_db
+			_loop_resume_timers[sound_name] = AUTO_LOOP_RELEASE_SEC
+		return
+	if not _weapon_loop_streams.has(sound_name):
+		return
+	var stream := _weapon_loop_streams[sound_name] as AudioStream
+	var window := _get_auto_loop_window(sound_name, stream)
+	var base_db := clampf(-6.0 + float(SOUND_GAIN_DB.get(sound_name, -4.0)), -30.0, -3.0)
+	_loop_base_db[sound_name] = base_db
+	active_deck.stream = stream
+	active_deck.volume_db = base_db
+	var jitter := float(DEFAULT_PITCH_VARIATION.get(sound_name, 0.02)) * 0.5
+	active_deck.pitch_scale = randf_range(1.0 - jitter, 1.0 + jitter)
+	active_deck.play(float(window["start"]))
+
+
+# Dipakai saat ganti senjata, reload, pause, menu, atau kehilangan fokus window (stop instan).
+func stop_weapon_audio() -> void:
+	_one_shot_envelopes.clear()
+	for id_variant in _weapon_loop_decks.keys():
+		var sound_id := str(id_variant)
+		_loop_release_timers[sound_id] = 0.0
+		_loop_resume_timers[sound_id] = 0.0
+		_loop_crossfades.erase(sound_id)
+		for deck_variant in _weapon_loop_decks[sound_id]:
+			var deck := deck_variant as AudioStreamPlayer
+			deck.stop()
+			deck.volume_db = -34.0
+		_loop_active_deck[sound_id] = 0
+	for voices_variant in _weapon_one_shot_pools.values():
+		for player_variant in voices_variant:
+			var player := player_variant as AudioStreamPlayer
+			if is_instance_valid(player) and player.playing:
+				player.stop()
+	if is_instance_valid(_motor_player) and _motor_player.playing:
+		_motor_player.stop()
+
+
+func update_minigun_motor(spin_ratio: float) -> void:
+	if _motor_player == null or _motor_player.stream == null:
+		return
+	var ratio := clampf(spin_ratio, 0.0, 1.0)
+	if ratio <= 0.035:
+		if _motor_player.playing:
+			_motor_player.stop()
+		return
+	if not _motor_player.playing:
+		_motor_player.play()
+	_motor_player.pitch_scale = lerpf(0.68, 1.16, ratio)
+	_motor_player.volume_db = lerpf(-38.0, -19.0, ratio)
+
 
 func _build_all_sounds() -> void:
-	_streams["lmg"] = _make_gunshot(0.11, 180.0, 0.9, 0.25)
-	_streams["minigun"] = _make_gunshot(0.08, 130.0, 1.0, 0.4)
-	_streams["cannon"] = _make_explosion(0.45, 75.0, 0.85)
-	_streams["mortar"] = _make_gunshot(0.32, 95.0, 0.7, 0.55)
-	_streams["missile"] = _make_whoosh(0.55)
-	_streams["explosion"] = _make_explosion(0.75, 55.0, 1.0)
-	_streams["airstrike"] = _make_whoosh(1.1)
-	_streams["hit"] = _make_beep(0.045, 1400.0, 0.35)
-	_streams["kill"] = _make_beep(0.09, 920.0, 0.45)
-	_streams["reload"] = _make_beep(0.12, 420.0, 0.3)
-	_streams["empty"] = _make_beep(0.05, 240.0, 0.3)
-	_streams["bunker_hit"] = _make_explosion(0.22, 110.0, 0.7)
-	_streams["wave"] = _make_beep(0.32, 660.0, 0.45)
+	var fallback_ids: Array[String] = [
+		"lmg", "minigun", "cannon", "missile", "mortar", "airstrike",
+		"shotgun", "autocannon", "explosion", "enemy_fire", "bunker_hit", "reload",
+		"empty", "switch", "jet_flyby"
+	]
+	var file_stems: Dictionary = _audio_file_stems()
+	for sound_id in fallback_ids:
+		var loaded: Array[AudioStream] = []
+		var stems: Array = file_stems.get(sound_id, [])
+		for stem in stems:
+			var stream := AssetLoader.load_audio(str(stem))
+			if stream != null:
+				loaded.append(_make_one_shot_stream(stream) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "shotgun", "autocannon", "airstrike", "reload"] else stream)
+				# Jika audio eksternal tersedia, gunakan sebagai suara utama tunggal.
+				# Variasi WAV lama hanya dipakai ketika file eksternal belum ada.
+				if str(stem) in EXTERNAL_AUDIO_STEMS:
+					break
+		if loaded.is_empty():
+			var single := AssetLoader.load_audio(sound_id)
+			if single != null:
+				loaded.append(_make_one_shot_stream(single) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "shotgun", "autocannon", "airstrike", "reload"] else single)
+		if loaded.is_empty():
+			loaded.append(_make_one_shot_stream(_synthesize_clip(sound_id, 0)) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "shotgun", "airstrike", "reload"] else _synthesize_clip(sound_id, 0))
+			if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "shotgun", "autocannon", "explosion", "enemy_fire", "bunker_hit"]:
+				loaded.append(_make_one_shot_stream(_synthesize_clip(sound_id, 1)) if sound_id in ["shotgun"] else _synthesize_clip(sound_id, 1))
+		_variants[sound_id] = loaded
 
-func _create_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
+	# Deck melakukan loop manual, jadi stream otomatis harus non-loop.
+	for automatic_id in ["lmg", "minigun"]:
+		var automatic_variants: Array = _variants.get(automatic_id, [])
+		if not automatic_variants.is_empty():
+			_weapon_loop_streams[automatic_id] = _make_one_shot_stream(automatic_variants[0] as AudioStream)
+
+	# UI dan feedback pendek tetap punya fallback sintetis tanpa file tambahan.
+	for utility_id in ["hit", "kill", "wave", "airdrop", "lock_beep", "combo"]:
+		var stream := AssetLoader.load_audio(utility_id)
+		if stream != null:
+			_variants[utility_id] = [stream]
+		else:
+			match utility_id:
+				"airdrop":
+					_variants[utility_id] = [_make_chime(0.38, 620.0, 930.0, 0.34)]
+				"combo":
+					_variants[utility_id] = [_make_chime(0.22, 740.0, 1120.0, 0.30)]
+				"lock_beep":
+					_variants[utility_id] = [_make_beep(0.06, 1780.0, 0.24)]
+				"hit":
+					_variants[utility_id] = [_make_beep(0.045, 1400.0, 0.25)]
+				"kill":
+					_variants[utility_id] = [_make_beep(0.09, 920.0, 0.30)]
+				_:
+					_variants[utility_id] = [_make_beep(0.32, 660.0, 0.28)]
+
+	var motor := AssetLoader.load_audio("minigun_motor")
+	if motor is AudioStreamWAV:
+		var loop_wav := (motor as AudioStreamWAV).duplicate() as AudioStreamWAV
+		loop_wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		loop_wav.loop_begin = 0
+		loop_wav.loop_end = _get_wav_frame_count(loop_wav)
+		_motor_player.stream = loop_wav
+	elif motor != null:
+		_motor_player.stream = motor
+	else:
+		var generated_motor := _make_motor_loop()
+		generated_motor.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		generated_motor.loop_begin = 0
+		generated_motor.loop_end = SAMPLE_RATE
+		_motor_player.stream = generated_motor
+
+
+func _make_one_shot_stream(source: AudioStream) -> AudioStream:
+	# Duplikasi resource agar pengaturan loop tidak mengubah asset global.
+	var one_shot := source.duplicate() as AudioStream
+	if one_shot is AudioStreamMP3:
+		(one_shot as AudioStreamMP3).loop = false
+	elif one_shot is AudioStreamWAV:
+		(one_shot as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_DISABLED
+	elif one_shot is AudioStreamOggVorbis:
+		(one_shot as AudioStreamOggVorbis).loop = false
+	return one_shot
+
+
+func _get_wav_frame_count(wav: AudioStreamWAV) -> int:
+	# Godot AudioStreamWAV hanya menyediakan PCM 8/16-bit dan IMA ADPCM.
+	# Untuk IMA ADPCM, loop_end = 0 meminta Godot memakai akhir stream.
+	var bytes_per_sample := 0
+	match wav.format:
+		AudioStreamWAV.FORMAT_8_BITS:
+			bytes_per_sample = 1
+		AudioStreamWAV.FORMAT_16_BITS:
+			bytes_per_sample = 2
+		AudioStreamWAV.FORMAT_IMA_ADPCM:
+			return 0
+		_:
+			return 0
+
+	var channel_count := 2 if wav.stereo else 1
+	return maxi(1, int(wav.data.size() / (bytes_per_sample * channel_count)))
+
+
+func _make_loop_stream(source: AudioStream) -> AudioStream:
+	# Loop hanya dipakai pada player otomatis dan langsung di-stop saat trigger dilepas.
+	var loop_stream := source.duplicate() as AudioStream
+	if loop_stream is AudioStreamMP3:
+		(loop_stream as AudioStreamMP3).loop = true
+	elif loop_stream is AudioStreamOggVorbis:
+		(loop_stream as AudioStreamOggVorbis).loop = true
+	elif loop_stream is AudioStreamWAV:
+		var wav := loop_stream as AudioStreamWAV
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = _get_wav_frame_count(wav)
+	return loop_stream
+
+
+func _audio_file_stems() -> Dictionary:
+	# Stem eksternal ditempatkan paling depan. AssetLoader mencari .ogg/.wav/.mp3
+	# untuk setiap stem, sehingga MP3 asli menang selama tidak ada WAV bernama sama.
+	return {
+		"lmg": ["m249_machine_gun", "lmg_01", "lmg_02", "lmg_03"],
+		"minigun": ["minigun", "minigun_01", "minigun_02", "minigun_03"],
+		"cannon": ["cannon", "cannon_01", "cannon_02"],
+		"missile": ["missile", "missile_01", "missile_02"],
+		"mortar": ["mortar", "mortar_01", "mortar_02"],
+		"airstrike": ["airstrike"],
+		"shotgun": ["shotgun_01", "shotgun_02"],
+		"autocannon": ["autocannon_01", "autocannon_02"],
+		"explosion": ["explosion_01", "explosion_02"],
+		"enemy_fire": ["enemy_fire_01", "enemy_fire_02"],
+		"bunker_hit": ["bunker_hit_01", "bunker_hit_02"],
+		"reload": ["reload_ammo", "reload"],
+		"empty": ["empty"],
+		"switch": ["switch"],
+		"jet_flyby": ["jet_flyby"]
+	}
+
+
+# Generate WAVs langsung ke res://assets/audio/. Default aman: file existing dilewati.
+# Pakai force_overwrite=true untuk regenerasi seluruh bank.
+func generate_audio_assets(force_overwrite: bool = false) -> Dictionary:
+	var directory_path := ProjectSettings.globalize_path(AUDIO_DIR)
+	var make_dir_error := DirAccess.make_dir_recursive_absolute(directory_path)
+	if make_dir_error != OK:
+		push_error("Tidak bisa membuat folder audio: %s (error %d)" % [directory_path, make_dir_error])
+		return {"written": 0, "skipped": 0, "errors": 1}
+
+	var written := 0
+	var skipped := 0
+	var errors := 0
+	var file_map: Dictionary = _audio_file_stems()
+	for sound_id in file_map.keys():
+		var stems: Array = file_map[sound_id]
+		for variant_index in range(stems.size()):
+			var stem := str(stems[variant_index])
+			var output_path := AUDIO_DIR + stem + ".wav"
+			var source_mp3_path := AUDIO_DIR + stem + ".mp3"
+			# MP3 eksternal adalah source-of-truth: jangan pernah membuat atau
+			# menimpanya dengan WAV sintetis, termasuk saat --force digunakan.
+			if ResourceLoader.exists(source_mp3_path):
+				skipped += 1
+				continue
+			if FileAccess.file_exists(output_path) and not force_overwrite:
+				skipped += 1
+				continue
+			var wav := _synthesize_clip(str(sound_id), variant_index)
+			var save_error := wav.save_to_wav(ProjectSettings.globalize_path(output_path))
+			if save_error == OK:
+				written += 1
+			else:
+				errors += 1
+				push_error("Gagal menulis %s (error %d)" % [output_path, save_error])
+
+	var motor_path := AUDIO_DIR + "minigun_motor.wav"
+	if not FileAccess.file_exists(motor_path) or force_overwrite:
+		var motor_wav := _make_motor_loop()
+		motor_wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		motor_wav.loop_begin = 0
+		motor_wav.loop_end = SAMPLE_RATE
+		var motor_error := motor_wav.save_to_wav(ProjectSettings.globalize_path(motor_path))
+		if motor_error == OK:
+			written += 1
+		else:
+			errors += 1
+			push_error("Gagal menulis %s (error %d)" % [motor_path, motor_error])
+	else:
+		skipped += 1
+
+	return {"written": written, "skipped": skipped, "errors": errors}
+
+
+func _synthesize_clip(sound_id: String, variant_index: int) -> AudioStreamWAV:
+	var spec := _get_sound_spec(sound_id)
+	var duration := float(spec["duration"])
+	var count := maxi(16, int(duration * SAMPLE_RATE))
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("%s_%d" % [sound_id, variant_index])
+	var phase_a := rng.randf_range(0.0, TAU)
+	var phase_b := rng.randf_range(0.0, TAU)
+	var low_state := 0.0
+	var mid_state := 0.0
+	var high_state := 0.0
+	var transient_state := 0.0
+
+	var low_freq := float(spec["low"])
+	var mid_freq := float(spec["mid"])
+	var transient_gain := float(spec["transient"])
+	var body_gain := float(spec["body"])
+	var crack_gain := float(spec["crack"])
+	var tail_gain := float(spec["tail"])
+	var decay := float(spec["decay"])
+	var pitch_offset := rng.randf_range(-0.035, 0.035) * float(variant_index)
+
+	for i in range(count):
+		var t := float(i) / float(count - 1)
+		var transient_env := exp(-t * float(spec["transient_decay"]) * duration)
+		var body_env := exp(-t * decay * 5.0)
+		var tail_env := pow(maxf(0.0, 1.0 - t), float(spec["tail_curve"]))
+		var sweep := lerpf(1.55, 0.62, t)
+		var noise := rng.randf_range(-1.0, 1.0)
+
+		low_state = lerpf(low_state, noise, 0.018)
+		mid_state = lerpf(mid_state, noise, 0.13)
+		high_state = noise - mid_state
+		transient_state = noise
+
+		var sub_frequency := low_freq * sweep * (1.0 + pitch_offset)
+		var mid_frequency := mid_freq * lerpf(1.25, 0.72, t) * (1.0 + pitch_offset)
+		phase_a += TAU * sub_frequency / float(SAMPLE_RATE)
+		phase_b += TAU * mid_frequency / float(SAMPLE_RATE)
+
+		var sub_layer := sin(phase_a) * body_env * body_gain
+		var mid_layer := sin(phase_b) * body_env * body_gain * 0.34
+		var transient_layer := transient_state * transient_env * transient_gain
+		var crack_layer := high_state * (transient_env * 0.55 + tail_env * 0.18) * crack_gain
+		var rumble_layer := (low_state * 0.8 + sin(phase_a * 0.5) * 0.2) * tail_env * tail_gain
+
+		var sample_value := sub_layer + mid_layer + transient_layer + crack_layer + rumble_layer
+		# Soft saturation membulatkan puncak, kemudian normalisasi memberi headroom.
+		samples[i] = tanh(sample_value * 1.25)
+
+	return _create_wav_normalized(samples, TARGET_PEAK)
+
+
+func _get_sound_spec(sound_id: String) -> Dictionary:
+	var specs: Dictionary = {
+		"lmg": {"duration": 0.19, "low": 112.0, "mid": 760.0, "transient": 0.42, "body": 0.58, "crack": 0.30, "tail": 0.16, "decay": 5.8, "transient_decay": 42.0, "tail_curve": 1.8},
+		"minigun": {"duration": 0.085, "low": 92.0, "mid": 510.0, "transient": 0.32, "body": 0.46, "crack": 0.22, "tail": 0.08, "decay": 8.5, "transient_decay": 65.0, "tail_curve": 2.8},
+		"cannon": {"duration": 0.82, "low": 48.0, "mid": 190.0, "transient": 0.72, "body": 0.82, "crack": 0.38, "tail": 0.48, "decay": 2.3, "transient_decay": 24.0, "tail_curve": 1.25},
+		"missile": {"duration": 0.92, "low": 68.0, "mid": 340.0, "transient": 0.25, "body": 0.42, "crack": 0.26, "tail": 0.42, "decay": 2.6, "transient_decay": 12.0, "tail_curve": 1.15},
+		"mortar": {"duration": 0.64, "low": 58.0, "mid": 270.0, "transient": 0.62, "body": 0.68, "crack": 0.27, "tail": 0.30, "decay": 3.1, "transient_decay": 26.0, "tail_curve": 1.5},
+		"airstrike": {"duration": 1.35, "low": 42.0, "mid": 150.0, "transient": 0.24, "body": 0.38, "crack": 0.18, "tail": 0.55, "decay": 1.6, "transient_decay": 7.0, "tail_curve": 0.9},
+		"shotgun": {"duration": 0.36, "low": 76.0, "mid": 420.0, "transient": 0.78, "body": 0.62, "crack": 0.55, "tail": 0.18, "decay": 4.2, "transient_decay": 32.0, "tail_curve": 2.1},
+		"autocannon": {"duration": 0.48, "low": 62.0, "mid": 310.0, "transient": 0.82, "body": 0.72, "crack": 0.62, "tail": 0.24, "decay": 3.8, "transient_decay": 34.0, "tail_curve": 1.7},
+		"explosion": {"duration": 1.18, "low": 38.0, "mid": 130.0, "transient": 0.58, "body": 0.82, "crack": 0.42, "tail": 0.72, "decay": 1.7, "transient_decay": 18.0, "tail_curve": 0.85},
+		"enemy_fire": {"duration": 0.15, "low": 145.0, "mid": 880.0, "transient": 0.36, "body": 0.42, "crack": 0.25, "tail": 0.10, "decay": 6.8, "transient_decay": 48.0, "tail_curve": 2.2},
+		"bunker_hit": {"duration": 0.48, "low": 72.0, "mid": 520.0, "transient": 0.62, "body": 0.48, "crack": 0.48, "tail": 0.38, "decay": 3.0, "transient_decay": 30.0, "tail_curve": 1.25},
+		"reload": {"duration": 0.58, "low": 125.0, "mid": 680.0, "transient": 0.24, "body": 0.20, "crack": 0.52, "tail": 0.16, "decay": 3.8, "transient_decay": 18.0, "tail_curve": 1.8},
+		"empty": {"duration": 0.13, "low": 210.0, "mid": 1250.0, "transient": 0.34, "body": 0.10, "crack": 0.48, "tail": 0.02, "decay": 8.0, "transient_decay": 70.0, "tail_curve": 3.0},
+		"switch": {"duration": 0.22, "low": 160.0, "mid": 920.0, "transient": 0.30, "body": 0.18, "crack": 0.42, "tail": 0.08, "decay": 6.0, "transient_decay": 36.0, "tail_curve": 2.4},
+		"jet_flyby": {"duration": 1.65, "low": 52.0, "mid": 240.0, "transient": 0.12, "body": 0.32, "crack": 0.10, "tail": 0.58, "decay": 1.15, "transient_decay": 5.0, "tail_curve": 0.75}
+	}
+	var spec: Dictionary = specs.get(sound_id, specs["lmg"]).duplicate()
+	# Variasi tiap take kecil pada frekuensi/durasi, tanpa mengubah karakter senjata.
+	return spec
+
+
+func _make_motor_loop() -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	samples.resize(SAMPLE_RATE)
+	for i in range(SAMPLE_RATE):
+		var t := float(i) / float(SAMPLE_RATE)
+		var fundamental := sin(TAU * 46.0 * t)
+		var harmonic := sin(TAU * 92.0 * t + 0.18) * 0.28
+		var whine := sin(TAU * 184.0 * t + 0.42) * 0.12
+		var pulse := 0.78 + 0.22 * sin(TAU * 2.0 * t)
+		samples[i] = (fundamental * 0.48 + harmonic + whine) * pulse
+	return _create_wav_normalized(samples, 0.58, true)
+
+
+func _create_wav_normalized(samples: PackedFloat32Array, target_peak: float, keep_loop: bool = false) -> AudioStreamWAV:
+	var peak := 0.0
+	for value in samples:
+		peak = maxf(peak, absf(value))
+	var scale := target_peak / peak if peak > 0.00001 else 1.0
 	var data := PackedByteArray()
 	data.resize(samples.size() * 2)
 	for i in range(samples.size()):
-		var s: int = clampi(int(samples[i] * 32767.0), -32768, 32767)
-		data.encode_s16(i * 2, s)
+		var value := clampf(samples[i] * scale, -0.96, 0.96)
+		data.encode_s16(i * 2, int(round(value * 32767.0)))
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = SAMPLE_RATE
 	wav.stereo = false
 	wav.data = data
+	if keep_loop:
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = samples.size()
 	return wav
 
-func _make_gunshot(duration: float, base_freq: float, noise_mix: float, punch: float) -> AudioStreamWAV:
-	var count := int(duration * SAMPLE_RATE)
-	var buf := PackedFloat32Array()
-	buf.resize(count)
-	var phase := 0.0
-	for i in range(count):
-		var t := float(i) / float(count)
-		var env := pow(1.0 - t, 2.4)
-		var freq := lerpf(base_freq * 2.2, base_freq * 0.45, t)
-		phase += TAU * freq / float(SAMPLE_RATE)
-		var tone := sin(phase) * punch
-		var noise := randf_range(-1.0, 1.0) * noise_mix
-		buf[i] = clampf((tone + noise) * env, -1.0, 1.0)
-	return _create_wav(buf)
 
-func _make_explosion(duration: float, base_freq: float, strength: float) -> AudioStreamWAV:
-	var count := int(duration * SAMPLE_RATE)
-	var buf := PackedFloat32Array()
-	buf.resize(count)
-	var lowpass := 0.0
-	var phase := 0.0
-	for i in range(count):
-		var t := float(i) / float(count)
-		var env := pow(1.0 - t, 1.7)
-		var raw_noise := randf_range(-1.0, 1.0)
-		lowpass = lerpf(lowpass, raw_noise, 0.14)
-		phase += TAU * lerpf(base_freq * 1.6, base_freq * 0.35, t) / float(SAMPLE_RATE)
-		var sub := sin(phase) * 0.55
-		buf[i] = clampf((lowpass * 1.3 + sub) * env * strength, -1.0, 1.0)
-	return _create_wav(buf)
+func _create_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
+	return _create_wav_normalized(samples, 0.72)
 
-func _make_whoosh(duration: float) -> AudioStreamWAV:
-	var count := int(duration * SAMPLE_RATE)
-	var buf := PackedFloat32Array()
-	buf.resize(count)
-	var lp := 0.0
-	for i in range(count):
-		var t := float(i) / float(count)
-		var env := sin(t * PI)
-		var n := randf_range(-1.0, 1.0)
-		lp = lerpf(lp, n, lerpf(0.06, 0.28, env))
-		buf[i] = clampf(lp * env * 1.1, -1.0, 1.0)
-	return _create_wav(buf)
 
-func _make_beep(duration: float, freq: float, vol: float) -> AudioStreamWAV:
-	var count := int(duration * SAMPLE_RATE)
-	var buf := PackedFloat32Array()
-	buf.resize(count)
+func _make_beep(duration: float, frequency: float, volume: float) -> AudioStreamWAV:
+	var count := maxi(16, int(duration * SAMPLE_RATE))
+	var samples := PackedFloat32Array()
+	samples.resize(count)
 	for i in range(count):
-		var t := float(i) / float(count)
-		var env := (1.0 - t) * minf(t * 15.0, 1.0)
-		var s := sin(TAU * freq * float(i) / float(SAMPLE_RATE))
-		buf[i] = clampf(s * env * vol, -1.0, 1.0)
-	return _create_wav(buf)
+		var t := float(i) / float(count - 1)
+		var envelope := minf(1.0, t * 24.0) * pow(maxf(0.0, 1.0 - t), 1.7)
+		samples[i] = sin(TAU * frequency * t) * envelope * volume
+	return _create_wav_normalized(samples, 0.55)
+
+
+func _make_chime(duration: float, frequency_a: float, frequency_b: float, volume: float) -> AudioStreamWAV:
+	var count := maxi(16, int(duration * SAMPLE_RATE))
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	for i in range(count):
+		var t := float(i) / float(count - 1)
+		var frequency := frequency_a if t < 0.45 else frequency_b
+		var envelope := minf(1.0, t * 20.0) * pow(maxf(0.0, 1.0 - t), 1.5)
+		samples[i] = sin(TAU * frequency * t) * envelope * volume
+	return _create_wav_normalized(samples, 0.52)

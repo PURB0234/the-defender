@@ -1,11 +1,14 @@
 extends Node3D
 
 # Kontrol Bunker 360 derajat khusus PC (Mouse untuk membidik, Klik Kiri tembak,
-# Klik Kanan zoom, tombol 1-6 ganti senjata, R reload).
+# Klik Kanan zoom, tombol 1-8 ganti senjata, R reload).
 
 const WeaponData = preload("res://scripts/weapon_data.gd")
 const ProjectileScript = preload("res://scripts/projectile.gd")
 const VFX = preload("res://scripts/vfx.gd")
+const AssetLoader = preload("res://scripts/asset_loader.gd")
+const WeaponMeshes = preload("res://scripts/weapon_meshes.gd")
+const MortarTargetingScript = preload("res://scripts/mortar_targeting.gd")
 
 signal weapon_changed(weapon: Dictionary, index: int)
 signal ammo_changed(weapon: Dictionary)
@@ -20,29 +23,111 @@ var pitch_pivot: Node3D
 var weapon_mount: Node3D
 var muzzle_point: Marker3D
 var muzzle_light: OmniLight3D
-var muzzle_flash: MeshInstance3D
+var muzzle_flash: Node3D
 
 var weapons: Array[Dictionary] = []
 var current_index: int = 0
 var sfx: Node = null
+var shell_pool: Node = null
 var world_root: Node3D = null
 
 var yaw_rad: float = 0.0
 var pitch_rad: float = 0.0
 var mouse_sensitivity: float = 0.0024
+var damage_multiplier: float = 1.0
+var reload_multiplier: float = 1.0
 var is_zoomed: bool = false
+var _missile_clu_toggled: bool = false
 var is_reloading: bool = false
-var controls_enabled: bool = true
+var controls_enabled: bool = true:
+	set(value):
+		controls_enabled = value
+		if not value:
+			# Leaving gameplay always clears every aim mode to prevent stale scope state.
+			is_zoomed = false
+			_missile_clu_toggled = false
+			if is_instance_valid(camera):
+				camera.fov = 72.0
+			if is_instance_valid(weapon_mount):
+				weapon_mount.visible = true
+			zoom_changed.emit(false)
+			if is_instance_valid(sfx) and sfx.has_method("stop_weapon_audio"):
+				sfx.call("stop_weapon_audio")
+			if is_instance_valid(_mortar_targeting):
+				_mortar_targeting.call("set_targeting_enabled", false)
+		elif is_inside_tree():
+			# Gameplay owns the mouse; menus explicitly disable controls before showing the cursor.
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 var _fire_cooldown: float = 0.0
 var _reload_timer: float = 0.0
 var _recoil_offset: float = 0.0
 var _shake_strength: float = 0.0
 var _muzzle_flash_timer: float = 0.0
+var _muzzle_flash_max_time: float = 0.055
+var _muzzle_flash_base_scale: Vector3 = Vector3.ONE
+
+# Komponen animasi senjata 3D baru
 var _minigun_barrel: Node3D = null
+var _minigun_glow: StandardMaterial3D = null
+var _minigun_heat: float = 0.0
+var _minigun_spin_speed: float = 0.0
+var _recoil_slide: Node3D = null
+var _recoil_slide_offset: float = 0.0
+var _pump_slide: Node3D = null
+var _pump_base_z: float = -0.58
+var _pda_sweep: Node3D = null
+var _bolt_carrier: Node3D = null
+var _bolt_base_z: float = 0.0
+var _ammo_belt: Node3D = null
+var _ammo_belt_time: float = 0.0
+var _ammo_belt_kick: float = 0.0
+var _base_mount_pos: Vector3 = Vector3(0.40, -0.33, -0.66)
+var _minigun_vibration: float = 0.0
+var _minigun_vibration_time: float = 0.0
+var _cannon_camera_kick: float = 0.0
+var _dual_barrel_next_left: bool = true
+var _dual_autocannon_external: bool = false
+var _dual_external_recoil: float = 0.0
+var _muzzle_left_pos: Vector3 = Vector3(-0.145, 0.03, -1.60)
+var _muzzle_right_pos: Vector3 = Vector3(0.145, 0.03, -1.60)
+var _dual_barrel_left: Node3D = null
+var _dual_barrel_right: Node3D = null
+var _dual_barrel_left_recoil: float = 0.0
+var _dual_barrel_right_recoil: float = 0.0
+var _mortar_targeting: Node3D = null
+var _mortar_pivot: Node3D = null
+var _mortar_slide: Node3D = null
+var _mortar_muzzle_marker: Marker3D = null
+var _terrain_system: Node = null
+var _mortar_range: float = 48.0
+var _mortar_target_pos: Vector3 = Vector3(0.0, 0.0, -48.0)
+var _mortar_camera_pitch: float = 0.0
+var _mortar_saved_pitch_rad: float = 0.0
+
+# Homing Missile Lock-On tracker
+var _lock_target: Node3D = null
+var _lock_progress: float = 0.0
+var _lock_beep_timer: float = 0.0
+
+var _dynamic_spread: float = 0.0
+var _sway_target: Vector2 = Vector2.ZERO
+var _sway_offset: Vector2 = Vector2.ZERO
+var _breathing_time: float = 0.0
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		# Alt-tab/window focus loss must never leave a weapon loop playing.
+		if is_instance_valid(sfx) and sfx.has_method("stop_weapon_audio"):
+			sfx.call("stop_weapon_audio")
+
 
 func _ready() -> void:
-	position = Vector3(0.0, 1.85, 0.0)
+	var terrain_node := world_root.find_child("TerrainSystem", true, false) if is_instance_valid(world_root) else null
+	var ground_height := 0.0
+	if is_instance_valid(terrain_node) and terrain_node.has_method("get_terrain_height"):
+		ground_height = float(terrain_node.call("get_terrain_height", 0.0, 0.0))
+	position = Vector3(0.0, ground_height + 1.85, 0.0)
 	weapons = WeaponData.get_weapons()
 
 	yaw_pivot = Node3D.new()
@@ -54,11 +139,11 @@ func _ready() -> void:
 	camera = Camera3D.new()
 	camera.fov = 72.0
 	camera.near = 0.1
-	camera.far = 350.0
+	camera.far = 620.0
 	pitch_pivot.add_child(camera)
 
 	weapon_mount = Node3D.new()
-	weapon_mount.position = Vector3(0.42, -0.34, -0.68)
+	weapon_mount.position = _base_mount_pos
 	camera.add_child(weapon_mount)
 
 	muzzle_point = Marker3D.new()
@@ -68,44 +153,95 @@ func _ready() -> void:
 	muzzle_light = OmniLight3D.new()
 	muzzle_light.light_color = Color(1.0, 0.78, 0.35)
 	muzzle_light.light_energy = 0.0
-	muzzle_light.omni_range = 7.0
+	muzzle_light.omni_range = 7.5
 	muzzle_point.add_child(muzzle_light)
 
-	muzzle_flash = MeshInstance3D.new()
-	var sp := SphereMesh.new()
-	sp.radius = 0.16
-	sp.height = 0.32
-	muzzle_flash.mesh = sp
-	var fmat := StandardMaterial3D.new()
-	fmat.albedo_color = Color(1.0, 0.85, 0.3)
-	fmat.emission_enabled = true
-	fmat.emission = Color(1.0, 0.75, 0.2)
-	fmat.emission_energy_multiplier = 4.0
-	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	muzzle_flash.material_override = fmat
-	muzzle_flash.visible = false
-	muzzle_point.add_child(muzzle_flash)
+	muzzle_flash = VFX.build_player_muzzle_flash(muzzle_point)
+
+	if is_instance_valid(world_root):
+		_mortar_targeting = MortarTargetingScript.new() as Node3D
+		_mortar_targeting.name = "MortarTargeting"
+		world_root.add_child(_mortar_targeting)
+		_mortar_targeting.call("set_targeting_enabled", false)
 
 	select_weapon(0)
+
+func sync_ground_height() -> void:
+	var terrain_node := world_root.find_child("TerrainSystem", true, false) if is_instance_valid(world_root) else null
+	var ground_height := 0.0
+	if is_instance_valid(terrain_node) and terrain_node.has_method("get_terrain_height"):
+		ground_height = float(terrain_node.call("get_terrain_height", 0.0, 0.0))
+	global_position = Vector3(0.0, ground_height + 1.85, 0.0)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not controls_enabled:
 		return
 
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var sens := mouse_sensitivity * (0.45 if is_zoomed else 1.0)
+	# Hentikan loop otomatis pada event release, tidak menunggu physics tick.
+	# Jika salah satu sumber input (mouse/space) masih ditahan, loop tetap aktif.
+	if event is InputEventMouseButton:
+		var release_mouse := event as InputEventMouseButton
+		if (
+			release_mouse.button_index == MOUSE_BUTTON_LEFT
+			and not release_mouse.pressed
+			and not Input.is_key_pressed(KEY_SPACE)
+		):
+			_stop_automatic_fire_audio()
+	elif event is InputEventKey:
+		var release_key := event as InputEventKey
+		if (
+			release_key.keycode == KEY_SPACE
+			and not release_key.pressed
+			and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+		):
+			_stop_automatic_fire_audio()
+
+	if event is InputEventMouseMotion:
+		# Mouse motion is processed only in captured gameplay, but zoom never disables aim.
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			return
+		var zoom_mult: float = 0.42 if is_zoomed else 1.0
+		var sens: float = mouse_sensitivity * zoom_mult
 		yaw_rad -= event.relative.x * sens
-		pitch_rad = clampf(pitch_rad - event.relative.y * sens, deg_to_rad(-22.0), deg_to_rad(68.0))
 		yaw_pivot.rotation.y = yaw_rad
-		pitch_pivot.rotation.x = pitch_rad
+		if is_mortar_active():
+			# Mortar keeps horizontal traverse and maps vertical mouse motion to range.
+			_mortar_range = clampf(_mortar_range - event.relative.y * 0.16, 16.0, 108.0)
+		else:
+			pitch_rad = clampf(
+				pitch_rad - event.relative.y * sens,
+				deg_to_rad(-65.0),
+				deg_to_rad(65.0)
+			)
+			pitch_pivot.rotation.x = pitch_rad
+		_sway_target = Vector2(
+			clampf(-event.relative.x * 0.0014, -0.055, 0.055),
+			clampf(event.relative.y * 0.0014, -0.045, 0.045)
+		)
 
 	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_RIGHT:
-			is_zoomed = event.pressed
-			zoom_changed.emit(is_zoomed)
-		elif event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+			if weapons.is_empty():
+				return
+			var weapon_id := str(weapons[current_index].get("id", ""))
+			if weapon_id == "missile":
+				# Missile uses its dedicated CLU toggle, independent from optical zoom.
+				_missile_clu_toggled = not _missile_clu_toggled
+				is_zoomed = false
+				zoom_changed.emit(false)
+			elif weapon_id == "pda":
+				# PDA is a targeting device, not an optical scope.
+				_missile_clu_toggled = false
+				is_zoomed = false
+				zoom_changed.emit(false)
+			else:
+				_missile_clu_toggled = false
+				is_zoomed = not is_zoomed
+				zoom_changed.emit(is_zoomed)
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
 			select_weapon((current_index - 1 + weapons.size()) % weapons.size())
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
 			select_weapon((current_index + 1) % weapons.size())
 
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -116,17 +252,88 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_4: select_weapon(3)
 			KEY_5: select_weapon(4)
 			KEY_6: select_weapon(5)
+			KEY_7: select_weapon(6)
+			KEY_8: select_weapon(7)
 			KEY_R: start_reload()
 
 func _physics_process(delta: float) -> void:
-	# Zoom FOV halus
+	# Recover capture automatically if gameplay unexpectedly lost the cursor.
+	# Paused/menu states set controls_enabled=false and are therefore untouched.
+	if controls_enabled and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+	# Zoom FOV halus dan kamera elevasi khusus mortar.
 	var target_fov := 32.0 if is_zoomed else 72.0
 	camera.fov = lerpf(camera.fov, target_fov, delta * 12.0)
+	_cannon_camera_kick = lerpf(_cannon_camera_kick, 0.0, delta * 11.0)
+	var current_weapon_id := str(weapons[current_index]["id"]) if not weapons.is_empty() else ""
+	if current_weapon_id == "mortar":
+		var range_t := inverse_lerp(16.0, 108.0, _mortar_range)
+		var desired_mortar_pitch := lerpf(deg_to_rad(-16.0), deg_to_rad(6.0), range_t)
+		_mortar_camera_pitch = lerpf(_mortar_camera_pitch, desired_mortar_pitch, clampf(delta * 3.0, 0.0, 1.0))
+		pitch_pivot.rotation.x = _mortar_camera_pitch + _cannon_camera_kick
+	else:
+		pitch_pivot.rotation.x = pitch_rad + _cannon_camera_kick
+
+	# CLU mode hides only the first-person launcher model; world/camera stay unobstructed.
+	weapon_mount.visible = not is_missile_clu_active()
+
+	# Weapon sway elastis, breathing idle, dan recovery crosshair
+	_breathing_time += delta
+	_sway_offset = _sway_offset.lerp(_sway_target, delta * 7.5)
+	_sway_target = _sway_target.lerp(Vector2.ZERO, delta * 3.5)
+	_dynamic_spread = lerpf(_dynamic_spread, 0.0, delta * 3.8)
+	var mount_zoom_offset := Vector3.ZERO
+	if is_zoomed and absf(_base_mount_pos.x) < 0.05:
+		mount_zoom_offset = Vector3(0.0, -0.03 if current_weapon_id == "cannon" else -0.02, -0.06)
+	_minigun_vibration = lerpf(_minigun_vibration, 0.0, delta * 9.0)
+	_minigun_vibration_time += delta * 52.0
+	var turret_x := sin(_minigun_vibration_time * 1.17) * _minigun_vibration * 0.0025 if current_weapon_id == "minigun" else 0.0
+	var turret_y := cos(_minigun_vibration_time * 0.93) * _minigun_vibration * 0.0020 if current_weapon_id == "minigun" else 0.0
+	if current_weapon_id == "cannon":
+		# Keep the heavy cannon locked to exact screen center on X.
+		weapon_mount.position.x = _base_mount_pos.x
+		weapon_mount.position.y = _base_mount_pos.y + mount_zoom_offset.y + _sway_offset.y * 0.18 + cos(_breathing_time * 1.4) * 0.0015
+	else:
+		weapon_mount.position.x = _base_mount_pos.x + mount_zoom_offset.x + _sway_offset.x * (0.35 if current_weapon_id == "minigun" else 1.0) + turret_x + sin(_breathing_time * 1.4) * 0.003
+		weapon_mount.position.y = _base_mount_pos.y + mount_zoom_offset.y + _sway_offset.y * (0.35 if current_weapon_id == "minigun" else 1.0) + turret_y + cos(_breathing_time * 1.4) * 0.003
 
 	# Efek recoil kembali ke posisi normal
 	_recoil_offset = lerpf(_recoil_offset, 0.0, delta * 14.0)
-	weapon_mount.position.z = -0.68 + _recoil_offset * 3.0
-	weapon_mount.rotation.x = _recoil_offset * 1.4
+	_dual_external_recoil = lerpf(_dual_external_recoil, 0.0, delta * 18.0)
+	var generic_recoil_scale := 0.0 if current_weapon_id == "mortar" else (1.25 if current_weapon_id == "minigun" else 2.8)
+	weapon_mount.position.z = _base_mount_pos.z + mount_zoom_offset.z + _recoil_offset * generic_recoil_scale + (_dual_external_recoil if _dual_autocannon_external else 0.0)
+	var generic_tilt_scale := 0.0 if current_weapon_id == "mortar" else (0.22 if current_weapon_id == "minigun" else 1.35)
+	weapon_mount.rotation.x = _recoil_offset * generic_tilt_scale
+
+	# Bolt carrier dan sabuk peluru bergerak ringan saat firing.
+	if is_instance_valid(_bolt_carrier):
+		_bolt_carrier.position.z = lerpf(_bolt_carrier.position.z, _bolt_base_z, delta * 24.0)
+	if is_instance_valid(_ammo_belt):
+		_ammo_belt_kick = lerpf(_ammo_belt_kick, 0.0, delta * 13.0)
+		_ammo_belt_time += delta * 28.0
+		_ammo_belt.rotation.x = sin(_ammo_belt_time) * _ammo_belt_kick * 0.18
+		_ammo_belt.rotation.z = cos(_ammo_belt_time * 0.7) * _ammo_belt_kick * 0.12
+
+	# Recoil mortar bergerak sepanjang sumbu tabung lokal -Y; cannon tetap pada sumbu Z.
+	if current_weapon_id == "mortar" and is_instance_valid(_mortar_slide):
+		_mortar_slide.position.y = lerpf(_mortar_slide.position.y, 0.0, delta * 15.0)
+	elif is_instance_valid(_recoil_slide):
+		var slide_return_speed := 5.0 if current_weapon_id == "cannon" else 8.5
+		_recoil_slide_offset = lerpf(_recoil_slide_offset, 0.0, delta * slide_return_speed)
+		_recoil_slide.position.z = _recoil_slide_offset
+
+	# Independent alternating recoil on the two autocannon barrels.
+	_dual_barrel_left_recoil = lerpf(_dual_barrel_left_recoil, 0.0, delta * 18.0)
+	_dual_barrel_right_recoil = lerpf(_dual_barrel_right_recoil, 0.0, delta * 18.0)
+	if is_instance_valid(_dual_barrel_left):
+		_dual_barrel_left.position.z = _dual_barrel_left_recoil
+	if is_instance_valid(_dual_barrel_right):
+		_dual_barrel_right.position.z = _dual_barrel_right_recoil
+
+	# Animasi sapuan layar radar PDA
+	if is_instance_valid(_pda_sweep):
+		_pda_sweep.rotation.z -= delta * 2.6
 
 	# Screen shake halus
 	if _shake_strength > 0.001:
@@ -139,6 +346,10 @@ func _physics_process(delta: float) -> void:
 
 	if _muzzle_flash_timer > 0.0:
 		_muzzle_flash_timer -= delta
+		var flash_ratio := clampf(_muzzle_flash_timer / maxf(_muzzle_flash_max_time, 0.001), 0.0, 1.0)
+		muzzle_light.light_energy = 4.5 * flash_ratio
+		var flash_scale := lerpf(0.65, 1.0, flash_ratio)
+		muzzle_flash.scale = _muzzle_flash_base_scale * flash_scale
 		if _muzzle_flash_timer <= 0.0:
 			muzzle_flash.visible = false
 			muzzle_light.light_energy = 0.0
@@ -152,9 +363,13 @@ func _physics_process(delta: float) -> void:
 			_finish_reload()
 
 	if not controls_enabled or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		# Jangan biarkan loop tertinggal ketika gameplay kehilangan mouse capture.
+		_stop_automatic_fire_audio(true)
+		if is_instance_valid(sfx) and sfx.has_method("update_minigun_motor"):
+			sfx.call("update_minigun_motor", 0.0)
 		return
 
-	# Kontrol alternatif putar kamera pakai tombol A/D atau Panah (opsional selain mouse)
+	# Kontrol alternatif putar kamera pakai tombol A/D atau Panah
 	var key_yaw := 0.0
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
 		key_yaw += 1.0
@@ -164,27 +379,164 @@ func _physics_process(delta: float) -> void:
 		yaw_rad += key_yaw * 1.8 * delta
 		yaw_pivot.rotation.y = yaw_rad
 
+	_update_mortar_targeting(delta)
+
+	# Update sistem Lock-On saat memegang Missile
+	_update_missile_lock(delta)
+
 	# Tembak selama Klik Kiri atau Spasi ditahan
 	var firing := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_key_pressed(KEY_SPACE)
-	if firing:
-		if _minigun_barrel and weapons[current_index]["id"] == "minigun":
-			_minigun_barrel.rotation.z += 28.0 * delta
-		if _fire_cooldown <= 0.0 and not is_reloading:
-			_try_fire()
+	var cur_id := str(weapons[current_index]["id"])
+	var automatic_audio_active := (
+		firing
+		and cur_id in ["lmg", "minigun"]
+		and int(weapons[current_index]["ammo_in_mag"]) > 0
+		and not is_reloading
+	)
+	if is_instance_valid(sfx) and sfx.has_method("set_weapon_fire_loop"):
+		sfx.call("set_weapon_fire_loop", cur_id, automatic_audio_active)
+
+	if is_instance_valid(_minigun_barrel) and cur_id == "minigun":
+		var target_spin := 34.0 if (firing and weapons[current_index]["ammo_in_mag"] > 0 and not is_reloading) else 0.0
+		_minigun_spin_speed = lerpf(_minigun_spin_speed, target_spin, delta * 6.5)
+		_minigun_barrel.rotation.z += _minigun_spin_speed * delta
+		if is_instance_valid(sfx) and sfx.has_method("update_minigun_motor"):
+			sfx.call("update_minigun_motor", clampf(_minigun_spin_speed / 34.0, 0.0, 1.0))
+		_minigun_heat = clampf(_minigun_heat + delta * (0.42 if target_spin > 10.0 else -0.28), 0.0, 1.0)
+		if _minigun_glow:
+			_minigun_glow.emission = Color(1.0, 0.14 + _minigun_heat * 0.36, 0.02)
+			_minigun_glow.emission_energy_multiplier = _minigun_heat * 3.8
+	else:
+		_minigun_spin_speed = 0.0
+		if is_instance_valid(sfx) and sfx.has_method("update_minigun_motor"):
+			sfx.call("update_minigun_motor", 0.0)
+		_minigun_heat = maxf(0.0, _minigun_heat - delta * 0.35)
+
+	if firing and _fire_cooldown <= 0.0 and not is_reloading:
+		_try_fire()
+
+func _stop_automatic_fire_audio(immediate: bool = false) -> void:
+	if not is_instance_valid(sfx):
+		return
+	if sfx.has_method("set_weapon_fire_loop"):
+		sfx.call("set_weapon_fire_loop", "lmg", false, immediate)
+		sfx.call("set_weapon_fire_loop", "minigun", false, immediate)
+	if immediate and sfx.has_method("update_minigun_motor"):
+		sfx.call("update_minigun_motor", 0.0)
+
+
+func _update_missile_lock(delta: float) -> void:
+	# Lock-on is disabled whenever the toggled CLU mode is inactive.
+	if not is_missile_clu_active():
+		_lock_target = null
+		_lock_progress = 0.0
+		_lock_beep_timer = 0.0
+		return
+	var candidate := _find_best_homing_target()
+	if candidate != null and is_instance_valid(candidate):
+		if candidate != _lock_target:
+			_lock_target = candidate
+			_lock_progress = 0.20
+		else:
+			_lock_progress = minf(1.0, _lock_progress + delta * 1.55)
+		_lock_beep_timer -= delta
+		if _lock_beep_timer <= 0.0:
+			_lock_beep_timer = 0.16 if _lock_progress >= 0.99 else 0.34
+			if is_instance_valid(sfx):
+				sfx.play("lock_beep", -11.0, 0.02)
+	else:
+		_lock_target = null
+		_lock_progress = 0.0
+		_lock_beep_timer = 0.0
+
+func get_lock_info() -> Dictionary:
+	if not is_missile_clu_active() or _lock_target == null or not is_instance_valid(_lock_target) or camera == null:
+		return {"active": false}
+	var target_world := _lock_target.global_position + Vector3(0.0, 1.4, 0.0)
+	if camera.is_position_behind(target_world):
+		return {"active": false}
+	return {
+		"active": true,
+		"screen_pos": camera.unproject_position(target_world),
+		"progress": _lock_progress,
+		"locked": _lock_progress >= 0.95
+	}
+
+func get_minigun_heat() -> float:
+	if not weapons.is_empty() and str(weapons[current_index]["id"]) == "minigun":
+		return _minigun_heat
+	return 0.0
 
 func select_weapon(index: int) -> void:
 	if index < 0 or index >= weapons.size():
 		return
+	if is_instance_valid(sfx) and sfx.has_method("stop_weapon_audio"):
+		sfx.call("stop_weapon_audio")
 	if is_reloading:
 		is_reloading = false
 		reload_state_changed.emit(false)
+	weapon_mount.visible = true
+	_missile_clu_toggled = false
+	is_zoomed = false
+	if is_instance_valid(camera):
+		camera.fov = 72.0
+	var was_mortar := is_mortar_active()
 	current_index = index
+	if was_mortar and not is_mortar_active():
+		pitch_rad = _mortar_saved_pitch_rad
+		pitch_pivot.rotation.x = pitch_rad
+	elif not was_mortar and is_mortar_active():
+		_mortar_saved_pitch_rad = pitch_rad
+		_mortar_camera_pitch = pitch_rad
+	if is_instance_valid(_mortar_targeting):
+		_mortar_targeting.call("set_targeting_enabled", is_mortar_active() and controls_enabled)
+	_lock_target = null
+	_lock_progress = 0.0
+	_missile_clu_toggled = false
+	is_zoomed = false
+	zoom_changed.emit(false)
+	if is_instance_valid(sfx):
+		sfx.play("switch", -10.0, 0.05)
+	var switch_tween := create_tween()
+	switch_tween.tween_property(weapon_mount, "rotation:z", 0.12, 0.08)
+	switch_tween.tween_property(weapon_mount, "rotation:z", 0.0, 0.16)
 	_rebuild_weapon_viewmodel(weapons[current_index])
 	weapon_changed.emit(weapons[current_index], current_index)
 	ammo_changed.emit(weapons[current_index])
 
 func get_current_weapon() -> Dictionary:
 	return weapons[current_index]
+
+func get_ammo_save_data() -> Dictionary:
+	var ammo_data: Dictionary = {}
+	for weapon in weapons:
+		var weapon_id := str(weapon["id"])
+		ammo_data[weapon_id] = {
+			"ammo_in_mag": int(weapon["ammo_in_mag"]),
+			"reserve_ammo": int(weapon["reserve_ammo"])
+		}
+	return ammo_data
+
+func load_ammo_save_data(ammo_data: Dictionary) -> void:
+	for weapon in weapons:
+		var weapon_id := str(weapon["id"])
+		if not ammo_data.has(weapon_id) or typeof(ammo_data[weapon_id]) != TYPE_DICTIONARY:
+			continue
+		var saved_weapon: Dictionary = ammo_data[weapon_id]
+		weapon["ammo_in_mag"] = clampi(
+			int(saved_weapon.get("ammo_in_mag", weapon["ammo_in_mag"])),
+			0,
+			int(weapon["mag_size"])
+		)
+		if int(weapon["reserve_ammo"]) < 0:
+			weapon["reserve_ammo"] = -1
+		else:
+			weapon["reserve_ammo"] = clampi(
+				int(saved_weapon.get("reserve_ammo", weapon["reserve_ammo"])),
+				0,
+				99999
+			)
+	ammo_changed.emit(weapons[current_index])
 
 func add_ammo(index: int, amount: int) -> void:
 	if index < 0 or index >= weapons.size():
@@ -203,8 +555,12 @@ func start_reload() -> void:
 		return
 	if w["reserve_ammo"] == 0:
 		return
+	_stop_automatic_fire_audio(true)
 	is_reloading = true
-	_reload_timer = w["reload_time"]
+	_reload_timer = w["reload_time"] * reload_multiplier
+	var reload_tween := create_tween()
+	reload_tween.tween_property(weapon_mount, "rotation:z", -0.22, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	reload_tween.tween_property(weapon_mount, "rotation:z", 0.0, 0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	reload_state_changed.emit(true)
 	if sfx:
 		sfx.play("reload", -6.0, 0.04)
@@ -234,19 +590,102 @@ func _try_fire() -> void:
 		return
 
 	w["ammo_in_mag"] -= 1
+	if str(w["id"]) == "dual_autocannon":
+		# External GLB muzzle points use the calibrated marker height/depth; fallback uses its own barrel coordinates.
+		if _dual_autocannon_external:
+			_muzzle_left_pos = Vector3(-0.132, muzzle_point.position.y, muzzle_point.position.z)
+			_muzzle_right_pos = Vector3(0.132, muzzle_point.position.y, muzzle_point.position.z)
+		else:
+			_muzzle_left_pos = Vector3(-0.145, 0.03, -1.60)
+			_muzzle_right_pos = Vector3(0.145, 0.03, -1.60)
+		var fired_left: bool = _dual_barrel_next_left
+		var selected_muzzle_pos: Vector3 = _muzzle_left_pos if fired_left else _muzzle_right_pos
+		muzzle_point.global_position = weapon_mount.to_global(selected_muzzle_pos)
+		if fired_left:
+			_dual_barrel_left_recoil = 0.085
+		else:
+			_dual_barrel_right_recoil = 0.085
+		if _dual_autocannon_external:
+			_dual_external_recoil = 0.055
+		_dual_barrel_next_left = not _dual_barrel_next_left
 	_fire_cooldown = w["fire_rate"]
-	_recoil_offset = minf(_recoil_offset + w["recoil"], 0.14)
-	_shake_strength = maxf(_shake_strength, w["recoil"] * 1.4)
+	_recoil_offset = minf(_recoil_offset + (float(w["recoil"]) * 0.28 if str(w["id"]) == "minigun" else float(w["recoil"])), 0.14)
+	if str(w["id"]) == "minigun":
+		_minigun_vibration = 1.0
+	_dynamic_spread = minf(_dynamic_spread + float(w["spread"]) * 150.0 + float(w["recoil"]) * 32.0, 28.0)
+
+	# Animasi mekanik senjata per-tipe.
+	if str(w["id"]) == "mortar" and is_instance_valid(_mortar_slide):
+		_mortar_slide.position.y = -0.14
+	elif is_instance_valid(_recoil_slide):
+		_recoil_slide_offset = 0.34 if str(w["id"]) == "cannon" else 0.22
+	if str(w["id"]) == "cannon":
+		_cannon_camera_kick = 0.035
+	if is_instance_valid(_bolt_carrier):
+		_bolt_carrier.position.z = _bolt_base_z + 0.075
+	if is_instance_valid(_ammo_belt):
+		_ammo_belt_kick = 1.65 if str(w["id"]) == "minigun" else 1.0
+	if is_instance_valid(_pump_slide) and str(w["id"]) == "shotgun":
+		var p_tw := create_tween()
+		p_tw.tween_interval(0.22)
+		p_tw.tween_property(_pump_slide, "position:z", _pump_base_z + 0.16, 0.12)
+		p_tw.tween_property(_pump_slide, "position:z", _pump_base_z, 0.13)
+
+	if shell_pool and (w["id"] == "lmg" or w["id"] == "minigun" or w["id"] == "cannon" or w["id"] == "shotgun" or w["id"] == "dual_autocannon"):
+		var eject_pos: Vector3
+		var eject_direction: Vector3 = camera.global_transform.basis.x
+		if str(w["id"]) == "cannon":
+			# Large brass artillery case leaves the rear-right breech at the audio clunk.
+			var cannon_eject_pos := weapon_mount.global_position + camera.global_transform.basis.x * 0.16 - camera.global_transform.basis.y * 0.08
+			var cannon_eject_direction := (camera.global_transform.basis.x - camera.global_transform.basis.y * 0.32).normalized()
+			var delayed_shell_pool: Node = shell_pool
+			get_tree().create_timer(0.17, false).timeout.connect(func() -> void:
+				if is_instance_valid(self) and is_instance_valid(delayed_shell_pool):
+					delayed_shell_pool.call("eject", cannon_eject_pos, cannon_eject_direction, true)
+			)
+		elif str(w["id"]) == "minigun":
+			eject_pos = weapon_mount.global_position + camera.global_transform.basis.x * 0.24 - camera.global_transform.basis.y * 0.04
+			eject_direction = (camera.global_transform.basis.x - camera.global_transform.basis.y * 0.28).normalized()
+			shell_pool.eject(eject_pos, eject_direction, false)
+		else:
+			eject_pos = weapon_mount.global_position + camera.global_transform.basis.x * 0.20 + camera.global_transform.basis.y * 0.04
+			shell_pool.eject(eject_pos, eject_direction, false)
+	_shake_strength = maxf(_shake_strength, 0.085 if str(w["id"]) == "cannon" else float(w["recoil"]) * 1.4)
 	ammo_changed.emit(w)
 
-	# Kilatan laras senjata
 	if w["fire_type"] != WeaponData.FireType.AIRSTRIKE_PDA:
+		var wid := str(w["id"])
+		var fscale := 1.0
+		match wid:
+			"lmg": fscale = randf_range(0.78, 1.05)
+			"minigun": fscale = randf_range(0.92, 1.22)
+			"shotgun": fscale = randf_range(1.25, 1.48)
+			"cannon": fscale = randf_range(1.95, 2.30)
+			"dual_autocannon": fscale = randf_range(1.55, 1.85)
+			"mortar": fscale = randf_range(1.55, 1.85)
+			"missile": fscale = randf_range(1.30, 1.60)
 		muzzle_flash.visible = true
-		muzzle_light.light_energy = 4.0
-		_muzzle_flash_timer = 0.045
+		_muzzle_flash_base_scale = Vector3.ONE * fscale
+		muzzle_flash.scale = _muzzle_flash_base_scale
+		muzzle_flash.rotation.z = randf_range(0.0, TAU)
+		muzzle_light.light_energy = 4.5
+		_muzzle_flash_max_time = 0.055 if wid in ["cannon", "mortar", "shotgun", "dual_autocannon"] else 0.042
+		_muzzle_flash_timer = _muzzle_flash_max_time
+		var flash_fwd := -camera.global_transform.basis.z
+		if wid == "mortar" and is_instance_valid(_mortar_pivot):
+			flash_fwd = _mortar_pivot.global_transform.basis.y.normalized()
+			muzzle_flash.global_basis = Basis(Quaternion(Vector3.UP, flash_fwd.normalized()))
+		else:
+			muzzle_flash.basis = Basis.IDENTITY
+		if world_root:
+			VFX.spawn_muzzle_sparks(world_root, muzzle_point.global_position, flash_fwd, wid)
 
-	if sfx:
+	# LMG/minigun sudah memiliki loop trigger-state; jangan memutar klip kedua
+	# setiap peluru karena itu menyebabkan suara bertumpuk.
+	if sfx and str(w["id"]) not in ["lmg", "minigun"]:
 		sfx.play(w["sfx"], -5.0, 0.09)
+	if world_root and float(w["fire_rate"]) <= 0.12 and randf() < 0.22:
+		VFX.spawn_muzzle_smoke(world_root, muzzle_point.global_position)
 
 	match w["fire_type"]:
 		WeaponData.FireType.HITSCAN:
@@ -256,7 +695,10 @@ func _try_fire() -> void:
 		WeaponData.FireType.HOMING_MISSILE:
 			_fire_projectile(w, 0.0, true)
 		WeaponData.FireType.MORTAR_ARC:
-			_fire_projectile(w, 1.35, false, 0.35)
+			_fire_projectile(w, 1.35, false)
+		WeaponData.FireType.FLAK_AUTOCANNON:
+			var p_flak_radius: float = 5.5
+			_fire_projectile(w, 0.0, false, 0.0, true, p_flak_radius)
 		WeaponData.FireType.AIRSTRIKE_PDA:
 			_call_airstrike(w)
 
@@ -267,51 +709,79 @@ func _fire_hitscan(w: Dictionary) -> void:
 	var cam_origin := camera.global_position
 	var forward := -camera.global_transform.basis.z
 	var spread: float = w["spread"] * (0.45 if is_zoomed else 1.0)
-	var dir := (forward + Vector3(
-		randf_range(-spread, spread),
-		randf_range(-spread, spread),
-		randf_range(-spread, spread)
-	)).normalized()
-	var target := cam_origin + dir * 240.0
-
-	var query := PhysicsRayQueryParameters3D.create(cam_origin, target, 3)
-	var result := get_world_3d().direct_space_state.intersect_ray(query)
-	var end_pos := target
-
-	if not result.is_empty():
-		end_pos = result.position
+	var pellet_count := 8 if w["id"] == "shotgun" else 1
+	var any_hit := false
+	var any_kill := false
+	var tracer_end := cam_origin + forward * 110.0
+	for pellet in range(pellet_count):
+		var pellet_dir := (forward + Vector3(
+			randf_range(-spread, spread),
+			randf_range(-spread, spread),
+			randf_range(-spread, spread)
+		)).normalized()
+		var target := cam_origin + pellet_dir * (110.0 if pellet_count > 1 else 260.0)
+		var query := PhysicsRayQueryParameters3D.create(cam_origin, target, 3)
+		var result := get_world_3d().direct_space_state.intersect_ray(query)
+		if result.is_empty():
+			continue
+		tracer_end = result.position
 		var col = result.collider
+		if world_root:
+			VFX.spawn_impact(world_root, result.position, result.normal, col != null and col.is_in_group("enemies"))
 		if col != null and col.has_method("take_damage"):
-			var killed: bool = col.take_damage(w["damage"], w["armor_pen"])
-			hit_confirmed.emit(killed)
-			if sfx:
-				sfx.play("kill" if killed else "hit", -7.0, 0.06)
-
+			var killed: bool = col.take_damage(w["damage"] * damage_multiplier, w["armor_pen"])
+			any_hit = true
+			any_kill = any_kill or killed
 	if world_root:
-		VFX.spawn_tracer(world_root, muzzle_point.global_position, end_pos)
+		VFX.spawn_tracer(world_root, muzzle_point.global_position, tracer_end)
+	if any_hit:
+		hit_confirmed.emit(any_kill)
+		if sfx:
+			sfx.play("kill" if any_kill else "hit", -7.0, 0.06)
 
-func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_up: float = 0.0) -> void:
+func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_up: float = 0.0, is_flak: bool = false, p_flak_radius: float = 5.5) -> void:
 	if world_root == null:
 		return
+	var launch_pos := muzzle_point.global_position
 	var forward := -camera.global_transform.basis.z
-	if extra_pitch_up > 0.0:
+	var launch_speed := float(w["projectile_speed"])
+	if str(w["id"]) == "mortar" or w["fire_type"] == WeaponData.FireType.MORTAR_ARC:
+		var solution: Dictionary = MortarTargetingScript.solve_ballistic(launch_pos, _mortar_target_pos, 26.0 * grav)
+		var ballistic_velocity: Vector3 = solution["velocity"]
+		# Projectile.gd integrates gravity before moving each physics tick (semi-implicit Euler).
+		# Compensate for that discrete integration so the final physics step reaches the target center.
+		var physics_step := maxf(get_physics_process_delta_time(), 0.001)
+		var flight_steps := maxi(1, ceili(float(solution["flight_time"]) / physics_step))
+		var integrated_time := float(flight_steps) * physics_step
+		var gravity_accel := 26.0 * grav
+		var displacement := _mortar_target_pos - launch_pos
+		ballistic_velocity.x = displacement.x / integrated_time
+		ballistic_velocity.z = displacement.z / integrated_time
+		ballistic_velocity.y = (displacement.y + gravity_accel * physics_step * physics_step * float(flight_steps * (flight_steps + 1)) * 0.5) / integrated_time
+		forward = ballistic_velocity.normalized()
+		launch_speed = ballistic_velocity.length()
+	elif extra_pitch_up > 0.0:
 		forward = (forward + Vector3(0.0, extra_pitch_up, 0.0)).normalized()
 
 	var homing_target: Node3D = null
-	if is_homing:
-		homing_target = _find_best_homing_target()
+	if is_homing and is_missile_clu_active() and _lock_progress >= 0.95 and is_instance_valid(_lock_target):
+		# A seeker target is passed only after a completed vehicle lock.
+		homing_target = _lock_target
 
 	var proj := ProjectileScript.new()
 	world_root.add_child(proj)
 	proj.setup(
-		muzzle_point.global_position,
+		launch_pos,
 		forward,
-		w["projectile_speed"],
-		w["damage"],
+		launch_speed,
+		w["damage"] * damage_multiplier,
 		w["splash_radius"],
 		w["armor_pen"],
 		grav,
-		homing_target
+		homing_target,
+		w.get("color", Color(1.0, 0.65, 0.15)),
+		is_flak,
+		p_flak_radius if is_flak else 4.5
 	)
 	proj.exploded.connect(_on_projectile_exploded)
 
@@ -326,13 +796,17 @@ func _call_airstrike(w: Dictionary) -> void:
 		strike_pos = res.position
 	airstrike_requested.emit(strike_pos, w)
 
-func _on_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_pen: float) -> void:
+func _on_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool) -> void:
 	_shake_strength = maxf(_shake_strength, 0.09)
 	if sfx:
 		sfx.play("explosion", -3.0, 0.12)
-	apply_splash_damage(pos, radius, damage, armor_pen)
+	if world_root != null and pos.y <= 1.2 and pos.z > 44.0:
+		var terrain_node: Node = world_root.find_child("TerrainSystem", true, false)
+		if is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean")):
+			VFX.spawn_water_splash(world_root, Vector3(pos.x, 0.05, pos.z), clampf(radius / 6.0, 0.75, 1.6))
+	apply_splash_damage(pos, radius, damage, armor_pen, airburst)
 
-func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: float) -> void:
+func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool = false) -> void:
 	var any_hit := false
 	var any_kill := false
 	for enemy in get_tree().get_nodes_in_group("enemies"):
@@ -341,7 +815,8 @@ func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: 
 		var dist: float = enemy.global_position.distance_to(pos)
 		if dist <= radius:
 			var falloff := 1.0 - (dist / radius) * 0.55
-			var killed: bool = enemy.take_damage(damage * falloff, armor_pen)
+			var air_multiplier := 1.35 if airburst and int(enemy.get("enemy_type")) in [3, 6] else 1.0
+			var killed: bool = enemy.take_damage(damage * falloff * air_multiplier, armor_pen)
 			any_hit = true
 			if killed:
 				any_kill = true
@@ -354,95 +829,140 @@ func _find_best_homing_target() -> Node3D:
 	var cam_pos := camera.global_position
 	var cam_fwd := -camera.global_transform.basis.z
 	var best_enemy: Node3D = null
-	var best_score := 0.88 # minimal menghadap dekat crosshair
+	var best_score := 0.86
 	for enemy in get_tree().get_nodes_in_group("enemies"):
-		if not is_instance_valid(enemy):
+		if not is_instance_valid(enemy) or not enemy.has_method("is_vehicle"):
 			continue
-		var dir: Vector3 = (enemy.global_position - cam_pos).normalized()
-		var dot := cam_fwd.dot(dir)
+		if not bool(enemy.call("is_vehicle")):
+			continue
+		var target_pos: Vector3 = enemy.global_position + Vector3(0.0, 1.2, 0.0)
+		var to_target := target_pos - cam_pos
+		if to_target.length_squared() < 0.001:
+			continue
+		var dot := cam_fwd.dot(to_target.normalized())
 		if dot > best_score:
 			best_score = dot
-			best_enemy = enemy
+			best_enemy = enemy as Node3D
 	return best_enemy
 
 func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	_minigun_barrel = null
+	_minigun_glow = null
+	_recoil_slide = null
+	_mortar_pivot = null
+	_mortar_slide = null
+	_mortar_muzzle_marker = null
+	_recoil_slide_offset = 0.0
+	_cannon_camera_kick = 0.0
+	_pump_slide = null
+	_pda_sweep = null
+	_bolt_carrier = null
+	_ammo_belt = null
+	_dual_barrel_left = null
+	_dual_barrel_right = null
+	_dual_barrel_left_recoil = 0.0
+	_dual_barrel_right_recoil = 0.0
+	_dual_autocannon_external = false
+	_dual_external_recoil = 0.0
 	for child in weapon_mount.get_children():
 		if child != muzzle_point:
+			weapon_mount.remove_child(child)
 			child.queue_free()
 
-	var metal := StandardMaterial3D.new()
-	metal.albedo_color = w["color"]
-	metal.roughness = 0.55
-	metal.metallic = 0.45
+	_base_mount_pos = Vector3(0.42, -0.40, -0.74) if str(w["id"]) == "mortar" else (Vector3(0.0, -0.40, -0.74) if str(w["id"]) == "dual_autocannon" else (Vector3(0.0, -0.45, -0.78) if str(w["id"]) == "minigun" else (Vector3(0.0, -0.46, -0.80) if str(w["id"]) == "cannon" else Vector3(0.40, -0.33, -0.66))))
+	weapon_mount.position = _base_mount_pos
+	if AssetLoader.try_add_model(weapon_mount, "weapons", str(w["id"]), 1.0):
+		_dual_autocannon_external = str(w["id"]) == "dual_autocannon"
+		var external_muzzle := AssetLoader.find_muzzle(weapon_mount)
+		if external_muzzle != null:
+			muzzle_point.position = weapon_mount.to_local(external_muzzle.global_position)
+		return
 
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.14, 0.15, 0.16)
-	dark.roughness = 0.65
+	var parts: Dictionary = WeaponMeshes.build_weapon(weapon_mount, str(w["id"]))
+	_base_mount_pos = parts.get("viewmodel_offset", _base_mount_pos)
+	weapon_mount.position = _base_mount_pos
+	muzzle_point.position = parts.get("muzzle_pos", Vector3(0.0, 0.04, -1.15))
+	_mortar_pivot = parts.get("mortar_pivot") as Node3D
+	_mortar_slide = parts.get("mortar_slide") as Node3D
+	_mortar_muzzle_marker = parts.get("mortar_muzzle_marker") as Marker3D
+	_minigun_barrel = parts.get("minigun_barrel") as Node3D
+	_minigun_glow = parts.get("minigun_glow") as StandardMaterial3D
+	_recoil_slide = parts.get("recoil_slide") as Node3D
+	_pump_slide = parts.get("pump_slide") as Node3D
+	if _pump_slide != null:
+		_pump_base_z = _pump_slide.position.z
+	_pda_sweep = parts.get("pda_sweep") as Node3D
+	_bolt_carrier = parts.get("bolt_carrier") as Node3D
+	_ammo_belt = parts.get("ammo_belt") as Node3D
+	_dual_barrel_left = parts.get("dual_barrel_left") as Node3D
+	_dual_barrel_right = parts.get("dual_barrel_right") as Node3D
+	if _bolt_carrier != null:
+		_bolt_base_z = _bolt_carrier.position.z
 
-	match w["id"]:
-		"lmg":
-			_vm_box(Vector3(0.14, 0.18, 0.72), Vector3(0.0, 0.0, -0.1), metal)
-			_vm_cyl(0.035, 0.85, Vector3(0.0, 0.04, -0.62), dark)
-			_vm_box(Vector3(0.16, 0.22, 0.18), Vector3(-0.08, -0.14, -0.12), dark)
-			muzzle_point.position = Vector3(0.0, 0.04, -1.08)
-		"minigun":
-			_vm_box(Vector3(0.24, 0.24, 0.45), Vector3(0.0, -0.02, 0.0), dark)
-			_minigun_barrel = Node3D.new()
-			_minigun_barrel.position = Vector3(0.0, 0.0, -0.58)
-			weapon_mount.add_child(_minigun_barrel)
-			for i in range(6):
-				var ang := float(i) / 6.0 * TAU
-				var b := MeshInstance3D.new()
-				var cm := CylinderMesh.new()
-				cm.top_radius = 0.024
-				cm.bottom_radius = 0.024
-				cm.height = 0.92
-				b.mesh = cm
-				b.material_override = metal
-				b.rotation_degrees.x = 90.0
-				b.position = Vector3(cos(ang) * 0.075, sin(ang) * 0.075, 0.0)
-				_minigun_barrel.add_child(b)
-			muzzle_point.position = Vector3(0.0, 0.0, -1.08)
-		"cannon":
-			_vm_box(Vector3(0.32, 0.28, 0.56), Vector3(0.0, -0.06, 0.04), dark)
-			_vm_cyl(0.11, 1.15, Vector3(0.0, 0.06, -0.62), metal)
-			muzzle_point.position = Vector3(0.0, 0.06, -1.25)
-		"missile":
-			_vm_box(Vector3(0.34, 0.30, 0.55), Vector3(-0.08, -0.06, 0.02), dark)
-			_vm_cyl(0.13, 1.05, Vector3(0.05, 0.06, -0.50), metal)
-			muzzle_point.position = Vector3(0.05, 0.06, -1.08)
-		"mortar":
-			_vm_cyl(0.14, 0.95, Vector3(0.0, -0.05, -0.45), metal, Vector3(68.0, 0.0, 0.0))
-			_vm_box(Vector3(0.28, 0.16, 0.36), Vector3(0.0, -0.26, -0.25), dark)
-			muzzle_point.position = Vector3(0.0, 0.22, -0.82)
-		"pda":
-			_vm_box(Vector3(0.34, 0.24, 0.04), Vector3(-0.18, -0.05, -0.1), dark)
-			var screen_m := StandardMaterial3D.new()
-			screen_m.albedo_color = Color(0.16, 0.65, 0.32)
-			screen_m.emission_enabled = true
-			screen_m.emission = Color(0.12, 0.72, 0.34)
-			screen_m.emission_energy_multiplier = 1.4
-			_vm_box(Vector3(0.28, 0.18, 0.045), Vector3(-0.18, -0.05, -0.105), screen_m)
-			muzzle_point.position = Vector3(0.0, 0.0, -0.6)
+func get_crosshair_spread() -> float:
+	return _dynamic_spread
 
-func _vm_box(size: Vector3, pos: Vector3, mat: Material) -> void:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.material_override = mat
-	mi.position = pos
-	weapon_mount.add_child(mi)
+func is_missile_clu_active() -> bool:
+	return (
+		controls_enabled
+		and _missile_clu_toggled
+		and not weapons.is_empty()
+		and str(weapons[current_index]["id"]) == "missile"
+	)
 
-func _vm_cyl(radius: float, height: float, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3(90.0, 0.0, 0.0)) -> void:
-	var mi := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = radius
-	cm.bottom_radius = radius
-	cm.height = height
-	mi.mesh = cm
-	mi.material_override = mat
-	mi.position = pos
-	mi.rotation_degrees = rot_deg
-	weapon_mount.add_child(mi)
+func is_mortar_active() -> bool:
+	return not weapons.is_empty() and str(weapons[current_index]["id"]) == "mortar"
+
+func get_mortar_range() -> float:
+	return _mortar_range
+
+func _update_mortar_targeting(delta: float) -> void:
+	if not is_mortar_active() or not is_instance_valid(_mortar_targeting):
+		if is_instance_valid(_mortar_targeting):
+			_mortar_targeting.call("set_targeting_enabled", false)
+		return
+	if not controls_enabled or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		_mortar_targeting.call("set_targeting_enabled", false)
+		return
+
+	_mortar_targeting.call("set_targeting_enabled", true)
+	var range_t := inverse_lerp(16.0, 108.0, _mortar_range)
+	if is_instance_valid(_mortar_pivot):
+		var desired_elevation := lerpf(-24.0, -42.0, range_t)
+		_mortar_pivot.rotation_degrees.x = lerpf(_mortar_pivot.rotation_degrees.x, desired_elevation, clampf(delta * 5.0, 0.0, 1.0))
+
+	if not is_instance_valid(_terrain_system):
+		_terrain_system = world_root.find_child("TerrainSystem", true, false) if is_instance_valid(world_root) else null
+	var flat_fwd := Vector3(-sin(yaw_rad), 0.0, -cos(yaw_rad)).normalized()
+	var tx := flat_fwd.x * _mortar_range
+	var tz := flat_fwd.z * _mortar_range
+	var ty := 0.0
+	var ground_normal := Vector3.UP
+	if is_instance_valid(_terrain_system):
+		if _terrain_system.has_method("get_terrain_height"):
+			ty = float(_terrain_system.call("get_terrain_height", tx, tz))
+		if _terrain_system.has_method("get_terrain_normal"):
+			var sampled_normal: Vector3 = _terrain_system.call("get_terrain_normal", tx, tz)
+			ground_normal = sampled_normal
+	_mortar_target_pos = Vector3(tx, ty, tz)
+
+	if is_instance_valid(_mortar_muzzle_marker):
+		muzzle_point.global_position = _mortar_muzzle_marker.global_position
+	_mortar_targeting.call(
+		"update_targeting",
+		muzzle_point.global_position,
+		_mortar_target_pos,
+		ground_normal,
+		float(weapons[current_index]["splash_radius"]),
+		is_reloading,
+		delta
+	)
+
+func get_aim_distance() -> float:
+	if is_mortar_active():
+		return _mortar_range
+	var origin := camera.global_position
+	var target := origin + (-camera.global_transform.basis.z) * 500.0
+	var query := PhysicsRayQueryParameters3D.create(origin, target, 3)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	return origin.distance_to(hit.position) if not hit.is_empty() else 500.0

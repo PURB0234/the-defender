@@ -1,0 +1,96 @@
+extends RefCounted
+class_name ModelCalibration
+
+const USE_EXTERNAL_GLB := {
+	"dual_autocannon": true
+}
+
+
+static func is_external_enabled(category: String, asset_id: String) -> bool:
+	if category != "weapons":
+		return true
+	return bool(USE_EXTERNAL_GLB.get(asset_id, true))
+
+
+# Weapon model placement guide:
+# Put files at res://assets/models/weapons/<weapon_id>.glb (or .gltf).
+# If an AI model faces the wrong direction, try rotation_degrees.y = 90.0, -90.0, or 180.0.
+const CONFIG := {
+	"weapons": {
+		"lmg": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.05, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
+		"minigun": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.25, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
+		"cannon": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.45, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
+		"missile": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.10, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
+		"mortar": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.05, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
+		"pda": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 0.45, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
+		"shotgun": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 0.98, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
+		"dual_autocannon": {"rotation_degrees": Vector3(0.0, -90.0, 0.0), "position_offset": Vector3(0.041, -0.06, -0.22), "target_size": 1.38, "muzzle_offset": Vector3(-0.493, 0.281, 0.030), "run_anim": "idle"}
+	},
+	"enemies": {
+		"infantry": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 2.0, "run_anim": "run"},
+		"paratrooper": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 2.0},
+		"jeep": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 4.5, "run_anim": "idle"},
+		"tank": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 5.8, "turret_node_hint": "turret", "run_anim": "idle"},
+		"helicopter": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 7.0, "rotor_node_hint": "rotor", "run_anim": "fly"},
+		"boss_jet": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 9.0, "run_anim": "fly"},
+		"boss_tank": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 8.0, "turret_node_hint": "turret", "run_anim": "idle"}
+	},
+	"props": {
+		"sandbag": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.6},
+		"watchtower": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 8.0},
+		"hangar": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 18.0},
+		"crate": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.2},
+		"explosive_barrel": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.0},
+		"supply_crate": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.4}
+	}
+}
+
+
+static func get_config(category: String, asset_id: String) -> Dictionary:
+	var group: Dictionary = CONFIG.get(category, {})
+	return group.get(asset_id, {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.0, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"}).duplicate(true)
+
+
+static func measure_bounds(root: Node3D) -> AABB:
+	var result := AABB()
+	var has_bounds := false
+	var mesh_instances: Array[MeshInstance3D] = []
+	if root is MeshInstance3D:
+		mesh_instances.append(root as MeshInstance3D)
+	for item in root.find_children("*", "MeshInstance3D", true, false):
+		mesh_instances.append(item as MeshInstance3D)
+	for mesh_instance in mesh_instances:
+		if mesh_instance.mesh == null:
+			continue
+		var relative_transform: Transform3D = root.global_transform.affine_inverse() * mesh_instance.global_transform
+		var transformed := mesh_instance.get_aabb() * relative_transform
+		if not has_bounds:
+			result = transformed
+			has_bounds = true
+		else:
+			result = result.merge(transformed)
+	return result
+
+
+static func calibrate_instance(instance: Node3D, category: String, asset_id: String, requested_scale: float = 1.0) -> AABB:
+	var config := get_config(category, asset_id)
+	var rot_deg: Vector3 = config.get("rotation_degrees", Vector3.ZERO)
+	instance.rotation_degrees = rot_deg
+	var bounds := measure_bounds(instance)
+	if bounds.size.length() <= 0.001:
+		instance.scale = Vector3.ONE * requested_scale
+		instance.position = config.get("position_offset", Vector3.ZERO)
+		return bounds
+
+	var extent := maxf(bounds.size.x, maxf(bounds.size.y, bounds.size.z))
+	var fit_scale := float(config.get("target_size", 1.15)) / maxf(extent, 0.001) * requested_scale
+	instance.scale = Vector3.ONE * fit_scale
+
+	var position_offset: Vector3 = config.get("position_offset", Vector3.ZERO)
+	if category == "weapons":
+		var rotated_center: Vector3 = Basis.from_euler(instance.rotation) * (bounds.get_center() * fit_scale)
+		instance.position = -rotated_center + position_offset
+	else:
+		instance.position = position_offset
+		instance.position.y += -bounds.position.y * fit_scale
+	return bounds

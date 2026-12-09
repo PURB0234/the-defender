@@ -1,0 +1,367 @@
+extends RefCounted
+
+const Calibration = preload("res://scripts/model_calibration.gd")
+
+static var _weapon_mesh_cache: Dictionary = {}
+
+const WEAPON_ALIASES := {
+	"dual_autocannon": ["dual_aa_cannon", "dual-autocannon", "autocannon", "aa_cannon", "bofors"],
+	"lmg": ["m249", "m249_saw", "machine_gun"],
+	"minigun": ["m134", "gatling"],
+	"missile": ["javelin", "launcher", "rocket_launcher"]
+}
+
+# Optional external model loader. Missing or invalid assets retain the procedural fallback.
+static func try_add_model(parent: Node3D, category: String, asset_id: String, model_scale: float = 1.0) -> bool:
+	var resolved_path := _resolve_model_path(category, asset_id)
+	if category == "weapons" and not Calibration.is_external_enabled(category, asset_id):
+		return false
+	if resolved_path.is_empty():
+		return false
+
+	var instance: Node3D = null
+	var load_reason := ""
+	if ResourceLoader.exists(resolved_path):
+		var loaded_resource: Resource = load(resolved_path)
+		var packed := loaded_resource as PackedScene
+		if packed != null:
+			instance = packed.instantiate() as Node3D
+			if instance == null:
+				load_reason = "PackedScene root is not Node3D"
+		else:
+			load_reason = "ResourceLoader.load() did not return a PackedScene"
+
+	# GLTFDocument can import a source file directly before the editor creates its .import cache.
+	if instance == null and FileAccess.file_exists(resolved_path):
+		var doc := GLTFDocument.new()
+		var state := GLTFState.new()
+		var abs_path := ProjectSettings.globalize_path(resolved_path)
+		var gltf_error: Error = doc.append_from_file(abs_path, state)
+		if gltf_error == OK:
+			instance = doc.generate_scene(state) as Node3D
+			if instance == null:
+				load_reason = "GLTFDocument.generate_scene() returned no Node3D root"
+		else:
+			load_reason = "GLTFDocument.append_from_file() failed with Error %d" % gltf_error
+
+	if instance == null:
+		push_warning("[AssetLoader] File model ditemukan tetapi gagal dimuat: %s (%s)" % [resolved_path, load_reason if not load_reason.is_empty() else "unknown load error"])
+		return false
+
+	instance.name = "ExternalModel_%s" % asset_id
+	parent.add_child(instance)
+
+	if category == "weapons":
+		_ensure_weapon_mesh_tangents(instance, resolved_path, asset_id == "dual_autocannon")
+		_enhance_weapon_glb_materials(instance)
+
+	var bounds := Calibration.calibrate_instance(instance, category, asset_id, model_scale)
+	if category == "weapons" and asset_id == "dual_autocannon":
+		_attach_clean_dual_aa_sights(instance)
+		_attach_dual_autocannon_fill_light(instance)
+	_fit_parent_collision(parent, bounds, instance)
+	if category == "weapons" and bounds.size.length() > 0.001:
+		var muzzle := Marker3D.new()
+		muzzle.name = "MuzzlePoint"
+		var config := Calibration.get_config(category, asset_id)
+		var configured_offset: Vector3 = config.get("muzzle_offset", Vector3.ZERO)
+		if configured_offset.length() > 0.001:
+			muzzle.position = configured_offset
+		else:
+			muzzle.position = Vector3(
+				bounds.position.x + bounds.size.x * 0.5,
+				bounds.position.y + bounds.size.y * 0.5,
+				bounds.position.z - bounds.size.z * 0.035
+			)
+		instance.add_child(muzzle)
+
+	if category == "enemies":
+		var config := Calibration.get_config(category, asset_id)
+		var run_hint := str(config.get("run_anim", "run"))
+		play_anim_fuzzy(instance, [run_hint, "walk", "move", "idle", "fly", "hover"])
+
+	print("[AssetLoader] Loaded %s/%s from %s (bounds=%s)" % [category, asset_id, resolved_path, bounds.size])
+	return true
+
+
+static func _resolve_model_path(category: String, asset_id: String) -> String:
+	var folders: Array[String] = []
+	if category == "weapons":
+		folders.append("res://assets/models/weapons/")
+		folders.append("res://assets/models/")
+	else:
+		folders.append("res://assets/models/%s/" % category)
+
+	var candidates: Array[String] = [asset_id]
+	for alias in WEAPON_ALIASES.get(asset_id.to_lower(), []):
+		if not candidates.has(str(alias)):
+			candidates.append(str(alias))
+
+	for folder in folders:
+		# First try exact paths in candidate and extension priority order.
+		for candidate in candidates:
+			for extension in [".glb", ".gltf"]:
+				var exact_path: String = str(folder) + str(candidate) + str(extension)
+				if FileAccess.file_exists(exact_path):
+					return exact_path
+
+		# Then resolve case-insensitively for Windows/Linux filename differences.
+		var dir := DirAccess.open(folder)
+		if dir == null:
+			continue
+		var files := dir.get_files()
+		for candidate in candidates:
+			for extension in [".glb", ".gltf"]:
+				var expected: String = (str(candidate) + str(extension)).to_lower()
+				for file_name in files:
+					if file_name.to_lower() == expected:
+						return folder + file_name
+	return ""
+
+
+static func _get_mesh_instances(root: Node) -> Array[MeshInstance3D]:
+	var result: Array[MeshInstance3D] = []
+	if root is MeshInstance3D:
+		result.append(root as MeshInstance3D)
+	for item in root.find_children("*", "MeshInstance3D", true, false):
+		result.append(item as MeshInstance3D)
+	return result
+
+
+static func _ensure_weapon_mesh_tangents(root: Node, source_path: String, strip_dual_sights: bool = false) -> void:
+	for mesh_inst in _get_mesh_instances(root):
+		var source_mesh := mesh_inst.mesh as ArrayMesh
+		if source_mesh == null:
+			continue
+
+		var cache_key := "%s::%d::strip=%s" % [source_path, source_mesh.get_instance_id(), str(strip_dual_sights)]
+		var cached_mesh := _weapon_mesh_cache.get(cache_key) as ArrayMesh
+		if cached_mesh != null:
+			mesh_inst.mesh = cached_mesh
+			continue
+
+		var needs_rebuild := strip_dual_sights
+		for surface_index in range(source_mesh.get_surface_count()):
+			var surface_arrays: Array = source_mesh.surface_get_arrays(surface_index)
+			var normal_data: Variant = surface_arrays[Mesh.ARRAY_NORMAL]
+			var uv_data: Variant = surface_arrays[Mesh.ARRAY_TEX_UV]
+			var tangent_data: Variant = surface_arrays[Mesh.ARRAY_TANGENT]
+			var has_normals: bool = typeof(normal_data) == TYPE_PACKED_VECTOR3_ARRAY and not normal_data.is_empty()
+			var has_uvs: bool = typeof(uv_data) == TYPE_PACKED_VECTOR2_ARRAY and not uv_data.is_empty()
+			var has_tangents: bool = typeof(tangent_data) == TYPE_PACKED_FLOAT32_ARRAY and not tangent_data.is_empty()
+			if not has_normals or (has_uvs and not has_tangents):
+				needs_rebuild = true
+				break
+
+		if not needs_rebuild:
+			continue
+
+		var rebuilt_mesh := ArrayMesh.new()
+		for surface_index in range(source_mesh.get_surface_count()):
+			var arrays: Array = source_mesh.surface_get_arrays(surface_index)
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+			var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+			var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			var has_normals := normals.size() == verts.size()
+			var has_uvs := uvs.size() == verts.size()
+			var has_colors := colors.size() == verts.size()
+			var surface_tool := SurfaceTool.new()
+			surface_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+			surface_tool.set_material(source_mesh.surface_get_material(surface_index))
+
+			var triangle_count := indices.size() if not indices.is_empty() else verts.size()
+			for triangle_start in range(0, triangle_count - 2, 3):
+				var i0 := indices[triangle_start] if not indices.is_empty() else triangle_start
+				var i1 := indices[triangle_start + 1] if not indices.is_empty() else triangle_start + 1
+				var i2 := indices[triangle_start + 2] if not indices.is_empty() else triangle_start + 2
+				if i0 < 0 or i1 < 0 or i2 < 0 or i0 >= verts.size() or i1 >= verts.size() or i2 >= verts.size():
+					continue
+				if strip_dual_sights:
+					var v0: Vector3 = verts[i0]
+					var v1: Vector3 = verts[i1]
+					var v2: Vector3 = verts[i2]
+					if _is_damaged_dual_sight_vertex(v0) or _is_damaged_dual_sight_vertex(v1) or _is_damaged_dual_sight_vertex(v2):
+						continue
+				_append_mesh_vertex(surface_tool, verts, normals, uvs, colors, i0, has_normals, has_uvs, has_colors)
+				_append_mesh_vertex(surface_tool, verts, normals, uvs, colors, i1, has_normals, has_uvs, has_colors)
+				_append_mesh_vertex(surface_tool, verts, normals, uvs, colors, i2, has_normals, has_uvs, has_colors)
+
+			if not has_normals:
+				surface_tool.generate_normals()
+			if has_uvs:
+				surface_tool.generate_tangents()
+			rebuilt_mesh = surface_tool.commit(rebuilt_mesh)
+			if rebuilt_mesh.get_surface_count() > 0:
+				rebuilt_mesh.surface_set_material(rebuilt_mesh.get_surface_count() - 1, source_mesh.surface_get_material(surface_index))
+
+		rebuilt_mesh.custom_aabb = source_mesh.custom_aabb
+		_weapon_mesh_cache[cache_key] = rebuilt_mesh
+		mesh_inst.mesh = rebuilt_mesh
+		print("[AssetLoader] Rebuilt weapon mesh: %s surfaces=%d strip_sights=%s" % [mesh_inst.name, rebuilt_mesh.get_surface_count(), str(strip_dual_sights)])
+
+
+static func _is_damaged_dual_sight_vertex(vertex: Vector3) -> bool:
+	return absf(vertex.z) > 0.265 and vertex.y > 0.315
+
+
+static func _append_mesh_vertex(surface_tool: SurfaceTool, vertices: PackedVector3Array, normals: PackedVector3Array, uvs: PackedVector2Array, colors: PackedColorArray, index: int, has_normals: bool, has_uvs: bool, has_colors: bool) -> void:
+	if has_normals:
+		surface_tool.set_normal(normals[index])
+	if has_uvs:
+		surface_tool.set_uv(uvs[index])
+	if has_colors:
+		surface_tool.set_color(colors[index])
+	surface_tool.add_vertex(vertices[index])
+
+
+static func _attach_clean_dual_aa_sights(instance: Node3D) -> void:
+	const SIGHT_PATH := "res://assets/textures/weapons/aa_ring_sight.png"
+	if not ResourceLoader.exists(SIGHT_PATH):
+		push_warning("[AssetLoader] aa_ring_sight.png tidak ditemukan; pisir pengganti tidak dipasang.")
+		return
+	var sight_texture := load(SIGHT_PATH) as Texture2D
+	if sight_texture == null:
+		push_warning("[AssetLoader] Gagal memuat aa_ring_sight.png.")
+		return
+
+	var sight_material := StandardMaterial3D.new()
+	sight_material.albedo_texture = sight_texture
+	sight_material.albedo_color = Color(0.86, 0.89, 0.87, 0.94)
+	sight_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sight_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	sight_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sight_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+
+	for side in [-1.0, 1.0]:
+		var sight := MeshInstance3D.new()
+		sight.name = "CleanAARingSight_%s" % ("Left" if side > 0.0 else "Right")
+		var quad := QuadMesh.new()
+		quad.size = Vector2(0.144, 0.144)
+		sight.mesh = quad
+		sight.material_override = sight_material
+		sight.position = Vector3(0.142, 0.386, 0.353 * side)
+		sight.rotation_degrees = Vector3(0.0, 90.0, 0.0)
+		sight.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		instance.add_child(sight)
+
+
+static func _attach_dual_autocannon_fill_light(instance: Node3D) -> void:
+	var fill_light := OmniLight3D.new()
+	fill_light.name = "DualAutocannonViewmodelFill"
+	fill_light.position = Vector3(0.45, 0.55, 0.0)
+	fill_light.light_color = Color(0.95, 0.97, 1.0)
+	fill_light.light_energy = 0.42
+	fill_light.omni_range = 2.4
+	fill_light.shadow_enabled = false
+	instance.add_child(fill_light)
+
+static func _enhance_weapon_glb_materials(root: Node) -> void:
+	var worn_texture: Texture2D = load("res://assets/textures/weapons/gunmetal_worn.png") as Texture2D if ResourceLoader.exists("res://assets/textures/weapons/gunmetal_worn.png") else null
+	var normal_texture: Texture2D = load("res://assets/textures/weapons/gunmetal_normal.png") as Texture2D if ResourceLoader.exists("res://assets/textures/weapons/gunmetal_normal.png") else null
+
+	var fallback_material := StandardMaterial3D.new()
+	fallback_material.albedo_color = Color(0.42, 0.44, 0.40)
+	fallback_material.albedo_texture = worn_texture
+	fallback_material.normal_enabled = normal_texture != null
+	fallback_material.normal_texture = normal_texture
+	fallback_material.normal_scale = 1.0
+	fallback_material.metallic = 0.45
+	fallback_material.roughness = 0.68
+	fallback_material.uv1_triplanar = true
+	fallback_material.uv1_scale = Vector3(2.0, 2.0, 2.0)
+	fallback_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	fallback_material.rim_enabled = true
+	fallback_material.rim = 0.32
+	fallback_material.rim_tint = 0.35
+
+	for mesh_inst in _get_mesh_instances(root):
+		mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if mesh_inst.mesh == null:
+			continue
+		for surface_index in range(mesh_inst.mesh.get_surface_count()):
+			var active_material := mesh_inst.get_active_material(surface_index)
+			if active_material is BaseMaterial3D:
+				var source_material := active_material as BaseMaterial3D
+				if source_material.albedo_texture != null:
+					var enhanced_material := source_material.duplicate() as BaseMaterial3D
+					enhanced_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+					enhanced_material.albedo_color = Color(1.18, 1.18, 1.15)
+					enhanced_material.metallic = 0.45
+					enhanced_material.metallic_specular = 0.58
+					enhanced_material.roughness = 0.68
+					enhanced_material.detail_enabled = false
+					if enhanced_material.normal_texture != null:
+						enhanced_material.normal_enabled = true
+						enhanced_material.normal_scale = 1.55
+					enhanced_material.rim_enabled = true
+					enhanced_material.rim = 0.32
+					enhanced_material.rim_tint = 0.35
+					mesh_inst.set_surface_override_material(surface_index, enhanced_material)
+				else:
+					mesh_inst.set_surface_override_material(surface_index, fallback_material)
+			else:
+				mesh_inst.set_surface_override_material(surface_index, fallback_material)
+
+static func _fit_parent_collision(model_parent: Node3D, bounds: AABB, instance: Node3D) -> void:
+	if bounds.size.length() <= 0.001 or model_parent.get_parent() == null:
+		return
+	var collider := model_parent.get_parent().get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if collider == null:
+		return
+	var scaled_size := bounds.size * instance.scale.abs()
+	var scaled_position := bounds.position * instance.scale + instance.position
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(maxf(0.25, scaled_size.x * 1.08), maxf(0.25, scaled_size.y * 1.08), maxf(0.25, scaled_size.z * 1.08))
+	collider.shape = shape
+	collider.position = scaled_position + scaled_size * 0.5
+
+
+static func play_anim_fuzzy(root: Node, hints: Array[String]) -> bool:
+	for node in root.find_children("*", "AnimationPlayer", true, false):
+		var player := node as AnimationPlayer
+		for animation_name in player.get_animation_list():
+			var key := str(animation_name).to_lower()
+			for hint in hints:
+				if key.contains(hint.to_lower()):
+					player.play(animation_name)
+					return true
+	return false
+
+
+static func rotate_model_components(root: Node, delta: float) -> void:
+	for node in root.find_children("*", "Node3D", true, false):
+		var key := node.name.to_lower()
+		if key.contains("rotor") or key.contains("blade") or key.contains("prop"):
+			(node as Node3D).rotate_y(delta * 24.0)
+
+
+static func find_muzzle(root: Node) -> Marker3D:
+	# Search newest ExternalModel_* children first; ignore nodes already queued for deletion.
+	var children := root.get_children()
+	for index in range(children.size() - 1, -1, -1):
+		var child := children[index]
+		if not is_instance_valid(child) or child.is_queued_for_deletion():
+			continue
+		if not str(child.name).begins_with("ExternalModel_"):
+			continue
+		var found := child.find_child("MuzzlePoint", true, false)
+		if found is Marker3D and not found.is_queued_for_deletion():
+			return found as Marker3D
+	# Compatibility fallback for older/custom model hierarchies.
+	for child in children:
+		if not is_instance_valid(child) or child.is_queued_for_deletion():
+			continue
+		var found := child.find_child("MuzzlePoint", true, false)
+		if found is Marker3D and not found.is_queued_for_deletion():
+			return found as Marker3D
+	return null
+
+
+static func load_audio(asset_id: String) -> AudioStream:
+	for extension in ["ogg", "wav", "mp3"]:
+		var path := "res://assets/audio/%s.%s" % [asset_id, extension]
+		if ResourceLoader.exists(path):
+			return load(path) as AudioStream
+	return null

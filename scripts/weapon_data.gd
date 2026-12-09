@@ -1,6 +1,6 @@
 extends RefCounted
 
-# Konfigurasi 6 senjata ikonik ala The Last Defender
+# Konfigurasi 8 senjata ikonik ala The Last Defender
 # Setiap senjata bisa dikustomisasi damage, fire_rate, ammo, dan tipe tembakannya.
 
 enum FireType {
@@ -8,7 +8,8 @@ enum FireType {
 	CANNON_SHELL,
 	HOMING_MISSILE,
 	MORTAR_ARC,
-	AIRSTRIKE_PDA
+	AIRSTRIKE_PDA,
+	FLAK_AUTOCANNON
 }
 
 static func get_weapons() -> Array[Dictionary]:
@@ -123,6 +124,7 @@ static func get_weapons() -> Array[Dictionary]:
 			"ammo_pack": 8,
 			"sfx": "mortar"
 		},
+
 		{
 			"id": "pda",
 			"key": 6,
@@ -144,5 +146,49 @@ static func get_weapons() -> Array[Dictionary]:
 			"cost_ammo": 400,
 			"ammo_pack": 1,
 			"sfx": "airstrike"
+		},
+		{
+			"id": "shotgun",
+			"key": 7,
+			"name": "SHOTGUN",
+			"subtitle": "Shotgun Taktis Jarak Dekat",
+			"fire_type": FireType.HITSCAN,
+			"damage": 13.0,
+			"fire_rate": 0.72,
+			"spread": 0.065,
+			"mag_size": 8,
+			"ammo_in_mag": 8,
+			"reserve_ammo": 48,
+			"reload_time": 2.15,
+			"recoil": 0.065,
+			"splash_radius": 0.0,
+			"projectile_speed": 0.0,
+			"armor_pen": 0.25,
+			"color": Color(0.48, 0.34, 0.22),
+			"cost_ammo": 180,
+			"ammo_pack": 16,
+			"sfx": "shotgun"
+		},
+		{
+			"id": "dual_autocannon",
+			"key": 8,
+			"name": "DUAL AA-CANNON",
+			"subtitle": "Meriam Ganda Anti-Udara & Baja",
+			"fire_type": FireType.FLAK_AUTOCANNON,
+			"damage": 58.0,
+			"fire_rate": 0.21,
+			"spread": 0.008,
+			"mag_size": 40,
+			"ammo_in_mag": 40,
+			"reserve_ammo": 160,
+			"reload_time": 2.3,
+			"recoil": 0.024,
+			"splash_radius": 6.0,
+			"projectile_speed": 150.0,
+			"armor_pen": 0.95,
+			"color": Color(0.30, 0.36, 0.34),
+			"cost_ammo": 240,
+			"ammo_pack": 60,
+			"sfx": "autocannon"
 		}
 	]

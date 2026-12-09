@@ -3,20 +3,27 @@ extends Node3D
 # Proyektil 3D untuk Meriam (Cannon), Rudal Pencari Target (Homing Missile), dan Mortir (Arc).
 
 const VFX = preload("res://scripts/vfx.gd")
+const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
 
-signal exploded(pos: Vector3, radius: float, damage: float, armor_pen: float)
+signal exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool)
 
 var velocity: Vector3 = Vector3.ZERO
 var gravity_scale: float = 0.0
 var damage: float = 100.0
 var splash_radius: float = 8.0
 var armor_pen: float = 1.0
+var is_flak_shell: bool = false
+var airburst_radius: float = 4.5
 var homing_target: Node3D = null
 var homing_turn_rate: float = 6.5
 var speed: float = 60.0
 var lifetime: float = 6.0
 var _smoke_timer: float = 0.0
 var _exploded: bool = false
+var _thruster_flame: MeshInstance3D
+var _flame_material: StandardMaterial3D
+var _engine_light: OmniLight3D
+var _flame_clock: float = 0.0
 
 func setup(
 	start_pos: Vector3,
@@ -27,7 +34,9 @@ func setup(
 	p_armor_pen: float,
 	p_gravity: float = 0.0,
 	p_homing_target: Node3D = null,
-	p_color: Color = Color(1.0, 0.65, 0.15)
+	p_color: Color = Color(1.0, 0.65, 0.15),
+	p_is_flak: bool = false,
+	p_airburst_radius: float = 4.5
 ) -> void:
 	global_position = start_pos
 	speed = p_speed
@@ -35,29 +44,127 @@ func setup(
 	damage = p_damage
 	splash_radius = p_splash
 	armor_pen = p_armor_pen
+	is_flak_shell = p_is_flak
+	airburst_radius = maxf(0.1, p_airburst_radius)
 	gravity_scale = p_gravity
-	homing_target = p_homing_target
+	homing_target = p_homing_target if is_instance_valid(p_homing_target) else null
 	_build_visual(p_color)
 
 func _build_visual(color: Color) -> void:
+	if is_flak_shell:
+		# Compact solid-shot body: no rocket exhaust or persistent particle trail.
+		var shell_mat := StandardMaterial3D.new()
+		shell_mat.albedo_color = Color(0.30, 0.35, 0.32)
+		shell_mat.metallic = 0.86
+		shell_mat.roughness = 0.30
+		var shell_body := MeshInstance3D.new()
+		var shell_mesh := CylinderMesh.new()
+		shell_mesh.top_radius = 0.045
+		shell_mesh.bottom_radius = 0.058
+		shell_mesh.height = 0.30
+		shell_mesh.radial_segments = 12
+		shell_body.mesh = shell_mesh
+		shell_body.rotation_degrees.x = 90.0
+		shell_body.material_override = shell_mat
+		add_child(shell_body)
+
+		var shell_nose := MeshInstance3D.new()
+		var nose_mesh := CylinderMesh.new()
+		nose_mesh.top_radius = 0.0
+		nose_mesh.bottom_radius = 0.046
+		nose_mesh.height = 0.12
+		nose_mesh.radial_segments = 12
+		shell_nose.mesh = nose_mesh
+		shell_nose.rotation_degrees.x = -90.0
+		shell_nose.position.z = -0.20
+		shell_nose.material_override = shell_mat
+		add_child(shell_nose)
+
+		var tracer := MeshInstance3D.new()
+		var tracer_mesh := SphereMesh.new()
+		tracer_mesh.radius = 0.018
+		tracer_mesh.height = 0.036
+		tracer.mesh = tracer_mesh
+		tracer.position.z = -0.255
+		var tracer_mat := StandardMaterial3D.new()
+		tracer_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		tracer_mat.albedo_color = color
+		tracer_mat.emission_enabled = true
+		tracer_mat.emission = color
+		tracer_mat.emission_energy_multiplier = 1.8
+		tracer.material_override = tracer_mat
+		add_child(tracer)
+		return
+
+	var armor := StandardMaterial3D.new()
+	armor.albedo_color = Color(0.28, 0.32, 0.25)
+	armor.metallic = 0.68
+	armor.roughness = 0.34
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.09, 0.10, 0.09)
+	dark.metallic = 0.52
+	dark.roughness = 0.48
+
 	var body := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = 0.12
-	cyl.bottom_radius = 0.18
-	cyl.height = 1.15
+	cyl.bottom_radius = 0.17
+	cyl.height = 1.12
+	cyl.radial_segments = 12
 	body.mesh = cyl
 	body.rotation_degrees.x = 90.0
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.28, 0.30, 0.24)
-	body.material_override = mat
+	body.material_override = armor
 	add_child(body)
+
+	var nose := MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.0
+	cone.bottom_radius = 0.14
+	cone.height = 0.34
+	cone.radial_segments = 12
+	nose.mesh = cone
+	nose.rotation_degrees.x = -90.0
+	nose.position.z = -0.70
+	nose.material_override = dark
+	add_child(nose)
+
+	for side in [-1.0, 1.0]:
+		for vertical in [-1.0, 1.0]:
+			var fin := MeshInstance3D.new()
+			var fin_mesh := BoxMesh.new()
+			fin_mesh.size = Vector3(0.035, 0.28, 0.34)
+			fin.mesh = fin_mesh
+			fin.position = Vector3(side * 0.16, vertical * 0.10, 0.40)
+			fin.material_override = dark
+			add_child(fin)
+
+	var thruster := MeshInstance3D.new()
+	var flame_mesh := CylinderMesh.new()
+	flame_mesh.top_radius = 0.03
+	flame_mesh.bottom_radius = 0.17
+	flame_mesh.height = 0.62
+	flame_mesh.radial_segments = 10
+	thruster.mesh = flame_mesh
+	thruster.rotation_degrees.x = -90.0
+	thruster.position.z = 0.82
+	var flame_mat := StandardMaterial3D.new()
+	flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flame_mat.albedo_color = Color(1.0, 0.38, 0.08, 0.85)
+	flame_mat.emission_enabled = true
+	flame_mat.emission = Color(1.0, 0.24, 0.035)
+	flame_mat.emission_energy_multiplier = 5.0
+	flame_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	thruster.material_override = flame_mat
+	_thruster_flame = thruster
+	_flame_material = flame_mat
+	add_child(thruster)
 
 	var glow := MeshInstance3D.new()
 	var sp := SphereMesh.new()
-	sp.radius = 0.22
-	sp.height = 0.44
+	sp.radius = 0.10
+	sp.height = 0.20
 	glow.mesh = sp
-	glow.position = Vector3(0.0, 0.0, 0.62)
+	glow.position = Vector3(0.0, 0.0, 0.94)
 	var gmat := StandardMaterial3D.new()
 	gmat.albedo_color = color
 	gmat.emission_enabled = true
@@ -67,16 +174,65 @@ func _build_visual(color: Color) -> void:
 	glow.material_override = gmat
 	add_child(glow)
 
+	var engine_light := OmniLight3D.new()
+	engine_light.position = Vector3(0.0, 0.0, 0.9)
+	engine_light.light_color = Color(1.0, 0.32, 0.08)
+	engine_light.light_energy = 1.8
+	engine_light.omni_range = 5.0
+	engine_light.shadow_enabled = false
+	_engine_light = engine_light
+	add_child(engine_light)
+
+	var trail := GPUParticles3D.new()
+	trail.amount = GraphicsSettings.scale_particle_count(28)
+	trail.set_meta("base_amount", 28)
+	trail.add_to_group("performance_particles")
+	trail.lifetime = 1.35
+	trail.emitting = true
+	trail.local_coords = false
+	var trail_process := ParticleProcessMaterial.new()
+	trail_process.direction = Vector3(0.0, 0.0, 1.0)
+	trail_process.spread = 13.0
+	trail_process.initial_velocity_min = 0.5
+	trail_process.initial_velocity_max = 2.0
+	trail_process.gravity = Vector3(0.0, 0.7, 0.0)
+	trail_process.scale_min = 0.10
+	trail_process.scale_max = 0.24
+	trail_process.color = Color(0.34, 0.34, 0.32, 0.42)
+	var trail_fade := Gradient.new()
+	trail_fade.set_color(0, Color(1.0, 1.0, 1.0, 0.42))
+	trail_fade.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+	var trail_ramp := GradientTexture1D.new()
+	trail_ramp.gradient = trail_fade
+	trail_process.color_ramp = trail_ramp
+	trail.process_material = trail_process
+	var smoke_mesh := SphereMesh.new()
+	smoke_mesh.radius = 0.15
+	smoke_mesh.height = 0.3
+	var trail_material := StandardMaterial3D.new()
+	trail_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	trail_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	trail_material.albedo_color = Color(0.55, 0.55, 0.52, 0.4)
+	smoke_mesh.material = trail_material
+	trail.draw_pass_1 = smoke_mesh
+	trail.position.z = 0.82
+	add_child(trail)
+
 func _physics_process(delta: float) -> void:
 	if _exploded:
 		return
+	_flame_clock += delta
+	if is_instance_valid(_thruster_flame) and is_instance_valid(_flame_material) and is_instance_valid(_engine_light):
+		var flicker := randf_range(0.86, 1.14)
+		_thruster_flame.scale = Vector3(1.0, 1.0, flicker)
+		_flame_material.emission_energy_multiplier = 4.0 + flicker * 1.8
+		_engine_light.light_energy = 1.2 + flicker * 0.8
 	lifetime -= delta
 	if lifetime <= 0.0:
 		_detonate(global_position)
 		return
 
-	# Homing tracking untuk Rudal
-	if homing_target != null and is_instance_valid(homing_target):
+	if is_instance_valid(homing_target):
 		var target_pos: Vector3 = homing_target.global_position + Vector3(0.0, 1.2, 0.0)
 		var desired_dir := (target_pos - global_position).normalized()
 		var cur_dir := velocity.normalized()
@@ -89,17 +245,47 @@ func _physics_process(delta: float) -> void:
 	if gravity_scale > 0.0:
 		velocity.y -= 26.0 * gravity_scale * delta
 
-	var next_pos := global_position + velocity * delta
+	var prev_pos: Vector3 = global_position
+	var next_pos: Vector3 = prev_pos + velocity * delta
 
-	# Cek tabrakan sepanjang lintasan frame ini (Layer 1 = World, Layer 2 = Enemies)
-	var query := PhysicsRayQueryParameters3D.create(global_position, next_pos, 3)
+	# Universal swept-segment proximity fuze for all living enemies.
+	if is_flak_shell and airburst_radius > 0.0 and not _exploded:
+		var seg: Vector3 = next_pos - prev_pos
+		var seg_len_sq: float = seg.length_squared()
+		for enemy in get_tree().get_nodes_in_group("enemies"):
+			if not is_instance_valid(enemy) or not enemy is Node3D:
+				continue
+			var enemy_node: Node3D = enemy as Node3D
+			var hp_value: Variant = enemy_node.get("hp")
+			if hp_value == null or float(hp_value) <= 0.0:
+				continue
+
+			var enemy_type_value: Variant = enemy_node.get("enemy_type")
+			var is_air_target: bool = int(enemy_type_value) == 3 or int(enemy_type_value) == 6 or enemy_node.global_position.y > 6.0
+			var target_center: Vector3 = enemy_node.global_position if is_air_target else enemy_node.global_position + Vector3(0.0, 1.3, 0.0)
+			var t: float = 0.0 if seg_len_sq <= 0.0001 else clampf((target_center - prev_pos).dot(seg) / seg_len_sq, 0.0, 1.0)
+			var closest_pt: Vector3 = prev_pos + seg * t
+
+			var trigger_r: float = airburst_radius * 0.50
+			if is_air_target or target_center.y > 6.0:
+				trigger_r = airburst_radius
+			elif enemy_node.has_method("is_vehicle") and bool(enemy_node.call("is_vehicle")):
+				trigger_r = airburst_radius * 0.72
+			if closest_pt.distance_to(target_center) <= trigger_r:
+				_detonate(closest_pt, true)
+				return
+
+	# Retain the swept raycast for direct hits and world geometry.
+	var query := PhysicsRayQueryParameters3D.create(prev_pos, next_pos, 3)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
-		_detonate(hit.position)
+		var hit_collider = hit.get("collider")
+		VFX.spawn_impact(get_parent(), hit.position, hit.get("normal", Vector3.UP), hit_collider != null and hit_collider.is_in_group("enemies"))
+		_detonate(hit.position, is_flak_shell)
 		return
 
 	if next_pos.y <= 0.05:
-		_detonate(Vector3(next_pos.x, 0.1, next_pos.z))
+		_detonate(Vector3(next_pos.x, 0.1, next_pos.z), is_flak_shell)
 		return
 
 	global_position = next_pos
@@ -107,16 +293,26 @@ func _physics_process(delta: float) -> void:
 		var look_target := global_position + velocity
 		if absf(velocity.normalized().dot(Vector3.UP)) < 0.99:
 			look_at(look_target, Vector3.UP)
-
 	_smoke_timer -= delta
-	if _smoke_timer <= 0.0:
-		_smoke_timer = 0.045
-		VFX.spawn_smoke_puff(get_parent(), global_position)
 
-func _detonate(pos: Vector3) -> void:
+func _is_air_enemy(enemy: Object) -> bool:
+	if enemy == null or not is_instance_valid(enemy) or not enemy is Node:
+		return false
+	var enemy_node := enemy as Node
+	if not enemy_node.is_in_group("enemies"):
+		return false
+	var enemy_type_value: Variant = enemy_node.get("enemy_type")
+	return int(enemy_type_value) == 3 or int(enemy_type_value) == 6
+
+func _detonate(pos: Vector3, airburst: bool = false) -> void:
 	if _exploded:
 		return
 	_exploded = true
-	VFX.spawn_explosion(get_parent(), pos, splash_radius)
-	exploded.emit(pos, splash_radius, damage, armor_pen)
+	var effect_parent := get_parent()
+	if is_instance_valid(effect_parent):
+		if is_flak_shell:
+			VFX.spawn_flak_burst(effect_parent, pos, splash_radius)
+		else:
+			VFX.spawn_explosion(effect_parent, pos, splash_radius)
+	exploded.emit(pos, splash_radius, damage, armor_pen, airburst)
 	queue_free()
