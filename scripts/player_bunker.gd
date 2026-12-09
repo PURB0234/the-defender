@@ -6,6 +6,7 @@ extends Node3D
 const WeaponData = preload("res://scripts/weapon_data.gd")
 const ProjectileScript = preload("res://scripts/projectile.gd")
 const VFX = preload("res://scripts/vfx.gd")
+const DUAL_AA_ARMOR_PEN: float = 1.25
 const AssetLoader = preload("res://scripts/asset_loader.gd")
 const WeaponMeshes = preload("res://scripts/weapon_meshes.gd")
 const MortarTargetingScript = preload("res://scripts/mortar_targeting.gd")
@@ -859,8 +860,6 @@ static func resolve_enemy_node(collider: Object) -> Node:
 		depth += 1
 	return null
 
-
-const DUAL_AA_ARMOR_PEN: float = 1.25
 
 func _compute_dual_aa_target_damage(enemy: Node, base_damage: float, falloff: float, is_primary_hit: bool) -> float:
 	if not is_instance_valid(enemy):
