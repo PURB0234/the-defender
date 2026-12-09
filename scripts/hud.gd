@@ -855,7 +855,7 @@ func set_zoomed(state: bool) -> void:
 	_zoomed_state = state
 	if not is_instance_valid(zoom_overlay):
 		return
-	if _dual_aa_ads_blend > 0.65 or (is_instance_valid(missile_clu_overlay) and missile_clu_overlay.visible):
+	if _dual_aa_ads_blend > 0.001 or (is_instance_valid(missile_clu_overlay) and missile_clu_overlay.visible):
 		zoom_overlay.visible = false
 	else:
 		zoom_overlay.visible = state
@@ -864,7 +864,7 @@ func set_zoomed(state: bool) -> void:
 func set_dual_aa_ads_blend(blend: float) -> void:
 	_dual_aa_ads_blend = clampf(blend, 0.0, 1.0)
 	if is_instance_valid(zoom_overlay):
-		if _dual_aa_ads_blend > 0.65:
+		if _dual_aa_ads_blend > 0.001:
 			zoom_overlay.visible = false
 		else:
 			set_zoomed(_zoomed_state)
