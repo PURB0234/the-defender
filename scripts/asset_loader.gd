@@ -58,7 +58,6 @@ static func try_add_model(parent: Node3D, category: String, asset_id: String, mo
 	var bounds := Calibration.calibrate_instance(instance, category, asset_id, model_scale)
 	if category == "weapons" and asset_id == "dual_autocannon":
 		_attach_clean_dual_aa_sights(instance)
-		_attach_dual_autocannon_fill_light(instance)
 	_fit_parent_collision(parent, bounds, instance)
 	if category == "weapons" and bounds.size.length() > 0.001:
 		var muzzle := Marker3D.new()
@@ -246,21 +245,11 @@ static func _attach_clean_dual_aa_sights(instance: Node3D) -> void:
 		quad.size = Vector2(0.144, 0.144)
 		sight.mesh = quad
 		sight.material_override = sight_material
-		sight.position = Vector3(0.142, 0.386, 0.353 * side)
+		sight.position = Vector3(0.142, 0.374, 0.365 * side)
 		sight.rotation_degrees = Vector3(0.0, 90.0, 0.0)
 		sight.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		instance.add_child(sight)
 
-
-static func _attach_dual_autocannon_fill_light(instance: Node3D) -> void:
-	var fill_light := OmniLight3D.new()
-	fill_light.name = "DualAutocannonViewmodelFill"
-	fill_light.position = Vector3(0.45, 0.55, 0.0)
-	fill_light.light_color = Color(0.95, 0.97, 1.0)
-	fill_light.light_energy = 0.42
-	fill_light.omni_range = 2.4
-	fill_light.shadow_enabled = false
-	instance.add_child(fill_light)
 
 static func _enhance_weapon_glb_materials(root: Node) -> void:
 	var worn_texture: Texture2D = load("res://assets/textures/weapons/gunmetal_worn.png") as Texture2D if ResourceLoader.exists("res://assets/textures/weapons/gunmetal_worn.png") else null
@@ -292,17 +281,15 @@ static func _enhance_weapon_glb_materials(root: Node) -> void:
 				if source_material.albedo_texture != null:
 					var enhanced_material := source_material.duplicate() as BaseMaterial3D
 					enhanced_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-					enhanced_material.albedo_color = Color(1.18, 1.18, 1.15)
-					enhanced_material.metallic = 0.45
-					enhanced_material.metallic_specular = 0.58
-					enhanced_material.roughness = 0.68
+					enhanced_material.albedo_color = Color(0.68, 0.67, 0.63)
+					enhanced_material.metallic = 0.32
+					enhanced_material.metallic_specular = 0.38
+					enhanced_material.roughness = 0.78
 					enhanced_material.detail_enabled = false
 					if enhanced_material.normal_texture != null:
 						enhanced_material.normal_enabled = true
-						enhanced_material.normal_scale = 1.55
-					enhanced_material.rim_enabled = true
-					enhanced_material.rim = 0.32
-					enhanced_material.rim_tint = 0.35
+						enhanced_material.normal_scale = 1.6
+					enhanced_material.rim_enabled = false
 					mesh_inst.set_surface_override_material(surface_index, enhanced_material)
 				else:
 					mesh_inst.set_surface_override_material(surface_index, fallback_material)
