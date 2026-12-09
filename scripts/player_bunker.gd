@@ -87,6 +87,10 @@ var _minigun_vibration: float = 0.0
 var _minigun_vibration_time: float = 0.0
 var _cannon_camera_kick: float = 0.0
 var _dual_barrel_next_left: bool = true
+var _dual_autocannon_external: bool = false
+var _dual_external_recoil: float = 0.0
+var _muzzle_left_pos: Vector3 = Vector3(-0.145, 0.03, -1.60)
+var _muzzle_right_pos: Vector3 = Vector3(0.145, 0.03, -1.60)
 var _dual_barrel_left: Node3D = null
 var _dual_barrel_right: Node3D = null
 var _dual_barrel_left_recoil: float = 0.0
@@ -320,6 +324,9 @@ func _physics_process(delta: float) -> void:
 
 	# Independent alternating recoil on the two autocannon barrels.
 	_dual_barrel_left_recoil = lerpf(_dual_barrel_left_recoil, 0.0, delta * 18.0)
+	_dual_external_recoil = lerpf(_dual_external_recoil, 0.0, delta * 18.0)
+	if _dual_autocannon_external and is_instance_valid(weapon_mount):
+		weapon_mount.position = _base_mount_pos + Vector3(0.0, 0.0, _dual_external_recoil)
 	_dual_barrel_right_recoil = lerpf(_dual_barrel_right_recoil, 0.0, delta * 18.0)
 	if is_instance_valid(_dual_barrel_left):
 		_dual_barrel_left.position.z = _dual_barrel_left_recoil
@@ -586,16 +593,22 @@ func _try_fire() -> void:
 
 	w["ammo_in_mag"] -= 1
 	if str(w["id"]) == "dual_autocannon":
-		# Alternate left/right bore every round, including external GLB models.
-		var muzzle_left_pos := Vector3(-0.145, 0.03, -1.60)
-		var muzzle_right_pos := Vector3(0.145, 0.03, -1.60)
+		# External GLB muzzle points use the calibrated marker height/depth; fallback uses its own barrel coordinates.
+		if _dual_autocannon_external:
+			_muzzle_left_pos = Vector3(-0.132, muzzle_point.position.y, muzzle_point.position.z)
+			_muzzle_right_pos = Vector3(0.132, muzzle_point.position.y, muzzle_point.position.z)
+		else:
+			_muzzle_left_pos = Vector3(-0.145, 0.03, -1.60)
+			_muzzle_right_pos = Vector3(0.145, 0.03, -1.60)
 		var fired_left: bool = _dual_barrel_next_left
-		var selected_muzzle_pos: Vector3 = muzzle_left_pos if fired_left else muzzle_right_pos
+		var selected_muzzle_pos: Vector3 = _muzzle_left_pos if fired_left else _muzzle_right_pos
 		muzzle_point.global_position = weapon_mount.to_global(selected_muzzle_pos)
 		if fired_left:
 			_dual_barrel_left_recoil = 0.085
 		else:
 			_dual_barrel_right_recoil = 0.085
+		if _dual_autocannon_external:
+			_dual_external_recoil = 0.055
 		_dual_barrel_next_left = not _dual_barrel_next_left
 	_fire_cooldown = w["fire_rate"]
 	_recoil_offset = minf(_recoil_offset + (float(w["recoil"]) * 0.28 if str(w["id"]) == "minigun" else float(w["recoil"])), 0.14)
@@ -851,6 +864,8 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	_dual_barrel_right = null
 	_dual_barrel_left_recoil = 0.0
 	_dual_barrel_right_recoil = 0.0
+	_dual_autocannon_external = false
+	_dual_external_recoil = 0.0
 	for child in weapon_mount.get_children():
 		if child != muzzle_point:
 			weapon_mount.remove_child(child)
@@ -859,6 +874,7 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	_base_mount_pos = Vector3(0.42, -0.40, -0.74) if str(w["id"]) == "mortar" else (Vector3(0.0, -0.40, -0.74) if str(w["id"]) == "dual_autocannon" else (Vector3(0.0, -0.45, -0.78) if str(w["id"]) == "minigun" else (Vector3(0.0, -0.46, -0.80) if str(w["id"]) == "cannon" else Vector3(0.40, -0.33, -0.66))))
 	weapon_mount.position = _base_mount_pos
 	if AssetLoader.try_add_model(weapon_mount, "weapons", str(w["id"]), 1.0):
+		_dual_autocannon_external = str(w["id"]) == "dual_autocannon"
 		var external_muzzle := AssetLoader.find_muzzle(weapon_mount)
 		if external_muzzle != null:
 			muzzle_point.position = weapon_mount.to_local(external_muzzle.global_position)
