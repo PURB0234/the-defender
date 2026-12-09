@@ -120,6 +120,7 @@ func _setup_scene() -> void:
 	player.weapon_changed.connect(_on_weapon_changed)
 	player.ammo_changed.connect(_on_ammo_changed)
 	player.hit_confirmed.connect(hud.show_hitmarker)
+	player.ads_blend_changed.connect(hud.set_dual_aa_ads_blend)
 	player.reload_state_changed.connect(hud.set_reloading)
 	player.zoom_changed.connect(hud.set_zoomed)
 	player.airstrike_requested.connect(_on_airstrike_requested)
@@ -356,13 +357,16 @@ func _get_enemy_spawn_position(e_type: int) -> Vector3:
 	var distance := randf_range(76.0, 102.0)
 	return Vector3(cos(angle) * distance, 0.0, sin(angle) * distance)
 
-func _spawn_enemy_at(e_type: int, spawn_pos: Vector3) -> void:
+func _spawn_enemy_at(e_type: int, spawn_pos: Vector3, landing_craft: PhysicsBody3D = null) -> void:
 	var mult := minf(1.85, 1.0 + float(current_wave - 1) * 0.08)
 	var enemy := EnemyScript.new()
 	world_node.add_child(enemy)
 	enemy.sfx = sfx
 	enemy.set_terrain(env_builder.get("terrain") as Node3D)
 	enemy.setup(e_type, spawn_pos, mult)
+	if is_instance_valid(landing_craft) and enemy is PhysicsBody3D:
+		(enemy as PhysicsBody3D).add_collision_exception_with(landing_craft)
+		landing_craft.add_collision_exception_with(enemy as PhysicsBody3D)
 	enemy.died.connect(_on_enemy_died)
 	enemy.attacked_bunker.connect(_on_bunker_damaged)
 	enemy.landing_deploy_requested.connect(_on_landing_deploy_requested)
@@ -374,15 +378,21 @@ func _spawn_enemy_at(e_type: int, spawn_pos: Vector3) -> void:
 	active_enemies += 1
 	hud.update_wave(current_wave, enemies_to_spawn.size() + active_enemies)
 
-func _on_landing_deploy_requested(beach_position: Vector3, infantry_count: int, scout_count: int) -> void:
+func _on_landing_deploy_requested(beach_position: Vector3, infantry_count: int, scout_count: int, landing_craft: PhysicsBody3D) -> void:
 	hud.show_banner("LANDING CRAFT DEPLOYING TROOPS!", 2.6)
 	hud.push_killfeed("AMPHIBIOUS ASSAULT: INFANTRY ON THE BEACH", Color(1.0, 0.78, 0.38))
+	var terrain_ref := env_builder.get("terrain") as Node3D
 	for i in range(infantry_count):
-		var spawn := beach_position + Vector3(randf_range(-5.5, 5.5), 0.0, randf_range(-2.5, 2.5))
-		_spawn_enemy_at(EnemyScript.EnemyType.INFANTRY, spawn)
+		# Keep every soldier at least 11.75 m forward of the hull center.
+		var spawn := beach_position + Vector3(randf_range(-5.0, 5.0), 0.0, randf_range(-0.75, 0.75))
+		if is_instance_valid(terrain_ref) and terrain_ref.has_method("get_terrain_height"):
+			spawn.y = float(terrain_ref.call("get_terrain_height", spawn.x, spawn.z)) + 0.05
+		_spawn_enemy_at(EnemyScript.EnemyType.INFANTRY, spawn, landing_craft)
 	for i in range(scout_count):
-		var spawn := beach_position + Vector3(randf_range(-6.5, 6.5), 0.0, randf_range(-3.5, 3.5))
-		_spawn_enemy_at(EnemyScript.EnemyType.SCOUT, spawn)
+		var spawn := beach_position + Vector3(randf_range(-5.5, 5.5), 0.0, randf_range(-0.75, 0.75))
+		if is_instance_valid(terrain_ref) and terrain_ref.has_method("get_terrain_height"):
+			spawn.y = float(terrain_ref.call("get_terrain_height", spawn.x, spawn.z)) + 0.05
+		_spawn_enemy_at(EnemyScript.EnemyType.SCOUT, spawn, landing_craft)
 
 func _spawn_supply_airdrop() -> void:
 	var ang := randf_range(0.0, TAU)
