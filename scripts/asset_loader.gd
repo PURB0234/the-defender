@@ -180,8 +180,8 @@ static func _ensure_weapon_mesh_tangents(root: Node, source_path: String) -> voi
 
 
 static func _enhance_weapon_glb_materials(root: Node) -> void:
-	var worn_texture := load("res://assets/textures/weapons/gunmetal_worn.png") as Texture2D if ResourceLoader.exists("res://assets/textures/weapons/gunmetal_worn.png") else null
-	var normal_texture := load("res://assets/textures/weapons/gunmetal_normal.png") as Texture2D if ResourceLoader.exists("res://assets/textures/weapons/gunmetal_normal.png") else null
+	var worn_texture: Texture2D = load("res://assets/textures/weapons/gunmetal_worn.png") as Texture2D if ResourceLoader.exists("res://assets/textures/weapons/gunmetal_worn.png") else null
+	var normal_texture: Texture2D = load("res://assets/textures/weapons/gunmetal_normal.png") as Texture2D if ResourceLoader.exists("res://assets/textures/weapons/gunmetal_normal.png") else null
 
 	var fallback_material := StandardMaterial3D.new()
 	fallback_material.albedo_color = Color(0.32, 0.34, 0.35)
