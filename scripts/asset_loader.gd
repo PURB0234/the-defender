@@ -271,9 +271,14 @@ static func _split_dual_autocannon_mesh(mesh_inst: MeshInstance3D, source_mesh: 
 						right_count += 3
 				else:
 					body_count += 3
-				_append_mesh_vertex(target_tool, verts, normals, uvs, colors, i0, has_normals, has_uvs, has_colors)
-				_append_mesh_vertex(target_tool, verts, normals, uvs, colors, i1, has_normals, has_uvs, has_colors)
-				_append_mesh_vertex(target_tool, verts, normals, uvs, colors, i2, has_normals, has_uvs, has_colors)
+				if target_tool == st_body:
+					_append_dual_body_vertex(st_body, verts, normals, uvs, colors, i0, has_normals, has_uvs, has_colors)
+					_append_dual_body_vertex(st_body, verts, normals, uvs, colors, i1, has_normals, has_uvs, has_colors)
+					_append_dual_body_vertex(st_body, verts, normals, uvs, colors, i2, has_normals, has_uvs, has_colors)
+				else:
+					_append_mesh_vertex(target_tool, verts, normals, uvs, colors, i0, has_normals, has_uvs, has_colors)
+					_append_mesh_vertex(target_tool, verts, normals, uvs, colors, i1, has_normals, has_uvs, has_colors)
+					_append_mesh_vertex(target_tool, verts, normals, uvs, colors, i2, has_normals, has_uvs, has_colors)
 
 			if body_count > 0:
 				if not has_normals:
@@ -309,6 +314,21 @@ static func _split_dual_autocannon_mesh(mesh_inst: MeshInstance3D, source_mesh: 
 		return
 	_attach_dual_barrel_sibling(mesh_inst, mesh_parent, "DualBarrelLeft", left_mesh)
 	_attach_dual_barrel_sibling(mesh_inst, mesh_parent, "DualBarrelRight", right_mesh)
+
+
+static func _append_dual_body_vertex(surface_tool: SurfaceTool, vertices: PackedVector3Array, normals: PackedVector3Array, uvs: PackedVector2Array, colors: PackedColorArray, index: int, has_normals: bool, has_uvs: bool, has_colors: bool) -> void:
+	var vertex: Vector3 = vertices[index]
+	if vertex.z > 0.20:
+		vertex.z = 0.20 + (vertex.z - 0.20) * 1.24
+	if has_normals:
+		var normal: Vector3 = normals[index]
+		normal.z /= 1.24
+		surface_tool.set_normal(normal.normalized())
+	if has_uvs:
+		surface_tool.set_uv(uvs[index])
+	if has_colors:
+		surface_tool.set_color(colors[index])
+	surface_tool.add_vertex(vertex)
 
 
 static func _attach_dual_barrel_sibling(source_inst: MeshInstance3D, mesh_parent: Node3D, node_name: String, barrel_mesh: ArrayMesh) -> void:
@@ -379,14 +399,14 @@ static func _attach_clean_dual_aa_sights(instance: Node3D) -> void:
 		quad.size = Vector2(0.144, 0.144)
 		sight.mesh = quad
 		sight.material_override = sight_material
-		sight.position = Vector3(0.142, 0.374, 0.365 * side)
+		sight.position = Vector3(0.142, 0.374, 0.390 if side > 0.0 else -0.330)
 		sight.rotation_degrees = Vector3(0.0, 90.0, 0.0)
 		sight.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		instance.add_child(sight)
 
 	var sight_point := Marker3D.new()
 	sight_point.name = "AASightPoint"
-	sight_point.position = Vector3(0.142, 0.374, 0.365)
+	sight_point.position = Vector3(0.142, 0.374, 0.390)
 	instance.add_child(sight_point)
 
 
