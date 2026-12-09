@@ -472,6 +472,23 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 				MP.add_cyl(parent, 0.014, 0.014, 0.018, Vector3(side * 0.218, 0.12, 0.12), gunmetal_mat, Vector3.ZERO, 10)
 				MP.add_prism(parent, 0.018, 0.10, 0.014, 0.09, 0.025, Vector3(side * 0.245, -0.015, 0.12), dark_receiver, Vector3(0.0, 0.0, side * 18.0))
 
+			# Twin rear spade-grip frames with textured vertical wood handles and thumb triggers.
+			for side in [-1.0, 1.0]:
+				var grip_x: float = float(side) * 0.145
+				var grip_z: float = 0.265
+				# Open rectangular steel frame behind each breech.
+				MP.add_prism(parent, 0.014, 0.205, 0.012, 0.19, 0.018, Vector3(grip_x - 0.058, -0.045, grip_z), gunmetal_mat)
+				MP.add_prism(parent, 0.014, 0.205, 0.012, 0.19, 0.018, Vector3(grip_x + 0.058, -0.045, grip_z), gunmetal_mat)
+				MP.add_prism(parent, 0.125, 0.016, 0.12, 0.014, 0.018, Vector3(grip_x, 0.052, grip_z), receiver_mat)
+				MP.add_prism(parent, 0.125, 0.016, 0.12, 0.014, 0.018, Vector3(grip_x, -0.145, grip_z), receiver_mat)
+				# Wood-stock texture is reused; 16 radial segments keep the grips smooth at FPS distance.
+				MP.add_cyl(parent, 0.027, 0.030, 0.17, Vector3(grip_x, -0.045, grip_z + 0.018), wood, Vector3.ZERO, 16)
+				MP.add_cyl(parent, 0.032, 0.032, 0.018, Vector3(grip_x, 0.045, grip_z + 0.018), gunmetal_mat, Vector3.ZERO, 16)
+				MP.add_cyl(parent, 0.031, 0.031, 0.018, Vector3(grip_x, -0.135, grip_z + 0.018), gunmetal_mat, Vector3.ZERO, 16)
+				# Thumb-operated trigger paddle and its short steel pivot.
+				MP.add_cyl(parent, 0.009, 0.009, 0.052, Vector3(grip_x + side * 0.038, -0.005, grip_z - 0.018), gunmetal_mat, Vector3(0.0, 0.0, 90.0), 10)
+				MP.add_prism(parent, 0.025, 0.018, 0.022, 0.016, 0.048, Vector3(grip_x + side * 0.045, -0.015, grip_z - 0.035), dark_receiver)
+
 			# Low central elevation gearbox and hydraulic trunnion.
 			MP.add_prism(parent, 0.13, 0.15, 0.11, 0.13, 0.11, Vector3(0.0, -0.045, 0.22), dark_receiver)
 			MP.add_cyl(parent, 0.047, 0.047, 0.12, Vector3(0.0, -0.045, 0.22), gunmetal_mat, Vector3(90.0, 0.0, 0.0), 16)
@@ -479,21 +496,37 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 			MP.add_cyl(parent, 0.054, 0.054, 0.018, Vector3(0.0, -0.045, 0.145), brass_mat, Vector3(90.0, 0.0, 0.0), 16)
 			MP.add_cyl(parent, 0.054, 0.054, 0.018, Vector3(0.0, -0.045, 0.295), brass_mat, Vector3(90.0, 0.0, 0.0), 16)
 
-			# Twin vertical feed hoppers with exposed 40 mm brass rounds.
+			# Twin riveted feed hoppers with a visible five-round 40 mm brass stack.
+			var brass_round_mat: StandardMaterial3D = hydraulic_mat.duplicate() as StandardMaterial3D
+			brass_round_mat.metallic = 0.85
+			brass_round_mat.roughness = 0.24
 			for side in [-1.0, 1.0]:
 				var hopper_x: float = float(side) * 0.255
 				var hopper_rot := Vector3(0.0, 0.0, float(side) * 16.0)
-				MP.add_prism(parent, 0.105, 0.16, 0.085, 0.14, 0.17, Vector3(hopper_x, 0.16, 0.045), dark_receiver, hopper_rot)
-				MP.add_prism(parent, 0.012, 0.16, 0.010, 0.14, 0.19, Vector3(hopper_x - side * 0.048, 0.17, 0.045), receiver_mat, hopper_rot)
-				MP.add_prism(parent, 0.012, 0.16, 0.010, 0.14, 0.19, Vector3(hopper_x + side * 0.048, 0.17, 0.045), receiver_mat, hopper_rot)
-				MP.add_prism(parent, 0.10, 0.018, 0.08, 0.016, 0.14, Vector3(hopper_x, 0.245, 0.045), gunmetal_mat, hopper_rot)
-				for round_i in range(4):
-					var round_z: float = -0.005 + float(round_i) * 0.034
-					MP.add_cyl(parent, 0.018, 0.018, 0.105, Vector3(hopper_x, 0.20, round_z), brass_mat, Vector3.ZERO, 10)
-					MP.add_cyl(parent, 0.010, 0.018, 0.035, Vector3(hopper_x, 0.27, round_z), copper_mat, Vector3.ZERO, 10)
-					MP.add_cyl(parent, 0.019, 0.019, 0.012, Vector3(hopper_x, 0.145, round_z), gunmetal_mat, Vector3.ZERO, 10)
-				MP.add_prism(parent, 0.13, 0.18, 0.11, 0.16, 0.11, Vector3(side * 0.35, -0.16, 0.12), ammo_box_mat, Vector3(0.0, 0.0, float(side) * 4.0))
+				# Tapered, slightly raised hopper shell and reinforced side lips.
+				MP.add_prism(parent, 0.112, 0.17, 0.088, 0.145, 0.17, Vector3(hopper_x, 0.16, 0.045), dark_receiver, hopper_rot)
+				MP.add_prism(parent, 0.014, 0.17, 0.012, 0.15, 0.19, Vector3(hopper_x - side * 0.052, 0.17, 0.045), receiver_mat, hopper_rot)
+				MP.add_prism(parent, 0.014, 0.17, 0.012, 0.15, 0.19, Vector3(hopper_x + side * 0.052, 0.17, 0.045), receiver_mat, hopper_rot)
+				MP.add_prism(parent, 0.105, 0.018, 0.085, 0.016, 0.145, Vector3(hopper_x, 0.25, 0.045), gunmetal_mat, hopper_rot)
+				# Five raised rivets on the outer hopper cheek.
+				for rivet_i in range(5):
+					var rivet_y: float = 0.105 + float(rivet_i) * 0.031
+					MP.add_cyl(parent, 0.009, 0.009, 0.014, Vector3(hopper_x + side * 0.058, rivet_y, 0.105), gunmetal_mat, Vector3(0.0, 0.0, 90.0), 10)
+				# Open rear slot, five visible polished brass cases, and copper-colored projectile tips.
+				MP.add_prism(parent, 0.078, 0.012, 0.066, 0.010, 0.13, Vector3(hopper_x, 0.137, 0.045), bore_mat)
+				for round_i in range(5):
+					var round_z: float = -0.022 + float(round_i) * 0.032
+					MP.add_cyl(parent, 0.019, 0.019, 0.112, Vector3(hopper_x, 0.205, round_z), brass_round_mat, Vector3.ZERO, 16)
+					MP.add_cyl(parent, 0.012, 0.018, 0.034, Vector3(hopper_x, 0.276, round_z), copper_mat, Vector3.ZERO, 12)
+					MP.add_cyl(parent, 0.020, 0.020, 0.012, Vector3(hopper_x, 0.145, round_z), gunmetal_mat, Vector3.ZERO, 12)
+
+				# Olive-drab lower ammunition can under the cradle, with steel straps and fasteners.
+				var ammo_can_pos := Vector3(side * 0.35, -0.16, 0.12)
+				MP.add_prism(parent, 0.13, 0.18, 0.11, 0.16, 0.11, ammo_can_pos, olive_armor, Vector3(0.0, 0.0, float(side) * 4.0))
 				MP.add_prism(parent, 0.14, 0.018, 0.12, 0.016, 0.012, Vector3(side * 0.35, -0.10, 0.12), gunmetal_mat)
+				MP.add_prism(parent, 0.014, 0.16, 0.012, 0.14, 0.12, Vector3(side * 0.35, -0.16, 0.12), gunmetal_mat)
+				for bolt_i in range(4):
+					MP.add_cyl(parent, 0.008, 0.008, 0.012, Vector3(side * 0.35, -0.225, 0.075 + float(bolt_i) * 0.03), brass_mat, Vector3(90.0, 0.0, 0.0), 8)
 
 			# Independent recoil groups for the left and right barrels.
 			var barrel_left := Node3D.new()
@@ -573,6 +606,9 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 				stem.material_override = dark_receiver
 				stem.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 				parent.add_child(stem)
+				# Triangular perforated-style steel brace tying each ring to the sight bar.
+				MP.add_prism(parent, 0.018, 0.125, 0.016, 0.115, 0.018, Vector3(sight_x - side * 0.045, 0.015, -0.34), gunmetal_mat, Vector3(0.0, 0.0, float(side) * 24.0))
+				MP.add_cyl(parent, 0.009, 0.009, 0.014, Vector3(sight_x, -0.045, -0.34), brass_mat, Vector3(90.0, 0.0, 0.0), 8)
 
 				var sight_quad := MeshInstance3D.new()
 				var sight_mesh := QuadMesh.new()
