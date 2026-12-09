@@ -619,6 +619,12 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 				sight_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				parent.add_child(sight_quad)
 
+			var aa_sight_point := Marker3D.new()
+			aa_sight_point.name = "AASightPoint"
+			aa_sight_point.position = Vector3(-0.50, 0.14, -0.34)
+			parent.add_child(aa_sight_point)
+			parts["aa_sight_point"] = aa_sight_point
+
 			parts["muzzle_pos"] = Vector3(0.0, 0.03, -1.60)
 			parts["muzzle_left_pos"] = Vector3(-0.145, 0.03, -1.60)
 			parts["muzzle_right_pos"] = Vector3(0.145, 0.03, -1.60)
