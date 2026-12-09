@@ -175,7 +175,7 @@ static func get_weapons() -> Array[Dictionary]:
 			"name": "DUAL AA-CANNON",
 			"subtitle": "Meriam Ganda Anti-Udara & Baja",
 			"fire_type": FireType.FLAK_AUTOCANNON,
-			"damage": 58.0,
+			"damage": 165.0,
 			"fire_rate": 0.21,
 			"spread": 0.008,
 			"mag_size": 40,
