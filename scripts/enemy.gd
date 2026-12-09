@@ -513,7 +513,8 @@ func _die() -> void:
 	collision_mask = 0
 	var collider := get_node_or_null("CollisionShape3D") as CollisionShape3D
 	if collider:
-		collider.disabled = true
+		# collision_layer is already zero synchronously; defer shape mutation to a safe physics boundary.
+		collider.set_deferred("disabled", true)
 	died.emit(self, reward_coins, score_value)
 	if enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT:
 		queue_free()
