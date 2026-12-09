@@ -319,7 +319,8 @@ func _physics_process(delta: float) -> void:
 	weapon_mount.rotation.x = _recoil_offset * generic_tilt_scale * ads_recoil_scale
 	if current_weapon_id == "dual_autocannon" and is_instance_valid(_dual_aa_sight_point):
 		_dual_aa_sight_local_pos = weapon_mount.to_local(_dual_aa_sight_point.global_position)
-		var desired_sight_mount_pos := Vector3(0.0, 0.0, -0.56) - _dual_aa_sight_local_pos
+		var sight_offset_in_camera_space := weapon_mount.basis * _dual_aa_sight_local_pos
+		var desired_sight_mount_pos := Vector3(0.0, 0.0, -0.56) - sight_offset_in_camera_space
 		var normal_mount_pos := weapon_mount.position
 		weapon_mount.position = normal_mount_pos.lerp(desired_sight_mount_pos, dual_ads_curve)
 
