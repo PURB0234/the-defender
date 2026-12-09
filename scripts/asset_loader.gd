@@ -100,7 +100,7 @@ static func _resolve_model_path(category: String, asset_id: String) -> String:
 		# First try exact paths in candidate and extension priority order.
 		for candidate in candidates:
 			for extension in [".glb", ".gltf"]:
-				var exact_path := folder + candidate + extension
+				var exact_path: String = str(folder) + str(candidate) + str(extension)
 				if FileAccess.file_exists(exact_path):
 					return exact_path
 
@@ -111,7 +111,7 @@ static func _resolve_model_path(category: String, asset_id: String) -> String:
 		var files := dir.get_files()
 		for candidate in candidates:
 			for extension in [".glb", ".gltf"]:
-				var expected := (candidate + extension).to_lower()
+				var expected: String = (str(candidate) + str(extension)).to_lower()
 				for file_name in files:
 					if file_name.to_lower() == expected:
 						return folder + file_name
