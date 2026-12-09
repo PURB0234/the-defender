@@ -354,8 +354,9 @@ func _physics_process(delta: float) -> void:
 
 	# Screen shake halus
 	if _shake_strength > 0.001:
-		camera.h_offset = randf_range(-_shake_strength, _shake_strength)
-		camera.v_offset = randf_range(-_shake_strength, _shake_strength)
+		var shake_scale := lerpf(1.0, 0.45, dual_ads_curve) if current_weapon_id == "dual_autocannon" else 1.0
+		camera.h_offset = randf_range(-_shake_strength, _shake_strength) * shake_scale
+		camera.v_offset = randf_range(-_shake_strength, _shake_strength) * shake_scale
 		_shake_strength = lerpf(_shake_strength, 0.0, delta * 10.0)
 	else:
 		camera.h_offset = 0.0
