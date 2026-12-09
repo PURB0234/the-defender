@@ -13,6 +13,8 @@ var damage: float = 100.0
 var splash_radius: float = 8.0
 var armor_pen: float = 1.0
 var is_flak_shell: bool = false
+var is_flak_round: bool = false
+var suppress_explosion_shake: bool = false
 var airburst_radius: float = 4.5
 var homing_target: Node3D = null
 var homing_turn_rate: float = 6.5
@@ -45,6 +47,8 @@ func setup(
 	splash_radius = p_splash
 	armor_pen = p_armor_pen
 	is_flak_shell = p_is_flak
+	is_flak_round = p_is_flak
+	suppress_explosion_shake = is_flak_round or p_airburst_radius > 0.0
 	airburst_radius = maxf(0.1, p_airburst_radius)
 	gravity_scale = p_gravity
 	homing_target = p_homing_target if is_instance_valid(p_homing_target) else null
