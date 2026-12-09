@@ -343,10 +343,11 @@ func _physics_process(delta: float) -> void:
 	# Independent alternating recoil on the two autocannon barrels.
 	_dual_barrel_left_recoil = lerpf(_dual_barrel_left_recoil, 0.0, delta * 18.0)
 	_dual_barrel_right_recoil = lerpf(_dual_barrel_right_recoil, 0.0, delta * 18.0)
+	var dual_barrel_recoil_scale := lerpf(1.0, 0.45, dual_ads_curve) if current_weapon_id == "dual_autocannon" else 1.0
 	if is_instance_valid(_dual_barrel_left):
-		_dual_barrel_left.position.z = _dual_barrel_left_recoil
+		_dual_barrel_left.position.z = _dual_barrel_left_recoil * dual_barrel_recoil_scale
 	if is_instance_valid(_dual_barrel_right):
-		_dual_barrel_right.position.z = _dual_barrel_right_recoil
+		_dual_barrel_right.position.z = _dual_barrel_right_recoil * dual_barrel_recoil_scale
 
 	# Animasi sapuan layar radar PDA
 	if is_instance_valid(_pda_sweep):
