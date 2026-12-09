@@ -222,13 +222,26 @@ static func _append_mesh_vertex(surface_tool: SurfaceTool, vertices: PackedVecto
 
 static func _attach_clean_dual_aa_sights(instance: Node3D) -> void:
 	const SIGHT_PATH := "res://assets/textures/weapons/aa_ring_sight.png"
-	if not ResourceLoader.exists(SIGHT_PATH):
-		push_warning("[AssetLoader] aa_ring_sight.png tidak ditemukan; pisir pengganti tidak dipasang.")
-		return
-	var sight_texture := load(SIGHT_PATH) as Texture2D
+	var sight_texture: Texture2D = load(SIGHT_PATH) as Texture2D if ResourceLoader.exists(SIGHT_PATH) else null
 	if sight_texture == null:
-		push_warning("[AssetLoader] Gagal memuat aa_ring_sight.png.")
-		return
+		# Keep the GLB sight usable even when the optional PNG is absent from the checkout.
+		var sight_image := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+		sight_image.fill(Color(0.0, 0.0, 0.0, 0.0))
+		var sight_center := Vector2(63.5, 63.5)
+		for py in range(128):
+			for px in range(128):
+				var pixel_pos := Vector2(float(px), float(py))
+				var delta := pixel_pos - sight_center
+				var radius := delta.length()
+				var angle := atan2(delta.y, delta.x)
+				var outer_ring := absf(radius - 56.0) <= 1.15
+				var inner_ring := absf(radius - 28.0) <= 0.85
+				var web_ring_a := absf(radius - 42.0) <= 0.75
+				var web_ring_b := absf(radius - 14.0) <= 0.70
+				var spoke := radius >= 13.0 and radius <= 56.0 and absf(sin(angle * 8.0)) <= 0.026
+				if outer_ring or inner_ring or web_ring_a or web_ring_b or spoke:
+					sight_image.set_pixel(px, py, Color(0.035, 0.045, 0.040, 0.96))
+		sight_texture = ImageTexture.create_from_image(sight_image)
 
 	var sight_material := StandardMaterial3D.new()
 	sight_material.albedo_texture = sight_texture
