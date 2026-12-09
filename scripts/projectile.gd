@@ -25,6 +25,8 @@ var _exploded: bool = false
 var _thruster_flame: MeshInstance3D
 var _flame_material: StandardMaterial3D
 var _engine_light: OmniLight3D
+var _tracer_streak: Node3D
+var _tracer_streak_elapsed: float = 0.0
 var _flame_clock: float = 0.0
 
 func setup(
@@ -92,12 +94,64 @@ func _build_visual(color: Color) -> void:
 		tracer.position.z = -0.255
 		var tracer_mat := StandardMaterial3D.new()
 		tracer_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		tracer_mat.albedo_color = color
+		tracer_mat.albedo_color = Color(1.0, 0.94, 0.72, 1.0)
 		tracer_mat.emission_enabled = true
-		tracer_mat.emission = color
-		tracer_mat.emission_energy_multiplier = 1.8
+		tracer_mat.emission = Color(1.0, 0.78, 0.28)
+		tracer_mat.emission_energy_multiplier = 4.0
 		tracer.material_override = tracer_mat
 		add_child(tracer)
+
+		var tracer_core := MeshInstance3D.new()
+		tracer_core.name = "Tracer40mmCore"
+		var core_mesh := CylinderMesh.new()
+		core_mesh.top_radius = 0.038
+		core_mesh.bottom_radius = 0.038
+		core_mesh.height = 2.6
+		core_mesh.radial_segments = 8
+		tracer_core.mesh = core_mesh
+		tracer_core.rotation_degrees.x = 90.0
+		tracer_core.position.z = 1.30
+		var core_mat := StandardMaterial3D.new()
+		core_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		core_mat.albedo_color = Color(1.0, 0.94, 0.72, 1.0)
+		core_mat.emission_enabled = true
+		core_mat.emission = Color(1.0, 0.78, 0.28)
+		core_mat.emission_energy_multiplier = 4.0
+		tracer_core.material_override = core_mat
+		add_child(tracer_core)
+
+		var streak_gradient := Gradient.new()
+		streak_gradient.set_color(0, Color(1.0, 0.96, 0.76, 1.0))
+		streak_gradient.add_point(0.42, Color(1.0, 0.42, 0.08, 0.78))
+		streak_gradient.set_color(1, Color(1.0, 0.12, 0.015, 0.0))
+		var streak_texture := GradientTexture2D.new()
+		streak_texture.gradient = streak_gradient
+		streak_texture.fill_from = Vector2(0.5, 0.0)
+		streak_texture.fill_to = Vector2(0.5, 1.0)
+		_tracer_streak = Node3D.new()
+		_tracer_streak.name = "TracerStreak"
+		add_child(_tracer_streak)
+		for streak_index in range(2):
+			var streak := MeshInstance3D.new()
+			var streak_mesh := QuadMesh.new()
+			streak_mesh.size = Vector2(0.11, 7.5)
+			streak.mesh = streak_mesh
+			streak.position.z = 3.75
+			streak.rotation_degrees = Vector3(90.0, 0.0, 90.0 * float(streak_index))
+			var streak_mat := StandardMaterial3D.new()
+			streak_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			streak_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			streak_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			streak_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			streak_mat.no_depth_test = false
+			streak_mat.albedo_texture = streak_texture
+			streak_mat.albedo_color = Color.WHITE
+			streak_mat.emission_enabled = true
+			streak_mat.emission = Color(1.0, 0.38, 0.06)
+			streak_mat.emission_energy_multiplier = 2.6
+			streak.material_override = streak_mat
+			_tracer_streak.add_child(streak)
+		_tracer_streak.scale.z = 0.15
 		return
 
 	var armor := StandardMaterial3D.new()
@@ -226,6 +280,10 @@ func _physics_process(delta: float) -> void:
 	if _exploded:
 		return
 	_flame_clock += delta
+	if is_instance_valid(_tracer_streak) and _tracer_streak_elapsed < 0.035:
+		_tracer_streak_elapsed = minf(0.035, _tracer_streak_elapsed + delta)
+		var tracer_t := _tracer_streak_elapsed / 0.035
+		_tracer_streak.scale.z = lerpf(0.15, 1.0, tracer_t)
 	if is_instance_valid(_thruster_flame) and is_instance_valid(_flame_material) and is_instance_valid(_engine_light):
 		var flicker := randf_range(0.86, 1.14)
 		_thruster_flame.scale = Vector3(1.0, 1.0, flicker)
