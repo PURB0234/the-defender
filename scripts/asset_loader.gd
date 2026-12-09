@@ -250,6 +250,11 @@ static func _attach_clean_dual_aa_sights(instance: Node3D) -> void:
 		sight.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		instance.add_child(sight)
 
+	var sight_point := Marker3D.new()
+	sight_point.name = "AASightPoint"
+	sight_point.position = Vector3(0.142, 0.374, 0.365)
+	instance.add_child(sight_point)
+
 
 static func _enhance_weapon_glb_materials(root: Node) -> void:
 	var worn_texture: Texture2D = load("res://assets/textures/weapons/gunmetal_worn.png") as Texture2D if ResourceLoader.exists("res://assets/textures/weapons/gunmetal_worn.png") else null
@@ -348,6 +353,15 @@ static func find_muzzle(root: Node) -> Marker3D:
 		var found := child.find_child("MuzzlePoint", true, false)
 		if found is Marker3D and not found.is_queued_for_deletion():
 			return found as Marker3D
+	return null
+
+
+static func find_named_marker(root: Node, marker_name: String) -> Marker3D:
+	if not is_instance_valid(root):
+		return null
+	var found := root.find_child(marker_name, true, false)
+	if found is Marker3D and not found.is_queued_for_deletion():
+		return found as Marker3D
 	return null
 
 
