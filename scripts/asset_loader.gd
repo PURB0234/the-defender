@@ -52,10 +52,13 @@ static func try_add_model(parent: Node3D, category: String, asset_id: String, mo
 	parent.add_child(instance)
 
 	if category == "weapons":
-		_ensure_weapon_mesh_tangents(instance, resolved_path)
+		_ensure_weapon_mesh_tangents(instance, resolved_path, asset_id == "dual_autocannon")
 		_enhance_weapon_glb_materials(instance)
 
 	var bounds := Calibration.calibrate_instance(instance, category, asset_id, model_scale)
+	if category == "weapons" and asset_id == "dual_autocannon":
+		_attach_clean_dual_aa_sights(instance)
+		_attach_dual_autocannon_fill_light(instance)
 	_fit_parent_collision(parent, bounds, instance)
 	if category == "weapons" and bounds.size.length() > 0.001:
 		var muzzle := Marker3D.new()
@@ -125,19 +128,19 @@ static func _get_mesh_instances(root: Node) -> Array[MeshInstance3D]:
 	return result
 
 
-static func _ensure_weapon_mesh_tangents(root: Node, source_path: String) -> void:
+static func _ensure_weapon_mesh_tangents(root: Node, source_path: String, strip_dual_sights: bool = false) -> void:
 	for mesh_inst in _get_mesh_instances(root):
 		var source_mesh := mesh_inst.mesh as ArrayMesh
 		if source_mesh == null:
 			continue
 
-		var cache_key := "%s::%d" % [source_path, source_mesh.get_instance_id()]
+		var cache_key := "%s::%d::strip=%s" % [source_path, source_mesh.get_instance_id(), str(strip_dual_sights)]
 		var cached_mesh := _weapon_mesh_cache.get(cache_key) as ArrayMesh
 		if cached_mesh != null:
 			mesh_inst.mesh = cached_mesh
 			continue
 
-		var needs_rebuild := false
+		var needs_rebuild := strip_dual_sights
 		for surface_index in range(source_mesh.get_surface_count()):
 			var surface_arrays: Array = source_mesh.surface_get_arrays(surface_index)
 			var normal_data: Variant = surface_arrays[Mesh.ARRAY_NORMAL]
@@ -155,45 +158,123 @@ static func _ensure_weapon_mesh_tangents(root: Node, source_path: String) -> voi
 
 		var rebuilt_mesh := ArrayMesh.new()
 		for surface_index in range(source_mesh.get_surface_count()):
-			var surface_arrays: Array = source_mesh.surface_get_arrays(surface_index)
-			var normal_data: Variant = surface_arrays[Mesh.ARRAY_NORMAL]
-			var uv_data: Variant = surface_arrays[Mesh.ARRAY_TEX_UV]
-			var tangent_data: Variant = surface_arrays[Mesh.ARRAY_TANGENT]
-			var has_normals: bool = typeof(normal_data) == TYPE_PACKED_VECTOR3_ARRAY and not normal_data.is_empty()
-			var has_uvs: bool = typeof(uv_data) == TYPE_PACKED_VECTOR2_ARRAY and not uv_data.is_empty()
-			var has_tangents: bool = typeof(tangent_data) == TYPE_PACKED_FLOAT32_ARRAY and not tangent_data.is_empty()
-
+			var arrays: Array = source_mesh.surface_get_arrays(surface_index)
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+			var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+			var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			var has_normals := normals.size() == verts.size()
+			var has_uvs := uvs.size() == verts.size()
+			var has_colors := colors.size() == verts.size()
 			var surface_tool := SurfaceTool.new()
-			surface_tool.create_from(source_mesh, surface_index)
+			surface_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+			surface_tool.set_material(source_mesh.surface_get_material(surface_index))
+
+			var triangle_count := indices.size() if not indices.is_empty() else verts.size()
+			for triangle_start in range(0, triangle_count - 2, 3):
+				var i0 := indices[triangle_start] if not indices.is_empty() else triangle_start
+				var i1 := indices[triangle_start + 1] if not indices.is_empty() else triangle_start + 1
+				var i2 := indices[triangle_start + 2] if not indices.is_empty() else triangle_start + 2
+				if i0 < 0 or i1 < 0 or i2 < 0 or i0 >= verts.size() or i1 >= verts.size() or i2 >= verts.size():
+					continue
+				if strip_dual_sights:
+					var v0: Vector3 = verts[i0]
+					var v1: Vector3 = verts[i1]
+					var v2: Vector3 = verts[i2]
+					if _is_damaged_dual_sight_vertex(v0) or _is_damaged_dual_sight_vertex(v1) or _is_damaged_dual_sight_vertex(v2):
+						continue
+				_append_mesh_vertex(surface_tool, verts, normals, uvs, colors, i0, has_normals, has_uvs, has_colors)
+				_append_mesh_vertex(surface_tool, verts, normals, uvs, colors, i1, has_normals, has_uvs, has_colors)
+				_append_mesh_vertex(surface_tool, verts, normals, uvs, colors, i2, has_normals, has_uvs, has_colors)
+
 			if not has_normals:
 				surface_tool.generate_normals()
-			if has_uvs and not has_tangents:
+			if has_uvs:
 				surface_tool.generate_tangents()
 			rebuilt_mesh = surface_tool.commit(rebuilt_mesh)
-			var new_surface_index := rebuilt_mesh.get_surface_count() - 1
-			rebuilt_mesh.surface_set_material(new_surface_index, source_mesh.surface_get_material(surface_index))
+			if rebuilt_mesh.get_surface_count() > 0:
+				rebuilt_mesh.surface_set_material(rebuilt_mesh.get_surface_count() - 1, source_mesh.surface_get_material(surface_index))
 
 		rebuilt_mesh.custom_aabb = source_mesh.custom_aabb
 		_weapon_mesh_cache[cache_key] = rebuilt_mesh
 		mesh_inst.mesh = rebuilt_mesh
-		print("[AssetLoader] Generated missing normals/tangents: %s surface(s)=%d" % [mesh_inst.name, rebuilt_mesh.get_surface_count()])
+		print("[AssetLoader] Rebuilt weapon mesh: %s surfaces=%d strip_sights=%s" % [mesh_inst.name, rebuilt_mesh.get_surface_count(), str(strip_dual_sights)])
 
+
+static func _is_damaged_dual_sight_vertex(vertex: Vector3) -> bool:
+	return absf(vertex.z) > 0.265 and vertex.y > 0.315
+
+
+static func _append_mesh_vertex(surface_tool: SurfaceTool, vertices: PackedVector3Array, normals: PackedVector3Array, uvs: PackedVector2Array, colors: PackedColorArray, index: int, has_normals: bool, has_uvs: bool, has_colors: bool) -> void:
+	if has_normals:
+		surface_tool.set_normal(normals[index])
+	if has_uvs:
+		surface_tool.set_uv(uvs[index])
+	if has_colors:
+		surface_tool.set_color(colors[index])
+	surface_tool.add_vertex(vertices[index])
+
+
+static func _attach_clean_dual_aa_sights(instance: Node3D) -> void:
+	const SIGHT_PATH := "res://assets/textures/weapons/aa_ring_sight.png"
+	if not ResourceLoader.exists(SIGHT_PATH):
+		push_warning("[AssetLoader] aa_ring_sight.png tidak ditemukan; pisir pengganti tidak dipasang.")
+		return
+	var sight_texture := load(SIGHT_PATH) as Texture2D
+	if sight_texture == null:
+		push_warning("[AssetLoader] Gagal memuat aa_ring_sight.png.")
+		return
+
+	var sight_material := StandardMaterial3D.new()
+	sight_material.albedo_texture = sight_texture
+	sight_material.albedo_color = Color(0.86, 0.89, 0.87, 0.94)
+	sight_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sight_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	sight_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sight_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+
+	for side in [-1.0, 1.0]:
+		var sight := MeshInstance3D.new()
+		sight.name = "CleanAARingSight_%s" % ("Left" if side > 0.0 else "Right")
+		var quad := QuadMesh.new()
+		quad.size = Vector2(0.144, 0.144)
+		sight.mesh = quad
+		sight.material_override = sight_material
+		sight.position = Vector3(0.142, 0.386, 0.353 * side)
+		sight.rotation_degrees = Vector3(0.0, 90.0, 0.0)
+		sight.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		instance.add_child(sight)
+
+
+static func _attach_dual_autocannon_fill_light(instance: Node3D) -> void:
+	var fill_light := OmniLight3D.new()
+	fill_light.name = "DualAutocannonViewmodelFill"
+	fill_light.position = Vector3(0.45, 0.55, 0.0)
+	fill_light.light_color = Color(0.95, 0.97, 1.0)
+	fill_light.light_energy = 0.42
+	fill_light.omni_range = 2.4
+	fill_light.shadow_enabled = false
+	instance.add_child(fill_light)
 
 static func _enhance_weapon_glb_materials(root: Node) -> void:
 	var worn_texture: Texture2D = load("res://assets/textures/weapons/gunmetal_worn.png") as Texture2D if ResourceLoader.exists("res://assets/textures/weapons/gunmetal_worn.png") else null
 	var normal_texture: Texture2D = load("res://assets/textures/weapons/gunmetal_normal.png") as Texture2D if ResourceLoader.exists("res://assets/textures/weapons/gunmetal_normal.png") else null
 
 	var fallback_material := StandardMaterial3D.new()
-	fallback_material.albedo_color = Color(0.32, 0.34, 0.35)
+	fallback_material.albedo_color = Color(0.42, 0.44, 0.40)
 	fallback_material.albedo_texture = worn_texture
 	fallback_material.normal_enabled = normal_texture != null
 	fallback_material.normal_texture = normal_texture
-	fallback_material.normal_scale = 0.85
-	fallback_material.metallic = 0.78
-	fallback_material.roughness = 0.48
+	fallback_material.normal_scale = 1.0
+	fallback_material.metallic = 0.45
+	fallback_material.roughness = 0.68
 	fallback_material.uv1_triplanar = true
 	fallback_material.uv1_scale = Vector3(2.0, 2.0, 2.0)
 	fallback_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	fallback_material.rim_enabled = true
+	fallback_material.rim = 0.32
+	fallback_material.rim_tint = 0.35
 
 	for mesh_inst in _get_mesh_instances(root):
 		mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -206,29 +287,22 @@ static func _enhance_weapon_glb_materials(root: Node) -> void:
 				if source_material.albedo_texture != null:
 					var enhanced_material := source_material.duplicate() as BaseMaterial3D
 					enhanced_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+					enhanced_material.albedo_color = Color(1.18, 1.18, 1.15)
+					enhanced_material.metallic = 0.45
+					enhanced_material.metallic_specular = 0.58
+					enhanced_material.roughness = 0.68
+					enhanced_material.detail_enabled = false
 					if enhanced_material.normal_texture != null:
 						enhanced_material.normal_enabled = true
-						enhanced_material.normal_scale = 1.45
-					enhanced_material.metallic = clampf(maxf(enhanced_material.metallic, 0.78), 0.0, 1.0)
-					enhanced_material.metallic_specular = 0.65
-					enhanced_material.roughness = clampf(minf(enhanced_material.roughness, 0.82), 0.35, 0.88)
-					if worn_texture != null:
-						enhanced_material.detail_enabled = true
-						enhanced_material.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
-						enhanced_material.detail_uv_layer = BaseMaterial3D.DETAIL_UV_1
-						enhanced_material.detail_albedo = worn_texture
-						if normal_texture != null:
-							enhanced_material.detail_normal = normal_texture
-						enhanced_material.albedo_color = Color(1.08, 1.08, 1.06)
+						enhanced_material.normal_scale = 1.55
 					enhanced_material.rim_enabled = true
-					enhanced_material.rim = 0.22
-					enhanced_material.rim_tint = 0.45
+					enhanced_material.rim = 0.32
+					enhanced_material.rim_tint = 0.35
 					mesh_inst.set_surface_override_material(surface_index, enhanced_material)
 				else:
 					mesh_inst.set_surface_override_material(surface_index, fallback_material)
 			else:
 				mesh_inst.set_surface_override_material(surface_index, fallback_material)
-
 
 static func _fit_parent_collision(model_parent: Node3D, bounds: AABB, instance: Node3D) -> void:
 	if bounds.size.length() <= 0.001 or model_parent.get_parent() == null:
