@@ -85,6 +85,9 @@ var lock_box: PanelContainer
 var lock_label: Label
 var heat_bar: ProgressBar
 var _combo_fade_timer: float = 0.0
+var _dual_aa_ads_blend: float = 0.0
+var _dual_aa_crosshair_alpha: float = 1.0
+var _zoomed_state: bool = false
 
 func _ready() -> void:
 	_build_overlays()
@@ -98,6 +101,12 @@ func _ready() -> void:
 	_build_game_over_menu()
 
 func _process(delta: float) -> void:
+	var target_crosshair_alpha := 0.0 if _dual_aa_ads_blend > 0.65 else 1.0
+	_dual_aa_crosshair_alpha = move_toward(_dual_aa_crosshair_alpha, target_crosshair_alpha, delta * 5.2)
+	if is_instance_valid(crosshair_root):
+		var base_alpha := 0.25 if _mortar_mode else 1.0
+		crosshair_root.modulate = Color(1.0, 1.0, 1.0, base_alpha * _dual_aa_crosshair_alpha)
+
 	if _hitmarker_timer > 0.0:
 		_hitmarker_timer -= delta
 		if _hitmarker_timer <= 0.0:
@@ -772,7 +781,7 @@ func update_weapon(w: Dictionary) -> void:
 	if weapon_id != "missile":
 		set_missile_clu_active(false)
 	if is_instance_valid(crosshair_root):
-		crosshair_root.modulate = Color(1.0, 1.0, 1.0, 0.25) if _mortar_mode else Color.WHITE
+		crosshair_root.modulate = Color(1.0, 1.0, 1.0, (0.25 if _mortar_mode else 1.0) * _dual_aa_crosshair_alpha)
 	if is_instance_valid(mortar_range_label):
 		mortar_range_label.visible = _mortar_mode
 	active_weapon_icon.texture = _load_weapon_icon(weapon_id)
@@ -843,12 +852,22 @@ func set_reloading(state: bool) -> void:
 	reload_label.visible = state
 
 func set_zoomed(state: bool) -> void:
+	_zoomed_state = state
 	if not is_instance_valid(zoom_overlay):
 		return
-	if is_instance_valid(missile_clu_overlay) and missile_clu_overlay.visible:
+	if _dual_aa_ads_blend > 0.65 or (is_instance_valid(missile_clu_overlay) and missile_clu_overlay.visible):
 		zoom_overlay.visible = false
 	else:
 		zoom_overlay.visible = state
+
+
+func set_dual_aa_ads_blend(blend: float) -> void:
+	_dual_aa_ads_blend = clampf(blend, 0.0, 1.0)
+	if is_instance_valid(zoom_overlay):
+		if _dual_aa_ads_blend > 0.65:
+			zoom_overlay.visible = false
+		else:
+			set_zoomed(_zoomed_state)
 
 func update_scope_range(distance: float) -> void:
 	if rangefinder_label:
@@ -858,7 +877,8 @@ func update_scope_range(distance: float) -> void:
 
 func update_crosshair(spread: float, zoomed: bool = false) -> void:
 	if is_instance_valid(crosshair_root):
-		crosshair_root.modulate = Color(1.0, 1.0, 1.0, 0.25) if _mortar_mode else Color.WHITE
+		var base_alpha := 0.25 if _mortar_mode else 1.0
+		crosshair_root.modulate = Color(1.0, 1.0, 1.0, base_alpha * _dual_aa_crosshair_alpha)
 	_target_crosshair_gap = 7.0 if zoomed else clampf(10.0 + spread, 10.0, 34.0)
 	_crosshair_gap = lerpf(_crosshair_gap, _target_crosshair_gap, 0.28)
 	if crosshair_parts.size() >= 4:
