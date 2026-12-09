@@ -52,8 +52,7 @@ static func try_add_model(parent: Node3D, category: String, asset_id: String, mo
 		fallback_material.albedo_color = Color(0.28, 0.30, 0.32)
 		fallback_material.metallic = 0.65
 		fallback_material.roughness = 0.42
-		for item in instance.find_children("*", "MeshInstance3D", true, false):
-			var mesh_inst := item as MeshInstance3D
+		for mesh_inst in _get_mesh_instances(instance):
 			mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if mesh_inst.get_active_material(0) == null:
 				mesh_inst.material_override = fallback_material
@@ -117,6 +116,15 @@ static func _resolve_model_path(category: String, asset_id: String) -> String:
 					if file_name.to_lower() == expected:
 						return folder + file_name
 	return ""
+
+
+static func _get_mesh_instances(root: Node) -> Array[MeshInstance3D]:
+	var result: Array[MeshInstance3D] = []
+	if root is MeshInstance3D:
+		result.append(root as MeshInstance3D)
+	for item in root.find_children("*", "MeshInstance3D", true, false):
+		result.append(item as MeshInstance3D)
+	return result
 
 
 static func _fit_parent_collision(model_parent: Node3D, bounds: AABB, instance: Node3D) -> void:
