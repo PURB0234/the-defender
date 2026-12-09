@@ -276,11 +276,15 @@ func _physics_process(delta: float) -> void:
 	# Dual AA memakai ADS pisir 3D; senjata lain mempertahankan zoom optik lama.
 	var current_weapon_id := str(weapons[current_index]["id"]) if not weapons.is_empty() else ""
 	var dual_ads_target := 1.0 if current_weapon_id == "dual_autocannon" and is_zoomed and not is_reloading else 0.0
-	_dual_aa_ads_blend = move_toward(_dual_aa_ads_blend, dual_ads_target, delta * 5.2)
+	_dual_aa_ads_blend = move_toward(_dual_aa_ads_blend, dual_ads_target, delta * 3.1)
 	ads_blend_changed.emit(_dual_aa_ads_blend)
-	var dual_ads_curve := _dual_aa_ads_blend * _dual_aa_ads_blend * (3.0 - 2.0 * _dual_aa_ads_blend)
+	var ads_t := _dual_aa_ads_blend
+	var dual_ads_curve := ads_t * ads_t * ads_t * (ads_t * (ads_t * 6.0 - 15.0) + 10.0)
 	var target_fov := 42.0 if current_weapon_id == "dual_autocannon" and is_zoomed else (32.0 if is_zoomed else 72.0)
-	camera.fov = lerpf(camera.fov, target_fov, delta * 12.0)
+	if current_weapon_id == "dual_autocannon":
+		camera.fov = lerpf(72.0, 42.0, dual_ads_curve)
+	else:
+		camera.fov = lerpf(camera.fov, target_fov, delta * 12.0)
 	_cannon_camera_kick = 0.0 if current_weapon_id == "dual_autocannon" else lerpf(_cannon_camera_kick, 0.0, delta * 11.0)
 	if current_weapon_id == "mortar":
 		var range_t := inverse_lerp(16.0, 108.0, _mortar_range)
@@ -308,7 +312,8 @@ func _physics_process(delta: float) -> void:
 	if current_weapon_id == "dual_autocannon":
 		# Keep the complete AA sight assembly locked; only the two barrel meshes animate.
 		weapon_mount.position.x = _base_mount_pos.x + mount_zoom_offset.x
-		weapon_mount.position.y = _base_mount_pos.y + mount_zoom_offset.y
+		var ads_arc_y := sin(dual_ads_curve * PI) * -0.015
+		weapon_mount.position.y = _base_mount_pos.y + mount_zoom_offset.y + ads_arc_y
 	elif current_weapon_id == "cannon":
 		# Keep the heavy cannon locked to exact screen center on X.
 		weapon_mount.position.x = _base_mount_pos.x
@@ -734,7 +739,7 @@ func _try_fire() -> void:
 			_fire_projectile(w, 1.35, false)
 		WeaponData.FireType.FLAK_AUTOCANNON:
 			var p_flak_radius: float = 5.5
-			_fire_projectile(w, 0.0, false, 0.0, true, p_flak_radius)
+			_fire_projectile(w, 0.015, false, 0.0, true, p_flak_radius)
 		WeaponData.FireType.AIRSTRIKE_PDA:
 			_call_airstrike(w)
 
@@ -842,7 +847,7 @@ func _on_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_p
 		var terrain_node: Node = world_root.find_child("TerrainSystem", true, false)
 		if is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean")):
 			VFX.spawn_water_splash(world_root, Vector3(pos.x, 0.05, pos.z), clampf(radius / 6.0, 0.75, 1.6))
-	apply_splash_damage(pos, radius, damage, armor_pen, airburst, direct_target, proximity_trigger)
+	apply_splash_damage(pos, radius, damage, armor_pen, airburst, direct_target, proximity_trigger, suppress_explosion_shake)
 
 static func resolve_enemy_node(collider: Object) -> Node:
 	var cur := collider as Node
@@ -855,7 +860,36 @@ static func resolve_enemy_node(collider: Object) -> Node:
 	return null
 
 
-func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool = false, direct_target: Node = null, proximity_trigger: bool = false) -> void:
+const DUAL_AA_ARMOR_PEN: float = 1.25
+
+func _compute_dual_aa_target_damage(enemy: Node, base_damage: float, falloff: float, is_primary_hit: bool) -> float:
+	if not is_instance_valid(enemy):
+		return base_damage * falloff
+	var enemy_type_value: Variant = enemy.get("enemy_type")
+	var target_max_hp_value: Variant = enemy.get("max_hp")
+	var target_armor_value: Variant = enemy.get("armor")
+	if target_max_hp_value == null:
+		return base_damage * falloff
+	var target_max_hp: float = maxf(1.0, float(target_max_hp_value))
+	var target_armor: float = maxf(0.0, float(target_armor_value)) if target_armor_value != null else 0.0
+	var effective_damage_factor: float = maxf(1.0 - maxf(0.0, target_armor - DUAL_AA_ARMOR_PEN * 0.65), 0.15)
+	var guaranteed_actual_damage: float = 0.0
+	match int(enemy_type_value):
+		0, 4: # INFANTRY / SCOUT
+			if is_primary_hit or falloff >= 0.35:
+				guaranteed_actual_damage = target_max_hp * 1.15
+		3: # HELICOPTER
+			if is_primary_hit or falloff >= 0.55:
+				guaranteed_actual_damage = target_max_hp * 1.15
+		2, 7: # TANK / LANDING_CRAFT
+			if is_primary_hit or falloff >= 0.65:
+				guaranteed_actual_damage = target_max_hp * 0.57
+	if guaranteed_actual_damage > 0.0:
+		return guaranteed_actual_damage / effective_damage_factor
+	return base_damage * falloff
+
+
+func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool = false, direct_target: Node = null, proximity_trigger: bool = false, is_dual_aa: bool = false) -> void:
 	var any_hit := false
 	var any_kill := false
 	var direct_enemy: Node = direct_target if is_instance_valid(direct_target) and direct_target.has_method("take_damage") else null
@@ -864,7 +898,10 @@ func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: 
 		var direct_multiplier := 0.90 if proximity_trigger else 1.0
 		if airburst and (direct_type == 3 or direct_type == 6):
 			direct_multiplier *= 1.35
-		var direct_killed := bool(direct_enemy.call("take_damage", damage * direct_multiplier, armor_pen))
+		var direct_damage: float = damage * direct_multiplier
+		if is_dual_aa:
+			direct_damage = _compute_dual_aa_target_damage(direct_enemy, damage, 1.0, true)
+		var direct_killed := bool(direct_enemy.call("take_damage", direct_damage, armor_pen))
 		any_hit = true
 		any_kill = any_kill or direct_killed
 
@@ -888,7 +925,12 @@ func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: 
 		if eff_dist <= radius:
 			var falloff := 1.0 - (eff_dist / safe_radius) * 0.55
 			var air_multiplier := 1.35 if airburst and is_air_target else 1.0
-			var killed := bool(enemy_node.call("take_damage", damage * falloff * air_multiplier, armor_pen))
+			var splash_damage: float = damage * falloff * air_multiplier
+			if is_dual_aa:
+				splash_damage = _compute_dual_aa_target_damage(enemy_node, damage, falloff, false)
+				if enemy_type == 6 and airburst:
+					splash_damage *= 1.35
+			var killed := bool(enemy_node.call("take_damage", splash_damage, armor_pen))
 			any_hit = true
 			any_kill = any_kill or killed
 	if any_hit:
