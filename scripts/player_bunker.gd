@@ -864,7 +864,7 @@ func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: 
 		if enemy_node == null:
 			continue
 		var enemy_type: Variant = enemy_node.get("enemy_type")
-		var is_air_target := enemy_type == 3 or enemy_type == 6
+		var is_air_target: bool = enemy_type == 3 or enemy_type == 6
 		var center := enemy_node.global_position if is_air_target else enemy_node.global_position + Vector3(0.0, 1.2, 0.0)
 		var raw_dist := pos.distance_to(center)
 		var body_pad := 0.6
