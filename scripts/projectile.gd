@@ -137,7 +137,7 @@ func _build_visual(color: Color) -> void:
 			streak_mesh.size = Vector2(0.11, 7.5)
 			streak.mesh = streak_mesh
 			streak.position.z = 3.75
-			streak.rotation_degrees = Vector3(90.0, 0.0, 90.0 * float(streak_index))
+			streak.basis = Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN) if streak_index == 0 else Basis(Vector3.UP, Vector3.BACK, Vector3.RIGHT)
 			var streak_mat := StandardMaterial3D.new()
 			streak_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			streak_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
