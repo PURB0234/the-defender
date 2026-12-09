@@ -162,7 +162,8 @@ static func _ensure_weapon_mesh_tangents(root: Node, source_path: String, strip_
 			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 			var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
-			var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+			var color_data: Variant = arrays[Mesh.ARRAY_COLOR]
+			var colors: PackedColorArray = color_data if typeof(color_data) == TYPE_PACKED_COLOR_ARRAY else PackedColorArray()
 			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 			var has_normals := normals.size() == verts.size()
 			var has_uvs := uvs.size() == verts.size()
