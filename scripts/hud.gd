@@ -101,8 +101,9 @@ func _ready() -> void:
 	_build_game_over_menu()
 
 func _process(delta: float) -> void:
-	var target_crosshair_alpha := 0.0 if _dual_aa_ads_blend > 0.65 else 1.0
-	_dual_aa_crosshair_alpha = move_toward(_dual_aa_crosshair_alpha, target_crosshair_alpha, delta * 5.2)
+	var ads_t := _dual_aa_ads_blend
+	var ads_ease := ads_t * ads_t * ads_t * (ads_t * (ads_t * 6.0 - 15.0) + 10.0)
+	_dual_aa_crosshair_alpha = 1.0 - ads_ease
 	if is_instance_valid(crosshair_root):
 		var base_alpha := 0.25 if _mortar_mode else 1.0
 		crosshair_root.modulate = Color(1.0, 1.0, 1.0, base_alpha * _dual_aa_crosshair_alpha)
