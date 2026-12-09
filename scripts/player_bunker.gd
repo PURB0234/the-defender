@@ -300,8 +300,9 @@ func _physics_process(delta: float) -> void:
 
 	# Efek recoil kembali ke posisi normal
 	_recoil_offset = lerpf(_recoil_offset, 0.0, delta * 14.0)
+	_dual_external_recoil = lerpf(_dual_external_recoil, 0.0, delta * 18.0)
 	var generic_recoil_scale := 0.0 if current_weapon_id == "mortar" else (1.25 if current_weapon_id == "minigun" else 2.8)
-	weapon_mount.position.z = _base_mount_pos.z + mount_zoom_offset.z + _recoil_offset * generic_recoil_scale
+	weapon_mount.position.z = _base_mount_pos.z + mount_zoom_offset.z + _recoil_offset * generic_recoil_scale + (_dual_external_recoil if _dual_autocannon_external else 0.0)
 	var generic_tilt_scale := 0.0 if current_weapon_id == "mortar" else (0.22 if current_weapon_id == "minigun" else 1.35)
 	weapon_mount.rotation.x = _recoil_offset * generic_tilt_scale
 
@@ -324,9 +325,6 @@ func _physics_process(delta: float) -> void:
 
 	# Independent alternating recoil on the two autocannon barrels.
 	_dual_barrel_left_recoil = lerpf(_dual_barrel_left_recoil, 0.0, delta * 18.0)
-	_dual_external_recoil = lerpf(_dual_external_recoil, 0.0, delta * 18.0)
-	if _dual_autocannon_external and is_instance_valid(weapon_mount):
-		weapon_mount.position = _base_mount_pos + Vector3(0.0, 0.0, _dual_external_recoil)
 	_dual_barrel_right_recoil = lerpf(_dual_barrel_right_recoil, 0.0, delta * 18.0)
 	if is_instance_valid(_dual_barrel_left):
 		_dual_barrel_left.position.z = _dual_barrel_left_recoil
