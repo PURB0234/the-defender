@@ -901,6 +901,8 @@ func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: 
 		var direct_damage: float = damage * direct_multiplier
 		if is_dual_aa:
 			direct_damage = _compute_dual_aa_target_damage(direct_enemy, damage, 1.0, true)
+			if airburst and direct_type == 6:
+				direct_damage *= 1.35
 		var direct_killed := bool(direct_enemy.call("take_damage", direct_damage, armor_pen))
 		any_hit = true
 		any_kill = any_kill or direct_killed
