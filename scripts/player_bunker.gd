@@ -937,8 +937,6 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	_pda_sweep = null
 	_bolt_carrier = null
 	_ammo_belt = null
-	_dual_barrel_left = null
-	_dual_barrel_right = null
 	_dual_autocannon_external = false
 	_dual_external_recoil = 0.0
 	_dual_aa_sight_point = null
