@@ -73,6 +73,8 @@ static func try_add_model(parent: Node3D, category: String, asset_id: String, mo
 			_enhance_weapon_glb_materials(instance)
 
 	var bounds := Calibration.calibrate_instance(instance, category, asset_id, model_scale)
+	if category == "weapons" and asset_id == "flakvierling_38":
+		_prepare_flakvierling_viewmodel(instance)
 	if category == "weapons" and asset_id == "dual_autocannon":
 		_attach_clean_dual_aa_sights(instance)
 	_fit_parent_collision(parent, bounds, instance)
@@ -147,6 +149,24 @@ static func _get_mesh_instances(root: Node) -> Array[MeshInstance3D]:
 static func _disable_weapon_mesh_shadows(root: Node) -> void:
 	for mesh_inst in _get_mesh_instances(root):
 		mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+static func _prepare_flakvierling_viewmodel(root: Node3D) -> void:
+	var elevation_pivot := root.find_child("Elevation_Pivot", true, false) as Node3D
+	if is_instance_valid(elevation_pivot):
+		elevation_pivot.rotation = Vector3.ZERO
+		elevation_pivot.visible = true
+	else:
+		push_warning("[AssetLoader] Flakvierling38: Elevation_Pivot node not found.")
+
+	for static_group_name in ["Pedestal_Group", "Turret_Deck_Group"]:
+		var static_group := root.find_child(static_group_name, true, false) as Node3D
+		if is_instance_valid(static_group):
+			static_group.visible = false
+		else:
+			push_warning("[AssetLoader] Flakvierling38: %s node not found." % static_group_name)
+
+	_disable_weapon_mesh_shadows(root)
 
 
 static func _ensure_weapon_mesh_tangents(root: Node, source_path: String, strip_dual_sights: bool = false) -> void:
