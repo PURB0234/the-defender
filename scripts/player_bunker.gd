@@ -117,6 +117,18 @@ var _flak_barrels: Array[Node3D] = []
 var _flak_muzzles: Array[Node3D] = []
 var _flak_barrel_base_positions: Array[Vector3] = []
 var _flak_recoil_offsets: Array[float] = []
+var _flak_barrel_velocities: Array[float] = []
+var _flak_vm_root: Node3D = null
+var _flak_vm_base_position: Vector3 = Vector3.ZERO
+var _flak_vm_base_rotation: Vector3 = Vector3.ZERO
+var _flak_kick_z: float = 0.0
+var _flak_kick_z_velocity: float = 0.0
+var _flak_kick_pitch: float = 0.0
+var _flak_kick_pitch_velocity: float = 0.0
+var _flak_kick_roll: float = 0.0
+var _flak_kick_roll_velocity: float = 0.0
+var _flak_sway: Vector3 = Vector3.ZERO
+var _flak_sway_target: Vector3 = Vector3.ZERO
 var _flak_barrel_next_index: int = 0
 var _mortar_targeting: Node3D = null
 var _mortar_pivot: Node3D = null
@@ -235,6 +247,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		var sens: float = mouse_sensitivity * zoom_mult
 		if current_weapon_id == "flakvierling_38":
 			_aim_target_yaw -= event.relative.x * sens
+			_flak_sway_target.y = clampf(-event.relative.x * 0.00095, deg_to_rad(-2.2), deg_to_rad(2.2))
+			_flak_sway_target.x = clampf(event.relative.y * 0.00085, deg_to_rad(-2.2), deg_to_rad(2.2))
+			_flak_sway_target.z = clampf(-event.relative.x * 0.00055, deg_to_rad(-1.5), deg_to_rad(1.5))
 		else:
 			yaw_rad -= event.relative.x * sens
 			_aim_target_yaw = yaw_rad
@@ -297,12 +312,12 @@ func _physics_process(delta: float) -> void:
 	# Dual AA memakai ADS pisir 3D; senjata lain mempertahankan zoom optik lama.
 	var current_weapon_id := str(weapons[current_index]["id"]) if not weapons.is_empty() else ""
 	if current_weapon_id == "flakvierling_38":
-		var traverse_speed := 7.5 if is_zoomed else 9.5
+		var traverse_speed: float = 16.0 if is_zoomed else 20.0
 		var follow := 1.0 - exp(-traverse_speed * delta)
 		var yaw_error := wrapf(_aim_target_yaw - yaw_rad, -PI, PI)
 		var pitch_error := _aim_target_pitch - pitch_rad
-		_aim_yaw_velocity = lerpf(_aim_yaw_velocity, clampf(yaw_error * traverse_speed, -4.2, 4.2), follow)
-		_aim_pitch_velocity = lerpf(_aim_pitch_velocity, clampf(pitch_error * traverse_speed, -3.2, 3.2), follow)
+		_aim_yaw_velocity = lerpf(_aim_yaw_velocity, clampf(yaw_error * traverse_speed, -7.5, 7.5), follow)
+		_aim_pitch_velocity = lerpf(_aim_pitch_velocity, clampf(pitch_error * traverse_speed, -5.5, 5.5), follow)
 		yaw_rad += _aim_yaw_velocity * delta
 		pitch_rad = clampf(pitch_rad + _aim_pitch_velocity * delta, deg_to_rad(-65.0), deg_to_rad(65.0))
 		if absf(yaw_error) < 0.0008 and absf(_aim_yaw_velocity) < 0.004:
@@ -312,10 +327,10 @@ func _physics_process(delta: float) -> void:
 			pitch_rad = _aim_target_pitch
 			_aim_pitch_velocity = 0.0
 		yaw_pivot.rotation.y = yaw_rad
-		var lag_limit := deg_to_rad(0.75 if is_zoomed else 2.0)
-		var desired_lag_yaw := clampf(-_aim_yaw_velocity * 0.014, -lag_limit, lag_limit)
-		var desired_lag_pitch := clampf(_aim_pitch_velocity * 0.014, -lag_limit, lag_limit)
-		var lag_follow := 1.0 - exp(-10.0 * delta)
+		var lag_limit := deg_to_rad(0.35 if is_zoomed else 0.8)
+		var desired_lag_yaw := clampf(-_aim_yaw_velocity * 0.0045, -lag_limit, lag_limit)
+		var desired_lag_pitch := clampf(_aim_pitch_velocity * 0.0045, -lag_limit, lag_limit)
+		var lag_follow := 1.0 - exp(-18.0 * delta)
 		_visual_lag_yaw = lerpf(_visual_lag_yaw, desired_lag_yaw, lag_follow)
 		_visual_lag_pitch = lerpf(_visual_lag_pitch, desired_lag_pitch, lag_follow)
 	else:
@@ -393,10 +408,46 @@ func _physics_process(delta: float) -> void:
 		weapon_mount.position = normal_mount_pos.lerp(desired_sight_mount_pos, dual_ads_curve)
 
 	if current_weapon_id == "flakvierling_38":
+		var ads_damping: float = lerpf(1.0, 0.2, dual_ads_curve)
+		_flak_sway = _flak_sway.lerp(_flak_sway_target, 1.0 - exp(-17.0 * delta))
+		_flak_sway_target = _flak_sway_target.lerp(Vector3.ZERO, 1.0 - exp(-8.0 * delta))
+		_flak_sway.x = clampf(_flak_sway.x, deg_to_rad(-2.2), deg_to_rad(2.2))
+		_flak_sway.y = clampf(_flak_sway.y, deg_to_rad(-2.2), deg_to_rad(2.2))
+		_flak_sway.z = clampf(_flak_sway.z, deg_to_rad(-1.5), deg_to_rad(1.5))
 		for i in range(_flak_barrels.size()):
-			_flak_recoil_offsets[i] = lerpf(_flak_recoil_offsets[i], 0.0, clampf(delta * 15.0, 0.0, 1.0))
+			var barrel_accel: float = -260.0 * _flak_recoil_offsets[i] - 22.0 * _flak_barrel_velocities[i]
+			_flak_barrel_velocities[i] += barrel_accel * delta
+			_flak_recoil_offsets[i] += _flak_barrel_velocities[i] * delta
+			if absf(_flak_recoil_offsets[i]) < 0.0005 and absf(_flak_barrel_velocities[i]) < 0.005:
+				_flak_recoil_offsets[i] = 0.0
+				_flak_barrel_velocities[i] = 0.0
 			if is_instance_valid(_flak_barrels[i]):
 				_flak_barrels[i].position = _flak_barrel_base_positions[i] + Vector3(0.0, 0.0, _flak_recoil_offsets[i])
+		var body_accel_z: float = -190.0 * _flak_kick_z - 18.0 * _flak_kick_z_velocity
+		var body_accel_pitch: float = -190.0 * _flak_kick_pitch - 18.0 * _flak_kick_pitch_velocity
+		var body_accel_roll: float = -190.0 * _flak_kick_roll - 18.0 * _flak_kick_roll_velocity
+		_flak_kick_z_velocity += body_accel_z * delta
+		_flak_kick_pitch_velocity += body_accel_pitch * delta
+		_flak_kick_roll_velocity += body_accel_roll * delta
+		_flak_kick_z += _flak_kick_z_velocity * delta
+		_flak_kick_pitch += _flak_kick_pitch_velocity * delta
+		_flak_kick_roll += _flak_kick_roll_velocity * delta
+		if is_instance_valid(_flak_vm_root):
+			var recoil_scale: float = lerpf(1.0, 0.36, dual_ads_curve)
+			_flak_vm_root.position = _flak_vm_base_position + Vector3(0.0, 0.0, _flak_kick_z * recoil_scale)
+			_flak_vm_root.rotation = _flak_vm_base_rotation + Vector3(_visual_lag_pitch + _flak_sway.x * ads_damping + _flak_kick_pitch * recoil_scale, _visual_lag_yaw + _flak_sway.y * ads_damping, _flak_sway.z * ads_damping + _flak_kick_roll * recoil_scale)
+	else:
+		_flak_kick_z = move_toward(_flak_kick_z, 0.0, delta * 0.8)
+		_flak_kick_pitch = move_toward(_flak_kick_pitch, 0.0, delta * 1.5)
+		_flak_kick_roll = move_toward(_flak_kick_roll, 0.0, delta * 1.5)
+		_flak_kick_z_velocity = 0.0
+		_flak_kick_pitch_velocity = 0.0
+		_flak_kick_roll_velocity = 0.0
+		_flak_sway = _flak_sway.lerp(Vector3.ZERO, 1.0 - exp(-16.0 * delta))
+		_flak_sway_target = Vector3.ZERO
+		if is_instance_valid(_flak_vm_root):
+			_flak_vm_root.position = _flak_vm_base_position
+			_flak_vm_root.rotation = _flak_vm_base_rotation
 
 	# Bolt carrier dan sabuk peluru bergerak ringan saat firing.
 	if is_instance_valid(_bolt_carrier):
@@ -595,6 +646,15 @@ func select_weapon(index: int) -> void:
 		_mortar_camera_pitch = pitch_rad
 	_aim_target_yaw = yaw_rad
 	_aim_target_pitch = pitch_rad
+	_flak_kick_z = 0.0
+	_flak_kick_z_velocity = 0.0
+	_flak_kick_pitch = 0.0
+	_flak_kick_pitch_velocity = 0.0
+	_flak_kick_roll = 0.0
+	_flak_kick_roll_velocity = 0.0
+	_flak_sway = Vector3.ZERO
+	_flak_sway_target = Vector3.ZERO
+	_flak_barrel_velocities.fill(0.0)
 	if is_instance_valid(_mortar_targeting):
 		_mortar_targeting.call("set_targeting_enabled", is_mortar_active() and controls_enabled)
 	_lock_target = null
@@ -635,21 +695,19 @@ func load_ammo_save_data(ammo_data: Dictionary) -> void:
 			var legacy_reserve := int(saved_weapon.get("reserve_ammo", 0))
 			if legacy_reserve >= 0:
 				saved_ammo += legacy_reserve
-		if int(weapon["max_ammo"]) < 0:
+		if int(weapon["ammo"]) < 0:
 			weapon["ammo"] = -1
 		else:
-			# Save lama mungkin menyimpan reserve tambahan di atas kapasitas awal.
-			weapon["max_ammo"] = maxi(int(weapon["max_ammo"]), saved_ammo)
-			weapon["ammo"] = clampi(saved_ammo, 0, int(weapon["max_ammo"]))
+			# Simpan total peluru tanpa batas kapasitas; kompatibel dengan save lama.
+			weapon["ammo"] = maxi(0, saved_ammo)
 	ammo_changed.emit(weapons[current_index])
 
 func add_ammo(index: int, amount: int) -> void:
 	if index < 0 or index >= weapons.size() or amount <= 0:
 		return
 	var weapon: Dictionary = weapons[index]
-	var max_ammo := int(weapon["max_ammo"])
-	if max_ammo >= 0:
-		weapon["ammo"] = mini(max_ammo, int(weapon["ammo"]) + amount)
+	if int(weapon["ammo"]) >= 0:
+		weapon["ammo"] = int(weapon["ammo"]) + amount
 	if index == current_index:
 		ammo_changed.emit(weapon)
 
@@ -674,8 +732,17 @@ func _try_fire() -> void:
 		_dual_barrel_next_left = not _dual_barrel_next_left
 	elif str(w["id"]) == "flakvierling_38" and not _flak_barrels.is_empty() and _flak_muzzles.size() == _flak_barrels.size():
 		var flak_index := _flak_barrel_next_index % _flak_barrels.size()
-		_flak_recoil_offsets[flak_index] = 0.13
-		_flak_barrels[flak_index].position = _flak_barrel_base_positions[flak_index] + Vector3(0.0, 0.0, 0.13)
+		_flak_recoil_offsets[flak_index] = 0.17
+		_flak_barrel_velocities[flak_index] = 0.0
+		_flak_barrels[flak_index].position = _flak_barrel_base_positions[flak_index] + Vector3(0.0, 0.0, 0.17)
+		var ads_kick_scale: float = 0.36 if is_zoomed else 1.0
+		_flak_kick_z = 0.014 * ads_kick_scale
+		_flak_kick_z_velocity = 0.0
+		_flak_kick_pitch = deg_to_rad(0.45 if not is_zoomed else 0.18)
+		_flak_kick_pitch_velocity = 0.0
+		var is_left_barrel: bool = flak_index == 0 or flak_index == 3
+		_flak_kick_roll = deg_to_rad(0.55 * (1.0 if is_left_barrel else -1.0) * ads_kick_scale)
+		_flak_kick_roll_velocity = 0.0
 		# Read the live muzzle marker after recoil so flash/tracer/projectile origin follows the barrel.
 		var active_muzzle: Node3D = _flak_muzzles[flak_index]
 		muzzle_point.global_position = active_muzzle.global_position
@@ -1114,6 +1181,7 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 	var flak_muzzles: Array[Node3D] = []
 	var flak_barrel_base_positions: Array[Vector3] = []
 	var flak_recoil_offsets: Array[float] = []
+	var flak_barrel_velocities: Array[float] = []
 	if wid == "flakvierling_38":
 		var flak_suffixes: Array[String] = ["TL", "BR", "TR", "BL"]
 		for suffix in flak_suffixes:
@@ -1124,6 +1192,7 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 				flak_muzzles.append(muzzle_node)
 				flak_barrel_base_positions.append(barrel_node.position)
 				flak_recoil_offsets.append(0.0)
+				flak_barrel_velocities.append(0.0)
 		if is_instance_valid(dual_aa_sight_marker):
 			var sight_local: Vector3 = _get_node_local_pos_in_root(dual_aa_sight_marker, vm_root)
 			base_mount_pos = FLAK38_HIP_SIGHT_TARGET - sight_local
@@ -1180,7 +1249,8 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 		"flak_barrels": flak_barrels,
 		"flak_muzzles": flak_muzzles,
 		"flak_barrel_base_positions": flak_barrel_base_positions,
-		"flak_recoil_offsets": flak_recoil_offsets
+		"flak_recoil_offsets": flak_recoil_offsets,
+		"flak_barrel_velocities": flak_barrel_velocities
 	}
 	vm_root.visible = false
 	_viewmodel_cache[wid] = entry
@@ -1266,6 +1336,10 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	_flak_muzzles = entry.get("flak_muzzles", [])
 	_flak_barrel_base_positions = entry.get("flak_barrel_base_positions", [])
 	_flak_recoil_offsets = entry.get("flak_recoil_offsets", [])
+	_flak_barrel_velocities = entry.get("flak_barrel_velocities", [])
+	_flak_vm_root = vm_root if wid == "flakvierling_38" else null
+	_flak_vm_base_position = vm_root.position
+	_flak_vm_base_rotation = vm_root.rotation
 	_flak_barrel_next_index = 0
 	if wid == "flakvierling_38" and not _flak_muzzles.is_empty():
 		muzzle_point.global_position = _flak_muzzles[0].global_position
