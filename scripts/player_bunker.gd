@@ -317,7 +317,7 @@ func _physics_process(delta: float) -> void:
 	_sway_target = _sway_target.lerp(Vector2.ZERO, delta * 3.5)
 	_dynamic_spread = lerpf(_dynamic_spread, 0.0, delta * 3.8)
 	var mount_zoom_offset := Vector3.ZERO
-	if is_zoomed and absf(_base_mount_pos.x) < 0.05:
+	if is_zoomed and absf(_base_mount_pos.x) < 0.05 and current_weapon_id != "flakvierling_38":
 		mount_zoom_offset = Vector3(0.0, -0.03 if current_weapon_id == "cannon" else -0.02, -0.06)
 	_minigun_vibration = lerpf(_minigun_vibration, 0.0, delta * 9.0)
 	_minigun_vibration_time += delta * 52.0
@@ -666,9 +666,11 @@ func _try_fire() -> void:
 		_dual_barrel_next_left = not _dual_barrel_next_left
 	elif str(w["id"]) == "flakvierling_38" and not _flak_barrels.is_empty() and _flak_muzzles.size() == _flak_barrels.size():
 		var flak_index := _flak_barrel_next_index % _flak_barrels.size()
-		muzzle_point.global_position = _flak_muzzles[flak_index].global_position
 		_flak_recoil_offsets[flak_index] = 0.13
 		_flak_barrels[flak_index].position = _flak_barrel_base_positions[flak_index] + Vector3(0.0, 0.0, 0.13)
+		# Read the live muzzle marker after recoil so flash/tracer/projectile origin follows the barrel.
+		var active_muzzle: Node3D = _flak_muzzles[flak_index]
+		muzzle_point.global_position = active_muzzle.global_position
 		_flak_barrel_next_index = (_flak_barrel_next_index + 1) % _flak_barrels.size()
 	_fire_cooldown = w["fire_rate"]
 	if str(w["id"]) not in ["dual_autocannon", "flakvierling_38"]:
