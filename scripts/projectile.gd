@@ -50,6 +50,7 @@ func setup(
 	p_airburst_radius: float = 4.5,
 	p_heavy_aa_kinetic: bool = false
 ) -> void:
+	add_to_group("projectiles")
 	global_position = start_pos
 	speed = p_speed
 	velocity = dir.normalized() * speed
