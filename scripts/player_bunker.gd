@@ -283,7 +283,7 @@ func _physics_process(delta: float) -> void:
 	# Dual AA memakai ADS pisir 3D; senjata lain mempertahankan zoom optik lama.
 	var current_weapon_id := str(weapons[current_index]["id"]) if not weapons.is_empty() else ""
 	var is_aa_sight_weapon := current_weapon_id in ["dual_autocannon", "flakvierling_38"]
-	var dual_ads_target := 1.0 if is_aa_sight_weapon and is_zoomed and true else 0.0
+	var dual_ads_target := 1.0 if is_aa_sight_weapon and is_zoomed  else 0.0
 	_dual_aa_ads_blend = move_toward(_dual_aa_ads_blend, dual_ads_target, delta * 3.1)
 	ads_blend_changed.emit(_dual_aa_ads_blend)
 	var ads_t := _dual_aa_ads_blend
@@ -443,13 +443,13 @@ func _physics_process(delta: float) -> void:
 		firing
 		and cur_id in ["lmg", "minigun"]
 		and int(weapons[current_index]["ammo"]) > 0
-		and true
+		
 	)
 	if is_instance_valid(sfx) and sfx.has_method("set_weapon_fire_loop"):
 		sfx.call("set_weapon_fire_loop", cur_id, automatic_audio_active)
 
 	if is_instance_valid(_minigun_barrel) and cur_id == "minigun":
-		var target_spin := 34.0 if (firing and weapons[current_index]["ammo"] > 0 and true) else 0.0
+		var target_spin := 34.0 if (firing and weapons[current_index]["ammo"] > 0 ) else 0.0
 		_minigun_spin_speed = lerpf(_minigun_spin_speed, target_spin, delta * 6.5)
 		_minigun_barrel.rotation.z += _minigun_spin_speed * delta
 		if is_instance_valid(sfx) and sfx.has_method("update_minigun_motor"):
@@ -464,7 +464,7 @@ func _physics_process(delta: float) -> void:
 			sfx.call("update_minigun_motor", 0.0)
 		_minigun_heat = maxf(0.0, _minigun_heat - delta * 0.35)
 
-	if firing and _fire_cooldown <= 0.0 and true:
+	if firing and _fire_cooldown <= 0.0 :
 		_try_fire()
 
 func _stop_automatic_fire_audio(immediate: bool = false) -> void:
@@ -719,7 +719,7 @@ func _try_fire() -> void:
 		WeaponData.FireType.AIRSTRIKE_PDA:
 			_call_airstrike(w)
 
-	func _fire_hitscan(w: Dictionary) -> void:
+func _fire_hitscan(w: Dictionary) -> void:
 	var cam_origin := camera.global_position
 	var forward := -camera.global_transform.basis.z
 	var spread: float = w["spread"] * (0.45 if is_zoomed else 1.0)
