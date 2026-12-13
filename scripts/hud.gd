@@ -18,7 +18,8 @@ const WEAPON_ICON_FILES := {
 	"mortar": "icon_mortar.png",
 	"pda": "icon_pda.png",
 	"shotgun": "icon_shotgun.png",
-	"dual_autocannon": "icon_dual_autocannon.png"
+	"dual_autocannon": "icon_dual_autocannon.png",
+	"flakvierling_38": "icon_dual_autocannon.png"
 }
 
 signal weapon_button_selected(index: int)
@@ -470,7 +471,7 @@ func _build_controls_hint() -> void:
 	hint.offset_top = -24
 	hint.offset_right = 880
 	hint.offset_bottom = -4
-	hint.text = "[Mouse] Bidik 360°  |  [Klik Kiri] Tembak  |  [Klik Kanan] Zoom  |  [1-8 / Scroll] Senjata  |  [R] Reload  |  [TAB] Menu Senjata & Toko  |  [ESC] Pause"
+	hint.text = "[Mouse] Bidik 360°  |  [Klik Kiri] Tembak  |  [Klik Kanan] Zoom  |  [1-9 / Scroll] Senjata  |  [R] Reload  |  [TAB] Menu Senjata & Toko  |  [ESC] Pause"
 	hint.add_theme_font_size_override("font_size", 13)
 	hint.add_theme_color_override("font_color", Color(0.86, 0.94, 0.86, 0.85))
 	hint.add_theme_constant_override("outline_size", 2)
@@ -496,7 +497,7 @@ func _build_controls_hint() -> void:
 	strip.add_theme_constant_override("separation", 6)
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(strip)
-	var strip_ids := ["lmg", "minigun", "cannon", "missile", "mortar", "pda", "shotgun", "dual_autocannon"]
+	var strip_ids := ["lmg", "minigun", "cannon", "missile", "mortar", "pda", "shotgun", "dual_autocannon", "flakvierling_38"]
 	for i in range(strip_ids.size()):
 		var cell := VBoxContainer.new()
 		cell.add_theme_constant_override("separation", 1)
@@ -556,7 +557,7 @@ func _build_weapon_grid_menu() -> void:
 	vbox.add_child(grid)
 
 	# 8 Slot Senjata
-	for i in range(8):
+	for i in range(9):
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(148, 96)
 		btn.text = ""
@@ -586,7 +587,7 @@ func _build_weapon_grid_menu() -> void:
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		icon.texture = _load_weapon_icon(str(["lmg", "minigun", "cannon", "missile", "mortar", "pda", "shotgun", "dual_autocannon"][idx]))
+		icon.texture = _load_weapon_icon(str(["lmg", "minigun", "cannon", "missile", "mortar", "pda", "shotgun", "dual_autocannon", "flakvierling_38"][idx]))
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(icon)
 		var weapon_title := Label.new()
