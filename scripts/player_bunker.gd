@@ -97,7 +97,7 @@ var _dual_barrel_next_left: bool = true
 var _dual_autocannon_external: bool = false
 var _dual_external_recoil: float = 0.0
 var _dual_aa_ads_blend: float = 0.0
-var _dual_aa_sight_point: Marker3D = null
+var _dual_aa_sight_point: Node3D = null
 var _dual_aa_sight_local_pos: Vector3 = Vector3.ZERO
 var _muzzle_left_pos: Vector3 = Vector3(-0.145, 0.03, -1.60)
 var _muzzle_right_pos: Vector3 = Vector3(0.145, 0.03, -1.60)
@@ -110,7 +110,7 @@ var _dual_barrel_kick_amount: float = 0.22
 var _dual_left_recoil: float = 0.0
 var _dual_right_recoil: float = 0.0
 var _flak_barrels: Array[Node3D] = []
-var _flak_muzzles: Array[Marker3D] = []
+var _flak_muzzles: Array[Node3D] = []
 var _flak_barrel_base_positions: Array[Vector3] = []
 var _flak_recoil_offsets: Array[float] = []
 var _flak_barrel_next_index: int = 0
@@ -1048,7 +1048,7 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 	var ammo_belt: Node3D = parts.get("ammo_belt") as Node3D
 	var dual_barrel_left: Node3D = parts.get("dual_barrel_left") as Node3D
 	var dual_barrel_right: Node3D = parts.get("dual_barrel_right") as Node3D
-	var dual_aa_sight_marker: Marker3D = parts.get("aa_sight_point") as Marker3D
+	var dual_aa_sight_marker: Node3D = parts.get("aa_sight_point") as Node3D
 
 	if external_model:
 		mortar_pivot = vm_root.find_child("MortarPivot", true, false) as Node3D
@@ -1062,17 +1062,21 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 		ammo_belt = vm_root.find_child("AmmoBelt", true, false) as Node3D
 		dual_barrel_left = vm_root.find_child("DualBarrelLeft", true, false) as Node3D
 		dual_barrel_right = vm_root.find_child("DualBarrelRight", true, false) as Node3D
-		dual_aa_sight_marker = AssetLoader.find_named_marker(vm_root, "AASightPoint")
+		if wid == "flakvierling_38":
+			# Blender empty nodes import as Node3D, not necessarily Marker3D.
+			dual_aa_sight_marker = vm_root.find_child("AASightPoint", true, false) as Node3D
+		else:
+			dual_aa_sight_marker = AssetLoader.find_named_marker(vm_root, "AASightPoint")
 
 	var flak_barrels: Array[Node3D] = []
-	var flak_muzzles: Array[Marker3D] = []
+	var flak_muzzles: Array[Node3D] = []
 	var flak_barrel_base_positions: Array[Vector3] = []
 	var flak_recoil_offsets: Array[float] = []
 	if wid == "flakvierling_38":
 		var flak_suffixes: Array[String] = ["TL", "BR", "TR", "BL"]
 		for suffix in flak_suffixes:
 			var barrel_node := vm_root.find_child("Barrel_" + suffix, true, false) as Node3D
-			var muzzle_node := vm_root.find_child("Muzzle_" + suffix, true, false) as Marker3D
+			var muzzle_node := vm_root.find_child("Muzzle_" + suffix, true, false) as Node3D
 			if is_instance_valid(barrel_node) and is_instance_valid(muzzle_node):
 				flak_barrels.append(barrel_node)
 				flak_muzzles.append(muzzle_node)
