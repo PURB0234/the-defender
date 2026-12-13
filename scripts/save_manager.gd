@@ -14,7 +14,6 @@ const DEFAULT_DATA := {
 	"upgrades": {
 		"bunker_armor": 0,
 		"weapon_damage": 0,
-		"reload_speed": 0
 	}
 }
 
