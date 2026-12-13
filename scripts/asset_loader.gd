@@ -288,15 +288,12 @@ static func _split_dual_autocannon_mesh(mesh_inst: MeshInstance3D, source_mesh: 
 
 				var tri_center: Vector3 = (v0 + v1 + v2) / 3.0
 				var target_data: Dictionary = body_data
-				var target_remap: PackedInt32Array = body_remap
 				var stretch_body := true
 				if tri_center.x < -0.145 and tri_center.y > 0.245 and tri_center.z > 0.03:
 					target_data = left_data
-					target_remap = left_remap
 					stretch_body = false
 				elif tri_center.x < -0.145 and tri_center.y > 0.245 and tri_center.z <= 0.03:
 					target_data = right_data
-					target_remap = right_remap
 					stretch_body = false
 
 				_append_dual_vertex(target_data, verts, normals, uvs, tangents, colors, i0, stretch_body, has_normals, has_uvs, has_tangents, has_colors)
