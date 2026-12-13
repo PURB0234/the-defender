@@ -779,10 +779,10 @@ func _try_fire() -> void:
 			_fire_projectile(w, 1.35, false)
 		WeaponData.FireType.FLAK_AUTOCANNON:
 			if str(w.get("projectile_type", "")) == "heavy_aa_kinetic":
-			_fire_projectile(w, 0.0, false, 0.0, false, 0.0, true)
-		else:
-			var p_flak_radius: float = 5.5
-			_fire_projectile(w, 0.015, false, 0.0, true, p_flak_radius)
+				_fire_projectile(w, 0.0, false, 0.0, false, 0.0, true)
+			else:
+				var p_flak_radius: float = 5.5
+				_fire_projectile(w, 0.015, false, 0.0, true, p_flak_radius)
 		WeaponData.FireType.AIRSTRIKE_PDA:
 			_call_airstrike(w)
 
