@@ -28,6 +28,7 @@ var weapon_mount: Node3D
 var muzzle_point: Marker3D
 var muzzle_light: OmniLight3D
 var muzzle_flash: Node3D
+var _heavy_aa_muzzle_flash: Node3D = null
 
 var weapons: Array[Dictionary] = []
 var current_index: int = 0
@@ -178,6 +179,7 @@ func _ready() -> void:
 	muzzle_point.add_child(muzzle_light)
 
 	muzzle_flash = VFX.build_player_muzzle_flash(muzzle_point)
+	_heavy_aa_muzzle_flash = VFX.build_heavy_aa_muzzle_flash(muzzle_point)
 
 	if is_instance_valid(world_root):
 		_mortar_targeting = MortarTargetingScript.new() as Node3D
@@ -406,9 +408,14 @@ func _physics_process(delta: float) -> void:
 		var flash_ratio := clampf(_muzzle_flash_timer / maxf(_muzzle_flash_max_time, 0.001), 0.0, 1.0)
 		muzzle_light.light_energy = 4.5 * flash_ratio
 		var flash_scale := lerpf(0.65, 1.0, flash_ratio)
-		muzzle_flash.scale = _muzzle_flash_base_scale * flash_scale
+		if is_instance_valid(_heavy_aa_muzzle_flash) and current_weapon_id == "flakvierling_38":
+			_heavy_aa_muzzle_flash.scale = Vector3.ONE * lerpf(0.78, 1.0, flash_ratio)
+		else:
+			muzzle_flash.scale = _muzzle_flash_base_scale * flash_scale
 		if _muzzle_flash_timer <= 0.0:
 			muzzle_flash.visible = false
+			if is_instance_valid(_heavy_aa_muzzle_flash):
+				_heavy_aa_muzzle_flash.visible = false
 			muzzle_light.light_energy = 0.0
 
 	if _fire_cooldown > 0.0:
@@ -731,13 +738,20 @@ func _try_fire() -> void:
 			"flakvierling_38": fscale = randf_range(1.35, 1.60)
 			"mortar": fscale = randf_range(1.55, 1.85)
 			"missile": fscale = randf_range(1.30, 1.60)
-		muzzle_flash.visible = true
-		_muzzle_flash_base_scale = Vector3.ONE * fscale
-		muzzle_flash.scale = _muzzle_flash_base_scale
-		muzzle_flash.rotation.z = randf_range(0.0, TAU)
-		muzzle_light.light_energy = 4.5
+		var flash_roll := randf_range(0.0, TAU)
+		if wid == "flakvierling_38" and is_instance_valid(_heavy_aa_muzzle_flash):
+			muzzle_flash.visible = false
+			_heavy_aa_muzzle_flash.visible = true
+			_heavy_aa_muzzle_flash.scale = Vector3.ONE * randf_range(0.85, 1.25)
+			_heavy_aa_muzzle_flash.rotation.z = flash_roll
+		else:
+			muzzle_flash.visible = true
+			_muzzle_flash_base_scale = Vector3.ONE * fscale
+			muzzle_flash.scale = _muzzle_flash_base_scale
+			muzzle_flash.rotation.z = flash_roll
+		muzzle_light.light_energy = 5.2 if wid == "flakvierling_38" else 4.5
 		_muzzle_flash_max_time = 0.055 if wid in ["cannon", "mortar", "shotgun", "dual_autocannon", "flakvierling_38"] else 0.042
-		_muzzle_flash_timer = _muzzle_flash_max_time
+		_muzzle_flash_timer = 0.052 if wid == "flakvierling_38" else _muzzle_flash_max_time
 		var flash_fwd := -camera.global_transform.basis.z
 		if wid == "mortar" and is_instance_valid(_mortar_pivot):
 			flash_fwd = _mortar_pivot.global_transform.basis.y.normalized()
@@ -764,7 +778,10 @@ func _try_fire() -> void:
 		WeaponData.FireType.MORTAR_ARC:
 			_fire_projectile(w, 1.35, false)
 		WeaponData.FireType.FLAK_AUTOCANNON:
-			var p_flak_radius: float = 6.2 if str(w["id"]) == "flakvierling_38" else 5.5
+			if str(w.get("projectile_type", "")) == "heavy_aa_kinetic":
+			_fire_projectile(w, 0.0, false, 0.0, false, 0.0, true)
+		else:
+			var p_flak_radius: float = 5.5
 			_fire_projectile(w, 0.015, false, 0.0, true, p_flak_radius)
 		WeaponData.FireType.AIRSTRIKE_PDA:
 			_call_airstrike(w)
@@ -807,12 +824,27 @@ func _fire_hitscan(w: Dictionary) -> void:
 		if sfx:
 			sfx.play("kill" if any_kill else "hit", -7.0, 0.06)
 
-func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_up: float = 0.0, is_flak: bool = false, p_flak_radius: float = 5.5) -> void:
+func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_up: float = 0.0, is_flak: bool = false, p_flak_radius: float = 5.5, is_heavy_kinetic: bool = false) -> void:
 	if world_root == null:
 		return
 	var launch_pos := muzzle_point.global_position
 	var forward := -camera.global_transform.basis.z
 	var launch_speed := float(w["projectile_speed"])
+	if is_heavy_kinetic:
+		# Converge each offset muzzle onto the camera's actual crosshair ray before dispersion.
+		var aim_origin := camera.global_position
+		var aim_forward := -camera.global_transform.basis.z
+		var aim_query := PhysicsRayQueryParameters3D.create(aim_origin, aim_origin + aim_forward * 900.0, 3)
+		var aim_hit := get_world_3d().direct_space_state.intersect_ray(aim_query)
+		var aim_point: Vector3 = aim_hit.position if not aim_hit.is_empty() else aim_origin + aim_forward * 900.0
+		var converged_dir := (aim_point - launch_pos).normalized()
+		var right_axis := camera.global_transform.basis.x.normalized()
+		var up_axis := camera.global_transform.basis.y.normalized()
+		var dispersion_deg := randf_range(0.25, 0.45) if is_zoomed else randf_range(0.75, 1.15)
+		var dispersion := tan(deg_to_rad(dispersion_deg)) * sqrt(randf())
+		var dispersion_angle := randf_range(0.0, TAU)
+		forward = (converged_dir + right_axis * cos(dispersion_angle) * dispersion + up_axis * sin(dispersion_angle) * dispersion).normalized()
+		launch_speed *= randf_range(0.96, 1.04)
 	if str(w["id"]) == "mortar" or w["fire_type"] == WeaponData.FireType.MORTAR_ARC:
 		var solution: Dictionary = MortarTargetingScript.solve_ballistic(launch_pos, _mortar_target_pos, 26.0 * grav)
 		var ballistic_velocity: Vector3 = solution["velocity"]
@@ -849,7 +881,8 @@ func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_u
 		homing_target,
 		w.get("color", Color(1.0, 0.65, 0.15)),
 		is_flak,
-		p_flak_radius if is_flak else 0.0
+		p_flak_radius if is_flak else 0.0,
+		is_heavy_kinetic
 	)
 	proj.exploded.connect(_on_projectile_exploded.bind(proj.suppress_explosion_shake))
 
@@ -868,9 +901,9 @@ func _on_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_p
 	var active_weapon_id := str(weapons[current_index].get("id", "")) if not weapons.is_empty() else ""
 	if not suppress_explosion_shake and active_weapon_id != "flakvierling_38":
 		_shake_strength = maxf(_shake_strength, 0.09)
-	if sfx:
+	if sfx and radius > 0.001:
 		sfx.play("explosion", -3.0, 0.12)
-	if world_root != null and pos.y <= 1.2 and pos.z > 44.0:
+	if world_root != null and radius > 0.001 and pos.y <= 1.2 and pos.z > 44.0:
 		var terrain_node: Node = world_root.find_child("TerrainSystem", true, false)
 		if is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean")):
 			VFX.spawn_water_splash(world_root, Vector3(pos.x, 0.05, pos.z), clampf(radius / 6.0, 0.75, 1.6))
@@ -932,6 +965,12 @@ func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: 
 		any_hit = true
 		any_kill = any_kill or direct_killed
 
+	if radius <= 0.001:
+		if any_hit:
+			hit_confirmed.emit(any_kill)
+			if sfx:
+				sfx.play("kill" if any_kill else "hit", -6.0, 0.06)
+		return
 	var safe_radius := maxf(radius, 0.001)
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		if not is_instance_valid(enemy) or enemy == direct_enemy or not enemy.has_method("take_damage"):
