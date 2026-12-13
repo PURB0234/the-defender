@@ -232,7 +232,6 @@ static func _split_dual_autocannon_mesh(mesh_inst: MeshInstance3D, source_mesh: 
 		is_instance_valid(body_mesh)
 		and is_instance_valid(left_mesh)
 		and is_instance_valid(right_mesh)
-		and body_mesh.get_surface_count() > 0
 	)
 	if not cache_valid:
 		body_mesh = ArrayMesh.new()

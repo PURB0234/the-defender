@@ -636,13 +636,6 @@ func _try_fire() -> void:
 
 	w["ammo_in_mag"] -= 1
 	if str(w["id"]) == "dual_autocannon":
-		# External GLB muzzle points use the calibrated marker height/depth; fallback uses its own barrel coordinates.
-		if _dual_autocannon_external:
-			_muzzle_left_pos = Vector3(-0.132, muzzle_point.position.y, muzzle_point.position.z)
-			_muzzle_right_pos = Vector3(0.132, muzzle_point.position.y, muzzle_point.position.z)
-		else:
-			_muzzle_left_pos = Vector3(-0.145, 0.03, -1.60)
-			_muzzle_right_pos = Vector3(0.145, 0.03, -1.60)
 		var fired_left: bool = _dual_barrel_next_left
 		var selected_muzzle_pos: Vector3 = _muzzle_left_pos if fired_left else _muzzle_right_pos
 		muzzle_point.global_position = weapon_mount.to_global(selected_muzzle_pos)
@@ -1098,22 +1091,28 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 func _reset_viewmodel_recoil(entry: Dictionary) -> void:
 	var left_barrel := entry.get("dual_barrel_left") as Node3D
 	var right_barrel := entry.get("dual_barrel_right") as Node3D
+	var left_base_pos: Vector3 = entry.get("dual_barrel_left_base_pos", Vector3.ZERO)
+	var right_base_pos: Vector3 = entry.get("dual_barrel_right_base_pos", Vector3.ZERO)
 	if is_instance_valid(left_barrel):
-		left_barrel.position = entry.get("dual_barrel_left_base_pos", Vector3.ZERO)
+		left_barrel.position = left_base_pos
 	if is_instance_valid(right_barrel):
-		right_barrel.position = entry.get("dual_barrel_right_base_pos", Vector3.ZERO)
+		right_barrel.position = right_base_pos
 	var recoil_slide := entry.get("recoil_slide") as Node3D
+	var recoil_base_pos: Vector3 = entry.get("recoil_slide_base_pos", Vector3.ZERO)
 	if is_instance_valid(recoil_slide):
-		recoil_slide.position = entry.get("recoil_slide_base_pos", Vector3.ZERO)
+		recoil_slide.position = recoil_base_pos
 	var pump_slide := entry.get("pump_slide") as Node3D
+	var pump_base_pos: Vector3 = entry.get("pump_slide_base_pos", Vector3.ZERO)
 	if is_instance_valid(pump_slide):
-		pump_slide.position = entry.get("pump_slide_base_pos", Vector3.ZERO)
+		pump_slide.position = pump_base_pos
 	var bolt_carrier := entry.get("bolt_carrier") as Node3D
+	var bolt_base_pos: Vector3 = entry.get("bolt_carrier_base_pos", Vector3.ZERO)
 	if is_instance_valid(bolt_carrier):
-		bolt_carrier.position = entry.get("bolt_carrier_base_pos", Vector3.ZERO)
+		bolt_carrier.position = bolt_base_pos
 	var mortar_slide := entry.get("mortar_slide") as Node3D
+	var mortar_base_pos: Vector3 = entry.get("mortar_slide_base_pos", Vector3.ZERO)
 	if is_instance_valid(mortar_slide):
-		mortar_slide.position = entry.get("mortar_slide_base_pos", Vector3.ZERO)
+		mortar_slide.position = mortar_base_pos
 
 
 func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
@@ -1132,9 +1131,11 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	vm_root.visible = true
 	_active_viewmodel_id = wid
 
-	_base_mount_pos = entry.get("base_mount_pos", _get_weapon_base_mount_pos(wid))
+	var cached_base_mount_pos: Vector3 = entry.get("base_mount_pos", _get_weapon_base_mount_pos(wid))
+	var cached_muzzle_pos: Vector3 = entry.get("muzzle_pos", Vector3(0.0, 0.04, -1.15))
+	_base_mount_pos = cached_base_mount_pos
 	weapon_mount.position = _base_mount_pos
-	muzzle_point.position = vm_root.position + entry.get("muzzle_pos", Vector3(0.0, 0.04, -1.15))
+	muzzle_point.position = vm_root.position + cached_muzzle_pos
 	_muzzle_left_pos = entry.get("muzzle_left_pos", Vector3(-0.145, 0.03, -1.60))
 	_muzzle_right_pos = entry.get("muzzle_right_pos", Vector3(0.145, 0.03, -1.60))
 
@@ -1167,7 +1168,7 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 
 
 func warmup_weapons() -> void:
-	if _weapons_warmed_up or not is_instance_valid(weapon_mount):
+	if _weapons_warmed_up or not is_instance_valid(weapon_mount) or not is_instance_valid(muzzle_point):
 		return
 	_weapons_warmed_up = true
 	var saved_mount_pos := weapon_mount.position
