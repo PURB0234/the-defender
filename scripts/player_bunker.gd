@@ -974,6 +974,16 @@ func _get_weapon_base_mount_pos(weapon_id: String) -> Vector3:
 	return Vector3(0.40, -0.33, -0.66)
 
 
+func _get_local_transform_relative_to(root: Node3D, node: Node3D) -> Transform3D:
+	var relative := Transform3D.IDENTITY
+	var cursor: Node = node
+	while cursor != null and cursor != root:
+		if cursor is Node3D:
+			relative = (cursor as Node3D).transform * relative
+		cursor = cursor.get_parent()
+	return relative
+
+
 func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 	var wid := str(w.get("id", ""))
 	if _viewmodel_cache.has(wid):
@@ -996,7 +1006,7 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 	if external_model:
 		var external_muzzle := AssetLoader.find_muzzle(vm_root)
 		if external_muzzle != null:
-			muzzle_pos = vm_root.to_local(external_muzzle.global_position)
+			muzzle_pos = _get_local_transform_relative_to(vm_root, external_muzzle).origin
 		if wid == "dual_autocannon":
 			muzzle_left_pos = Vector3(-0.132, muzzle_pos.y, muzzle_pos.z)
 			muzzle_right_pos = Vector3(0.132, muzzle_pos.y, muzzle_pos.z)
@@ -1040,7 +1050,7 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 	var dual_right_base := dual_barrel_right.position if is_instance_valid(dual_barrel_right) else Vector3.ZERO
 	var dual_recoil_axis := Vector3(1.0, 0.0, 0.0) if external_model and wid == "dual_autocannon" else Vector3(0.0, 0.0, 1.0)
 	var dual_kick_amount := 0.088 if external_model and wid == "dual_autocannon" else 0.22
-	var sight_local_pos := vm_root.to_local(dual_aa_sight_marker.global_position) if is_instance_valid(dual_aa_sight_marker) else Vector3.ZERO
+	var sight_local_pos := _get_local_transform_relative_to(vm_root, dual_aa_sight_marker).origin if is_instance_valid(dual_aa_sight_marker) else Vector3.ZERO
 	var pump_base_z := pump_slide.position.z if is_instance_valid(pump_slide) else -0.58
 	var bolt_base_z := bolt_carrier.position.z if is_instance_valid(bolt_carrier) else 0.0
 	var recoil_slide_base_pos := recoil_slide.position if is_instance_valid(recoil_slide) else Vector3.ZERO

@@ -268,6 +268,9 @@ static func _split_dual_autocannon_mesh(mesh_inst: MeshInstance3D, source_mesh: 
 			body_remap.fill(-1)
 			left_remap.fill(-1)
 			right_remap.fill(-1)
+			body_data["remap"] = body_remap
+			left_data["remap"] = left_remap
+			right_data["remap"] = right_remap
 
 			var triangle_count: int = indices.size() if not indices.is_empty() else verts.size()
 			for triangle_start in range(0, triangle_count - 2, 3):
@@ -296,9 +299,10 @@ static func _split_dual_autocannon_mesh(mesh_inst: MeshInstance3D, source_mesh: 
 					target_remap = right_remap
 					stretch_body = false
 
-				_append_dual_vertex(target_data, target_remap, verts, normals, uvs, tangents, colors, i0, stretch_body, has_normals, has_uvs, has_tangents, has_colors)
-				_append_dual_vertex(target_data, target_remap, verts, normals, uvs, tangents, colors, i1, stretch_body, has_normals, has_uvs, has_tangents, has_colors)
-				_append_dual_vertex(target_data, target_remap, verts, normals, uvs, tangents, colors, i2, stretch_body, has_normals, has_uvs, has_tangents, has_colors)
+				_append_dual_vertex(target_data, verts, normals, uvs, tangents, colors, i0, stretch_body, has_normals, has_uvs, has_tangents, has_colors)
+				_append_dual_vertex(target_data, verts, normals, uvs, tangents, colors, i1, stretch_body, has_normals, has_uvs, has_tangents, has_colors)
+				_append_dual_vertex(target_data, verts, normals, uvs, tangents, colors, i2, stretch_body, has_normals, has_uvs, has_tangents, has_colors)
+				var target_remap: PackedInt32Array = target_data["remap"]
 				var out_indices: PackedInt32Array = target_data["indices"]
 				out_indices.append(target_remap[i0])
 				out_indices.append(target_remap[i1])
@@ -339,11 +343,13 @@ static func _new_dual_part_data() -> Dictionary:
 		"uvs": PackedVector2Array(),
 		"tangents": PackedFloat32Array(),
 		"colors": PackedColorArray(),
-		"indices": PackedInt32Array()
+		"indices": PackedInt32Array(),
+		"remap": PackedInt32Array()
 	}
 
 
-static func _append_dual_vertex(part_data: Dictionary, remap: PackedInt32Array, vertices: PackedVector3Array, normals: PackedVector3Array, uvs: PackedVector2Array, tangents: PackedFloat32Array, colors: PackedColorArray, source_index: int, stretch_body: bool, has_normals: bool, has_uvs: bool, has_tangents: bool, has_colors: bool) -> void:
+static func _append_dual_vertex(part_data: Dictionary, vertices: PackedVector3Array, normals: PackedVector3Array, uvs: PackedVector2Array, tangents: PackedFloat32Array, colors: PackedColorArray, source_index: int, stretch_body: bool, has_normals: bool, has_uvs: bool, has_tangents: bool, has_colors: bool) -> void:
+	var remap: PackedInt32Array = part_data["remap"]
 	if remap[source_index] >= 0:
 		return
 	var out_vertices: PackedVector3Array = part_data["vertices"]
@@ -377,6 +383,7 @@ static func _append_dual_vertex(part_data: Dictionary, remap: PackedInt32Array, 
 	part_data["tangents"] = out_tangents
 	part_data["colors"] = out_colors
 	remap[source_index] = out_vertices.size() - 1
+	part_data["remap"] = remap
 
 
 static func _add_dual_part_surface(target_mesh: ArrayMesh, part_data: Dictionary, source_material: Material, has_normals: bool, has_uvs: bool, has_tangents: bool) -> void:
@@ -414,7 +421,7 @@ static func _add_dual_part_surface(target_mesh: ArrayMesh, part_data: Dictionary
 	var out_arrays: Array = []
 	out_arrays.resize(Mesh.ARRAY_MAX)
 	out_arrays[Mesh.ARRAY_VERTEX] = vertices
-	if has_normals and normals.size() == vertices.size() or not normals.is_empty():
+	if (has_normals and normals.size() == vertices.size()) or not normals.is_empty():
 		out_arrays[Mesh.ARRAY_NORMAL] = normals
 	if has_uvs and uvs.size() == vertices.size():
 		out_arrays[Mesh.ARRAY_TEX_UV] = uvs
