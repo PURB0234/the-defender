@@ -221,6 +221,8 @@ func _start_new_game() -> void:
 
 	hud.game_over_panel.visible = false
 	hud.crosshair_root.visible = true
+	if player.current_index != 0:
+		player.select_weapon(0)
 	hud.update_hp(bunker_hp, max_bunker_hp)
 	hud.update_coins(coins)
 	hud.update_weapon(player.get_current_weapon())
