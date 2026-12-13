@@ -7,6 +7,8 @@ const WeaponData = preload("res://scripts/weapon_data.gd")
 const ProjectileScript = preload("res://scripts/projectile.gd")
 const VFX = preload("res://scripts/vfx.gd")
 const DUAL_AA_ARMOR_PEN: float = 1.25
+const FLAK38_HIP_SIGHT_TARGET: Vector3 = Vector3(0.0, -0.08, -0.44)
+const FLAK38_ADS_SIGHT_TARGET: Vector3 = Vector3(0.0, 0.0, -0.34)
 const AssetLoader = preload("res://scripts/asset_loader.gd")
 const WeaponMeshes = preload("res://scripts/weapon_meshes.gd")
 const MortarTargetingScript = preload("res://scripts/mortar_targeting.gd")
@@ -346,8 +348,8 @@ func _physics_process(delta: float) -> void:
 	if is_aa_sight_weapon and is_instance_valid(_dual_aa_sight_point):
 		if current_weapon_id == "dual_autocannon":
 			_dual_aa_sight_local_pos = weapon_mount.to_local(_dual_aa_sight_point.global_position)
-		var sight_offset_in_camera_space := weapon_mount.basis * _dual_aa_sight_local_pos
-		var desired_sight_mount_pos := Vector3(0.0, 0.0, -0.56) - sight_offset_in_camera_space
+		var sight_target: Vector3 = FLAK38_ADS_SIGHT_TARGET if current_weapon_id == "flakvierling_38" else Vector3(0.0, 0.0, -0.56)
+		var desired_sight_mount_pos: Vector3 = sight_target - _dual_aa_sight_local_pos
 		var normal_mount_pos := weapon_mount.position
 		weapon_mount.position = normal_mount_pos.lerp(desired_sight_mount_pos, dual_ads_curve)
 
@@ -387,7 +389,7 @@ func _physics_process(delta: float) -> void:
 		_pda_sweep.rotation.z -= delta * 2.6
 
 	# Dual AA tidak menggunakan camera/screen shake sama sekali.
-	if current_weapon_id == "dual_autocannon":
+	if current_weapon_id in ["dual_autocannon", "flakvierling_38"]:
 		_shake_strength = 0.0
 		camera.h_offset = 0.0
 		camera.v_offset = 0.0
@@ -554,9 +556,12 @@ func select_weapon(index: int) -> void:
 	zoom_changed.emit(false)
 	if is_instance_valid(sfx):
 		sfx.play("switch", -10.0, 0.05)
-	var switch_tween := create_tween()
-	switch_tween.tween_property(weapon_mount, "rotation:z", 0.12, 0.08)
-	switch_tween.tween_property(weapon_mount, "rotation:z", 0.0, 0.16)
+	if str(weapons[current_index].get("id", "")) == "flakvierling_38":
+		weapon_mount.rotation = Vector3.ZERO
+	else:
+		var switch_tween := create_tween()
+		switch_tween.tween_property(weapon_mount, "rotation:z", 0.12, 0.08)
+		switch_tween.tween_property(weapon_mount, "rotation:z", 0.0, 0.16)
 	_rebuild_weapon_viewmodel(weapons[current_index])
 	weapon_changed.emit(weapons[current_index], current_index)
 	ammo_changed.emit(weapons[current_index])
@@ -858,7 +863,8 @@ func _call_airstrike(w: Dictionary) -> void:
 	airstrike_requested.emit(strike_pos, w)
 
 func _on_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool, direct_target: Node, proximity_trigger: bool, suppress_explosion_shake: bool = false) -> void:
-	if not suppress_explosion_shake:
+	var active_weapon_id := str(weapons[current_index].get("id", "")) if not weapons.is_empty() else ""
+	if not suppress_explosion_shake and active_weapon_id != "flakvierling_38":
 		_shake_strength = maxf(_shake_strength, 0.09)
 	if sfx:
 		sfx.play("explosion", -3.0, 0.12)
@@ -1001,6 +1007,10 @@ func _get_local_transform_relative_to(root: Node3D, node: Node3D) -> Transform3D
 	return relative
 
 
+func _get_node_local_pos_in_root(node: Node3D, root: Node3D) -> Vector3:
+	return _get_local_transform_relative_to(root, node).origin
+
+
 func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 	var wid := str(w.get("id", ""))
 	if _viewmodel_cache.has(wid):
@@ -1083,9 +1093,10 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 				flak_barrel_base_positions.append(barrel_node.position)
 				flak_recoil_offsets.append(0.0)
 		if is_instance_valid(dual_aa_sight_marker):
-			var sight_local := _get_local_transform_relative_to(vm_root, dual_aa_sight_marker).origin
+			var sight_local: Vector3 = _get_node_local_pos_in_root(dual_aa_sight_marker, vm_root)
+			base_mount_pos = FLAK38_HIP_SIGHT_TARGET - sight_local
 			if not flak_muzzles.is_empty():
-				var first_muzzle_local := _get_local_transform_relative_to(vm_root, flak_muzzles[0]).origin
+				var first_muzzle_local: Vector3 = _get_node_local_pos_in_root(flak_muzzles[0], vm_root)
 				if first_muzzle_local.z >= sight_local.z:
 					push_warning("[Flakvierling38] Forward validation failed: muzzle must be at negative Z ahead of AASightPoint.")
 		else:
@@ -1097,7 +1108,7 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 	var dual_right_base := dual_barrel_right.position if is_instance_valid(dual_barrel_right) else Vector3.ZERO
 	var dual_recoil_axis := Vector3(1.0, 0.0, 0.0) if external_model and wid == "dual_autocannon" else Vector3(0.0, 0.0, 1.0)
 	var dual_kick_amount := 0.088 if external_model and wid == "dual_autocannon" else 0.22
-	var sight_local_pos := _get_local_transform_relative_to(vm_root, dual_aa_sight_marker).origin if is_instance_valid(dual_aa_sight_marker) else Vector3.ZERO
+	var sight_local_pos: Vector3 = _get_node_local_pos_in_root(dual_aa_sight_marker, vm_root) if is_instance_valid(dual_aa_sight_marker) else Vector3.ZERO
 	var pump_base_z := pump_slide.position.z if is_instance_valid(pump_slide) else -0.58
 	var bolt_base_z := bolt_carrier.position.z if is_instance_valid(bolt_carrier) else 0.0
 	var recoil_slide_base_pos := recoil_slide.position if is_instance_valid(recoil_slide) else Vector3.ZERO
@@ -1228,7 +1239,7 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	_dual_barrel_right_base_pos = entry.get("dual_barrel_right_base_pos", Vector3.ZERO)
 	_dual_barrel_recoil_axis = entry.get("dual_barrel_recoil_axis", Vector3(0.0, 0.0, 1.0))
 	_dual_barrel_kick_amount = float(entry.get("dual_barrel_kick_amount", 0.22))
-	_dual_aa_sight_point = entry.get("dual_aa_sight_marker") as Marker3D
+	_dual_aa_sight_point = entry.get("dual_aa_sight_marker") as Node3D
 	_dual_aa_sight_local_pos = entry.get("dual_aa_sight_local_pos", Vector3.ZERO)
 	_flak_barrels = entry.get("flak_barrels", [])
 	_flak_muzzles = entry.get("flak_muzzles", [])
