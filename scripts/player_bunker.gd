@@ -40,6 +40,12 @@ var world_root: Node3D = null
 
 var yaw_rad: float = 0.0
 var pitch_rad: float = 0.0
+var _aim_target_yaw: float = 0.0
+var _aim_target_pitch: float = 0.0
+var _aim_yaw_velocity: float = 0.0
+var _aim_pitch_velocity: float = 0.0
+var _visual_lag_yaw: float = 0.0
+var _visual_lag_pitch: float = 0.0
 var mouse_sensitivity: float = 0.0024
 var damage_multiplier: float = 1.0
 var is_zoomed: bool = false
@@ -221,17 +227,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		var current_weapon_id := str(weapons[current_index].get("id", "")) if not weapons.is_empty() else ""
 		var zoom_mult: float = 0.55 if current_weapon_id in ["dual_autocannon", "flakvierling_38"] and is_zoomed else (0.42 if is_zoomed else 1.0)
 		var sens: float = mouse_sensitivity * zoom_mult
-		yaw_rad -= event.relative.x * sens
-		yaw_pivot.rotation.y = yaw_rad
-		if is_mortar_active():
-			# Mortar keeps horizontal traverse and maps vertical mouse motion to range.
-			_mortar_range = clampf(_mortar_range - event.relative.y * 0.16, 16.0, 108.0)
+		if current_weapon_id == "flakvierling_38":
+			_aim_target_yaw -= event.relative.x * sens
 		else:
-			pitch_rad = clampf(
-				pitch_rad - event.relative.y * sens,
-				deg_to_rad(-65.0),
-				deg_to_rad(65.0)
-			)
+			yaw_rad -= event.relative.x * sens
+			_aim_target_yaw = yaw_rad
+			yaw_pivot.rotation.y = yaw_rad
+		if is_mortar_active():
+			_mortar_range = clampf(_mortar_range - event.relative.y * 0.16, 16.0, 108.0)
+		elif current_weapon_id == "flakvierling_38":
+			_aim_target_pitch = clampf(_aim_target_pitch - event.relative.y * sens, deg_to_rad(-65.0), deg_to_rad(65.0))
+		else:
+			pitch_rad = clampf(pitch_rad - event.relative.y * sens, deg_to_rad(-65.0), deg_to_rad(65.0))
+			_aim_target_pitch = pitch_rad
 			pitch_pivot.rotation.x = pitch_rad
 		_sway_target = Vector2(
 			clampf(-event.relative.x * 0.0014, -0.055, 0.055),
