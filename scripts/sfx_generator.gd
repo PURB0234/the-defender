@@ -281,7 +281,7 @@ func play(sound_name: String, volume_db: float = -6.0, pitch_jitter: float = 0.0
 
 	var now_ms := Time.get_ticks_msec()
 	var last_ms := int(_last_play_time_ms.get(sound_name, -9999))
-	if _weapon_one_shot_pools.has(sound_name) and 
+	if _weapon_one_shot_pools.has(sound_name):
 		if now_ms - last_ms < MIN_RETRIGGER_MS:
 			return
 	_last_play_time_ms[sound_name] = now_ms
