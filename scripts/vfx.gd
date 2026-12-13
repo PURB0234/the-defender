@@ -13,6 +13,12 @@ static var _smoke_quad_mesh: QuadMesh
 static var _smoke_color_ramp: Gradient
 static var _spark_scale_curve: Curve
 static var _smoke_scale_curve: Curve
+static var _heavy_aa_plume_mesh: QuadMesh
+static var _heavy_aa_star_mesh: QuadMesh
+static var _heavy_aa_ring_mesh: TorusMesh
+static var _heavy_aa_plume_material: StandardMaterial3D
+static var _heavy_aa_star_material: StandardMaterial3D
+static var _heavy_aa_ring_material: StandardMaterial3D
 static var _tracer_mesh: CylinderMesh
 static var _tracer_mat: Dictionary = {}
 const MUZZLE_POOL_META: String = "_vfx_muzzle_particle_pool_v1"
@@ -444,6 +450,94 @@ static func _get_muzzle_particle_pool(parent: Node3D, pool_kind: String) -> Dict
 	return pools[pool_kind]
 
 
+
+static func _ensure_heavy_aa_flash_assets() -> void:
+	if _heavy_aa_plume_mesh == null:
+		_heavy_aa_plume_mesh = QuadMesh.new()
+		_heavy_aa_plume_mesh.size = Vector2(0.30, 0.66)
+	if _heavy_aa_star_mesh == null:
+		_heavy_aa_star_mesh = QuadMesh.new()
+		_heavy_aa_star_mesh.size = Vector2(0.62, 0.62)
+	if _heavy_aa_ring_mesh == null:
+		_heavy_aa_ring_mesh = TorusMesh.new()
+		_heavy_aa_ring_mesh.inner_radius = 0.12
+		_heavy_aa_ring_mesh.outer_radius = 0.24
+		_heavy_aa_ring_mesh.rings = 4
+		_heavy_aa_ring_mesh.ring_segments = 16
+	if _heavy_aa_plume_material == null:
+		_heavy_aa_plume_material = _make_additive_flash_mat(get_muzzle_plume_texture(), Color(1.0, 0.82, 0.48, 0.96), false)
+	if _heavy_aa_star_material == null:
+		_heavy_aa_star_material = _make_additive_flash_mat(get_muzzle_star_texture(), Color(1.0, 0.91, 0.68, 0.92), false)
+	if _heavy_aa_ring_material == null:
+		_heavy_aa_ring_material = _make_additive_flash_mat(get_soft_glow_texture(), Color(1.0, 0.62, 0.25, 0.72), false)
+
+static func build_heavy_aa_muzzle_flash(parent: Node3D) -> Node3D:
+	_ensure_heavy_aa_flash_assets()
+	var rig := Node3D.new()
+	rig.name = "HeavyAA20mmMuzzleFlash"
+	rig.visible = false
+	parent.add_child(rig)
+	var star := MeshInstance3D.new()
+	star.mesh = _heavy_aa_star_mesh
+	star.material_override = _heavy_aa_star_material
+	star.position.z = -0.025
+	star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rig.add_child(star)
+	for i in range(3):
+		var plume := MeshInstance3D.new()
+		plume.mesh = _heavy_aa_plume_mesh
+		plume.material_override = _heavy_aa_plume_material
+		plume.position.z = -0.34
+		plume.rotation.z = float(i) * (PI / 3.0)
+		plume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rig.add_child(plume)
+	var blast_ring := MeshInstance3D.new()
+	blast_ring.mesh = _heavy_aa_ring_mesh
+	blast_ring.material_override = _heavy_aa_ring_material
+	blast_ring.rotation.x = PI * 0.5
+	blast_ring.position.z = -0.015
+	blast_ring.scale = Vector3.ONE * 1.15
+	blast_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rig.add_child(blast_ring)
+	return rig
+
+static func spawn_kinetic_impact(parent: Node, pos: Vector3, normal: Vector3, armored: bool = false, water: bool = false) -> void:
+	if not is_instance_valid(parent) or not (parent is Node3D):
+		return
+	if water:
+		var splash_root := Node3D.new()
+		splash_root.name = "Heavy20mmWaterImpact"
+		parent.add_child(splash_root)
+		splash_root.global_position = pos
+		var droplets := CPUParticles3D.new()
+		droplets.amount = GraphicsSettings.scale_particle_count(9)
+		droplets.lifetime = 0.42
+		droplets.one_shot = true
+		droplets.explosiveness = 0.95
+		droplets.direction = Vector3.UP
+		droplets.spread = 32.0
+		droplets.initial_velocity_min = 2.2
+		droplets.initial_velocity_max = 5.2
+		droplets.gravity = Vector3(0.0, -9.8, 0.0)
+		droplets.scale_amount_min = 0.045
+		droplets.scale_amount_max = 0.12
+		droplets.color = Color(0.82, 0.93, 1.0, 0.78)
+		var droplet_mesh := SphereMesh.new()
+		droplet_mesh.radius = 0.045
+		droplet_mesh.height = 0.09
+		droplets.mesh = droplet_mesh
+		splash_root.add_child(droplets)
+		droplets.emitting = true
+		_free_after(splash_root, 0.55)
+		return
+	var root := Node3D.new()
+	root.name = "Heavy20mmKineticImpact"
+	parent.add_child(root)
+	root.global_position = pos
+	var tint := Color(1.0, 0.78, 0.36, 1.0) if armored else Color(0.72, 0.62, 0.46, 0.82)
+	_add_particle_layer(root, 10 if armored else 7, 0.34, tint, 2.8, 8.5, 0.025, 0.065, 0.045, 38.0)
+	_free_after(root, 0.48)
+
 static func spawn_muzzle_sparks(parent: Node, pos: Vector3, forward_dir: Vector3, weapon_id: String = "lmg") -> void:
 	if parent == null or not (parent is Node3D):
 		return
@@ -471,6 +565,10 @@ static func spawn_muzzle_sparks(parent: Node, pos: Vector3, forward_dir: Vector3
 			spark_count = 14
 			speed_max = 8.5
 			spread_deg = 36.0
+		"flakvierling_38":
+			spark_count = 11
+			speed_max = 13.5
+			spread_deg = 32.0
 	var pool := _get_muzzle_particle_pool(parent as Node3D, "sparks")
 	var slots: Array = pool["slots"]
 	var cursor := int(pool["cursor"]) % slots.size()
