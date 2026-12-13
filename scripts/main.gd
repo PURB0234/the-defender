@@ -20,6 +20,7 @@ const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
 const MainMenuScript = preload("res://scripts/main_menu.gd")
 
 const MAX_ACTIVE_ENEMIES := 48
+const REPAIR_COST := 250
 
 var world_node: Node3D
 var env_builder: Node3D
@@ -58,6 +59,9 @@ var is_main_menu_open: bool = true
 var is_weapon_menu_open: bool = false
 var is_paused: bool = false
 var is_game_over: bool = false
+var _has_active_session: bool = false
+var _auto_repair_cooldown: float = 0.0
+var _auto_repair_warning_timer: float = 0.0
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
@@ -65,6 +69,8 @@ func _notification(what: int) -> void:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	save_data = SaveManager.load_data()
 	upgrades = save_data.get("upgrades", {}).duplicate(true)
 	_setup_scene()
@@ -123,7 +129,6 @@ func _setup_scene() -> void:
 	player.ammo_changed.connect(_on_ammo_changed)
 	player.hit_confirmed.connect(hud.show_hitmarker)
 	player.ads_blend_changed.connect(hud.set_dual_aa_ads_blend)
-	player.reload_state_changed.connect(hud.set_reloading)
 	player.zoom_changed.connect(hud.set_zoomed)
 	player.airstrike_requested.connect(_on_airstrike_requested)
 
@@ -134,6 +139,8 @@ func _setup_scene() -> void:
 	hud.graphics_quality_requested.connect(_on_graphics_quality_requested)
 	hud.restart_requested.connect(_restart_scene)
 	hud.resume_requested.connect(_toggle_pause)
+	hud.main_menu_requested.connect(_show_main_menu_from_pause)
+	hud.quit_requested.connect(func(): get_tree().quit())
 
 func _setup_main_menu() -> void:
 	main_menu = MainMenuScript.new()
@@ -146,17 +153,48 @@ func _setup_main_menu() -> void:
 	main_menu.map_selected.connect(_on_map_selected)
 	main_menu.time_selected.connect(_on_time_selected)
 	main_menu.start_requested.connect(_on_start_game_requested)
+	main_menu.resume_requested.connect(_resume_from_main_menu)
+	main_menu.set_active_session(false)
 	main_menu.graphics_quality_requested.connect(_on_graphics_quality_requested)
 	main_menu.quit_requested.connect(func(): get_tree().quit())
 
 func _on_start_game_requested() -> void:
+	if _has_active_session:
+		_clear_session_world()
 	is_main_menu_open = false
+	is_paused = false
 	main_menu.visible = false
 	hud.visible = true
+	hud.set_pause_visible(false)
 	get_tree().paused = false
 	_start_new_game()
 
+func _resume_from_main_menu() -> void:
+	if not _has_active_session or is_game_over:
+		return
+	is_main_menu_open = false
+	is_paused = false
+	main_menu.visible = false
+	hud.visible = true
+	get_tree().paused = false
+	player.controls_enabled = true
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _show_main_menu_from_pause() -> void:
+	if not _has_active_session or is_game_over:
+		return
+	is_main_menu_open = true
+	is_paused = false
+	get_tree().paused = true
+	player.controls_enabled = false
+	hud.set_pause_visible(false)
+	hud.visible = false
+	main_menu.set_active_session(true)
+	main_menu.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
 func _start_new_game() -> void:
+	_has_active_session = true
 	max_bunker_hp = 100.0 + float(UpgradeManager.get_level(upgrades, "bunker_armor")) * 15.0
 	bunker_hp = max_bunker_hp
 	coins = int(save_data.get("coins", 350))
@@ -182,7 +220,6 @@ func _start_new_game() -> void:
 	hud.refresh_weapon_grid(player.weapons, player.current_index)
 	hud.update_boss_bar(false)
 	player.damage_multiplier = UpgradeManager.get_weapon_multiplier(upgrades)
-	player.reload_multiplier = UpgradeManager.get_reload_multiplier(upgrades)
 	player.mouse_sensitivity = float(save_data.get("mouse_sensitivity", 0.0024))
 	player.load_ammo_save_data(save_data.get("weapon_ammo", {}))
 	hud.refresh_upgrade_buttons(upgrades, _get_upgrade_costs())
