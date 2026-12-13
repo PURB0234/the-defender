@@ -490,7 +490,7 @@ func _physics_process(delta: float) -> void:
 	var automatic_audio_active := (
 		firing
 		and cur_id in ["lmg", "minigun"]
-		and int(weapons[current_index]["ammo"]) > 0
+		and int(weapons[current_index]["ammo"]) != 0
 		
 	)
 	if is_instance_valid(sfx) and sfx.has_method("set_weapon_fire_loop"):
@@ -653,13 +653,14 @@ func add_ammo(index: int, amount: int) -> void:
 
 func _try_fire() -> void:
 	var w: Dictionary = weapons[current_index]
-	if int(w["ammo"]) <= 0:
+	if int(w["ammo"]) == 0:
 		_fire_cooldown = 0.25
 		if sfx:
 			sfx.play("empty", -8.0, 0.05)
 		return
 
-	w["ammo"] -= 1
+	if int(w["ammo"]) > 0:
+		w["ammo"] -= 1
 	if str(w["id"]) == "dual_autocannon":
 		var fired_left: bool = _dual_barrel_next_left
 		var selected_muzzle_pos: Vector3 = _muzzle_left_pos if fired_left else _muzzle_right_pos
