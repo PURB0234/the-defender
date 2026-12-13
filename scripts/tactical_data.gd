@@ -11,7 +11,7 @@ const MISSION_BRIEFING := [
 static func get_recommendation(enemy_type: int) -> String:
 	match enemy_type:
 		0:
-			return "LMG / SHOTGUN"
+			return "LMG"
 		1:
 			return "MINIGUN / CANNON"
 		2:
@@ -19,7 +19,7 @@ static func get_recommendation(enemy_type: int) -> String:
 		3:
 			return "MISSILE / MINIGUN"
 		4:
-			return "LMG / SHOTGUN"
+			return "LMG"
 		5:
 			return "CANNON / MORTAR / PDA"
 		6:
