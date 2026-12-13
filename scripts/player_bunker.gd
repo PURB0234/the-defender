@@ -414,7 +414,7 @@ func _physics_process(delta: float) -> void:
 	if _fire_cooldown > 0.0:
 		_fire_cooldown -= delta
 
-		if not controls_enabled or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if not controls_enabled or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		# Jangan biarkan loop tertinggal ketika gameplay kehilangan mouse capture.
 		_stop_automatic_fire_audio(true)
 		if is_instance_valid(sfx) and sfx.has_method("update_minigun_motor"):
@@ -526,7 +526,7 @@ func select_weapon(index: int) -> void:
 	ads_blend_changed.emit(0.0)
 	if is_instance_valid(sfx) and sfx.has_method("stop_weapon_audio"):
 		sfx.call("stop_weapon_audio")
-		weapon_mount.visible = true
+	weapon_mount.visible = true
 	_missile_clu_toggled = false
 	is_zoomed = false
 	if is_instance_valid(camera):
