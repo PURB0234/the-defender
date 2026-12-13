@@ -1170,10 +1170,13 @@ func _reset_viewmodel_recoil(entry: Dictionary) -> void:
 		mortar_slide.position = mortar_base_pos
 	var flak_barrels: Array = entry.get("flak_barrels", [])
 	var flak_base_positions: Array = entry.get("flak_barrel_base_positions", [])
+	var flak_offsets: Array = entry.get("flak_recoil_offsets", [])
 	for i in range(mini(flak_barrels.size(), flak_base_positions.size())):
 		var flak_barrel := flak_barrels[i] as Node3D
 		if is_instance_valid(flak_barrel):
 			flak_barrel.position = flak_base_positions[i]
+		if i < flak_offsets.size():
+			flak_offsets[i] = 0.0
 
 
 func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
@@ -1199,8 +1202,6 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	muzzle_point.position = vm_root.position + cached_muzzle_pos
 	_muzzle_left_pos = entry.get("muzzle_left_pos", Vector3(-0.145, 0.03, -1.60))
 	_muzzle_right_pos = entry.get("muzzle_right_pos", Vector3(0.145, 0.03, -1.60))
-	if wid == "flakvierling_38" and not _flak_muzzles.is_empty():
-		muzzle_point.global_position = _flak_muzzles[0].global_position
 
 	_mortar_pivot = entry.get("mortar_pivot") as Node3D
 	_mortar_slide = entry.get("mortar_slide") as Node3D
@@ -1228,6 +1229,8 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	_flak_barrel_base_positions = entry.get("flak_barrel_base_positions", [])
 	_flak_recoil_offsets = entry.get("flak_recoil_offsets", [])
 	_flak_barrel_next_index = 0
+	if wid == "flakvierling_38" and not _flak_muzzles.is_empty():
+		muzzle_point.global_position = _flak_muzzles[0].global_position
 	_dual_autocannon_external = bool(entry.get("dual_autocannon_external", false))
 	_dual_left_recoil = 0.0
 	_dual_right_recoil = 0.0
