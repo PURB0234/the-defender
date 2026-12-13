@@ -26,7 +26,7 @@ const CONFIG := {
 		"pda": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 0.45, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
 		"shotgun": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 0.98, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
 		"dual_autocannon": {"rotation_degrees": Vector3(0.0, -90.0, 0.0), "position_offset": Vector3(0.005, -0.10, -0.22), "target_size": 1.38, "muzzle_offset": Vector3(-0.493, 0.281, 0.030), "run_anim": "idle"},
-		"flakvierling_38": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.78, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"}
+		"flakvierling_38": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 0.72, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"}
 	},
 	"enemies": {
 		"infantry": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 2.0, "run_anim": "run"},
@@ -79,6 +79,12 @@ static func calibrate_instance(instance: Node3D, category: String, asset_id: Str
 	var rot_deg: Vector3 = config.get("rotation_degrees", Vector3.ZERO)
 	instance.rotation_degrees = rot_deg
 	var bounds := measure_bounds(instance)
+	if category == "weapons" and asset_id == "flakvierling_38":
+		# This mounted turret is aligned by its authored AASightPoint, never by the full deck/pedestal bounds.
+		instance.rotation = Vector3.ZERO
+		instance.scale = Vector3.ONE * 0.72 * requested_scale
+		instance.position = Vector3.ZERO
+		return bounds
 	if bounds.size.length() <= 0.001:
 		instance.scale = Vector3.ONE * requested_scale
 		instance.position = config.get("position_offset", Vector3.ZERO)
