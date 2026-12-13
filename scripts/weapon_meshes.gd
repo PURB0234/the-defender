@@ -13,7 +13,6 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 		"minigun_barrel": null,
 		"minigun_glow": null,
 		"recoil_slide": null,
-		"pump_slide": null,
 		"pda_sweep": null,
 		"bolt_carrier": null,
 		"ammo_belt": null
@@ -661,49 +660,6 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 			MP.add_prism(flak_pivot, 0.72, 0.34, 0.08, 0.30, 0.07, Vector3(0.0, 0.23, 0.02), olive)
 			parts["aa_sight_point"] = aa_sight
 			parts["muzzle_pos"] = Vector3(0.0, 0.0, -1.36)
-
-		"shotgun":
-			parts["viewmodel_offset"] = Vector3(0.38, -0.32, -0.64)
-			MP.add_prism(parent, 0.104, 0.42, 0.090, 0.39, 0.122, Vector3(0.0, 0.004, -0.10), gunmetal)
-			MP.add_prism(parent, 0.032, 0.24, 0.030, 0.22, 0.014, Vector3(0.0, 0.070, -0.10), dark_steel)
-			MP.add_prism(parent, 0.044, 0.028, 0.040, 0.024, 0.026, Vector3(0.0, 0.088, 0.02), dark_steel)
-			MP.add_prism(parent, 0.014, 0.135, 0.014, 0.130, 0.042, Vector3(0.052, 0.018, -0.12), bore_black)
-			MP.add_prism(parent, 0.026, 0.11, 0.026, 0.11, 0.010, Vector3(0.0, -0.086, 0.03), dark_steel)
-			MP.add_prism(parent, 0.010, 0.016, 0.008, 0.014, 0.038, Vector3(0.0, -0.068, 0.045), steel_light, Vector3(-16.0, 0.0, 0.0))
-			MP.add_prism(parent, 0.078, 0.42, 0.068, 0.40, 0.132, Vector3(0.0, -0.052, 0.28), wood, Vector3(-9.0, 0.0, 0.0))
-			MP.add_prism(parent, 0.074, 0.036, 0.070, 0.032, 0.140, Vector3(0.0, -0.085, 0.495), rubber, Vector3(-9.0, 0.0, 0.0))
-			MP.add_cyl(parent, 0.023, 0.026, 0.88, Vector3(0.0, 0.042, -0.72), dark_steel, Vector3(90.0, 0.0, 0.0), 16)
-			MP.add_cyl(parent, 0.017, 0.017, 0.020, Vector3(0.0, 0.042, -1.162), bore_black, Vector3(90.0, 0.0, 0.0), 14)
-			MP.add_prism(parent, 0.016, 0.80, 0.014, 0.78, 0.008, Vector3(0.0, 0.070, -0.70), dark_steel)
-			for post_i in range(6):
-				MP.add_prism(parent, 0.012, 0.020, 0.012, 0.018, 0.014, Vector3(0.0, 0.062, -0.38 - float(post_i) * 0.125), dark_steel)
-			MP.add_cyl(parent, 0.021, 0.021, 0.74, Vector3(0.0, -0.008, -0.65), steel_light, Vector3(90.0, 0.0, 0.0), 14)
-			MP.add_cyl(parent, 0.025, 0.025, 0.038, Vector3(0.0, -0.008, -1.03), dark_steel, Vector3(90.0, 0.0, 0.0), 12)
-			MP.add_prism(parent, 0.056, 0.046, 0.052, 0.044, 0.092, Vector3(0.0, 0.018, -0.96), dark_steel)
-			MP.add_prism(parent, 0.016, 0.036, 0.012, 0.028, 0.024, Vector3(0.0, 0.078, -1.11), dark_steel)
-			MP.add_sphere(parent, 0.009, Vector3(0.0, 0.092, -1.115), fiber_red)
-
-			var pump := Node3D.new()
-			pump.name = "ShotgunPump"
-			pump.position = Vector3(0.0, -0.012, -0.58)
-			parent.add_child(pump)
-			MP.add_cyl(pump, 0.040, 0.043, 0.30, Vector3.ZERO, wood, Vector3(90.0, 0.0, 0.0), 16)
-			for r_i in range(6):
-				MP.add_cyl(pump, 0.045, 0.045, 0.014, Vector3(0.0, 0.0, -0.115 + float(r_i) * 0.046), dark_steel, Vector3(90.0, 0.0, 0.0), 14)
-
-			MP.add_prism(parent, 0.014, 0.21, 0.012, 0.20, 0.060, Vector3(-0.058, -0.005, -0.085), dark_steel)
-			for sh_i in range(4):
-				var sz := -0.01 - float(sh_i) * 0.048
-				MP.add_cyl(parent, 0.013, 0.013, 0.075, Vector3(-0.070, -0.01, sz), red_warhead, Vector3.ZERO, 10)
-				MP.add_cyl(parent, 0.014, 0.014, 0.022, Vector3(-0.070, 0.032, sz), brass, Vector3.ZERO, 10)
-			parts["pump_slide"] = pump
-			var shotgun_bolt := Node3D.new()
-			shotgun_bolt.name = "ShotgunBoltCarrier"
-			shotgun_bolt.position = Vector3(0.056, 0.018, -0.12)
-			parent.add_child(shotgun_bolt)
-			MP.add_prism(shotgun_bolt, 0.014, 0.115, 0.012, 0.108, 0.030, Vector3.ZERO, steel_light)
-			parts["bolt_carrier"] = shotgun_bolt
-			parts["muzzle_pos"] = Vector3(0.0, 0.042, -1.18)
 
 		"pda":
 			var pda_root := Node3D.new()
