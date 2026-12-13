@@ -988,6 +988,7 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 	var vm_root := Node3D.new()
 	vm_root.name = "Viewmodel_%s" % wid
 	vm_root.position = Vector3.ZERO
+	vm_root.visible = false
 	weapon_mount.add_child(vm_root)
 
 	var base_mount_pos := _get_weapon_base_mount_pos(wid)
