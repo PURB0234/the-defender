@@ -655,9 +655,9 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 				muzzle_marker.position = Vector3(side_x, row_y, -1.36)
 				flak_pivot.add_child(muzzle_marker)
 			var aa_sight := Marker3D.new()
-				aa_sight.name = "AASightPoint"
-				aa_sight.position = Vector3(0.0, 0.32, 0.30)
-				flak_pivot.add_child(aa_sight)
+			aa_sight.name = "AASightPoint"
+			aa_sight.position = Vector3(0.0, 0.32, 0.30)
+			flak_pivot.add_child(aa_sight)
 			MP.add_prism(flak_pivot, 0.72, 0.34, 0.08, 0.30, 0.07, Vector3(0.0, 0.23, 0.02), olive)
 			parts["aa_sight_point"] = aa_sight
 			parts["muzzle_pos"] = Vector3(0.0, 0.0, -1.36)
