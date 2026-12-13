@@ -1086,7 +1086,7 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 	var minigun_barrel: Node3D = parts.get("minigun_barrel") as Node3D
 	var minigun_glow: StandardMaterial3D = parts.get("minigun_glow") as StandardMaterial3D
 	var recoil_slide: Node3D = parts.get("recoil_slide") as Node3D
-		var pda_sweep: Node3D = parts.get("pda_sweep") as Node3D
+	var pda_sweep: Node3D = parts.get("pda_sweep") as Node3D
 	var bolt_carrier: Node3D = parts.get("bolt_carrier") as Node3D
 	var ammo_belt: Node3D = parts.get("ammo_belt") as Node3D
 	var dual_barrel_left: Node3D = parts.get("dual_barrel_left") as Node3D
