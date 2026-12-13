@@ -76,13 +76,14 @@ func _ready() -> void:
 	_setup_scene()
 	if is_instance_valid(player):
 		player.call_deferred("warmup_weapons")
+	_setup_main_menu()
 	if get_tree().has_meta("restart_gameplay"):
 		get_tree().remove_meta("restart_gameplay")
 		is_main_menu_open = false
+		main_menu.visible = false
 		hud.visible = true
 		_start_new_game()
 	else:
-		_setup_main_menu()
 		player.controls_enabled = false
 		hud.visible = false
 		get_tree().paused = true
