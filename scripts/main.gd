@@ -141,6 +141,7 @@ func _setup_scene() -> void:
 	hud.resume_requested.connect(_toggle_pause)
 	hud.main_menu_requested.connect(_show_main_menu_from_pause)
 	hud.quit_requested.connect(func(): get_tree().quit())
+	hud.game_over_main_menu_requested.connect(_show_main_menu_after_game_over)
 
 func _setup_main_menu() -> void:
 	main_menu = MainMenuScript.new()
@@ -624,6 +625,9 @@ func _on_menu_weapon_selected(index: int) -> void:
 func _on_buy_ammo(target_idx: int) -> void:
 	var idx: int = player.current_index if target_idx < 0 else target_idx
 	var w: Dictionary = player.weapons[idx]
+	if int(w["max_ammo"]) >= 0 and int(w["ammo"]) >= int(w["max_ammo"]):
+		hud.show_banner("AMUNISI %s SUDAH PENUH!" % str(w["name"]), 1.8)
+		return
 	if w["cost_ammo"] <= 0:
 		hud.show_banner("AMUNISI LMG SUDAH TAK TERBATAS!", 1.8)
 		return
@@ -694,6 +698,33 @@ func _save_progress() -> void:
 	if SaveManager.save_data(pending_save):
 		save_data = pending_save
 		saved_session_kills = total_kills
+
+func _clear_session_world() -> void:
+	if not is_instance_valid(world_node):
+		return
+	for group_name in ["enemies", "projectiles", "supply_airdrops"]:
+		for node in get_tree().get_nodes_in_group(group_name):
+			if is_instance_valid(node) and node != player:
+				node.queue_free()
+	enemies_to_spawn.clear()
+	active_enemies = 0
+	active_boss = null
+	spawn_timer = 0.0
+	next_wave_delay = 0.0
+
+func _show_main_menu_after_game_over() -> void:
+	if not is_game_over:
+		return
+	is_game_over = false
+	is_main_menu_open = true
+	is_paused = false
+	_has_active_session = false
+	get_tree().paused = true
+	player.controls_enabled = false
+	hud.visible = false
+	main_menu.set_active_session(false)
+	main_menu.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _restart_scene() -> void:
 	_save_progress()
