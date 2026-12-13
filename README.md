@@ -1,6 +1,6 @@
 # The Last Defender 3D (Godot 4 Project)
 
-Proyek game 3D Bunker Defense FPS bergaya *The Last Defender* / *Beach Head 2000* untuk **PC (Keyboard & Mouse)**, dibangun dengan **Godot 4.2+ (Forward+)**.
+Proyek game 3D Bunker Defense FPS bergaya *The Last Defender* / *Beach Head 2000* untuk **PC (Keyboard & Mouse)**, dibangun dengan **Godot 4.2+ (GL Compatibility)**.
 
 ## Cara Membuka & Menjalankan
 1. Ekstrak file `.zip` ini ke folder mana saja di PC kamu.
@@ -61,7 +61,7 @@ Proyek game 3D Bunker Defense FPS bergaya *The Last Defender* / *Beach Head 2000
 - Scout menjadi unit cepat yang mulai muncul pada wave berikutnya.
 - Boss tank muncul setiap wave ke-5 dengan armor, HP, damage, reward, dan skor khusus.
 - Siklus Day/Dusk/Night berlangsung otomatis (4 menit per siklus).
-- Upgrade permanen memiliki 5 level: Bunker Armor (+15 max HP dan pengurangan damage), Weapon Damage (+8% damage per level), dan tidak memiliki sistem reload.
+- Upgrade permanen memiliki 5 level: Bunker Armor (+15 max HP dan pengurangan damage) dan Weapon Damage (+8% damage per level). Semua senjata memakai continuous ammo pool tanpa sistem reload.
 - Progres disimpan lokal pada perangkat pemain. Save berisi koin, high score, wave tertinggi, total kill, sensitivitas mouse, dan level upgrade.
 - Menu TAB sekarang memuat 8 senjata, repair, refill ammo, dan 2 jalur upgrade.
 
