@@ -223,7 +223,7 @@ static func _ensure_weapon_mesh_tangents(root: Node, source_path: String, strip_
 
 
 static func _split_dual_autocannon_mesh(mesh_inst: MeshInstance3D, source_mesh: ArrayMesh, source_path: String) -> void:
-	var cache_key := "%s::%s::%d::dual_split_v2" % [source_path, str(mesh_inst.name), source_mesh.get_surface_count()]
+	var cache_key := "%s::%s::%d::dual_split_v2" % [source_path, str(mesh_inst.get_path()), source_mesh.get_surface_count()]
 	var cached: Dictionary = _dual_autocannon_mesh_cache.get(cache_key, {})
 	var body_mesh: ArrayMesh = cached.get("body") as ArrayMesh
 	var left_mesh: ArrayMesh = cached.get("left") as ArrayMesh
