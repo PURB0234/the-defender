@@ -228,6 +228,12 @@ func _start_new_game() -> void:
 	_start_next_wave()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F11:
+		if DisplayServer.get_name() != "headless":
+			var current_mode := DisplayServer.window_get_mode()
+			var target_mode := DisplayServer.WINDOW_MODE_WINDOWED if current_mode == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN
+			DisplayServer.window_set_mode(target_mode)
+		return
 	if is_main_menu_open or is_game_over:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -252,6 +258,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _process(delta: float) -> void:
+	_auto_repair_cooldown = maxf(0.0, _auto_repair_cooldown - delta)
+	_auto_repair_warning_timer = maxf(0.0, _auto_repair_warning_timer - delta)
 	if is_main_menu_open or is_game_over or is_paused or is_weapon_menu_open:
 		return
 
@@ -505,9 +513,29 @@ func _on_bunker_damaged(dmg: float, source_pos: Vector3 = Vector3.ZERO) -> void:
 	sfx.play("bunker_hit", -8.0, 0.12)
 	if bunker_hp <= 0.0:
 		_trigger_game_over()
+	else:
+		_try_auto_repair_bunker()
+
+func _try_auto_repair_bunker() -> void:
+	if bunker_hp <= 0.0 or bunker_hp / maxf(max_bunker_hp, 1.0) > 0.30 or _auto_repair_cooldown > 0.0:
+		return
+	if coins >= REPAIR_COST:
+		coins -= REPAIR_COST
+		bunker_hp = max_bunker_hp
+		_auto_repair_cooldown = 1.0
+		hud.update_coins(coins)
+		hud.update_hp(bunker_hp, max_bunker_hp)
+		hud.show_banner("AUTO-REPAIR BUNKER (+100% HP | -%d KOIN)" % REPAIR_COST, 2.4)
+		sfx.play("wave", -6.0, 0.05)
+		_save_progress()
+	else:
+		if _auto_repair_warning_timer <= 0.0:
+			_auto_repair_warning_timer = 4.0
+			hud.show_banner("AUTO-REPAIR GAGAL: BUTUH %d KOIN" % REPAIR_COST, 2.2)
 
 func _trigger_game_over() -> void:
 	is_game_over = true
+	_has_active_session = false
 	get_tree().paused = true
 	player.controls_enabled = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -556,6 +584,8 @@ func _toggle_weapon_menu() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _toggle_pause() -> void:
+	if is_main_menu_open or is_game_over:
+		return
 	is_paused = not is_paused
 	get_tree().paused = is_paused
 	player.controls_enabled = not is_paused
@@ -605,10 +635,10 @@ func _on_buy_ammo(target_idx: int) -> void:
 	hud.update_coins(coins)
 	hud.refresh_weapon_grid(player.weapons, player.current_index)
 	_save_progress()
-	sfx.play("reload", -5.0, 0.05)
+	sfx.play("switch", -5.0, 0.05)
 
 func _on_repair_bunker() -> void:
-	var cost := 250
+	var cost := REPAIR_COST
 	if bunker_hp >= max_bunker_hp:
 		hud.show_banner("HP BUNKER SUDAH PENUH!", 1.8)
 		return
@@ -628,7 +658,7 @@ func hud_phase_changed(phase_name: String) -> void:
 
 func _get_upgrade_costs() -> Dictionary:
 	var result := {}
-	for upgrade_id in ["bunker_armor", "weapon_damage", "reload_speed"]:
+	for upgrade_id in ["bunker_armor", "weapon_damage"]:
 		result[upgrade_id] = UpgradeManager.get_cost(upgrades, upgrade_id)
 	return result
 
@@ -647,8 +677,6 @@ func _on_upgrade_requested(upgrade_id: String) -> void:
 		hud.update_hp(bunker_hp, max_bunker_hp)
 	elif upgrade_id == "weapon_damage":
 		player.damage_multiplier = UpgradeManager.get_weapon_multiplier(upgrades)
-	elif upgrade_id == "reload_speed":
-		player.reload_multiplier = UpgradeManager.get_reload_multiplier(upgrades)
 	hud.update_coins(coins)
 	hud.refresh_upgrade_buttons(upgrades, _get_upgrade_costs())
 	hud.show_banner("%s BERHASIL DITINGKATKAN!" % upgrade_id.replace("_", " ").to_upper(), 2.0)
