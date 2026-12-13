@@ -1,6 +1,6 @@
 extends RefCounted
 
-# Konfigurasi 8 senjata ikonik ala The Last Defender
+# Konfigurasi 9 senjata ikonik ala The Last Defender
 # Setiap senjata bisa dikustomisasi damage, fire_rate, ammo, dan tipe tembakannya.
 
 enum FireType {
@@ -197,7 +197,7 @@ static func get_weapons() -> Array[Dictionary]:
 			"name": "FLAKVIERLING 38",
 			"subtitle": "Meriam Otomatis Quad 20mm",
 			"fire_type": FireType.FLAK_AUTOCANNON,
-			"damage": 100.0,
+			"damage": 92.0,
 			"fire_rate": 0.105,
 			"spread": 0.010,
 			"mag_size": 80,
