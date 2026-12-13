@@ -4,6 +4,7 @@ const MapPresets = preload("res://scripts/map_presets.gd")
 const DayNightScript = preload("res://scripts/day_night_manager.gd")
 
 signal start_requested()
+signal resume_requested()
 signal graphics_quality_requested(level: String)
 signal map_selected(map_id: String)
 signal time_selected(phase_name: String)
@@ -13,6 +14,8 @@ var quality_option: OptionButton
 var map_option: OptionButton
 var time_option: OptionButton
 var _selected_map_id: String = "AIRFIELD"
+var _start_button: Button
+var _resume_button: Button
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -65,12 +68,20 @@ func setup(current_quality: String = "MEDIUM", current_map: String = "AIRFIELD",
 	var separator := HSeparator.new()
 	content.add_child(separator)
 
-	var start_button := Button.new()
-	start_button.text = "MULAI PERMAINAN"
-	start_button.custom_minimum_size = Vector2(0, 48)
-	start_button.add_theme_font_size_override("font_size", 17)
-	start_button.pressed.connect(func(): start_requested.emit())
-	content.add_child(start_button)
+	_resume_button = Button.new()
+	_resume_button.text = "LANJUTKAN GAME"
+	_resume_button.custom_minimum_size = Vector2(0, 48)
+	_resume_button.add_theme_font_size_override("font_size", 17)
+	_resume_button.pressed.connect(func(): resume_requested.emit())
+	_resume_button.visible = false
+	content.add_child(_resume_button)
+
+	_start_button = Button.new()
+	_start_button.text = "MULAI PERMAINAN"
+	_start_button.custom_minimum_size = Vector2(0, 48)
+	_start_button.add_theme_font_size_override("font_size", 17)
+	_start_button.pressed.connect(func(): start_requested.emit())
+	content.add_child(_start_button)
 
 
 	var map_heading := Label.new()
@@ -150,12 +161,18 @@ func setup(current_quality: String = "MEDIUM", current_map: String = "AIRFIELD",
 	content.add_child(quit_button)
 
 	var footer := Label.new()
-	footer.text = "Mouse bidik 360°  |  1-7 senjata  |  TAB toko & upgrade  |  ESC jeda"
+	footer.text = "Mouse bidik 360°  |  1-8 senjata  |  TAB toko & upgrade  |  ESC jeda"
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	footer.add_theme_font_size_override("font_size", 10)
 	footer.add_theme_color_override("font_color", Color(0.58, 0.68, 0.59))
 	content.add_child(footer)
 
+
+func set_active_session(active: bool) -> void:
+	if is_instance_valid(_resume_button):
+		_resume_button.visible = active
+	if is_instance_valid(_start_button):
+		_start_button.text = "MULAI BARU" if active else "MULAI PERMAINAN"
 
 func _add_map_card(parent: HBoxContainer, title_text: String, subtitle_text: String, icon_path: String, map_id: String) -> void:
 	var card := PanelContainer.new()
