@@ -1,7 +1,7 @@
 extends Node3D
 
 # Kontrol Bunker 360 derajat khusus PC (Mouse untuk membidik, Klik Kiri tembak,
-# Klik Kanan zoom, tombol 1-9 ganti senjata, R reload).
+# Klik Kanan zoom, tombol 1-8 ganti senjata).
 
 const WeaponData = preload("res://scripts/weapon_data.gd")
 const ProjectileScript = preload("res://scripts/projectile.gd")
@@ -16,7 +16,6 @@ const MortarTargetingScript = preload("res://scripts/mortar_targeting.gd")
 signal weapon_changed(weapon: Dictionary, index: int)
 signal ammo_changed(weapon: Dictionary)
 signal hit_confirmed(is_kill: bool)
-signal reload_state_changed(is_reloading: bool)
 signal zoom_changed(is_zoomed: bool)
 signal ads_blend_changed(blend: float)
 signal airstrike_requested(target_pos: Vector3, weapon: Dictionary)
@@ -43,10 +42,8 @@ var yaw_rad: float = 0.0
 var pitch_rad: float = 0.0
 var mouse_sensitivity: float = 0.0024
 var damage_multiplier: float = 1.0
-var reload_multiplier: float = 1.0
 var is_zoomed: bool = false
 var _missile_clu_toggled: bool = false
-var is_reloading: bool = false
 var controls_enabled: bool = true:
 	set(value):
 		controls_enabled = value
@@ -70,7 +67,6 @@ var controls_enabled: bool = true:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 var _fire_cooldown: float = 0.0
-var _reload_timer: float = 0.0
 var _recoil_offset: float = 0.0
 var _shake_strength: float = 0.0
 var _muzzle_flash_timer: float = 0.0
@@ -85,8 +81,6 @@ var _minigun_heat: float = 0.0
 var _minigun_spin_speed: float = 0.0
 var _recoil_slide: Node3D = null
 var _recoil_slide_offset: float = 0.0
-var _pump_slide: Node3D = null
-var _pump_base_z: float = -0.58
 var _pda_sweep: Node3D = null
 var _bolt_carrier: Node3D = null
 var _bolt_base_z: float = 0.0
@@ -279,8 +273,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_6: select_weapon(5)
 			KEY_7: select_weapon(6)
 			KEY_8: select_weapon(7)
-			KEY_9: select_weapon(8)
-			KEY_R: start_reload()
 
 func _physics_process(delta: float) -> void:
 	# Recover capture automatically if gameplay unexpectedly lost the cursor.
@@ -291,7 +283,7 @@ func _physics_process(delta: float) -> void:
 	# Dual AA memakai ADS pisir 3D; senjata lain mempertahankan zoom optik lama.
 	var current_weapon_id := str(weapons[current_index]["id"]) if not weapons.is_empty() else ""
 	var is_aa_sight_weapon := current_weapon_id in ["dual_autocannon", "flakvierling_38"]
-	var dual_ads_target := 1.0 if is_aa_sight_weapon and is_zoomed and not is_reloading else 0.0
+	var dual_ads_target := 1.0 if is_aa_sight_weapon and is_zoomed and true else 0.0
 	_dual_aa_ads_blend = move_toward(_dual_aa_ads_blend, dual_ads_target, delta * 3.1)
 	ads_blend_changed.emit(_dual_aa_ads_blend)
 	var ads_t := _dual_aa_ads_blend
@@ -422,12 +414,7 @@ func _physics_process(delta: float) -> void:
 	if _fire_cooldown > 0.0:
 		_fire_cooldown -= delta
 
-	if is_reloading:
-		_reload_timer -= delta
-		if _reload_timer <= 0.0:
-			_finish_reload()
-
-	if not controls_enabled or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		if not controls_enabled or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		# Jangan biarkan loop tertinggal ketika gameplay kehilangan mouse capture.
 		_stop_automatic_fire_audio(true)
 		if is_instance_valid(sfx) and sfx.has_method("update_minigun_motor"):
@@ -455,14 +442,14 @@ func _physics_process(delta: float) -> void:
 	var automatic_audio_active := (
 		firing
 		and cur_id in ["lmg", "minigun"]
-		and int(weapons[current_index]["ammo_in_mag"]) > 0
-		and not is_reloading
+		and int(weapons[current_index]["ammo"]) > 0
+		and true
 	)
 	if is_instance_valid(sfx) and sfx.has_method("set_weapon_fire_loop"):
 		sfx.call("set_weapon_fire_loop", cur_id, automatic_audio_active)
 
 	if is_instance_valid(_minigun_barrel) and cur_id == "minigun":
-		var target_spin := 34.0 if (firing and weapons[current_index]["ammo_in_mag"] > 0 and not is_reloading) else 0.0
+		var target_spin := 34.0 if (firing and weapons[current_index]["ammo"] > 0 and true) else 0.0
 		_minigun_spin_speed = lerpf(_minigun_spin_speed, target_spin, delta * 6.5)
 		_minigun_barrel.rotation.z += _minigun_spin_speed * delta
 		if is_instance_valid(sfx) and sfx.has_method("update_minigun_motor"):
@@ -477,7 +464,7 @@ func _physics_process(delta: float) -> void:
 			sfx.call("update_minigun_motor", 0.0)
 		_minigun_heat = maxf(0.0, _minigun_heat - delta * 0.35)
 
-	if firing and _fire_cooldown <= 0.0 and not is_reloading:
+	if firing and _fire_cooldown <= 0.0 and true:
 		_try_fire()
 
 func _stop_automatic_fire_audio(immediate: bool = false) -> void:
@@ -539,10 +526,7 @@ func select_weapon(index: int) -> void:
 	ads_blend_changed.emit(0.0)
 	if is_instance_valid(sfx) and sfx.has_method("stop_weapon_audio"):
 		sfx.call("stop_weapon_audio")
-	if is_reloading:
-		is_reloading = false
-		reload_state_changed.emit(false)
-	weapon_mount.visible = true
+		weapon_mount.visible = true
 	_missile_clu_toggled = false
 	is_zoomed = false
 	if is_instance_valid(camera):
@@ -580,11 +564,7 @@ func get_current_weapon() -> Dictionary:
 func get_ammo_save_data() -> Dictionary:
 	var ammo_data: Dictionary = {}
 	for weapon in weapons:
-		var weapon_id := str(weapon["id"])
-		ammo_data[weapon_id] = {
-			"ammo_in_mag": int(weapon["ammo_in_mag"]),
-			"reserve_ammo": int(weapon["reserve_ammo"])
-		}
+		ammo_data[str(weapon["id"])] = {"ammo": int(weapon["ammo"])}
 	return ammo_data
 
 func load_ammo_save_data(ammo_data: Dictionary) -> void:
@@ -593,76 +573,34 @@ func load_ammo_save_data(ammo_data: Dictionary) -> void:
 		if not ammo_data.has(weapon_id) or typeof(ammo_data[weapon_id]) != TYPE_DICTIONARY:
 			continue
 		var saved_weapon: Dictionary = ammo_data[weapon_id]
-		weapon["ammo_in_mag"] = clampi(
-			int(saved_weapon.get("ammo_in_mag", weapon["ammo_in_mag"])),
-			0,
-			int(weapon["mag_size"])
-		)
-		if int(weapon["reserve_ammo"]) < 0:
-			weapon["reserve_ammo"] = -1
-		else:
-			weapon["reserve_ammo"] = clampi(
-				int(saved_weapon.get("reserve_ammo", weapon["reserve_ammo"])),
-				0,
-				99999
-			)
+		var saved_ammo := int(saved_weapon.get("ammo", -999999))
+		if saved_ammo == -999999:
+			saved_ammo = int(saved_weapon.get("ammo_in_mag", weapon["ammo"]))
+			var legacy_reserve := int(saved_weapon.get("reserve_ammo", 0))
+			if legacy_reserve >= 0:
+				saved_ammo += legacy_reserve
+		weapon["ammo"] = -1 if int(weapon["max_ammo"]) < 0 else clampi(saved_ammo, 0, int(weapon["max_ammo"]))
 	ammo_changed.emit(weapons[current_index])
 
 func add_ammo(index: int, amount: int) -> void:
-	if index < 0 or index >= weapons.size():
+	if index < 0 or index >= weapons.size() or amount <= 0:
 		return
-	var w: Dictionary = weapons[index]
-	if w["reserve_ammo"] >= 0:
-		w["reserve_ammo"] += amount
-		if index == current_index:
-			ammo_changed.emit(w)
-
-func start_reload() -> void:
-	if is_reloading:
-		return
-	var w: Dictionary = weapons[current_index]
-	if w["ammo_in_mag"] >= w["mag_size"]:
-		return
-	if w["reserve_ammo"] == 0:
-		return
-	_stop_automatic_fire_audio(true)
-	if str(weapons[current_index].get("id", "")) in ["dual_autocannon", "flakvierling_38"] and is_zoomed:
-		is_zoomed = false
-		zoom_changed.emit(false)
-	is_reloading = true
-	_reload_timer = w["reload_time"] * reload_multiplier
-	var reload_tween := create_tween()
-	reload_tween.tween_property(weapon_mount, "rotation:z", -0.22, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	reload_tween.tween_property(weapon_mount, "rotation:z", 0.0, 0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	reload_state_changed.emit(true)
-	if sfx:
-		sfx.play("reload", -6.0, 0.04)
-
-func _finish_reload() -> void:
-	is_reloading = false
-	var w: Dictionary = weapons[current_index]
-	var needed: int = w["mag_size"] - w["ammo_in_mag"]
-	if w["reserve_ammo"] < 0:
-		w["ammo_in_mag"] = w["mag_size"]
-	else:
-		var taken: int = mini(needed, w["reserve_ammo"])
-		w["ammo_in_mag"] += taken
-		w["reserve_ammo"] -= taken
-	reload_state_changed.emit(false)
-	ammo_changed.emit(w)
+	var weapon: Dictionary = weapons[index]
+	var max_ammo := int(weapon["max_ammo"])
+	if max_ammo >= 0:
+		weapon["ammo"] = mini(max_ammo, int(weapon["ammo"]) + amount)
+	if index == current_index:
+		ammo_changed.emit(weapon)
 
 func _try_fire() -> void:
 	var w: Dictionary = weapons[current_index]
-	if w["ammo_in_mag"] <= 0:
-		if w["reserve_ammo"] != 0:
-			start_reload()
-		else:
-			_fire_cooldown = 0.25
-			if sfx:
-				sfx.play("empty", -8.0, 0.05)
+	if int(w["ammo"]) <= 0:
+		_fire_cooldown = 0.25
+		if sfx:
+			sfx.play("empty", -8.0, 0.05)
 		return
 
-	w["ammo_in_mag"] -= 1
+	w["ammo"] -= 1
 	if str(w["id"]) == "dual_autocannon":
 		var fired_left: bool = _dual_barrel_next_left
 		var selected_muzzle_pos: Vector3 = _muzzle_left_pos if fired_left else _muzzle_right_pos
@@ -698,13 +636,7 @@ func _try_fire() -> void:
 		_bolt_carrier.position.z = _bolt_base_z + 0.075
 	if is_instance_valid(_ammo_belt):
 		_ammo_belt_kick = 1.65 if str(w["id"]) == "minigun" else 1.0
-	if is_instance_valid(_pump_slide) and str(w["id"]) == "shotgun":
-		var p_tw := create_tween()
-		p_tw.tween_interval(0.22)
-		p_tw.tween_property(_pump_slide, "position:z", _pump_base_z + 0.16, 0.12)
-		p_tw.tween_property(_pump_slide, "position:z", _pump_base_z, 0.13)
-
-	if shell_pool and (w["id"] == "lmg" or w["id"] == "minigun" or w["id"] == "cannon" or w["id"] == "shotgun" or w["id"] == "dual_autocannon" or w["id"] == "flakvierling_38"):
+	if shell_pool and (w["id"] == "lmg" or w["id"] == "minigun" or w["id"] == "cannon" or w["id"] == "dual_autocannon" or w["id"] == "flakvierling_38"):
 		var eject_pos: Vector3
 		var eject_direction: Vector3 = camera.global_transform.basis.x
 		if str(w["id"]) == "cannon":
@@ -733,7 +665,6 @@ func _try_fire() -> void:
 		match wid:
 			"lmg": fscale = randf_range(0.78, 1.05)
 			"minigun": fscale = randf_range(0.92, 1.22)
-			"shotgun": fscale = randf_range(1.25, 1.48)
 			"cannon": fscale = randf_range(1.95, 2.30)
 			"dual_autocannon": fscale = randf_range(1.55, 1.85)
 			"flakvierling_38": fscale = randf_range(1.35, 1.60)
@@ -752,7 +683,7 @@ func _try_fire() -> void:
 			muzzle_flash.scale = _muzzle_flash_base_scale
 			muzzle_flash.rotation.z = flash_roll
 		muzzle_light.light_energy = 5.2 if wid == "flakvierling_38" else 4.5
-		_muzzle_flash_max_time = 0.055 if wid in ["cannon", "mortar", "shotgun", "dual_autocannon", "flakvierling_38"] else 0.042
+		_muzzle_flash_max_time = 0.055 if wid in ["cannon", "mortar", "dual_autocannon", "flakvierling_38"] else 0.042
 		_muzzle_flash_timer = 0.052 if wid == "flakvierling_38" else _muzzle_flash_max_time
 		var flash_fwd := -camera.global_transform.basis.z
 		if wid == "mortar" and is_instance_valid(_mortar_pivot):
@@ -788,14 +719,11 @@ func _try_fire() -> void:
 		WeaponData.FireType.AIRSTRIKE_PDA:
 			_call_airstrike(w)
 
-	if w["ammo_in_mag"] == 0 and w["reserve_ammo"] != 0:
-		start_reload()
-
-func _fire_hitscan(w: Dictionary) -> void:
+	func _fire_hitscan(w: Dictionary) -> void:
 	var cam_origin := camera.global_position
 	var forward := -camera.global_transform.basis.z
 	var spread: float = w["spread"] * (0.45 if is_zoomed else 1.0)
-	var pellet_count := 8 if w["id"] == "shotgun" else 1
+	var pellet_count := 1
 	var any_hit := false
 	var any_kill := false
 	var tracer_end := cam_origin + forward * 110.0
@@ -1096,8 +1024,7 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 	var minigun_barrel: Node3D = parts.get("minigun_barrel") as Node3D
 	var minigun_glow: StandardMaterial3D = parts.get("minigun_glow") as StandardMaterial3D
 	var recoil_slide: Node3D = parts.get("recoil_slide") as Node3D
-	var pump_slide: Node3D = parts.get("pump_slide") as Node3D
-	var pda_sweep: Node3D = parts.get("pda_sweep") as Node3D
+		var pda_sweep: Node3D = parts.get("pda_sweep") as Node3D
 	var bolt_carrier: Node3D = parts.get("bolt_carrier") as Node3D
 	var ammo_belt: Node3D = parts.get("ammo_belt") as Node3D
 	var dual_barrel_left: Node3D = parts.get("dual_barrel_left") as Node3D
@@ -1110,7 +1037,6 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 		mortar_muzzle_marker = vm_root.find_child("MortarMuzzleMarker", true, false) as Marker3D
 		minigun_barrel = vm_root.find_child("MinigunBarrel", true, false) as Node3D
 		recoil_slide = vm_root.find_child("RecoilSlide", true, false) as Node3D
-		pump_slide = vm_root.find_child("PumpSlide", true, false) as Node3D
 		pda_sweep = vm_root.find_child("PDASweep", true, false) as Node3D
 		bolt_carrier = vm_root.find_child("BoltCarrier", true, false) as Node3D
 		ammo_belt = vm_root.find_child("AmmoBelt", true, false) as Node3D
@@ -1153,11 +1079,9 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 	var dual_recoil_axis := Vector3(1.0, 0.0, 0.0) if external_model and wid == "dual_autocannon" else Vector3(0.0, 0.0, 1.0)
 	var dual_kick_amount := 0.088 if external_model and wid == "dual_autocannon" else 0.22
 	var sight_local_pos: Vector3 = _get_node_local_pos_in_root(dual_aa_sight_marker, vm_root) if is_instance_valid(dual_aa_sight_marker) else Vector3.ZERO
-	var pump_base_z := pump_slide.position.z if is_instance_valid(pump_slide) else -0.58
-	var bolt_base_z := bolt_carrier.position.z if is_instance_valid(bolt_carrier) else 0.0
+		var bolt_base_z := bolt_carrier.position.z if is_instance_valid(bolt_carrier) else 0.0
 	var recoil_slide_base_pos := recoil_slide.position if is_instance_valid(recoil_slide) else Vector3.ZERO
-	var pump_slide_base_pos := pump_slide.position if is_instance_valid(pump_slide) else Vector3.ZERO
-	var bolt_carrier_base_pos := bolt_carrier.position if is_instance_valid(bolt_carrier) else Vector3.ZERO
+		var bolt_carrier_base_pos := bolt_carrier.position if is_instance_valid(bolt_carrier) else Vector3.ZERO
 	var mortar_slide_base_pos := mortar_slide.position if is_instance_valid(mortar_slide) else Vector3.ZERO
 
 	for mesh_node in vm_root.find_children("*", "MeshInstance3D", true, false):
@@ -1176,9 +1100,6 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 		"minigun_glow": minigun_glow,
 		"recoil_slide": recoil_slide,
 		"recoil_slide_base_pos": recoil_slide_base_pos,
-		"pump_slide": pump_slide,
-		"pump_base_z": pump_base_z,
-		"pump_slide_base_pos": pump_slide_base_pos,
 		"pda_sweep": pda_sweep,
 		"bolt_carrier": bolt_carrier,
 		"bolt_base_z": bolt_base_z,
@@ -1217,10 +1138,6 @@ func _reset_viewmodel_recoil(entry: Dictionary) -> void:
 	var recoil_base_pos: Vector3 = entry.get("recoil_slide_base_pos", Vector3.ZERO)
 	if is_instance_valid(recoil_slide):
 		recoil_slide.position = recoil_base_pos
-	var pump_slide := entry.get("pump_slide") as Node3D
-	var pump_base_pos: Vector3 = entry.get("pump_slide_base_pos", Vector3.ZERO)
-	if is_instance_valid(pump_slide):
-		pump_slide.position = pump_base_pos
 	var bolt_carrier := entry.get("bolt_carrier") as Node3D
 	var bolt_base_pos: Vector3 = entry.get("bolt_carrier_base_pos", Vector3.ZERO)
 	if is_instance_valid(bolt_carrier):
@@ -1271,8 +1188,6 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	_minigun_glow = entry.get("minigun_glow") as StandardMaterial3D
 	_recoil_slide = entry.get("recoil_slide") as Node3D
 	_recoil_slide_offset = 0.0
-	_pump_slide = entry.get("pump_slide") as Node3D
-	_pump_base_z = float(entry.get("pump_base_z", -0.58))
 	_pda_sweep = entry.get("pda_sweep") as Node3D
 	_bolt_carrier = entry.get("bolt_carrier") as Node3D
 	_bolt_base_z = float(entry.get("bolt_base_z", 0.0))
@@ -1386,7 +1301,7 @@ func _update_mortar_targeting(delta: float) -> void:
 		_mortar_target_pos,
 		ground_normal,
 		float(weapons[current_index]["splash_radius"]),
-		is_reloading,
+		false,
 		delta
 	)
 
