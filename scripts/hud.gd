@@ -88,6 +88,7 @@ var heat_bar: ProgressBar
 var _combo_fade_timer: float = 0.0
 var _dual_aa_ads_blend: float = 0.0
 var _dual_aa_crosshair_alpha: float = 1.0
+var _flak_38_ads_mode: bool = false
 var _zoomed_state: bool = false
 
 func _ready() -> void:
@@ -104,7 +105,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var ads_t := _dual_aa_ads_blend
 	var ads_ease := ads_t * ads_t * ads_t * (ads_t * (ads_t * 6.0 - 15.0) + 10.0)
-	_dual_aa_crosshair_alpha = 1.0 - ads_ease
+	_dual_aa_crosshair_alpha = 1.0 - clampf(ads_t * 1.4, 0.0, 1.0) if _flak_38_ads_mode else 1.0 - ads_ease
 	if is_instance_valid(crosshair_root):
 		var base_alpha := 0.25 if _mortar_mode else 1.0
 		crosshair_root.modulate = Color(1.0, 1.0, 1.0, base_alpha * _dual_aa_crosshair_alpha)
@@ -780,6 +781,7 @@ func update_weapon(w: Dictionary) -> void:
 	ammo_label.text = "%d / %s" % [w["ammo_in_mag"], res_str]
 	var weapon_id := str(w.get("id", ""))
 	_mortar_mode = weapon_id == "mortar"
+	_flak_38_ads_mode = weapon_id == "flakvierling_38"
 	if weapon_id != "missile":
 		set_missile_clu_active(false)
 	if is_instance_valid(crosshair_root):
