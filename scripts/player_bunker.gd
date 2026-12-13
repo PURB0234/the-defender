@@ -7,8 +7,8 @@ const WeaponData = preload("res://scripts/weapon_data.gd")
 const ProjectileScript = preload("res://scripts/projectile.gd")
 const VFX = preload("res://scripts/vfx.gd")
 const DUAL_AA_ARMOR_PEN: float = 1.25
-const FLAK38_HIP_SIGHT_TARGET: Vector3 = Vector3(0.0, -0.08, -0.44)
-const FLAK38_ADS_SIGHT_TARGET: Vector3 = Vector3(0.0, 0.0, -0.34)
+const FLAK38_HIP_SIGHT_TARGET: Vector3 = Vector3(0.0, -0.15, -0.48)
+const FLAK38_ADS_SIGHT_TARGET: Vector3 = Vector3(0.0, 0.0, -0.38)
 const AssetLoader = preload("res://scripts/asset_loader.gd")
 const WeaponMeshes = preload("res://scripts/weapon_meshes.gd")
 const MortarTargetingScript = preload("res://scripts/mortar_targeting.gd")
@@ -350,7 +350,7 @@ func _physics_process(delta: float) -> void:
 			_dual_aa_sight_local_pos = weapon_mount.to_local(_dual_aa_sight_point.global_position)
 		var sight_target: Vector3 = FLAK38_ADS_SIGHT_TARGET if current_weapon_id == "flakvierling_38" else Vector3(0.0, 0.0, -0.56)
 		var desired_sight_mount_pos: Vector3 = sight_target - _dual_aa_sight_local_pos
-		var normal_mount_pos := weapon_mount.position
+		var normal_mount_pos: Vector3 = _base_mount_pos if current_weapon_id == "flakvierling_38" else weapon_mount.position
 		weapon_mount.position = normal_mount_pos.lerp(desired_sight_mount_pos, dual_ads_curve)
 
 	if current_weapon_id == "flakvierling_38":
