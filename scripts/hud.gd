@@ -4,7 +4,7 @@ extends CanvasLayer
 # - Kiri atas: Bar HP merah, Koin emas, Peluru, Wave
 # - Kanan atas: Radar Minimap 360 derajat + Timer
 # - Tengah: Crosshair dinamis, Hitmarker, Efek Zoom
-# - Overlay TAB: Menu Arsenal 9 Senjata + Tombol Beli Amunisi & Perbaiki Bunker
+# - Overlay TAB: Menu Arsenal 8 Senjata + Tombol Beli Amunisi & Perbaiki Bunker
 
 const RadarScript = preload("res://scripts/radar.gd")
 const DamageIndicatorScript = preload("res://scripts/damage_indicator.gd")
@@ -93,6 +93,7 @@ var _flak_38_ads_mode: bool = false
 var _zoomed_state: bool = false
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_overlays()
 	_build_top_hud()
 	_build_crosshair()
