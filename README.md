@@ -12,22 +12,24 @@ Proyek game 3D Bunker Defense FPS bergaya *The Last Defender* / *Beach Head 2000
 - **Mouse** : Putar bidikan 360° (atas, bawah, kiri, kanan)
 - **Klik Kiri / Spasi** : Menembak
 - **Klik Kanan (Tahan)** : Zoom / Bidik presisi
-- **Angka 1–7 / Scroll Mouse** : Ganti senjata
+- **Angka 1–8 / Scroll Mouse** : Ganti senjata
   - `[1]` **LMG** — Peluru tak terbatas, akurat untuk infanteri
   - `[2]` **Minigun** — Laju tembak super cepat, laras berputar
   - `[3]` **Cannon** — Meriam peluru peledak, ampuh untuk Tank & Jeep
   - `[4]` **Missile** — Rudal pencari target otomatis (*homing*), cocok untuk Helikopter & Tank
   - `[5]` **Mortar** — Artileri melengkung dengan ledakan area sangat luas
   - `[6]` **PDA Strike** — Memanggil 5 bom serangan udara beruntun di lokasi bidikan
-  - `[7]` **Shotgun** — Delapan pellet untuk pertempuran jarak dekat
-- **R** : Reload peluru
+  - `[7]` **Dual AA-Cannon** — Meriam ganda anti-udara dan baja
+  - `[8]` **Flakvierling 38** — Meriam otomatis quad 20mm dengan peluru kinetik
+- **Amunisi** : Satu pool total per senjata; tidak ada reload. Beli amunisi melalui toko TAB.
 - **TAB / Q** : Buka Menu Grid Senjata & Toko (isi amunisi / perbaikan bunker pakai Koin)
-- **ESC** : Pause / Keluar dari menu
+- **ESC** : Pause / Menu Utama / Lanjutkan
+- **F11** : Toggle fullscreen / windowed
 
 ## Struktur File
 - `scenes/main.tscn` — Scene utama game
 - `scripts/main.gd` — Pengendali wave musuh, koin, HP bunker, dan serangan udara
-- `scripts/player_bunker.gd` — Kamera 360°, 7 viewmodel senjata, sway, recoil, reload animation, dan shell ejection
+- `scripts/player_bunker.gd` — Kamera 360°, 8 viewmodel senjata, sway, recoil, continuous ammo pool, dan shell ejection
 - `scripts/weapon_data.gd` — Daftar statistik seluruh senjata (mudah diubah-ubah)
 - `scripts/enemy.gd` — AI 6 tipe musuh (Infanteri, Scout, Jeep, Tank, Boss, Helikopter)
 - `scripts/projectile.gd` — Fisika proyektil, model roket bersirip, thruster, dan smoke trail
@@ -35,7 +37,7 @@ Proyek game 3D Bunker Defense FPS bergaya *The Last Defender* / *Beach Head 2000
 - `scripts/hud.gd` & `scripts/radar.gd` — HUD, menu senjata grid 4 kolom, dan Radar Minimap 360°
 - `scripts/sfx_generator.gd` — Efek suara tembakan & ledakan prosedural
 - `scripts/save_manager.gd` — Save/load koin, statistik, sensitivitas, dan upgrade ke `user://the_last_defender_save.json`
-- `scripts/upgrade_manager.gd` — Upgrade permanen armor bunker, damage senjata, dan kecepatan reload
+- `scripts/upgrade_manager.gd` — Upgrade permanen armor bunker dan damage senjata
 - `scripts/day_night_manager.gd` — Siklus Day/Dusk/Night dengan perubahan pencahayaan, langit, dan fog
 - `scripts/tactical_data.gd` — Briefing dan rekomendasi senjata berdasarkan tipe ancaman
 - `scripts/asset_loader.gd` — Loader opsional model GLB dan audio eksternal, dengan fallback prosedural
@@ -50,18 +52,18 @@ Proyek game 3D Bunker Defense FPS bergaya *The Last Defender* / *Beach Head 2000
 
 ## Asset Eksternal (Opsional)
 - Model musuh: `res://assets/models/enemies/infantry.glb`, `jeep.glb`, `tank.glb`, `helicopter.glb`.
-- Model senjata: `res://assets/models/weapons/<weapon_id>.glb` (contoh `shotgun.glb`).
+- Model senjata: `res://assets/models/weapons/<weapon_id>.glb` (contoh `lmg.glb`).
 - Audio: `res://assets/audio/<sound_id>.ogg`, `.wav`, atau `.mp3`.
 - Jika file belum tersedia, game otomatis memakai model dan audio prosedural bawaan. Asset GLB sebaiknya menggunakan orientasi forward -Z dan pivot yang sesuai.
 
 ## Sistem Pengembangan Lanjutan
-- Arsenal memiliki 7 senjata, termasuk Shotgun 8-pellet untuk jarak dekat.
+- Arsenal memiliki 8 senjata: LMG, Minigun, Cannon, Missile, Mortar, PDA Strike, Dual AA-Cannon, dan Flakvierling 38.
 - Scout menjadi unit cepat yang mulai muncul pada wave berikutnya.
 - Boss tank muncul setiap wave ke-5 dengan armor, HP, damage, reward, dan skor khusus.
 - Siklus Day/Dusk/Night berlangsung otomatis (4 menit per siklus).
-- Upgrade permanen memiliki 5 level: Bunker Armor (+15 max HP dan pengurangan damage), Weapon Damage (+8% damage per level), dan Reload Speed (-7% waktu reload per level).
+- Upgrade permanen memiliki 5 level: Bunker Armor (+15 max HP dan pengurangan damage), Weapon Damage (+8% damage per level), dan tidak memiliki sistem reload.
 - Progres disimpan lokal pada perangkat pemain. Save berisi koin, high score, wave tertinggi, total kill, sensitivitas mouse, dan level upgrade.
-- Menu TAB sekarang memuat 7 senjata, repair, refill ammo, dan 3 jalur upgrade.
+- Menu TAB sekarang memuat 8 senjata, repair, refill ammo, dan 2 jalur upgrade.
 
 
 ## Rendering & Kualitas Grafis
