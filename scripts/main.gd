@@ -209,6 +209,8 @@ func _start_new_game() -> void:
 	elapsed_time = 0.0
 	_hud_refresh_timer = 0.0
 	_last_timer_second = -1
+	_auto_repair_cooldown = 0.0
+	_auto_repair_warning_timer = 0.0
 	current_wave = 0
 	is_game_over = false
 	is_paused = false
@@ -216,6 +218,7 @@ func _start_new_game() -> void:
 	is_weapon_menu_open = false
 	get_tree().paused = false
 
+	hud.game_over_panel.visible = false
 	hud.update_hp(bunker_hp, max_bunker_hp)
 	hud.update_coins(coins)
 	hud.update_weapon(player.get_current_weapon())
@@ -703,7 +706,7 @@ func _save_progress() -> void:
 func _clear_session_world() -> void:
 	if not is_instance_valid(world_node):
 		return
-	for group_name in ["enemies", "projectiles", "supply_airdrops"]:
+	for group_name in ["enemies", "projectiles", "airdrops"]:
 		for node in get_tree().get_nodes_in_group(group_name):
 			if is_instance_valid(node) and node != player:
 				node.queue_free()
@@ -716,6 +719,7 @@ func _clear_session_world() -> void:
 func _show_main_menu_after_game_over() -> void:
 	if not is_game_over:
 		return
+	_clear_session_world()
 	is_game_over = false
 	is_main_menu_open = true
 	is_paused = false
