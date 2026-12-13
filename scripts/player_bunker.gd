@@ -316,10 +316,12 @@ func _physics_process(delta: float) -> void:
 		var follow := 1.0 - exp(-traverse_speed * delta)
 		var yaw_error := wrapf(_aim_target_yaw - yaw_rad, -PI, PI)
 		var pitch_error := _aim_target_pitch - pitch_rad
-		_aim_yaw_velocity = lerpf(_aim_yaw_velocity, clampf(yaw_error * traverse_speed, -7.5, 7.5), follow)
-		_aim_pitch_velocity = lerpf(_aim_pitch_velocity, clampf(pitch_error * traverse_speed, -5.5, 5.5), follow)
-		yaw_rad += _aim_yaw_velocity * delta
-		pitch_rad = clampf(pitch_rad + _aim_pitch_velocity * delta, deg_to_rad(-65.0), deg_to_rad(65.0))
+		var previous_yaw: float = yaw_rad
+		var previous_pitch: float = pitch_rad
+		yaw_rad += yaw_error * follow
+		pitch_rad = clampf(pitch_rad + pitch_error * follow, deg_to_rad(-65.0), deg_to_rad(65.0))
+		_aim_yaw_velocity = wrapf(yaw_rad - previous_yaw, -PI, PI) / maxf(delta, 0.0001)
+		_aim_pitch_velocity = (pitch_rad - previous_pitch) / maxf(delta, 0.0001)
 		if absf(yaw_error) < 0.0008 and absf(_aim_yaw_velocity) < 0.004:
 			yaw_rad = _aim_target_yaw
 			_aim_yaw_velocity = 0.0
