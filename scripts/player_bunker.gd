@@ -884,7 +884,7 @@ func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_u
 		p_flak_radius if is_flak else 0.0,
 		is_heavy_kinetic
 	)
-	proj.exploded.connect(_on_projectile_exploded.bind(proj.suppress_explosion_shake))
+	proj.exploded.connect(_on_projectile_exploded.bind(proj.suppress_explosion_shake, str(w["id"]) == "dual_autocannon"))
 
 func _call_airstrike(w: Dictionary) -> void:
 	var cam_origin := camera.global_position
@@ -897,7 +897,7 @@ func _call_airstrike(w: Dictionary) -> void:
 		strike_pos = res.position
 	airstrike_requested.emit(strike_pos, w)
 
-func _on_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool, direct_target: Node, proximity_trigger: bool, suppress_explosion_shake: bool = false) -> void:
+func _on_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool, direct_target: Node, proximity_trigger: bool, suppress_explosion_shake: bool = false, is_dual_aa_projectile: bool = false) -> void:
 	var active_weapon_id := str(weapons[current_index].get("id", "")) if not weapons.is_empty() else ""
 	if not suppress_explosion_shake and active_weapon_id != "flakvierling_38":
 		_shake_strength = maxf(_shake_strength, 0.09)
@@ -907,7 +907,7 @@ func _on_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_p
 		var terrain_node: Node = world_root.find_child("TerrainSystem", true, false)
 		if is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean")):
 			VFX.spawn_water_splash(world_root, Vector3(pos.x, 0.05, pos.z), clampf(radius / 6.0, 0.75, 1.6))
-	apply_splash_damage(pos, radius, damage, armor_pen, airburst, direct_target, proximity_trigger, suppress_explosion_shake)
+	apply_splash_damage(pos, radius, damage, armor_pen, airburst, direct_target, proximity_trigger, is_dual_aa_projectile)
 
 static func resolve_enemy_node(collider: Object) -> Node:
 	var cur := collider as Node
