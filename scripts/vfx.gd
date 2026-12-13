@@ -454,10 +454,10 @@ static func _get_muzzle_particle_pool(parent: Node3D, pool_kind: String) -> Dict
 static func _ensure_heavy_aa_flash_assets() -> void:
 	if _heavy_aa_plume_mesh == null:
 		_heavy_aa_plume_mesh = QuadMesh.new()
-		_heavy_aa_plume_mesh.size = Vector2(0.30, 0.66)
+		_heavy_aa_plume_mesh.size = Vector2(0.35, 0.62)
 	if _heavy_aa_star_mesh == null:
 		_heavy_aa_star_mesh = QuadMesh.new()
-		_heavy_aa_star_mesh.size = Vector2(0.62, 0.62)
+		_heavy_aa_star_mesh.size = Vector2(0.78, 0.78)
 	if _heavy_aa_ring_mesh == null:
 		_heavy_aa_ring_mesh = TorusMesh.new()
 		_heavy_aa_ring_mesh.inner_radius = 0.12
