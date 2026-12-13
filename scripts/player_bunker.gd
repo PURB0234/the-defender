@@ -1,7 +1,7 @@
 extends Node3D
 
 # Kontrol Bunker 360 derajat khusus PC (Mouse untuk membidik, Klik Kiri tembak,
-# Klik Kanan zoom, tombol 1-8 ganti senjata, R reload).
+# Klik Kanan zoom, tombol 1-9 ganti senjata, R reload).
 
 const WeaponData = preload("res://scripts/weapon_data.gd")
 const ProjectileScript = preload("res://scripts/projectile.gd")
@@ -109,6 +109,11 @@ var _dual_barrel_recoil_axis: Vector3 = Vector3(0.0, 0.0, 1.0)
 var _dual_barrel_kick_amount: float = 0.22
 var _dual_left_recoil: float = 0.0
 var _dual_right_recoil: float = 0.0
+var _flak_barrels: Array[Node3D] = []
+var _flak_muzzles: Array[Marker3D] = []
+var _flak_barrel_base_positions: Array[Vector3] = []
+var _flak_recoil_offsets: Array[float] = []
+var _flak_barrel_next_index: int = 0
 var _mortar_targeting: Node3D = null
 var _mortar_pivot: Node3D = null
 var _mortar_slide: Node3D = null
@@ -215,7 +220,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			return
 		var current_weapon_id := str(weapons[current_index].get("id", "")) if not weapons.is_empty() else ""
-		var zoom_mult: float = 0.55 if current_weapon_id == "dual_autocannon" and is_zoomed else (0.42 if is_zoomed else 1.0)
+		var zoom_mult: float = 0.55 if current_weapon_id in ["dual_autocannon", "flakvierling_38"] and is_zoomed else (0.42 if is_zoomed else 1.0)
 		var sens: float = mouse_sensitivity * zoom_mult
 		yaw_rad -= event.relative.x * sens
 		yaw_pivot.rotation.y = yaw_rad
@@ -269,6 +274,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_6: select_weapon(5)
 			KEY_7: select_weapon(6)
 			KEY_8: select_weapon(7)
+			KEY_9: select_weapon(8)
 			KEY_R: start_reload()
 
 func _physics_process(delta: float) -> void:
@@ -279,17 +285,19 @@ func _physics_process(delta: float) -> void:
 
 	# Dual AA memakai ADS pisir 3D; senjata lain mempertahankan zoom optik lama.
 	var current_weapon_id := str(weapons[current_index]["id"]) if not weapons.is_empty() else ""
-	var dual_ads_target := 1.0 if current_weapon_id == "dual_autocannon" and is_zoomed and not is_reloading else 0.0
+	var is_aa_sight_weapon := current_weapon_id in ["dual_autocannon", "flakvierling_38"]
+	var dual_ads_target := 1.0 if is_aa_sight_weapon and is_zoomed and not is_reloading else 0.0
 	_dual_aa_ads_blend = move_toward(_dual_aa_ads_blend, dual_ads_target, delta * 3.1)
 	ads_blend_changed.emit(_dual_aa_ads_blend)
 	var ads_t := _dual_aa_ads_blend
 	var dual_ads_curve := ads_t * ads_t * ads_t * (ads_t * (ads_t * 6.0 - 15.0) + 10.0)
-	var target_fov := 42.0 if current_weapon_id == "dual_autocannon" and is_zoomed else (32.0 if is_zoomed else 72.0)
-	if current_weapon_id == "dual_autocannon":
-		camera.fov = lerpf(72.0, 42.0, dual_ads_curve)
+	var aa_ads_fov := 50.0 if current_weapon_id == "flakvierling_38" else 42.0
+	var target_fov := aa_ads_fov if is_aa_sight_weapon and is_zoomed else (32.0 if is_zoomed else 72.0)
+	if is_aa_sight_weapon:
+		camera.fov = lerpf(72.0, aa_ads_fov, dual_ads_curve)
 	else:
 		camera.fov = lerpf(camera.fov, target_fov, delta * 12.0)
-	_cannon_camera_kick = 0.0 if current_weapon_id == "dual_autocannon" else lerpf(_cannon_camera_kick, 0.0, delta * 11.0)
+	_cannon_camera_kick = 0.0 if is_aa_sight_weapon else lerpf(_cannon_camera_kick, 0.0, delta * 11.0)
 	if current_weapon_id == "mortar":
 		var range_t := inverse_lerp(16.0, 108.0, _mortar_range)
 		var desired_mortar_pitch := lerpf(deg_to_rad(-16.0), deg_to_rad(6.0), range_t)
@@ -313,8 +321,8 @@ func _physics_process(delta: float) -> void:
 	_minigun_vibration_time += delta * 52.0
 	var turret_x := sin(_minigun_vibration_time * 1.17) * _minigun_vibration * 0.0025 if current_weapon_id == "minigun" else 0.0
 	var turret_y := cos(_minigun_vibration_time * 0.93) * _minigun_vibration * 0.0020 if current_weapon_id == "minigun" else 0.0
-	if current_weapon_id == "dual_autocannon":
-		# Keep the complete AA sight assembly locked; only the two barrel meshes animate.
+	if is_aa_sight_weapon:
+		# Keep the complete AA sight assembly centered; recoil stays on individual barrels.
 		weapon_mount.position.x = _base_mount_pos.x + mount_zoom_offset.x
 		var ads_arc_y := sin(dual_ads_curve * PI) * -0.015
 		weapon_mount.position.y = _base_mount_pos.y + mount_zoom_offset.y + ads_arc_y
@@ -331,16 +339,23 @@ func _physics_process(delta: float) -> void:
 	_dual_external_recoil = lerpf(_dual_external_recoil, 0.0, delta * 18.0)
 	var ads_recoil_scale := lerpf(1.0, 0.45, dual_ads_curve) if current_weapon_id == "dual_autocannon" else 1.0
 	var generic_recoil_scale := 0.0 if current_weapon_id == "mortar" else (1.25 if current_weapon_id == "minigun" else 2.8)
-	var whole_mount_recoil: float = 0.0 if current_weapon_id == "dual_autocannon" else _recoil_offset * generic_recoil_scale * ads_recoil_scale
+	var whole_mount_recoil: float = 0.0 if is_aa_sight_weapon else _recoil_offset * generic_recoil_scale * ads_recoil_scale
 	weapon_mount.position.z = _base_mount_pos.z + mount_zoom_offset.z + whole_mount_recoil
 	var generic_tilt_scale := 0.0 if current_weapon_id == "mortar" else (0.22 if current_weapon_id == "minigun" else 1.35)
-	weapon_mount.rotation.x = 0.0 if current_weapon_id == "dual_autocannon" else _recoil_offset * generic_tilt_scale * ads_recoil_scale
-	if current_weapon_id == "dual_autocannon" and is_instance_valid(_dual_aa_sight_point):
-		_dual_aa_sight_local_pos = weapon_mount.to_local(_dual_aa_sight_point.global_position)
+	weapon_mount.rotation.x = 0.0 if is_aa_sight_weapon else _recoil_offset * generic_tilt_scale * ads_recoil_scale
+	if is_aa_sight_weapon and is_instance_valid(_dual_aa_sight_point):
+		if current_weapon_id == "dual_autocannon":
+			_dual_aa_sight_local_pos = weapon_mount.to_local(_dual_aa_sight_point.global_position)
 		var sight_offset_in_camera_space := weapon_mount.basis * _dual_aa_sight_local_pos
 		var desired_sight_mount_pos := Vector3(0.0, 0.0, -0.56) - sight_offset_in_camera_space
 		var normal_mount_pos := weapon_mount.position
 		weapon_mount.position = normal_mount_pos.lerp(desired_sight_mount_pos, dual_ads_curve)
+
+	if current_weapon_id == "flakvierling_38":
+		for i in range(_flak_barrels.size()):
+			_flak_recoil_offsets[i] = lerpf(_flak_recoil_offsets[i], 0.0, clampf(delta * 15.0, 0.0, 1.0))
+			if is_instance_valid(_flak_barrels[i]):
+				_flak_barrels[i].position = _flak_barrel_base_positions[i] + Vector3(0.0, 0.0, _flak_recoil_offsets[i])
 
 	# Bolt carrier dan sabuk peluru bergerak ringan saat firing.
 	if is_instance_valid(_bolt_carrier):
@@ -598,7 +613,7 @@ func start_reload() -> void:
 	if w["reserve_ammo"] == 0:
 		return
 	_stop_automatic_fire_audio(true)
-	if str(weapons[current_index].get("id", "")) == "dual_autocannon" and is_zoomed:
+	if str(weapons[current_index].get("id", "")) in ["dual_autocannon", "flakvierling_38"] and is_zoomed:
 		is_zoomed = false
 		zoom_changed.emit(false)
 	is_reloading = true
@@ -644,8 +659,14 @@ func _try_fire() -> void:
 		else:
 			_dual_right_recoil = _dual_barrel_kick_amount
 		_dual_barrel_next_left = not _dual_barrel_next_left
+	elif str(w["id"]) == "flakvierling_38" and not _flak_barrels.is_empty() and _flak_muzzles.size() == _flak_barrels.size():
+		var flak_index := _flak_barrel_next_index % _flak_barrels.size()
+		muzzle_point.global_position = _flak_muzzles[flak_index].global_position
+		_flak_recoil_offsets[flak_index] = 0.13
+		_flak_barrels[flak_index].position = _flak_barrel_base_positions[flak_index] + Vector3(0.0, 0.0, 0.13)
+		_flak_barrel_next_index = (_flak_barrel_next_index + 1) % _flak_barrels.size()
 	_fire_cooldown = w["fire_rate"]
-	if str(w["id"]) != "dual_autocannon":
+	if str(w["id"]) not in ["dual_autocannon", "flakvierling_38"]:
 		_recoil_offset = minf(_recoil_offset + (float(w["recoil"]) * 0.28 if str(w["id"]) == "minigun" else float(w["recoil"])), 0.14)
 	if str(w["id"]) == "minigun":
 		_minigun_vibration = 1.0
@@ -668,7 +689,7 @@ func _try_fire() -> void:
 		p_tw.tween_property(_pump_slide, "position:z", _pump_base_z + 0.16, 0.12)
 		p_tw.tween_property(_pump_slide, "position:z", _pump_base_z, 0.13)
 
-	if shell_pool and (w["id"] == "lmg" or w["id"] == "minigun" or w["id"] == "cannon" or w["id"] == "shotgun" or w["id"] == "dual_autocannon"):
+	if shell_pool and (w["id"] == "lmg" or w["id"] == "minigun" or w["id"] == "cannon" or w["id"] == "shotgun" or w["id"] == "dual_autocannon" or w["id"] == "flakvierling_38"):
 		var eject_pos: Vector3
 		var eject_direction: Vector3 = camera.global_transform.basis.x
 		if str(w["id"]) == "cannon":
@@ -687,7 +708,7 @@ func _try_fire() -> void:
 		else:
 			eject_pos = weapon_mount.global_position + camera.global_transform.basis.x * 0.20 + camera.global_transform.basis.y * 0.04
 			shell_pool.eject(eject_pos, eject_direction, false)
-	if str(w["id"]) != "dual_autocannon":
+	if str(w["id"]) not in ["dual_autocannon", "flakvierling_38"]:
 		_shake_strength = maxf(_shake_strength, 0.085 if str(w["id"]) == "cannon" else float(w["recoil"]) * 1.4)
 	ammo_changed.emit(w)
 
@@ -700,6 +721,7 @@ func _try_fire() -> void:
 			"shotgun": fscale = randf_range(1.25, 1.48)
 			"cannon": fscale = randf_range(1.95, 2.30)
 			"dual_autocannon": fscale = randf_range(1.55, 1.85)
+			"flakvierling_38": fscale = randf_range(1.35, 1.60)
 			"mortar": fscale = randf_range(1.55, 1.85)
 			"missile": fscale = randf_range(1.30, 1.60)
 		muzzle_flash.visible = true
@@ -707,7 +729,7 @@ func _try_fire() -> void:
 		muzzle_flash.scale = _muzzle_flash_base_scale
 		muzzle_flash.rotation.z = randf_range(0.0, TAU)
 		muzzle_light.light_energy = 4.5
-		_muzzle_flash_max_time = 0.055 if wid in ["cannon", "mortar", "shotgun", "dual_autocannon"] else 0.042
+		_muzzle_flash_max_time = 0.055 if wid in ["cannon", "mortar", "shotgun", "dual_autocannon", "flakvierling_38"] else 0.042
 		_muzzle_flash_timer = _muzzle_flash_max_time
 		var flash_fwd := -camera.global_transform.basis.z
 		if wid == "mortar" and is_instance_valid(_mortar_pivot):
@@ -735,7 +757,7 @@ func _try_fire() -> void:
 		WeaponData.FireType.MORTAR_ARC:
 			_fire_projectile(w, 1.35, false)
 		WeaponData.FireType.FLAK_AUTOCANNON:
-			var p_flak_radius: float = 5.5
+			var p_flak_radius: float = 6.2 if str(w["id"]) == "flakvierling_38" else 5.5
 			_fire_projectile(w, 0.015, false, 0.0, true, p_flak_radius)
 		WeaponData.FireType.AIRSTRIKE_PDA:
 			_call_airstrike(w)
@@ -960,6 +982,8 @@ func _get_weapon_base_mount_pos(weapon_id: String) -> Vector3:
 		return Vector3(0.42, -0.40, -0.74)
 	if weapon_id == "dual_autocannon":
 		return Vector3(0.0, -0.40, -0.74)
+	if weapon_id == "flakvierling_38":
+		return Vector3(0.0, -0.43, -0.84)
 	if weapon_id == "minigun":
 		return Vector3(0.0, -0.45, -0.78)
 	if weapon_id == "cannon":
@@ -1040,6 +1064,29 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 		dual_barrel_right = vm_root.find_child("DualBarrelRight", true, false) as Node3D
 		dual_aa_sight_marker = AssetLoader.find_named_marker(vm_root, "AASightPoint")
 
+	var flak_barrels: Array[Node3D] = []
+	var flak_muzzles: Array[Marker3D] = []
+	var flak_barrel_base_positions: Array[Vector3] = []
+	var flak_recoil_offsets: Array[float] = []
+	if wid == "flakvierling_38":
+		var flak_suffixes: Array[String] = ["TL", "BR", "TR", "BL"]
+		for suffix in flak_suffixes:
+			var barrel_node := vm_root.find_child("Barrel_" + suffix, true, false) as Node3D
+			var muzzle_node := vm_root.find_child("Muzzle_" + suffix, true, false) as Marker3D
+			if is_instance_valid(barrel_node) and is_instance_valid(muzzle_node):
+				flak_barrels.append(barrel_node)
+				flak_muzzles.append(muzzle_node)
+				flak_barrel_base_positions.append(barrel_node.position)
+				flak_recoil_offsets.append(0.0)
+		if is_instance_valid(dual_aa_sight_marker):
+			var sight_local := _get_local_transform_relative_to(vm_root, dual_aa_sight_marker).origin
+			if not flak_muzzles.is_empty():
+				var first_muzzle_local := _get_local_transform_relative_to(vm_root, flak_muzzles[0]).origin
+				if first_muzzle_local.z >= sight_local.z:
+					push_warning("[Flakvierling38] Forward validation failed: muzzle must be at negative Z ahead of AASightPoint.")
+		if flak_barrels.size() != 4 or flak_muzzles.size() != 4:
+			push_warning("[Flakvierling38] Expected four separate barrel and muzzle markers; found %d/%d." % [flak_barrels.size(), flak_muzzles.size()])
+
 	var dual_left_base := dual_barrel_left.position if is_instance_valid(dual_barrel_left) else Vector3.ZERO
 	var dual_right_base := dual_barrel_right.position if is_instance_valid(dual_barrel_right) else Vector3.ZERO
 	var dual_recoil_axis := Vector3(1.0, 0.0, 0.0) if external_model and wid == "dual_autocannon" else Vector3(0.0, 0.0, 1.0)
@@ -1051,6 +1098,9 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 	var pump_slide_base_pos := pump_slide.position if is_instance_valid(pump_slide) else Vector3.ZERO
 	var bolt_carrier_base_pos := bolt_carrier.position if is_instance_valid(bolt_carrier) else Vector3.ZERO
 	var mortar_slide_base_pos := mortar_slide.position if is_instance_valid(mortar_slide) else Vector3.ZERO
+
+	for mesh_node in vm_root.find_children("*", "MeshInstance3D", true, false):
+		(mesh_node as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	var entry: Dictionary = {
 		"root": vm_root,
@@ -1082,7 +1132,11 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 		"dual_aa_sight_marker": dual_aa_sight_marker,
 		"dual_aa_sight_local_pos": sight_local_pos,
 		"dual_autocannon_external": external_model and wid == "dual_autocannon",
-		"mortar_slide_base_pos": mortar_slide_base_pos
+		"mortar_slide_base_pos": mortar_slide_base_pos,
+		"flak_barrels": flak_barrels,
+		"flak_muzzles": flak_muzzles,
+		"flak_barrel_base_positions": flak_barrel_base_positions,
+		"flak_recoil_offsets": flak_recoil_offsets
 	}
 	vm_root.visible = false
 	_viewmodel_cache[wid] = entry
@@ -1114,6 +1168,12 @@ func _reset_viewmodel_recoil(entry: Dictionary) -> void:
 	var mortar_base_pos: Vector3 = entry.get("mortar_slide_base_pos", Vector3.ZERO)
 	if is_instance_valid(mortar_slide):
 		mortar_slide.position = mortar_base_pos
+	var flak_barrels: Array = entry.get("flak_barrels", [])
+	var flak_base_positions: Array = entry.get("flak_barrel_base_positions", [])
+	for i in range(mini(flak_barrels.size(), flak_base_positions.size())):
+		var flak_barrel := flak_barrels[i] as Node3D
+		if is_instance_valid(flak_barrel):
+			flak_barrel.position = flak_base_positions[i]
 
 
 func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
@@ -1139,6 +1199,8 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	muzzle_point.position = vm_root.position + cached_muzzle_pos
 	_muzzle_left_pos = entry.get("muzzle_left_pos", Vector3(-0.145, 0.03, -1.60))
 	_muzzle_right_pos = entry.get("muzzle_right_pos", Vector3(0.145, 0.03, -1.60))
+	if wid == "flakvierling_38" and not _flak_muzzles.is_empty():
+		muzzle_point.global_position = _flak_muzzles[0].global_position
 
 	_mortar_pivot = entry.get("mortar_pivot") as Node3D
 	_mortar_slide = entry.get("mortar_slide") as Node3D
@@ -1161,6 +1223,11 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	_dual_barrel_kick_amount = float(entry.get("dual_barrel_kick_amount", 0.22))
 	_dual_aa_sight_point = entry.get("dual_aa_sight_marker") as Marker3D
 	_dual_aa_sight_local_pos = entry.get("dual_aa_sight_local_pos", Vector3.ZERO)
+	_flak_barrels = entry.get("flak_barrels", [])
+	_flak_muzzles = entry.get("flak_muzzles", [])
+	_flak_barrel_base_positions = entry.get("flak_barrel_base_positions", [])
+	_flak_recoil_offsets = entry.get("flak_recoil_offsets", [])
+	_flak_barrel_next_index = 0
 	_dual_autocannon_external = bool(entry.get("dual_autocannon_external", false))
 	_dual_left_recoil = 0.0
 	_dual_right_recoil = 0.0
@@ -1199,7 +1266,7 @@ func is_dual_aa_ads_active() -> bool:
 		controls_enabled
 		and _dual_aa_ads_blend > 0.65
 		and not weapons.is_empty()
-		and str(weapons[current_index]["id"]) == "dual_autocannon"
+		and str(weapons[current_index]["id"]) in ["dual_autocannon", "flakvierling_38"]
 	)
 
 
