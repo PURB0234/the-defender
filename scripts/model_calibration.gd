@@ -2,7 +2,8 @@ extends RefCounted
 class_name ModelCalibration
 
 const USE_EXTERNAL_GLB := {
-	"dual_autocannon": true
+	"dual_autocannon": true,
+	"flakvierling_38": true
 }
 
 
@@ -24,7 +25,8 @@ const CONFIG := {
 		"mortar": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.05, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
 		"pda": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 0.45, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
 		"shotgun": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 0.98, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
-		"dual_autocannon": {"rotation_degrees": Vector3(0.0, -90.0, 0.0), "position_offset": Vector3(0.005, -0.10, -0.22), "target_size": 1.38, "muzzle_offset": Vector3(-0.493, 0.281, 0.030), "run_anim": "idle"}
+		"dual_autocannon": {"rotation_degrees": Vector3(0.0, -90.0, 0.0), "position_offset": Vector3(0.005, -0.10, -0.22), "target_size": 1.38, "muzzle_offset": Vector3(-0.493, 0.281, 0.030), "run_anim": "idle"},
+		"flakvierling_38": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.78, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"}
 	},
 	"enemies": {
 		"infantry": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 2.0, "run_anim": "run"},
