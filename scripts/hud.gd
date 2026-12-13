@@ -545,7 +545,7 @@ func _build_weapon_grid_menu() -> void:
 	grid.add_theme_constant_override("v_separation", 10)
 	vbox.add_child(grid)
 
-	# 9 Slot Senjata
+	# 8 Slot Senjata
 	for i in range(8):
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(148, 96)
@@ -681,9 +681,9 @@ func _build_pause_menu() -> void:
 	pause_panel = PanelContainer.new()
 	pause_panel.set_anchors_preset(Control.PRESET_CENTER)
 	pause_panel.offset_left = -170
-	pause_panel.offset_top = -145
+	pause_panel.offset_top = -190
 	pause_panel.offset_right = 190
-	pause_panel.offset_bottom = 145
+	pause_panel.offset_bottom = 190
 	pause_panel.add_theme_stylebox_override("panel", _make_box_style(Color(0.08, 0.12, 0.10, 0.94), Color(0.45, 0.9, 0.55), 2, 10))
 	pause_panel.visible = false
 	add_child(pause_panel)
