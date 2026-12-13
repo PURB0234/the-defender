@@ -70,6 +70,7 @@ var active_weapon_fallback: Label
 var weapon_strip_icons: Array[TextureRect] = []
 var ammo_buy_btn: Button
 var pause_panel: PanelContainer
+var pause_backdrop: ColorRect
 var game_over_panel: PanelContainer
 var game_over_stats: Label
 
@@ -679,6 +680,13 @@ func _build_weapon_grid_menu() -> void:
 		upgrade_buttons.append(upgrade_btn)
 
 func _build_pause_menu() -> void:
+	pause_backdrop = ColorRect.new()
+	pause_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_backdrop.color = Color(0.01, 0.02, 0.018, 0.68)
+	pause_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	pause_backdrop.visible = false
+	add_child(pause_backdrop)
+
 	pause_panel = PanelContainer.new()
 	pause_panel.set_anchors_preset(Control.PRESET_CENTER)
 	pause_panel.offset_left = -170
@@ -904,6 +912,7 @@ func set_weapon_menu_visible(vis: bool) -> void:
 		mortar_range_label.visible = _mortar_mode and not vis
 
 func set_pause_visible(vis: bool) -> void:
+	pause_backdrop.visible = vis
 	pause_panel.visible = vis
 	if vis:
 		set_missile_clu_active(false)
