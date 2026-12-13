@@ -834,7 +834,8 @@ func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_u
 		# Converge each offset muzzle onto the camera's actual crosshair ray before dispersion.
 		var aim_origin := camera.global_position
 		var aim_forward := -camera.global_transform.basis.z
-		var aim_query := PhysicsRayQueryParameters3D.create(aim_origin, aim_origin + aim_forward * 900.0, 3)
+		var aim_query := PhysicsRayQueryParameters3D.create(aim_origin, aim_origin + aim_forward * 900.0, 0xFFFFFFFF)
+		aim_query.collide_with_areas = true
 		var aim_hit := get_world_3d().direct_space_state.intersect_ray(aim_query)
 		var aim_point: Vector3 = aim_hit.position if not aim_hit.is_empty() else aim_origin + aim_forward * 900.0
 		var converged_dir := (aim_point - launch_pos).normalized()
