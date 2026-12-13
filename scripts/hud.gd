@@ -28,6 +28,7 @@ signal restart_requested()
 signal resume_requested()
 signal main_menu_requested()
 signal quit_requested()
+signal game_over_main_menu_requested()
 signal upgrade_requested(upgrade_id: String)
 signal graphics_quality_requested(level: String)
 
@@ -765,6 +766,12 @@ func _build_game_over_menu() -> void:
 	btn_retry.custom_minimum_size = Vector2(0, 46)
 	btn_retry.pressed.connect(func(): restart_requested.emit())
 	vb.add_child(btn_retry)
+
+	var btn_main_menu := Button.new()
+	btn_main_menu.text = "MENU UTAMA"
+	btn_main_menu.custom_minimum_size = Vector2(0, 42)
+	btn_main_menu.pressed.connect(func(): game_over_main_menu_requested.emit())
+	vb.add_child(btn_main_menu)
 
 func update_hp(cur: float, maximum: float) -> void:
 	hp_bar.max_value = maximum
