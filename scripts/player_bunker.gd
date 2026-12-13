@@ -593,6 +593,8 @@ func select_weapon(index: int) -> void:
 	elif not was_mortar and is_mortar_active():
 		_mortar_saved_pitch_rad = pitch_rad
 		_mortar_camera_pitch = pitch_rad
+	_aim_target_yaw = yaw_rad
+	_aim_target_pitch = pitch_rad
 	if is_instance_valid(_mortar_targeting):
 		_mortar_targeting.call("set_targeting_enabled", is_mortar_active() and controls_enabled)
 	_lock_target = null
