@@ -8,14 +8,14 @@ const AUDIO_DIR: String = "res://assets/audio/"
 const TARGET_PEAK: float = 0.88
 
 const EXTERNAL_AUDIO_STEMS: Array[String] = [
-	"cannon", "mortar", "reload_ammo", "missile", "m249_machine_gun", "minigun"
+	"cannon", "mortar", "missile", "m249_machine_gun", "minigun"
 ]
 
 const ONE_SHOT_VOICES_PER_WEAPON: int = 3
 const MIN_RETRIGGER_MS: int = 45
 const AUTO_LOOP_RELEASE_SEC: float = 0.065
 const AUTO_LOOP_WINDOWS: Dictionary = {"minigun": {"start": 3.92, "end": 4.78, "fade": 0.08}, "lmg": {"start": 0.02, "end": 29.60, "fade": 0.10}}
-const ONE_SHOT_START_OFFSET: Dictionary = {"cannon": 0.08, "reload": 0.06}
+const ONE_SHOT_START_OFFSET: Dictionary = {"cannon": 0.08, : 0.06}
 
 # Batas durasi maksimum tiap suara senjata one-shot (detik) dengan fade-out halus.
 # Mencegah rekaman MP3 panjang (mis. missile.mp3 22.9 dtk, cannon.mp3 5.4 dtk, mortar.mp3 4.8 dtk)
@@ -24,11 +24,9 @@ const MAX_ONE_SHOT_DURATION: Dictionary = {
 	"cannon": 1.55,
 	"missile": 1.85,
 	"mortar": 1.45,
-	"shotgun": 1.05,
 	"autocannon": 0.72,
 	"flakvierling": 0.58,
 	"airstrike": 2.10,
-	"reload": 1.35
 }
 const ONE_SHOT_FADE_SEC: float = 0.24
 
@@ -40,13 +38,11 @@ const SOUND_GAIN_DB: Dictionary = {
 	"missile": -4.0,
 	"mortar": -3.5,
 	"airstrike": -5.0,
-	"shotgun": -3.0,
 	"autocannon": -3.8,
 	"flakvierling": -3.6,
 	"explosion": -5.0,
 	"enemy_fire": -4.0,
 	"bunker_hit": -4.0,
-	"reload": -5.0,
 	"empty": -7.0,
 	"switch": -6.0,
 	"jet_flyby": -7.0,
@@ -65,13 +61,11 @@ const DEFAULT_PITCH_VARIATION: Dictionary = {
 	"cannon": 0.018,
 	"missile": 0.025,
 	"mortar": 0.022,
-	"shotgun": 0.03,
 	"autocannon": 0.025,
 	"flakvierling": 0.032,
 	"explosion": 0.035,
 	"enemy_fire": 0.025,
 	"bunker_hit": 0.025,
-	"reload": 0.018,
 	"empty": 0.012,
 	"switch": 0.018
 }
@@ -113,9 +107,9 @@ func _ready() -> void:
 
 	# Setiap senjata berat/one-shot punya voice pool (round-robin) agar tembakan berikutnya
 	# selalu langsung berbunyi tanpa harus menunggu audio sebelumnya selesai.
-	for sound_id in ["cannon", "missile", "mortar", "shotgun", "autocannon", "flakvierling", "airstrike", "reload"]:
+	for sound_id in ["cannon", "missile", "mortar", "autocannon", "flakvierling", "airstrike", ]:
 		var voices: Array[AudioStreamPlayer] = []
-		var voice_count := 1 if sound_id == "reload" else ONE_SHOT_VOICES_PER_WEAPON
+		var voice_count := 1 if sound_id ==  else ONE_SHOT_VOICES_PER_WEAPON
 		for _v in range(voice_count):
 			var one_shot_player := AudioStreamPlayer.new()
 			one_shot_player.volume_db = -8.0
@@ -287,7 +281,7 @@ func play(sound_name: String, volume_db: float = -6.0, pitch_jitter: float = 0.0
 
 	var now_ms := Time.get_ticks_msec()
 	var last_ms := int(_last_play_time_ms.get(sound_name, -9999))
-	if _weapon_one_shot_pools.has(sound_name) and sound_name != "reload":
+	if _weapon_one_shot_pools.has(sound_name) and sound_name != :
 		if now_ms - last_ms < MIN_RETRIGGER_MS:
 			return
 	_last_play_time_ms[sound_name] = now_ms
@@ -399,7 +393,7 @@ func set_weapon_fire_loop(sound_name: String, active: bool, immediate_stop: bool
 	active_deck.play(float(window["start"]))
 
 
-# Dipakai saat ganti senjata, reload, pause, menu, atau kehilangan fokus window (stop instan).
+# Dipakai saat ganti senjata, pause, menu, atau kehilangan fokus window (stop instan).
 func stop_weapon_audio() -> void:
 	_one_shot_envelopes.clear()
 	for id_variant in _weapon_loop_decks.keys():
@@ -438,7 +432,7 @@ func update_minigun_motor(spin_ratio: float) -> void:
 func _build_all_sounds() -> void:
 	var fallback_ids: Array[String] = [
 		"lmg", "minigun", "cannon", "missile", "mortar", "airstrike",
-		"shotgun", "autocannon", "flakvierling", "explosion", "enemy_fire", "bunker_hit", "reload",
+		"autocannon", "flakvierling", "explosion", "enemy_fire", "bunker_hit", ,
 		"empty", "switch", "jet_flyby"
 	]
 	var file_stems: Dictionary = _audio_file_stems()
@@ -448,7 +442,7 @@ func _build_all_sounds() -> void:
 		for stem in stems:
 			var stream := AssetLoader.load_audio(str(stem))
 			if stream != null:
-				loaded.append(_make_one_shot_stream(stream) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "shotgun", "autocannon", "flakvierling", "airstrike", "reload"] else stream)
+				loaded.append(_make_one_shot_stream(stream) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "autocannon", "flakvierling", "airstrike", ] else stream)
 				# Jika audio eksternal tersedia, gunakan sebagai suara utama tunggal.
 				# Variasi WAV lama hanya dipakai ketika file eksternal belum ada.
 				if str(stem) in EXTERNAL_AUDIO_STEMS:
@@ -456,11 +450,11 @@ func _build_all_sounds() -> void:
 		if loaded.is_empty():
 			var single := AssetLoader.load_audio(sound_id)
 			if single != null:
-				loaded.append(_make_one_shot_stream(single) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "shotgun", "autocannon", "flakvierling", "airstrike", "reload"] else single)
+				loaded.append(_make_one_shot_stream(single) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "autocannon", "flakvierling", "airstrike", ] else single)
 		if loaded.is_empty():
-			loaded.append(_make_one_shot_stream(_synthesize_clip(sound_id, 0)) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "shotgun", "flakvierling", "airstrike", "reload"] else _synthesize_clip(sound_id, 0))
-			if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "shotgun", "autocannon", "flakvierling", "explosion", "enemy_fire", "bunker_hit"]:
-				loaded.append(_make_one_shot_stream(_synthesize_clip(sound_id, 1)) if sound_id in ["shotgun"] else _synthesize_clip(sound_id, 1))
+			loaded.append(_make_one_shot_stream(_synthesize_clip(sound_id, 0)) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "flakvierling", "airstrike", ] else _synthesize_clip(sound_id, 0))
+			if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "autocannon", "flakvierling", "explosion", "enemy_fire", "bunker_hit"]:
+				loaded.append(_make_one_shot_stream(_synthesize_clip(sound_id, 1)) if sound_id in [] else _synthesize_clip(sound_id, 1))
 		_variants[sound_id] = loaded
 
 	# Deck melakukan loop manual, jadi stream otomatis harus non-loop.
@@ -561,12 +555,10 @@ func _audio_file_stems() -> Dictionary:
 		"missile": ["missile", "missile_01", "missile_02"],
 		"mortar": ["mortar", "mortar_01", "mortar_02"],
 		"airstrike": ["airstrike"],
-		"shotgun": ["shotgun_01", "shotgun_02"],
 		"autocannon": ["autocannon_01", "autocannon_02"],
 		"explosion": ["explosion_01", "explosion_02"],
 		"enemy_fire": ["enemy_fire_01", "enemy_fire_02"],
 		"bunker_hit": ["bunker_hit_01", "bunker_hit_02"],
-		"reload": ["reload_ammo", "reload"],
 		"empty": ["empty"],
 		"switch": ["switch"],
 		"jet_flyby": ["jet_flyby"]
@@ -690,13 +682,11 @@ func _get_sound_spec(sound_id: String) -> Dictionary:
 		"missile": {"duration": 0.92, "low": 68.0, "mid": 340.0, "transient": 0.25, "body": 0.42, "crack": 0.26, "tail": 0.42, "decay": 2.6, "transient_decay": 12.0, "tail_curve": 1.15},
 		"mortar": {"duration": 0.64, "low": 58.0, "mid": 270.0, "transient": 0.62, "body": 0.68, "crack": 0.27, "tail": 0.30, "decay": 3.1, "transient_decay": 26.0, "tail_curve": 1.5},
 		"airstrike": {"duration": 1.35, "low": 42.0, "mid": 150.0, "transient": 0.24, "body": 0.38, "crack": 0.18, "tail": 0.55, "decay": 1.6, "transient_decay": 7.0, "tail_curve": 0.9},
-		"shotgun": {"duration": 0.36, "low": 76.0, "mid": 420.0, "transient": 0.78, "body": 0.62, "crack": 0.55, "tail": 0.18, "decay": 4.2, "transient_decay": 32.0, "tail_curve": 2.1},
 		"autocannon": {"duration": 0.48, "low": 62.0, "mid": 310.0, "transient": 0.82, "body": 0.72, "crack": 0.62, "tail": 0.24, "decay": 3.8, "transient_decay": 34.0, "tail_curve": 1.7},
 		"flakvierling": {"duration": 0.36, "low": 74.0, "mid": 390.0, "transient": 0.86, "body": 0.70, "crack": 0.68, "tail": 0.18, "decay": 4.8, "transient_decay": 42.0, "tail_curve": 1.9},
 		"explosion": {"duration": 1.18, "low": 38.0, "mid": 130.0, "transient": 0.58, "body": 0.82, "crack": 0.42, "tail": 0.72, "decay": 1.7, "transient_decay": 18.0, "tail_curve": 0.85},
 		"enemy_fire": {"duration": 0.15, "low": 145.0, "mid": 880.0, "transient": 0.36, "body": 0.42, "crack": 0.25, "tail": 0.10, "decay": 6.8, "transient_decay": 48.0, "tail_curve": 2.2},
 		"bunker_hit": {"duration": 0.48, "low": 72.0, "mid": 520.0, "transient": 0.62, "body": 0.48, "crack": 0.48, "tail": 0.38, "decay": 3.0, "transient_decay": 30.0, "tail_curve": 1.25},
-		"reload": {"duration": 0.58, "low": 125.0, "mid": 680.0, "transient": 0.24, "body": 0.20, "crack": 0.52, "tail": 0.16, "decay": 3.8, "transient_decay": 18.0, "tail_curve": 1.8},
 		"empty": {"duration": 0.13, "low": 210.0, "mid": 1250.0, "transient": 0.34, "body": 0.10, "crack": 0.48, "tail": 0.02, "decay": 8.0, "transient_decay": 70.0, "tail_curve": 3.0},
 		"switch": {"duration": 0.22, "low": 160.0, "mid": 920.0, "transient": 0.30, "body": 0.18, "crack": 0.42, "tail": 0.08, "decay": 6.0, "transient_decay": 36.0, "tail_curve": 2.4},
 		"jet_flyby": {"duration": 1.65, "low": 52.0, "mid": 240.0, "transient": 0.12, "body": 0.32, "crack": 0.10, "tail": 0.58, "decay": 1.15, "transient_decay": 5.0, "tail_curve": 0.75}
