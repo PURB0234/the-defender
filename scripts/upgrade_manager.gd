@@ -4,12 +4,10 @@ const MAX_LEVEL := 5
 const COSTS := {
 	"bunker_armor": [250, 450, 700, 1000, 1400],
 	"weapon_damage": [300, 550, 850, 1200, 1650],
-	"reload_speed": [250, 450, 700, 1000, 1400]
 }
 const LABELS := {
 	"bunker_armor": "BUNKER ARMOR",
 	"weapon_damage": "WEAPON DAMAGE",
-	"reload_speed": "RELOAD SPEED"
 }
 
 static func get_level(upgrades: Dictionary, upgrade_id: String) -> int:
@@ -37,6 +35,3 @@ static func get_bunker_multiplier(upgrades: Dictionary) -> float:
 
 static func get_weapon_multiplier(upgrades: Dictionary) -> float:
 	return 1.0 + get_level(upgrades, "weapon_damage") * 0.08
-
-static func get_reload_multiplier(upgrades: Dictionary) -> float:
-	return maxf(0.65, 1.0 - get_level(upgrades, "reload_speed") * 0.07)
