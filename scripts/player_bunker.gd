@@ -190,6 +190,12 @@ func _ready() -> void:
 
 	select_weapon(0)
 
+func sync_aim_targets() -> void:
+	_aim_target_yaw = yaw_rad
+	_aim_target_pitch = pitch_rad
+	_aim_yaw_velocity = 0.0
+	_aim_pitch_velocity = 0.0
+
 func sync_ground_height() -> void:
 	var terrain_node := world_root.find_child("TerrainSystem", true, false) if is_instance_valid(world_root) else null
 	var ground_height := 0.0
@@ -290,6 +296,35 @@ func _physics_process(delta: float) -> void:
 
 	# Dual AA memakai ADS pisir 3D; senjata lain mempertahankan zoom optik lama.
 	var current_weapon_id := str(weapons[current_index]["id"]) if not weapons.is_empty() else ""
+	if current_weapon_id == "flakvierling_38":
+		var traverse_speed := 7.5 if is_zoomed else 9.5
+		var follow := 1.0 - exp(-traverse_speed * delta)
+		var yaw_error := wrapf(_aim_target_yaw - yaw_rad, -PI, PI)
+		var pitch_error := _aim_target_pitch - pitch_rad
+		_aim_yaw_velocity = lerpf(_aim_yaw_velocity, clampf(yaw_error * traverse_speed, -4.2, 4.2), follow)
+		_aim_pitch_velocity = lerpf(_aim_pitch_velocity, clampf(pitch_error * traverse_speed, -3.2, 3.2), follow)
+		yaw_rad += _aim_yaw_velocity * delta
+		pitch_rad = clampf(pitch_rad + _aim_pitch_velocity * delta, deg_to_rad(-65.0), deg_to_rad(65.0))
+		if absf(yaw_error) < 0.0008 and absf(_aim_yaw_velocity) < 0.004:
+			yaw_rad = _aim_target_yaw
+			_aim_yaw_velocity = 0.0
+		if absf(pitch_error) < 0.0008 and absf(_aim_pitch_velocity) < 0.004:
+			pitch_rad = _aim_target_pitch
+			_aim_pitch_velocity = 0.0
+		yaw_pivot.rotation.y = yaw_rad
+		var lag_limit := deg_to_rad(0.75 if is_zoomed else 2.0)
+		var desired_lag_yaw := clampf(-_aim_yaw_velocity * 0.014, -lag_limit, lag_limit)
+		var desired_lag_pitch := clampf(_aim_pitch_velocity * 0.014, -lag_limit, lag_limit)
+		var lag_follow := 1.0 - exp(-10.0 * delta)
+		_visual_lag_yaw = lerpf(_visual_lag_yaw, desired_lag_yaw, lag_follow)
+		_visual_lag_pitch = lerpf(_visual_lag_pitch, desired_lag_pitch, lag_follow)
+	else:
+		_aim_yaw_velocity = 0.0
+		_aim_pitch_velocity = 0.0
+		_visual_lag_yaw = lerpf(_visual_lag_yaw, 0.0, 1.0 - exp(-12.0 * delta))
+		_visual_lag_pitch = lerpf(_visual_lag_pitch, 0.0, 1.0 - exp(-12.0 * delta))
+		_aim_target_yaw = yaw_rad
+		_aim_target_pitch = pitch_rad
 	var is_aa_sight_weapon := current_weapon_id in ["dual_autocannon", "flakvierling_38"]
 	var dual_ads_target := 1.0 if is_aa_sight_weapon and is_zoomed  else 0.0
 	_dual_aa_ads_blend = move_toward(_dual_aa_ads_blend, dual_ads_target, delta * 3.1)
@@ -347,7 +382,8 @@ func _physics_process(delta: float) -> void:
 	var whole_mount_recoil: float = 0.0 if is_aa_sight_weapon else _recoil_offset * generic_recoil_scale * ads_recoil_scale
 	weapon_mount.position.z = _base_mount_pos.z + mount_zoom_offset.z + whole_mount_recoil
 	var generic_tilt_scale := 0.0 if current_weapon_id == "mortar" else (0.22 if current_weapon_id == "minigun" else 1.35)
-	weapon_mount.rotation.x = 0.0 if is_aa_sight_weapon else _recoil_offset * generic_tilt_scale * ads_recoil_scale
+	weapon_mount.rotation.x = _visual_lag_pitch if current_weapon_id == "flakvierling_38" else (0.0 if is_aa_sight_weapon else _recoil_offset * generic_tilt_scale * ads_recoil_scale)
+	weapon_mount.rotation.y = _visual_lag_yaw if current_weapon_id == "flakvierling_38" else 0.0
 	if is_aa_sight_weapon and is_instance_valid(_dual_aa_sight_point):
 		if current_weapon_id == "dual_autocannon":
 			_dual_aa_sight_local_pos = weapon_mount.to_local(_dual_aa_sight_point.global_position)
@@ -436,8 +472,12 @@ func _physics_process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
 		key_yaw -= 1.0
 	if key_yaw != 0.0:
-		yaw_rad += key_yaw * 1.8 * delta
-		yaw_pivot.rotation.y = yaw_rad
+		if current_weapon_id == "flakvierling_38":
+			_aim_target_yaw += key_yaw * 1.8 * delta
+		else:
+			yaw_rad += key_yaw * 1.8 * delta
+			_aim_target_yaw = yaw_rad
+			yaw_pivot.rotation.y = yaw_rad
 
 	_update_mortar_targeting(delta)
 
@@ -541,6 +581,12 @@ func select_weapon(index: int) -> void:
 		camera.fov = 72.0
 	var was_mortar := is_mortar_active()
 	current_index = index
+	_aim_target_yaw = yaw_rad
+	_aim_target_pitch = pitch_rad
+	_aim_yaw_velocity = 0.0
+	_aim_pitch_velocity = 0.0
+	_visual_lag_yaw = 0.0
+	_visual_lag_pitch = 0.0
 	if was_mortar and not is_mortar_active():
 		pitch_rad = _mortar_saved_pitch_rad
 		pitch_pivot.rotation.x = pitch_rad
