@@ -416,11 +416,10 @@ func _build_heavy_aa_kinetic_visual() -> void:
 	_heavy_aa_tracer.mesh = _heavy_aa_tracer_mesh
 	_heavy_aa_tracer.material_override = _heavy_aa_tracer_material
 	_heavy_aa_tracer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_heavy_aa_tracer_length = randf_range(1.76, 2.64)
+	_heavy_aa_tracer_length = randf_range(1.6, 2.6)
 	_heavy_aa_tracer.scale.y = _heavy_aa_tracer_length / 2.2
 	if randf() < 0.33:
-		_heavy_aa_tracer_material = _heavy_aa_tracer_material
-		_heavy_aa_tracer.modulate = Color(1.0, 0.78, 0.52, 0.72)
+		_heavy_aa_tracer.transparency = 0.28
 	add_child(_heavy_aa_tracer)
 	_update_heavy_aa_tracer_orientation()
 
@@ -439,7 +438,7 @@ func _physics_process_heavy_kinetic(delta: float) -> void:
 	velocity.y -= _heavy_aa_gravity * delta
 	var previous_position := global_position
 	var next_position := previous_position + velocity * delta
-	var query := PhysicsRayQueryParameters3D.create(previous_position, next_position, 0x7FFFFFFF)
+	var query := PhysicsRayQueryParameters3D.create(previous_position, next_position, 0xFFFFFFFF)
 	query.collide_with_areas = true
 	query.collide_with_bodies = true
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
@@ -448,11 +447,15 @@ func _physics_process_heavy_kinetic(delta: float) -> void:
 		var enemy := resolve_enemy_node(collider)
 		var hit_position: Vector3 = hit.get("position", next_position)
 		var hit_normal: Vector3 = hit.get("normal", Vector3.UP)
+		var armored_hit := false
+		if is_instance_valid(enemy):
+			var enemy_type_value: Variant = enemy.get("enemy_type")
+			armored_hit = enemy_type_value != null and int(enemy_type_value) not in [0, 4]
 		var is_water := false
 		var terrain := get_parent().find_child("TerrainSystem", true, false) if is_instance_valid(get_parent()) else null
 		if is_instance_valid(terrain):
 			is_water = bool(terrain.get("_has_ocean")) and hit_position.z > 44.0 and hit_position.y <= 1.5
-		VFX.spawn_kinetic_impact(get_parent(), hit_position, hit_normal, enemy != null, is_water)
+		VFX.spawn_kinetic_impact(get_parent(), hit_position, hit_normal, armored_hit, is_water)
 		_exploded = true
 		exploded.emit(hit_position, 0.0, damage, armor_pen, false, enemy, false)
 		queue_free()
