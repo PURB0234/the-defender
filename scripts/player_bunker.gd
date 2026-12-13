@@ -1088,6 +1088,8 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 				var first_muzzle_local := _get_local_transform_relative_to(vm_root, flak_muzzles[0]).origin
 				if first_muzzle_local.z >= sight_local.z:
 					push_warning("[Flakvierling38] Forward validation failed: muzzle must be at negative Z ahead of AASightPoint.")
+		else:
+			push_warning("[Flakvierling38] Missing AASightPoint node; 3D ADS cannot align.")
 		if flak_barrels.size() != 4 or flak_muzzles.size() != 4:
 			push_warning("[Flakvierling38] Expected four separate barrel and muzzle markers; found %d/%d." % [flak_barrels.size(), flak_muzzles.size()])
 
