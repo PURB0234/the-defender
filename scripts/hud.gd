@@ -343,7 +343,7 @@ func _build_top_hud() -> void:
 	info_row.add_child(weapon_name_label)
 
 	ammo_label = Label.new()
-	ammo_label.text = "45 / INF"
+	ammo_label.text = "45"
 	ammo_label.add_theme_font_size_override("font_size", 18)
 	ammo_label.add_theme_color_override("font_color", Color(0.95, 1.0, 0.95))
 	info_row.add_child(ammo_label)
@@ -792,7 +792,7 @@ func update_coins(coins: int) -> void:
 
 func update_weapon(w: Dictionary) -> void:
 	weapon_name_label.text = "[%d] %s" % [w["key"], w["name"]]
-	var ammo_value := "INF" if int(w["ammo"]) < 0 else "%d / %d" % [int(w["ammo"]), int(w["max_ammo"])]
+	var ammo_value := "INF" if int(w["ammo"]) < 0 else str(int(w["ammo"]))
 	ammo_label.text = ammo_value
 	var weapon_id := str(w.get("id", ""))
 	_mortar_mode = weapon_id == "mortar"
@@ -813,7 +813,7 @@ func update_weapon(w: Dictionary) -> void:
 func refresh_weapon_grid(weapons: Array[Dictionary], active_idx: int) -> void:
 	for i in range(mini(weapons.size(), weapon_menu_buttons.size())):
 		var w: Dictionary = weapons[i]
-		var ammo_str := "INF" if int(w["ammo"]) < 0 else "%d/%d" % [int(w["ammo"]), int(w["max_ammo"])]
+		var ammo_str := "INF" if int(w["ammo"]) < 0 else str(int(w["ammo"]))
 		var cost_str := "Gratis" if w["cost_ammo"] == 0 else ("+%d: %d Koin" % [w["ammo_pack"], w["cost_ammo"]])
 		weapon_menu_names[i].text = str(w["name"])
 		weapon_menu_ammo[i].text = "%s  |  %s" % [ammo_str, cost_str]
