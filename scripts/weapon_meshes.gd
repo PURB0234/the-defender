@@ -638,8 +638,8 @@ static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 			MP.add_prism(flak_pivot, 0.42, 0.26, 0.36, 0.23, 0.30, Vector3(0.0, -0.08, 0.10), olive)
 			MP.add_prism(flak_pivot, 0.62, 0.12, 0.54, 0.10, 0.14, Vector3(0.0, -0.25, 0.12), dark_steel)
 			for barrel_index in range(4):
-				var barrel_name := ["Barrel_TL", "Barrel_BR", "Barrel_TR", "Barrel_BL"][barrel_index]
-				var muzzle_name := ["Muzzle_TL", "Muzzle_BR", "Muzzle_TR", "Muzzle_BL"][barrel_index]
+				var barrel_name: String = ["Barrel_TL", "Barrel_BR", "Barrel_TR", "Barrel_BL"][barrel_index]
+				var muzzle_name: String = ["Muzzle_TL", "Muzzle_BR", "Muzzle_TR", "Muzzle_BL"][barrel_index]
 				var side_x := -0.12 if barrel_index in [0, 3] else 0.12
 				var row_y := 0.11 if barrel_index in [0, 2] else -0.11
 				var barrel_root := Node3D.new()
