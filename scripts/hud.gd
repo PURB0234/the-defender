@@ -17,7 +17,6 @@ const WEAPON_ICON_FILES := {
 	"missile": "icon_missile.png",
 	"mortar": "icon_mortar.png",
 	"pda": "icon_pda.png",
-	"shotgun": "icon_shotgun.png",
 	"dual_autocannon": "icon_dual_autocannon.png",
 	"flakvierling_38": "icon_dual_autocannon.png"
 }
@@ -27,6 +26,8 @@ signal buy_ammo_requested(index: int)
 signal repair_bunker_requested()
 signal restart_requested()
 signal resume_requested()
+signal main_menu_requested()
+signal quit_requested()
 signal upgrade_requested(upgrade_id: String)
 signal graphics_quality_requested(level: String)
 
@@ -52,7 +53,6 @@ var _crosshair_gap: float = 14.0
 var _target_crosshair_gap: float = 14.0
 var upgrade_buttons: Array[Button] = []
 var banner_label: Label
-var reload_label: Label
 
 var crosshair_root: Control
 var hitmarker_label: Label
@@ -397,19 +397,6 @@ func _build_top_hud() -> void:
 	banner_label.visible = false
 	add_child(banner_label)
 
-	reload_label = Label.new()
-	reload_label.set_anchors_preset(Control.PRESET_CENTER)
-	reload_label.offset_left = -100
-	reload_label.offset_top = 42
-	reload_label.offset_right = 100
-	reload_label.offset_bottom = 72
-	reload_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	reload_label.text = "RELOADING..."
-	reload_label.add_theme_font_size_override("font_size", 16)
-	reload_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.28))
-	reload_label.visible = false
-	add_child(reload_label)
-
 func _build_crosshair() -> void:
 	crosshair_root = Control.new()
 	crosshair_root.set_anchors_preset(Control.PRESET_CENTER)
@@ -472,7 +459,7 @@ func _build_controls_hint() -> void:
 	hint.offset_top = -24
 	hint.offset_right = 880
 	hint.offset_bottom = -4
-	hint.text = "[Mouse] Bidik 360°  |  [Klik Kiri] Tembak  |  [Klik Kanan] Zoom  |  [1-9 / Scroll] Senjata  |  [R] Reload  |  [TAB] Menu Senjata & Toko  |  [ESC] Pause"
+	hint.text = "[Mouse] Bidik 360°  |  [Klik Kiri] Tembak  |  [Klik Kanan] Zoom  |  [1-8 / Scroll] Senjata  |  [TAB] Menu Senjata & Toko  |  [ESC] Pause"
 	hint.add_theme_font_size_override("font_size", 13)
 	hint.add_theme_color_override("font_color", Color(0.86, 0.94, 0.86, 0.85))
 	hint.add_theme_constant_override("outline_size", 2)
@@ -498,7 +485,7 @@ func _build_controls_hint() -> void:
 	strip.add_theme_constant_override("separation", 6)
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(strip)
-	var strip_ids := ["lmg", "minigun", "cannon", "missile", "mortar", "pda", "shotgun", "dual_autocannon", "flakvierling_38"]
+	var strip_ids := ["lmg", "minigun", "cannon", "missile", "mortar", "pda", "dual_autocannon", "flakvierling_38"]
 	for i in range(strip_ids.size()):
 		var cell := VBoxContainer.new()
 		cell.add_theme_constant_override("separation", 1)
@@ -520,7 +507,7 @@ func _build_controls_hint() -> void:
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell.add_child(icon)
 		var fallback_label := Label.new()
-		fallback_label.text = "SHOTGUN" if strip_ids[i] == "shotgun" else ""
+		fallback_label.text = ""
 		fallback_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		fallback_label.add_theme_font_size_override("font_size", 8)
 		fallback_label.add_theme_color_override("font_color", Color(0.82, 0.92, 0.84, 0.72))
@@ -558,7 +545,7 @@ func _build_weapon_grid_menu() -> void:
 	vbox.add_child(grid)
 
 	# 9 Slot Senjata
-	for i in range(9):
+	for i in range(8):
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(148, 96)
 		btn.text = ""
@@ -588,7 +575,7 @@ func _build_weapon_grid_menu() -> void:
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		icon.texture = _load_weapon_icon(str(["lmg", "minigun", "cannon", "missile", "mortar", "pda", "shotgun", "dual_autocannon", "flakvierling_38"][idx]))
+		icon.texture = _load_weapon_icon(str(["lmg", "minigun", "cannon", "missile", "mortar", "pda", "dual_autocannon", "flakvierling_38"][idx]))
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(icon)
 		var weapon_title := Label.new()
@@ -680,7 +667,7 @@ func _build_weapon_grid_menu() -> void:
 	var upgrade_row := HBoxContainer.new()
 	upgrade_row.add_theme_constant_override("separation", 8)
 	vbox.add_child(upgrade_row)
-	for upgrade_id in ["bunker_armor", "weapon_damage", "reload_speed"]:
+	for upgrade_id in ["bunker_armor", "weapon_damage"]:
 		var upgrade_key := str(upgrade_id)
 		var upgrade_btn := Button.new()
 		upgrade_btn.custom_minimum_size = Vector2(220, 44)
@@ -715,6 +702,18 @@ func _build_pause_menu() -> void:
 	btn_resume.custom_minimum_size = Vector2(0, 44)
 	btn_resume.pressed.connect(func(): resume_requested.emit())
 	vb.add_child(btn_resume)
+
+	var btn_main_menu := Button.new()
+	btn_main_menu.text = "MENU UTAMA"
+	btn_main_menu.custom_minimum_size = Vector2(0, 44)
+	btn_main_menu.pressed.connect(func(): main_menu_requested.emit())
+	vb.add_child(btn_main_menu)
+
+	var btn_quit := Button.new()
+	btn_quit.text = "KELUAR GAME"
+	btn_quit.custom_minimum_size = Vector2(0, 44)
+	btn_quit.pressed.connect(func(): quit_requested.emit())
+	vb.add_child(btn_quit)
 
 	var quality_label := Label.new()
 	quality_label.text = "KUALITAS GRAFIS"
@@ -777,8 +776,8 @@ func update_coins(coins: int) -> void:
 
 func update_weapon(w: Dictionary) -> void:
 	weapon_name_label.text = "[%d] %s" % [w["key"], w["name"]]
-	var res_str := "INF" if w["reserve_ammo"] < 0 else str(w["reserve_ammo"])
-	ammo_label.text = "%d / %s" % [w["ammo_in_mag"], res_str]
+	var ammo_value := "INF" if int(w["ammo"]) < 0 else "%d / %d" % [int(w["ammo"]), int(w["max_ammo"])]
+	ammo_label.text = ammo_value
 	var weapon_id := str(w.get("id", ""))
 	_mortar_mode = weapon_id == "mortar"
 	_flak_38_ads_mode = weapon_id == "flakvierling_38"
@@ -790,7 +789,7 @@ func update_weapon(w: Dictionary) -> void:
 		mortar_range_label.visible = _mortar_mode
 	active_weapon_icon.texture = _load_weapon_icon(weapon_id)
 	active_weapon_icon.visible = active_weapon_icon.texture != null
-	active_weapon_fallback.text = "SG" if weapon_id == "shotgun" else weapon_id.to_upper().substr(0, 3)
+	active_weapon_fallback.text = weapon_id.to_upper().substr(0, 3)
 	active_weapon_fallback.visible = active_weapon_icon.texture == null
 	for i in range(weapon_strip_icons.size()):
 		weapon_strip_icons[i].modulate = Color.WHITE if i == int(w.get("key", 1)) - 1 else Color(1.0, 1.0, 1.0, 0.48)
@@ -798,10 +797,10 @@ func update_weapon(w: Dictionary) -> void:
 func refresh_weapon_grid(weapons: Array[Dictionary], active_idx: int) -> void:
 	for i in range(mini(weapons.size(), weapon_menu_buttons.size())):
 		var w: Dictionary = weapons[i]
-		var res_str := "INF" if w["reserve_ammo"] < 0 else str(w["reserve_ammo"])
+		var ammo_str := "INF" if int(w["ammo"]) < 0 else "%d/%d" % [int(w["ammo"]), int(w["max_ammo"])]
 		var cost_str := "Gratis" if w["cost_ammo"] == 0 else ("+%d: %d Koin" % [w["ammo_pack"], w["cost_ammo"]])
 		weapon_menu_names[i].text = str(w["name"])
-		weapon_menu_ammo[i].text = "%d/%s  |  %s" % [w["ammo_in_mag"], res_str, cost_str]
+		weapon_menu_ammo[i].text = "%s  |  %s" % [ammo_str, cost_str]
 		weapon_menu_icons[i].texture = _load_weapon_icon(str(w.get("id", "")))
 		if i == active_idx:
 			weapon_menu_buttons[i].add_theme_stylebox_override("normal", _make_box_style(Color(0.18, 0.42, 0.32, 0.96), Color(0.55, 1.0, 0.72), 3, 8))
@@ -823,7 +822,7 @@ func update_phase(phase_name: String) -> void:
 		phase_label.text = phase_name + " OPERATIONS"
 
 func refresh_upgrade_buttons(upgrades: Dictionary, costs: Dictionary) -> void:
-	var ids := ["bunker_armor", "weapon_damage", "reload_speed"]
+	var ids := ["bunker_armor", "weapon_damage"]
 	for i in range(mini(ids.size(), upgrade_buttons.size())):
 		var upgrade_id: String = ids[i]
 		var level := int(upgrades.get(upgrade_id, 0))
@@ -851,9 +850,6 @@ func show_banner(msg: String, duration: float = 2.6) -> void:
 	banner_label.text = msg
 	banner_label.visible = true
 	_banner_timer = duration
-
-func set_reloading(state: bool) -> void:
-	reload_label.visible = state
 
 func set_zoomed(state: bool) -> void:
 	_zoomed_state = state
