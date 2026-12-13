@@ -5,6 +5,9 @@ extends Node3D
 const VFX = preload("res://scripts/vfx.gd")
 const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
 
+static var _heavy_aa_tracer_mesh: CylinderMesh
+static var _heavy_aa_tracer_material: StandardMaterial3D
+
 signal exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool, direct_target: Node, proximity_trigger: bool)
 
 var velocity: Vector3 = Vector3.ZERO
@@ -14,6 +17,10 @@ var splash_radius: float = 8.0
 var armor_pen: float = 1.0
 var is_flak_shell: bool = false
 var is_flak_round: bool = false
+var is_heavy_aa_kinetic: bool = false
+var _heavy_aa_tracer: MeshInstance3D = null
+var _heavy_aa_tracer_length: float = 2.2
+var _heavy_aa_gravity: float = 6.0
 var suppress_explosion_shake: bool = false
 var airburst_radius: float = 4.5
 var homing_target: Node3D = null
@@ -40,7 +47,8 @@ func setup(
 	p_homing_target: Node3D = null,
 	p_color: Color = Color(1.0, 0.65, 0.15),
 	p_is_flak: bool = false,
-	p_airburst_radius: float = 4.5
+	p_airburst_radius: float = 4.5,
+	p_heavy_aa_kinetic: bool = false
 ) -> void:
 	global_position = start_pos
 	speed = p_speed
@@ -48,15 +56,21 @@ func setup(
 	damage = p_damage
 	splash_radius = p_splash
 	armor_pen = p_armor_pen
-	is_flak_shell = p_is_flak
-	is_flak_round = p_is_flak
-	suppress_explosion_shake = is_flak_round or p_airburst_radius > 0.0
-	airburst_radius = maxf(0.1, p_airburst_radius)
+	is_heavy_aa_kinetic = p_heavy_aa_kinetic
+	is_flak_shell = p_is_flak and not is_heavy_aa_kinetic
+	is_flak_round = is_flak_shell
+	suppress_explosion_shake = is_heavy_aa_kinetic or is_flak_round or p_airburst_radius > 0.0
+	airburst_radius = maxf(0.1, p_airburst_radius) if not is_heavy_aa_kinetic else 0.0
+	splash_radius = 0.0 if is_heavy_aa_kinetic else p_splash
 	gravity_scale = p_gravity
+	lifetime = 2.8 if is_heavy_aa_kinetic else lifetime
 	homing_target = p_homing_target if is_instance_valid(p_homing_target) else null
 	_build_visual(p_color)
 
 func _build_visual(color: Color) -> void:
+	if is_heavy_aa_kinetic:
+		_build_heavy_aa_kinetic_visual()
+		return
 	if is_flak_shell:
 		# Compact solid-shot body: no rocket exhaust or persistent particle trail.
 		var shell_mat := StandardMaterial3D.new()
@@ -279,6 +293,9 @@ func _build_visual(color: Color) -> void:
 func _physics_process(delta: float) -> void:
 	if _exploded:
 		return
+	if is_heavy_aa_kinetic:
+		_physics_process_heavy_kinetic(delta)
+		return
 	_flame_clock += delta
 	if is_instance_valid(_tracer_streak) and _tracer_streak_elapsed < 0.035:
 		_tracer_streak_elapsed = minf(0.035, _tracer_streak_elapsed + delta)
@@ -377,6 +394,80 @@ func _is_air_enemy(enemy: Object) -> bool:
 		return false
 	var enemy_type_value: Variant = enemy_node.get("enemy_type")
 	return int(enemy_type_value) == 3 or int(enemy_type_value) == 6
+
+
+func _build_heavy_aa_kinetic_visual() -> void:
+	if _heavy_aa_tracer_mesh == null:
+		_heavy_aa_tracer_mesh = CylinderMesh.new()
+		_heavy_aa_tracer_mesh.top_radius = 0.009
+		_heavy_aa_tracer_mesh.bottom_radius = 0.009
+		_heavy_aa_tracer_mesh.height = 2.2
+		_heavy_aa_tracer_mesh.radial_segments = 6
+	if _heavy_aa_tracer_material == null:
+		_heavy_aa_tracer_material = StandardMaterial3D.new()
+		_heavy_aa_tracer_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_heavy_aa_tracer_material.albedo_color = Color(1.0, 0.88, 0.55, 0.96)
+		_heavy_aa_tracer_material.emission_enabled = true
+		_heavy_aa_tracer_material.emission = Color(1.0, 0.68, 0.24)
+		_heavy_aa_tracer_material.emission_energy_multiplier = 3.8
+		_heavy_aa_tracer_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_heavy_aa_tracer = MeshInstance3D.new()
+	_heavy_aa_tracer.name = "HeavyAAKineticTracer"
+	_heavy_aa_tracer.mesh = _heavy_aa_tracer_mesh
+	_heavy_aa_tracer.material_override = _heavy_aa_tracer_material
+	_heavy_aa_tracer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_heavy_aa_tracer_length = randf_range(1.76, 2.64)
+	_heavy_aa_tracer.scale.y = _heavy_aa_tracer_length / 2.2
+	if randf() < 0.33:
+		_heavy_aa_tracer_material = _heavy_aa_tracer_material
+		_heavy_aa_tracer.modulate = Color(1.0, 0.78, 0.52, 0.72)
+	add_child(_heavy_aa_tracer)
+	_update_heavy_aa_tracer_orientation()
+
+func _update_heavy_aa_tracer_orientation() -> void:
+	if not is_instance_valid(_heavy_aa_tracer) or velocity.length_squared() < 0.001:
+		return
+	var direction := velocity.normalized()
+	_heavy_aa_tracer.basis = Basis(Vector3.UP, direction)
+	_heavy_aa_tracer.position = -direction * (_heavy_aa_tracer_length * 0.5)
+
+func _physics_process_heavy_kinetic(delta: float) -> void:
+	lifetime -= delta
+	if lifetime <= 0.0:
+		queue_free()
+		return
+	velocity.y -= _heavy_aa_gravity * delta
+	var previous_position := global_position
+	var next_position := previous_position + velocity * delta
+	var query := PhysicsRayQueryParameters3D.create(previous_position, next_position, 0x7FFFFFFF)
+	query.collide_with_areas = true
+	query.collide_with_bodies = true
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		var collider: Object = hit.get("collider")
+		var enemy := resolve_enemy_node(collider)
+		var hit_position: Vector3 = hit.get("position", next_position)
+		var hit_normal: Vector3 = hit.get("normal", Vector3.UP)
+		var is_water := false
+		var terrain := get_parent().find_child("TerrainSystem", true, false) if is_instance_valid(get_parent()) else null
+		if is_instance_valid(terrain):
+			is_water = bool(terrain.get("_has_ocean")) and hit_position.z > 44.0 and hit_position.y <= 1.5
+		VFX.spawn_kinetic_impact(get_parent(), hit_position, hit_normal, enemy != null, is_water)
+		_exploded = true
+		exploded.emit(hit_position, 0.0, damage, armor_pen, false, enemy, false)
+		queue_free()
+		return
+	if next_position.y <= 0.05:
+		var ground_position := Vector3(next_position.x, 0.05, next_position.z)
+		var terrain_node := get_parent().find_child("TerrainSystem", true, false) if is_instance_valid(get_parent()) else null
+		var water_hit := is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean")) and ground_position.z > 44.0
+		VFX.spawn_kinetic_impact(get_parent(), ground_position, Vector3.UP, false, water_hit)
+		_exploded = true
+		exploded.emit(ground_position, 0.0, damage, armor_pen, false, null, false)
+		queue_free()
+		return
+	global_position = next_position
+	_update_heavy_aa_tracer_orientation()
 
 func _detonate(pos: Vector3, airburst: bool = false, direct_target: Node = null, proximity_trigger: bool = false) -> void:
 	if _exploded:
