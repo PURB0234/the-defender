@@ -219,6 +219,7 @@ func _start_new_game() -> void:
 	get_tree().paused = false
 
 	hud.game_over_panel.visible = false
+	hud.crosshair_root.visible = true
 	hud.update_hp(bunker_hp, max_bunker_hp)
 	hud.update_coins(coins)
 	hud.update_weapon(player.get_current_weapon())
