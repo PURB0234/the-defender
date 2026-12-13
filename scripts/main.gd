@@ -534,7 +534,7 @@ func _try_auto_repair_bunker() -> void:
 		_auto_repair_cooldown = 1.0
 		hud.update_coins(coins)
 		hud.update_hp(bunker_hp, max_bunker_hp)
-		hud.show_banner("AUTO-REPAIR BUNKER (+100% HP | -%d KOIN)" % REPAIR_COST, 2.4)
+		hud.show_banner("AUTO-REPAIR BUNKER (+100%% HP | -%d KOIN)" % REPAIR_COST, 2.4)
 		sfx.play("wave", -6.0, 0.05)
 		_save_progress()
 	else:
