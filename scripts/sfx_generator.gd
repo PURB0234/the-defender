@@ -15,7 +15,7 @@ const ONE_SHOT_VOICES_PER_WEAPON: int = 3
 const MIN_RETRIGGER_MS: int = 45
 const AUTO_LOOP_RELEASE_SEC: float = 0.065
 const AUTO_LOOP_WINDOWS: Dictionary = {"minigun": {"start": 3.92, "end": 4.78, "fade": 0.08}, "lmg": {"start": 0.02, "end": 29.60, "fade": 0.10}}
-const ONE_SHOT_START_OFFSET: Dictionary = {"cannon": 0.08, : 0.06}
+const ONE_SHOT_START_OFFSET: Dictionary = {"cannon": 0.08}
 
 # Batas durasi maksimum tiap suara senjata one-shot (detik) dengan fade-out halus.
 # Mencegah rekaman MP3 panjang (mis. missile.mp3 22.9 dtk, cannon.mp3 5.4 dtk, mortar.mp3 4.8 dtk)
@@ -109,7 +109,7 @@ func _ready() -> void:
 	# selalu langsung berbunyi tanpa harus menunggu audio sebelumnya selesai.
 	for sound_id in ["cannon", "missile", "mortar", "autocannon", "flakvierling", "airstrike"]:
 		var voices: Array[AudioStreamPlayer] = []
-		var voice_count := 1 if sound_id ==  else ONE_SHOT_VOICES_PER_WEAPON
+		var voice_count := ONE_SHOT_VOICES_PER_WEAPON
 		for _v in range(voice_count):
 			var one_shot_player := AudioStreamPlayer.new()
 			one_shot_player.volume_db = -8.0
