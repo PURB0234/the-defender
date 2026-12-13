@@ -68,6 +68,8 @@ func _ready() -> void:
 	save_data = SaveManager.load_data()
 	upgrades = save_data.get("upgrades", {}).duplicate(true)
 	_setup_scene()
+	if is_instance_valid(player):
+		player.call_deferred("warmup_weapons")
 	if get_tree().has_meta("restart_gameplay"):
 		get_tree().remove_meta("restart_gameplay")
 		is_main_menu_open = false

@@ -29,6 +29,9 @@ var muzzle_flash: Node3D
 
 var weapons: Array[Dictionary] = []
 var current_index: int = 0
+var _viewmodel_cache: Dictionary = {}
+var _active_viewmodel_id: String = ""
+var _weapons_warmed_up: bool = false
 var sfx: Node = null
 var shell_pool: Node = null
 var world_root: Node3D = null
@@ -959,83 +962,222 @@ func _find_best_homing_target() -> Node3D:
 			best_enemy = enemy as Node3D
 	return best_enemy
 
+func _get_weapon_base_mount_pos(weapon_id: String) -> Vector3:
+	if weapon_id == "mortar":
+		return Vector3(0.42, -0.40, -0.74)
+	if weapon_id == "dual_autocannon":
+		return Vector3(0.0, -0.40, -0.74)
+	if weapon_id == "minigun":
+		return Vector3(0.0, -0.45, -0.78)
+	if weapon_id == "cannon":
+		return Vector3(0.0, -0.46, -0.80)
+	return Vector3(0.40, -0.33, -0.66)
+
+
+func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
+	var wid := str(w.get("id", ""))
+	if _viewmodel_cache.has(wid):
+		var cached_entry: Dictionary = _viewmodel_cache[wid]
+		var cached_root := cached_entry.get("root") as Node3D
+		if is_instance_valid(cached_root):
+			return cached_entry
+
+	var vm_root := Node3D.new()
+	vm_root.name = "Viewmodel_%s" % wid
+	vm_root.position = Vector3.ZERO
+	weapon_mount.add_child(vm_root)
+
+	var base_mount_pos := _get_weapon_base_mount_pos(wid)
+	var muzzle_pos := Vector3(0.0, 0.04, -1.15)
+	var muzzle_left_pos := Vector3(-0.145, 0.03, -1.60)
+	var muzzle_right_pos := Vector3(0.145, 0.03, -1.60)
+	var external_model := AssetLoader.try_add_model(vm_root, "weapons", wid, 1.0)
+	var parts: Dictionary = {}
+	if external_model:
+		var external_muzzle := AssetLoader.find_muzzle(vm_root)
+		if external_muzzle != null:
+			muzzle_pos = vm_root.to_local(external_muzzle.global_position)
+		if wid == "dual_autocannon":
+			muzzle_left_pos = Vector3(-0.132, muzzle_pos.y, muzzle_pos.z)
+			muzzle_right_pos = Vector3(0.132, muzzle_pos.y, muzzle_pos.z)
+	else:
+		parts = WeaponMeshes.build_weapon(vm_root, wid)
+		base_mount_pos = parts.get("viewmodel_offset", base_mount_pos)
+		muzzle_pos = parts.get("muzzle_pos", muzzle_pos)
+		if wid != "dual_autocannon":
+			muzzle_left_pos = Vector3(-0.145, muzzle_pos.y, muzzle_pos.z)
+			muzzle_right_pos = Vector3(0.145, muzzle_pos.y, muzzle_pos.z)
+
+	var mortar_pivot: Node3D = parts.get("mortar_pivot") as Node3D
+	var mortar_slide: Node3D = parts.get("mortar_slide") as Node3D
+	var mortar_muzzle_marker: Marker3D = parts.get("mortar_muzzle_marker") as Marker3D
+	var minigun_barrel: Node3D = parts.get("minigun_barrel") as Node3D
+	var minigun_glow: StandardMaterial3D = parts.get("minigun_glow") as StandardMaterial3D
+	var recoil_slide: Node3D = parts.get("recoil_slide") as Node3D
+	var pump_slide: Node3D = parts.get("pump_slide") as Node3D
+	var pda_sweep: Node3D = parts.get("pda_sweep") as Node3D
+	var bolt_carrier: Node3D = parts.get("bolt_carrier") as Node3D
+	var ammo_belt: Node3D = parts.get("ammo_belt") as Node3D
+	var dual_barrel_left: Node3D = parts.get("dual_barrel_left") as Node3D
+	var dual_barrel_right: Node3D = parts.get("dual_barrel_right") as Node3D
+	var dual_aa_sight_marker: Marker3D = parts.get("aa_sight_point") as Marker3D
+
+	if external_model:
+		mortar_pivot = vm_root.find_child("MortarPivot", true, false) as Node3D
+		mortar_slide = vm_root.find_child("MortarSlide", true, false) as Node3D
+		mortar_muzzle_marker = vm_root.find_child("MortarMuzzleMarker", true, false) as Marker3D
+		minigun_barrel = vm_root.find_child("MinigunBarrel", true, false) as Node3D
+		recoil_slide = vm_root.find_child("RecoilSlide", true, false) as Node3D
+		pump_slide = vm_root.find_child("PumpSlide", true, false) as Node3D
+		pda_sweep = vm_root.find_child("PDASweep", true, false) as Node3D
+		bolt_carrier = vm_root.find_child("BoltCarrier", true, false) as Node3D
+		ammo_belt = vm_root.find_child("AmmoBelt", true, false) as Node3D
+		dual_barrel_left = vm_root.find_child("DualBarrelLeft", true, false) as Node3D
+		dual_barrel_right = vm_root.find_child("DualBarrelRight", true, false) as Node3D
+		dual_aa_sight_marker = AssetLoader.find_named_marker(vm_root, "AASightPoint")
+
+	var dual_left_base := dual_barrel_left.position if is_instance_valid(dual_barrel_left) else Vector3.ZERO
+	var dual_right_base := dual_barrel_right.position if is_instance_valid(dual_barrel_right) else Vector3.ZERO
+	var dual_recoil_axis := Vector3(1.0, 0.0, 0.0) if external_model and wid == "dual_autocannon" else Vector3(0.0, 0.0, 1.0)
+	var dual_kick_amount := 0.088 if external_model and wid == "dual_autocannon" else 0.22
+	var sight_local_pos := vm_root.to_local(dual_aa_sight_marker.global_position) if is_instance_valid(dual_aa_sight_marker) else Vector3.ZERO
+	var pump_base_z := pump_slide.position.z if is_instance_valid(pump_slide) else -0.58
+	var bolt_base_z := bolt_carrier.position.z if is_instance_valid(bolt_carrier) else 0.0
+	var recoil_slide_base_pos := recoil_slide.position if is_instance_valid(recoil_slide) else Vector3.ZERO
+	var pump_slide_base_pos := pump_slide.position if is_instance_valid(pump_slide) else Vector3.ZERO
+	var bolt_carrier_base_pos := bolt_carrier.position if is_instance_valid(bolt_carrier) else Vector3.ZERO
+	var mortar_slide_base_pos := mortar_slide.position if is_instance_valid(mortar_slide) else Vector3.ZERO
+
+	var entry: Dictionary = {
+		"root": vm_root,
+		"base_mount_pos": base_mount_pos,
+		"muzzle_pos": muzzle_pos,
+		"muzzle_left_pos": muzzle_left_pos,
+		"muzzle_right_pos": muzzle_right_pos,
+		"mortar_pivot": mortar_pivot,
+		"mortar_slide": mortar_slide,
+		"mortar_muzzle_marker": mortar_muzzle_marker,
+		"minigun_barrel": minigun_barrel,
+		"minigun_glow": minigun_glow,
+		"recoil_slide": recoil_slide,
+		"recoil_slide_base_pos": recoil_slide_base_pos,
+		"pump_slide": pump_slide,
+		"pump_base_z": pump_base_z,
+		"pump_slide_base_pos": pump_slide_base_pos,
+		"pda_sweep": pda_sweep,
+		"bolt_carrier": bolt_carrier,
+		"bolt_base_z": bolt_base_z,
+		"bolt_carrier_base_pos": bolt_carrier_base_pos,
+		"ammo_belt": ammo_belt,
+		"dual_barrel_left": dual_barrel_left,
+		"dual_barrel_right": dual_barrel_right,
+		"dual_barrel_left_base_pos": dual_left_base,
+		"dual_barrel_right_base_pos": dual_right_base,
+		"dual_barrel_recoil_axis": dual_recoil_axis,
+		"dual_barrel_kick_amount": dual_kick_amount,
+		"dual_aa_sight_marker": dual_aa_sight_marker,
+		"dual_aa_sight_local_pos": sight_local_pos,
+		"dual_autocannon_external": external_model and wid == "dual_autocannon",
+		"mortar_slide_base_pos": mortar_slide_base_pos
+	}
+	vm_root.visible = false
+	_viewmodel_cache[wid] = entry
+	return entry
+
+
+func _reset_viewmodel_recoil(entry: Dictionary) -> void:
+	var left_barrel := entry.get("dual_barrel_left") as Node3D
+	var right_barrel := entry.get("dual_barrel_right") as Node3D
+	if is_instance_valid(left_barrel):
+		left_barrel.position = entry.get("dual_barrel_left_base_pos", Vector3.ZERO)
+	if is_instance_valid(right_barrel):
+		right_barrel.position = entry.get("dual_barrel_right_base_pos", Vector3.ZERO)
+	var recoil_slide := entry.get("recoil_slide") as Node3D
+	if is_instance_valid(recoil_slide):
+		recoil_slide.position = entry.get("recoil_slide_base_pos", Vector3.ZERO)
+	var pump_slide := entry.get("pump_slide") as Node3D
+	if is_instance_valid(pump_slide):
+		pump_slide.position = entry.get("pump_slide_base_pos", Vector3.ZERO)
+	var bolt_carrier := entry.get("bolt_carrier") as Node3D
+	if is_instance_valid(bolt_carrier):
+		bolt_carrier.position = entry.get("bolt_carrier_base_pos", Vector3.ZERO)
+	var mortar_slide := entry.get("mortar_slide") as Node3D
+	if is_instance_valid(mortar_slide):
+		mortar_slide.position = entry.get("mortar_slide_base_pos", Vector3.ZERO)
+
+
 func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
-	_dual_barrel_left = null
-	_dual_barrel_right = null
-	_dual_barrel_left_base_pos = Vector3.ZERO
-	_dual_barrel_right_base_pos = Vector3.ZERO
+	if not _active_viewmodel_id.is_empty() and _viewmodel_cache.has(_active_viewmodel_id):
+		var old_entry: Dictionary = _viewmodel_cache[_active_viewmodel_id]
+		var old_root := old_entry.get("root") as Node3D
+		_reset_viewmodel_recoil(old_entry)
+		if is_instance_valid(old_root):
+			old_root.visible = false
+
+	var wid := str(w.get("id", ""))
+	var entry := _get_or_build_weapon_viewmodel(w)
+	var vm_root := entry.get("root") as Node3D
+	if not is_instance_valid(vm_root):
+		return
+	vm_root.visible = true
+	_active_viewmodel_id = wid
+
+	_base_mount_pos = entry.get("base_mount_pos", _get_weapon_base_mount_pos(wid))
+	weapon_mount.position = _base_mount_pos
+	muzzle_point.position = vm_root.position + entry.get("muzzle_pos", Vector3(0.0, 0.04, -1.15))
+	_muzzle_left_pos = entry.get("muzzle_left_pos", Vector3(-0.145, 0.03, -1.60))
+	_muzzle_right_pos = entry.get("muzzle_right_pos", Vector3(0.145, 0.03, -1.60))
+
+	_mortar_pivot = entry.get("mortar_pivot") as Node3D
+	_mortar_slide = entry.get("mortar_slide") as Node3D
+	_mortar_muzzle_marker = entry.get("mortar_muzzle_marker") as Marker3D
+	_minigun_barrel = entry.get("minigun_barrel") as Node3D
+	_minigun_glow = entry.get("minigun_glow") as StandardMaterial3D
+	_recoil_slide = entry.get("recoil_slide") as Node3D
+	_recoil_slide_offset = 0.0
+	_pump_slide = entry.get("pump_slide") as Node3D
+	_pump_base_z = float(entry.get("pump_base_z", -0.58))
+	_pda_sweep = entry.get("pda_sweep") as Node3D
+	_bolt_carrier = entry.get("bolt_carrier") as Node3D
+	_bolt_base_z = float(entry.get("bolt_base_z", 0.0))
+	_ammo_belt = entry.get("ammo_belt") as Node3D
+	_dual_barrel_left = entry.get("dual_barrel_left") as Node3D
+	_dual_barrel_right = entry.get("dual_barrel_right") as Node3D
+	_dual_barrel_left_base_pos = entry.get("dual_barrel_left_base_pos", Vector3.ZERO)
+	_dual_barrel_right_base_pos = entry.get("dual_barrel_right_base_pos", Vector3.ZERO)
+	_dual_barrel_recoil_axis = entry.get("dual_barrel_recoil_axis", Vector3(0.0, 0.0, 1.0))
+	_dual_barrel_kick_amount = float(entry.get("dual_barrel_kick_amount", 0.22))
+	_dual_aa_sight_point = entry.get("dual_aa_sight_marker") as Marker3D
+	_dual_aa_sight_local_pos = entry.get("dual_aa_sight_local_pos", Vector3.ZERO)
+	_dual_autocannon_external = bool(entry.get("dual_autocannon_external", false))
 	_dual_left_recoil = 0.0
 	_dual_right_recoil = 0.0
-	_dual_barrel_recoil_axis = Vector3(0.0, 0.0, 1.0)
-	_dual_barrel_kick_amount = 0.22
-	_minigun_barrel = null
-	_minigun_glow = null
-	_recoil_slide = null
-	_mortar_pivot = null
-	_mortar_slide = null
-	_mortar_muzzle_marker = null
-	_recoil_slide_offset = 0.0
-	_cannon_camera_kick = 0.0
-	_pump_slide = null
-	_pda_sweep = null
-	_bolt_carrier = null
-	_ammo_belt = null
-	_dual_autocannon_external = false
 	_dual_external_recoil = 0.0
-	_dual_aa_sight_point = null
-	_dual_aa_sight_local_pos = Vector3.ZERO
-	for child in weapon_mount.get_children():
-		if child != muzzle_point:
-			weapon_mount.remove_child(child)
-			child.queue_free()
+	_cannon_camera_kick = 0.0
 
-	_base_mount_pos = Vector3(0.42, -0.40, -0.74) if str(w["id"]) == "mortar" else (Vector3(0.0, -0.40, -0.74) if str(w["id"]) == "dual_autocannon" else (Vector3(0.0, -0.45, -0.78) if str(w["id"]) == "minigun" else (Vector3(0.0, -0.46, -0.80) if str(w["id"]) == "cannon" else Vector3(0.40, -0.33, -0.66))))
-	weapon_mount.position = _base_mount_pos
-	if AssetLoader.try_add_model(weapon_mount, "weapons", str(w["id"]), 1.0):
-		_dual_autocannon_external = str(w["id"]) == "dual_autocannon"
-		if _dual_autocannon_external:
-			_dual_aa_sight_point = AssetLoader.find_named_marker(weapon_mount, "AASightPoint")
-			_dual_barrel_left = weapon_mount.find_child("DualBarrelLeft", true, false) as Node3D
-			_dual_barrel_right = weapon_mount.find_child("DualBarrelRight", true, false) as Node3D
-			if _dual_barrel_left != null:
-				_dual_barrel_left_base_pos = _dual_barrel_left.position
-			if _dual_barrel_right != null:
-				_dual_barrel_right_base_pos = _dual_barrel_right.position
-			_dual_barrel_recoil_axis = Vector3(1.0, 0.0, 0.0)
-			_dual_barrel_kick_amount = 0.088
-		var external_muzzle := AssetLoader.find_muzzle(weapon_mount)
-		if external_muzzle != null:
-			muzzle_point.position = weapon_mount.to_local(external_muzzle.global_position)
+
+func warmup_weapons() -> void:
+	if _weapons_warmed_up or not is_instance_valid(weapon_mount):
 		return
+	_weapons_warmed_up = true
+	var saved_mount_pos := weapon_mount.position
+	var saved_muzzle_pos := muzzle_point.position
+	var active_id := str(weapons[current_index].get("id", "")) if not weapons.is_empty() else ""
+	for weapon in weapons:
+		var wid := str(weapon.get("id", ""))
+		var entry := _get_or_build_weapon_viewmodel(weapon)
+		var root := entry.get("root") as Node3D
+		if is_instance_valid(root):
+			root.visible = wid == active_id
+	weapon_mount.position = saved_mount_pos
+	muzzle_point.position = saved_muzzle_pos
+	_active_viewmodel_id = active_id
 
-	var parts: Dictionary = WeaponMeshes.build_weapon(weapon_mount, str(w["id"]))
-	_dual_aa_sight_point = parts.get("aa_sight_point") as Marker3D
-	_base_mount_pos = parts.get("viewmodel_offset", _base_mount_pos)
-	weapon_mount.position = _base_mount_pos
-	muzzle_point.position = parts.get("muzzle_pos", Vector3(0.0, 0.04, -1.15))
-	_mortar_pivot = parts.get("mortar_pivot") as Node3D
-	_mortar_slide = parts.get("mortar_slide") as Node3D
-	_mortar_muzzle_marker = parts.get("mortar_muzzle_marker") as Marker3D
-	_minigun_barrel = parts.get("minigun_barrel") as Node3D
-	_minigun_glow = parts.get("minigun_glow") as StandardMaterial3D
-	_recoil_slide = parts.get("recoil_slide") as Node3D
-	_pump_slide = parts.get("pump_slide") as Node3D
-	if _pump_slide != null:
-		_pump_base_z = _pump_slide.position.z
-	_pda_sweep = parts.get("pda_sweep") as Node3D
-	_bolt_carrier = parts.get("bolt_carrier") as Node3D
-	_ammo_belt = parts.get("ammo_belt") as Node3D
-	_dual_barrel_left = parts.get("dual_barrel_left") as Node3D
-	_dual_barrel_right = parts.get("dual_barrel_right") as Node3D
-	if _dual_barrel_left != null:
-		_dual_barrel_left_base_pos = _dual_barrel_left.position
-	if _dual_barrel_right != null:
-		_dual_barrel_right_base_pos = _dual_barrel_right.position
-	if str(w["id"]) == "dual_autocannon":
-		_dual_barrel_recoil_axis = Vector3(0.0, 0.0, 1.0)
-		_dual_barrel_kick_amount = 0.22
-	if _bolt_carrier != null:
-		_bolt_base_z = _bolt_carrier.position.z
+
+func _exit_tree() -> void:
+	_viewmodel_cache.clear()
+	_active_viewmodel_id = ""
+
 
 func get_crosshair_spread() -> float:
 	return _dynamic_spread
