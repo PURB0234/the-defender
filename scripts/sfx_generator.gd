@@ -454,7 +454,7 @@ func _build_all_sounds() -> void:
 		if loaded.is_empty():
 			loaded.append(_make_one_shot_stream(_synthesize_clip(sound_id, 0)) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "flakvierling", "airstrike"] else _synthesize_clip(sound_id, 0))
 			if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "autocannon", "flakvierling", "explosion", "enemy_fire", "bunker_hit"]:
-				loaded.append(_make_one_shot_stream(_synthesize_clip(sound_id, 1)) _synthesize_clip(sound_id, 1))
+				loaded.append(_synthesize_clip(sound_id, 1))
 		_variants[sound_id] = loaded
 
 	# Deck melakukan loop manual, jadi stream otomatis harus non-loop.
