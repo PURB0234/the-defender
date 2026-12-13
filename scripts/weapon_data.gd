@@ -134,7 +134,7 @@ static func get_weapons() -> Array[Dictionary]:
 			"cost_ammo": 400,
 			"ammo_pack": 1,
 			"sfx": "airstrike"
-		},,
+			},
 		{
 			"id": "dual_autocannon",
 			"key": 7,
