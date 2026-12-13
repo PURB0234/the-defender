@@ -190,5 +190,27 @@ static func get_weapons() -> Array[Dictionary]:
 			"cost_ammo": 240,
 			"ammo_pack": 60,
 			"sfx": "autocannon"
+		},
+		{
+			"id": "flakvierling_38",
+			"key": 9,
+			"name": "FLAKVIERLING 38",
+			"subtitle": "Meriam Otomatis Quad 20mm",
+			"fire_type": FireType.FLAK_AUTOCANNON,
+			"damage": 100.0,
+			"fire_rate": 0.105,
+			"spread": 0.010,
+			"mag_size": 80,
+			"ammo_in_mag": 80,
+			"reserve_ammo": 240,
+			"reload_time": 2.6,
+			"recoil": 0.0,
+			"splash_radius": 10.5,
+			"projectile_speed": 410.0,
+			"armor_pen": 1.2,
+			"color": Color(0.34, 0.39, 0.32),
+			"cost_ammo": 300,
+			"ammo_pack": 80,
+			"sfx": "flakvierling"
 		}
 	]
