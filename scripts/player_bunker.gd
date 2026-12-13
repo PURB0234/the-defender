@@ -76,6 +76,7 @@ var _shake_strength: float = 0.0
 var _muzzle_flash_timer: float = 0.0
 var _muzzle_flash_max_time: float = 0.055
 var _muzzle_flash_base_scale: Vector3 = Vector3.ONE
+var _heavy_aa_flash_base_scale: Vector3 = Vector3.ONE
 
 # Komponen animasi senjata 3D baru
 var _minigun_barrel: Node3D = null
@@ -409,7 +410,7 @@ func _physics_process(delta: float) -> void:
 		muzzle_light.light_energy = 4.5 * flash_ratio
 		var flash_scale := lerpf(0.65, 1.0, flash_ratio)
 		if is_instance_valid(_heavy_aa_muzzle_flash) and current_weapon_id == "flakvierling_38":
-			_heavy_aa_muzzle_flash.scale = Vector3.ONE * lerpf(0.78, 1.0, flash_ratio)
+			_heavy_aa_muzzle_flash.scale = _heavy_aa_flash_base_scale * lerpf(0.78, 1.0, flash_ratio)
 		else:
 			muzzle_flash.scale = _muzzle_flash_base_scale * flash_scale
 		if _muzzle_flash_timer <= 0.0:
@@ -742,7 +743,8 @@ func _try_fire() -> void:
 		if wid == "flakvierling_38" and is_instance_valid(_heavy_aa_muzzle_flash):
 			muzzle_flash.visible = false
 			_heavy_aa_muzzle_flash.visible = true
-			_heavy_aa_muzzle_flash.scale = Vector3.ONE * randf_range(0.85, 1.25)
+			_heavy_aa_flash_base_scale = Vector3.ONE * randf_range(0.85, 1.25)
+			_heavy_aa_muzzle_flash.scale = _heavy_aa_flash_base_scale
 			_heavy_aa_muzzle_flash.rotation.z = flash_roll
 		else:
 			muzzle_flash.visible = true
