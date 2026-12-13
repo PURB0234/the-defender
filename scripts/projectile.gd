@@ -427,7 +427,7 @@ func _update_heavy_aa_tracer_orientation() -> void:
 	if not is_instance_valid(_heavy_aa_tracer) or velocity.length_squared() < 0.001:
 		return
 	var direction := velocity.normalized()
-	_heavy_aa_tracer.basis = Basis(Vector3.UP, direction)
+	_heavy_aa_tracer.basis = Basis(Quaternion(Vector3.UP, direction))
 	_heavy_aa_tracer.position = -direction * (_heavy_aa_tracer_length * 0.5)
 
 func _physics_process_heavy_kinetic(delta: float) -> void:
