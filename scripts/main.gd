@@ -633,9 +633,6 @@ func _on_menu_weapon_selected(index: int) -> void:
 func _on_buy_ammo(target_idx: int) -> void:
 	var idx: int = player.current_index if target_idx < 0 else target_idx
 	var w: Dictionary = player.weapons[idx]
-	if int(w["max_ammo"]) >= 0 and int(w["ammo"]) >= int(w["max_ammo"]):
-		hud.show_banner("AMUNISI %s SUDAH PENUH!" % str(w["name"]), 1.8)
-		return
 	if w["cost_ammo"] <= 0:
 		hud.show_banner("AMUNISI LMG SUDAH TAK TERBATAS!", 1.8)
 		return
