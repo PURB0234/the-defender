@@ -120,6 +120,7 @@ func _setup_scene() -> void:
 	if str(save_data.get("selected_map", "AIRFIELD")) == "BEACHHEAD":
 		player.yaw_rad = PI
 		player.yaw_pivot.rotation.y = PI
+	player.sync_aim_targets()
 
 	hud = HUDScript.new()
 	hud.process_mode = Node.PROCESS_MODE_ALWAYS
