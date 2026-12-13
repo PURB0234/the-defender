@@ -10,7 +10,7 @@ Kesembilan PNG berikut sudah berada di `res://assets/icons/`. Delapan ikon saat 
 
 Ikon disediakan oleh pemilik proyek. Tidak ada lisensi pihak ketiga yang diklaim untuk file tersebut.
 
-Catatan kecocokan: `weapon_data.gd` saat ini memakai `shotgun` pada tombol 7, bukan `bazooka`. Karena itu `icon_bazooka.png` tidak dipaksakan tampil sebagai ikon shotgun; kartu shotgun memakai fallback teks. Jika slot 7 memang harus menjadi bazooka, data senjata dan logika viewmodel perlu diubah secara terpisah.
+Catatan kecocokan: arsenal saat ini berisi delapan senjata. `icon_bazooka.png` belum dipakai karena belum ada senjata bazooka di daftar gameplay.
 
 ### Model 3D
 **Belum ada file GLB/glTF eksternal yang berhasil diunduh dan dimasukkan ke repository pada sesi ini.** Semua slot model di bawah masih menggunakan fallback prosedural sampai aset nyata tersedia. Nilai target ukuran dalam `model_calibration.gd` adalah target awal generik, bukan hasil pengukuran model eksternal.
