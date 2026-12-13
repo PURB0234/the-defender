@@ -107,7 +107,7 @@ func _ready() -> void:
 
 	# Setiap senjata berat/one-shot punya voice pool (round-robin) agar tembakan berikutnya
 	# selalu langsung berbunyi tanpa harus menunggu audio sebelumnya selesai.
-	for sound_id in ["cannon", "missile", "mortar", "autocannon", "flakvierling", "airstrike", ]:
+	for sound_id in ["cannon", "missile", "mortar", "autocannon", "flakvierling", "airstrike"]:
 		var voices: Array[AudioStreamPlayer] = []
 		var voice_count := 1 if sound_id ==  else ONE_SHOT_VOICES_PER_WEAPON
 		for _v in range(voice_count):
@@ -432,7 +432,7 @@ func update_minigun_motor(spin_ratio: float) -> void:
 func _build_all_sounds() -> void:
 	var fallback_ids: Array[String] = [
 		"lmg", "minigun", "cannon", "missile", "mortar", "airstrike",
-		"autocannon", "flakvierling", "explosion", "enemy_fire", "bunker_hit", ,
+		"autocannon", "flakvierling", "explosion", "enemy_fire", "bunker_hit",
 		"empty", "switch", "jet_flyby"
 	]
 	var file_stems: Dictionary = _audio_file_stems()
@@ -442,7 +442,7 @@ func _build_all_sounds() -> void:
 		for stem in stems:
 			var stream := AssetLoader.load_audio(str(stem))
 			if stream != null:
-				loaded.append(_make_one_shot_stream(stream) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "autocannon", "flakvierling", "airstrike", ] else stream)
+				loaded.append(_make_one_shot_stream(stream) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "autocannon", "flakvierling", "airstrike"] else stream)
 				# Jika audio eksternal tersedia, gunakan sebagai suara utama tunggal.
 				# Variasi WAV lama hanya dipakai ketika file eksternal belum ada.
 				if str(stem) in EXTERNAL_AUDIO_STEMS:
@@ -450,11 +450,11 @@ func _build_all_sounds() -> void:
 		if loaded.is_empty():
 			var single := AssetLoader.load_audio(sound_id)
 			if single != null:
-				loaded.append(_make_one_shot_stream(single) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "autocannon", "flakvierling", "airstrike", ] else single)
+				loaded.append(_make_one_shot_stream(single) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "autocannon", "flakvierling", "airstrike"] else single)
 		if loaded.is_empty():
-			loaded.append(_make_one_shot_stream(_synthesize_clip(sound_id, 0)) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "flakvierling", "airstrike", ] else _synthesize_clip(sound_id, 0))
+			loaded.append(_make_one_shot_stream(_synthesize_clip(sound_id, 0)) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "flakvierling", "airstrike"] else _synthesize_clip(sound_id, 0))
 			if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "autocannon", "flakvierling", "explosion", "enemy_fire", "bunker_hit"]:
-				loaded.append(_make_one_shot_stream(_synthesize_clip(sound_id, 1)) if sound_id in [] else _synthesize_clip(sound_id, 1))
+				loaded.append(_make_one_shot_stream(_synthesize_clip(sound_id, 1)) _synthesize_clip(sound_id, 1))
 		_variants[sound_id] = loaded
 
 	# Deck melakukan loop manual, jadi stream otomatis harus non-loop.
