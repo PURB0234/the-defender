@@ -633,7 +633,12 @@ func load_ammo_save_data(ammo_data: Dictionary) -> void:
 			var legacy_reserve := int(saved_weapon.get("reserve_ammo", 0))
 			if legacy_reserve >= 0:
 				saved_ammo += legacy_reserve
-		weapon["ammo"] = -1 if int(weapon["max_ammo"]) < 0 else clampi(saved_ammo, 0, int(weapon["max_ammo"]))
+		if int(weapon["max_ammo"]) < 0:
+			weapon["ammo"] = -1
+		else:
+			# Save lama mungkin menyimpan reserve tambahan di atas kapasitas awal.
+			weapon["max_ammo"] = maxi(int(weapon["max_ammo"]), saved_ammo)
+			weapon["ammo"] = clampi(saved_ammo, 0, int(weapon["max_ammo"]))
 	ammo_changed.emit(weapons[current_index])
 
 func add_ammo(index: int, amount: int) -> void:
