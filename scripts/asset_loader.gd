@@ -65,8 +65,12 @@ static func try_add_model(parent: Node3D, category: String, asset_id: String, mo
 	parent.add_child(instance)
 
 	if category == "weapons":
-		_ensure_weapon_mesh_tangents(instance, resolved_path, asset_id == "dual_autocannon")
-		_enhance_weapon_glb_materials(instance)
+		if asset_id == "flakvierling_38":
+			# Keep the authored GLB mesh/material resources intact; this model already has four separate barrels.
+			_disable_weapon_mesh_shadows(instance)
+		else:
+			_ensure_weapon_mesh_tangents(instance, resolved_path, asset_id == "dual_autocannon")
+			_enhance_weapon_glb_materials(instance)
 
 	var bounds := Calibration.calibrate_instance(instance, category, asset_id, model_scale)
 	if category == "weapons" and asset_id == "dual_autocannon":
@@ -138,6 +142,11 @@ static func _get_mesh_instances(root: Node) -> Array[MeshInstance3D]:
 	for item in root.find_children("*", "MeshInstance3D", true, false):
 		result.append(item as MeshInstance3D)
 	return result
+
+
+static func _disable_weapon_mesh_shadows(root: Node) -> void:
+	for mesh_inst in _get_mesh_instances(root):
+		mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 static func _ensure_weapon_mesh_tangents(root: Node, source_path: String, strip_dual_sights: bool = false) -> void:
