@@ -4,7 +4,7 @@ extends CanvasLayer
 # - Kiri atas: Bar HP merah, Koin emas, Peluru, Wave
 # - Kanan atas: Radar Minimap 360 derajat + Timer
 # - Tengah: Crosshair dinamis, Hitmarker, Efek Zoom
-# - Overlay TAB: Menu Arsenal 8 Senjata + Tombol Beli Amunisi & Perbaiki Bunker
+# - Overlay TAB: Menu Arsenal 9 Senjata + Tombol Beli Amunisi & Perbaiki Bunker
 
 const RadarScript = preload("res://scripts/radar.gd")
 const DamageIndicatorScript = preload("res://scripts/damage_indicator.gd")
@@ -528,7 +528,7 @@ func _build_controls_hint() -> void:
 		weapon_strip_icons.append(icon)
 
 func _build_weapon_grid_menu() -> void:
-	# Panel Grid 2x4 transparan hijau militer (mirip persis dengan screenshot user!)
+	# Panel Grid 4x3 transparan hijau militer.
 	weapon_menu_panel = PanelContainer.new()
 	weapon_menu_panel.set_anchors_preset(Control.PRESET_CENTER)
 	weapon_menu_panel.offset_left = -380
@@ -556,7 +556,7 @@ func _build_weapon_grid_menu() -> void:
 	grid.add_theme_constant_override("v_separation", 10)
 	vbox.add_child(grid)
 
-	# 8 Slot Senjata
+	# 9 Slot Senjata
 	for i in range(9):
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(148, 96)
@@ -620,7 +620,7 @@ func _build_weapon_grid_menu() -> void:
 		weapon_menu_names.append(weapon_title)
 		weapon_menu_ammo.append(weapon_ammo)
 
-	# Slot aksi setelah delapan senjata: Perbaiki Bunker (+35 HP)
+	# Slot aksi setelah sembilan senjata: Perbaiki Bunker (+35 HP)
 	var repair_btn := Button.new()
 	repair_btn.custom_minimum_size = Vector2(148, 96)
 	repair_btn.text = "REPAIR BUNKER
@@ -655,7 +655,7 @@ func _build_weapon_grid_menu() -> void:
 	repair_btn.add_child(repair_text)
 	grid.add_child(repair_btn)
 
-	# Restock dipisahkan di bawah grid agar susunan arsenal tetap 2 x 4.
+	# Restock dipisahkan di bawah grid agar susunan arsenal tetap rapi.
 	ammo_buy_btn = Button.new()
 	var ammo_btn := ammo_buy_btn
 	ammo_btn.custom_minimum_size = Vector2(180, 48)
