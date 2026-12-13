@@ -153,18 +153,28 @@ static func _disable_weapon_mesh_shadows(root: Node) -> void:
 
 static func _prepare_flakvierling_viewmodel(root: Node3D) -> void:
 	var elevation_pivot := root.find_child("Elevation_Pivot", true, false) as Node3D
+	var pedestal_group := root.find_child("Pedestal_Group", true, false) as Node3D
+	var deck_group := root.find_child("Turret_Deck_Group", true, false) as Node3D
+
+	# Keep the live gun assembly outside any static group that will be hidden.
 	if is_instance_valid(elevation_pivot):
+		if is_instance_valid(pedestal_group) and pedestal_group.is_ancestor_of(elevation_pivot):
+			elevation_pivot.reparent(root, true)
+		elif is_instance_valid(deck_group) and deck_group.is_ancestor_of(elevation_pivot):
+			elevation_pivot.reparent(root, true)
 		elevation_pivot.rotation = Vector3.ZERO
 		elevation_pivot.visible = true
 	else:
 		push_warning("[AssetLoader] Flakvierling38: Elevation_Pivot node not found.")
 
-	for static_group_name in ["Pedestal_Group", "Turret_Deck_Group"]:
-		var static_group := root.find_child(static_group_name, true, false) as Node3D
-		if is_instance_valid(static_group):
-			static_group.visible = false
-		else:
-			push_warning("[AssetLoader] Flakvierling38: %s node not found." % static_group_name)
+	if is_instance_valid(pedestal_group):
+		pedestal_group.visible = false
+	else:
+		push_warning("[AssetLoader] Flakvierling38: Pedestal_Group node not found.")
+	if is_instance_valid(deck_group):
+		deck_group.visible = false
+	else:
+		push_warning("[AssetLoader] Flakvierling38: Turret_Deck_Group node not found.")
 
 	_disable_weapon_mesh_shadows(root)
 
