@@ -1141,9 +1141,9 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 	var dual_recoil_axis := Vector3(1.0, 0.0, 0.0) if external_model and wid == "dual_autocannon" else Vector3(0.0, 0.0, 1.0)
 	var dual_kick_amount := 0.088 if external_model and wid == "dual_autocannon" else 0.22
 	var sight_local_pos: Vector3 = _get_node_local_pos_in_root(dual_aa_sight_marker, vm_root) if is_instance_valid(dual_aa_sight_marker) else Vector3.ZERO
-		var bolt_base_z := bolt_carrier.position.z if is_instance_valid(bolt_carrier) else 0.0
+	var bolt_base_z := bolt_carrier.position.z if is_instance_valid(bolt_carrier) else 0.0
 	var recoil_slide_base_pos := recoil_slide.position if is_instance_valid(recoil_slide) else Vector3.ZERO
-		var bolt_carrier_base_pos := bolt_carrier.position if is_instance_valid(bolt_carrier) else Vector3.ZERO
+	var bolt_carrier_base_pos := bolt_carrier.position if is_instance_valid(bolt_carrier) else Vector3.ZERO
 	var mortar_slide_base_pos := mortar_slide.position if is_instance_valid(mortar_slide) else Vector3.ZERO
 
 	for mesh_node in vm_root.find_children("*", "MeshInstance3D", true, false):
