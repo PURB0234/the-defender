@@ -987,7 +987,9 @@ func _begin_helicopter_crash() -> void:
 	if is_instance_valid(collider):
 		collider.set_deferred("disabled", true)
 	died.emit(self, reward_coins, score_value)
-	_stop_helicopter_rotor_audio()
+	if is_instance_valid(_heli_rotor_audio):
+		_heli_rotor_audio.pitch_scale = 0.58
+		_heli_rotor_audio.volume_db = -8.0
 	if is_instance_valid(sfx):
 		sfx.call("play", "explosion", -7.0, 0.08)
 	VFX.spawn_explosion(get_parent(), global_position + Vector3(0.0, 0.8, 0.0), 3.2)
@@ -1020,8 +1022,7 @@ func _finish_helicopter_crash(surface_y: float) -> void:
 	var impact_pos := global_position
 	if is_instance_valid(sfx):
 		sfx.call("play", "explosion", -2.5, 0.12)
-	VFX.spawn_explosion(get_parent(), impact_pos, 10.5)
-	VFX.spawn_burning_wreck(get_parent(), impact_pos)
+	VFX.spawn_helicopter_crash(get_parent(), impact_pos, 10.5)
 	var cleanup := create_tween()
 	cleanup.tween_interval(4.2)
 	cleanup.tween_callback(queue_free)
