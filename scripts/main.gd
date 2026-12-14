@@ -101,7 +101,6 @@ func _setup_scene() -> void:
 	world_node.name = "World"
 	world_node.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world_node)
-	VFX.prepare_impact_pool(world_node)
 
 	sfx = SFXScript.new()
 	sfx.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -206,6 +205,7 @@ func _show_main_menu_from_pause() -> void:
 
 func _start_new_game() -> void:
 	cleanup_session()
+	VFX.prepare_impact_pool(world_node)
 	_has_active_session = true
 	max_bunker_hp = 100.0 + float(UpgradeManager.get_level(upgrades, "bunker_armor")) * 15.0
 	bunker_hp = max_bunker_hp
