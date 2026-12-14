@@ -101,6 +101,16 @@ func setup(
 		particles.emitting = true
 
 
+static func clear_pool() -> void:
+	for pool_key in [0, 1, 2]:
+		var pool: Array = _projectile_pools.get(pool_key, [])
+		for projectile in pool:
+			if is_instance_valid(projectile) and projectile is Node:
+				(projectile as Node).queue_free()
+		pool.clear()
+		_projectile_pools[pool_key] = pool
+
+
 static func acquire(parent: Node, p_is_flak: bool = false, p_is_heavy_kinetic: bool = false) -> Node3D:
 	if not is_instance_valid(parent):
 		return null
