@@ -30,6 +30,10 @@ static var _heli_smoke_material: StandardMaterial3D
 static var _heli_fire_material: StandardMaterial3D
 static var _heli_smoke_nodes: Array[MeshInstance3D] = []
 static var _heli_fire_nodes: Array[MeshInstance3D] = []
+static var _heli_debris_mesh: BoxMesh
+static var _heli_debris_material: StandardMaterial3D
+static var _heli_debris_nodes: Array[MeshInstance3D] = []
+static var _heli_debris_cursor: int = 0
 static var _heli_smoke_cursor: int = 0
 static var _heli_fire_cursor: int = 0
 const HELI_SMOKE_POOL_SIZE: int = 24
@@ -113,8 +117,10 @@ static func _ensure_helicopter_damage_pool(parent: Node) -> void:
 		return
 	_heli_smoke_nodes.clear()
 	_heli_fire_nodes.clear()
+	_heli_debris_nodes.clear()
 	_heli_smoke_cursor = 0
 	_heli_fire_cursor = 0
+	_heli_debris_cursor = 0
 	if _heli_damage_mesh == null:
 		_heli_damage_mesh = SphereMesh.new()
 		_heli_damage_mesh.radius = 0.34
@@ -135,6 +141,17 @@ static func _ensure_helicopter_damage_pool(parent: Node) -> void:
 		_heli_fire_material.emission_enabled = true
 		_heli_fire_material.emission = Color(1.0, 0.16, 0.015)
 		_heli_fire_material.emission_energy_multiplier = 2.8
+	if _heli_debris_mesh == null:
+		_heli_debris_mesh = BoxMesh.new()
+		_heli_debris_mesh.size = Vector3(0.13, 0.10, 0.34)
+	if _heli_debris_material == null:
+		_heli_debris_material = StandardMaterial3D.new()
+		_heli_debris_material.albedo_color = Color(0.16, 0.13, 0.10)
+		_heli_debris_material.metallic = 0.72
+		_heli_debris_material.roughness = 0.62
+		_heli_debris_material.emission_enabled = true
+		_heli_debris_material.emission = Color(1.0, 0.19, 0.025)
+		_heli_debris_material.emission_energy_multiplier = 1.4
 	for i in range(HELI_SMOKE_POOL_SIZE):
 		var puff := MeshInstance3D.new()
 		puff.name = "HeliSmokePuff_%02d" % i
@@ -155,6 +172,16 @@ static func _ensure_helicopter_damage_pool(parent: Node) -> void:
 		puff.add_to_group("transient_vfx")
 		(parent as Node3D).add_child(puff)
 		_heli_fire_nodes.append(puff)
+	for i in range(12):
+		var debris := MeshInstance3D.new()
+		debris.name = "HeliDebris_%02d" % i
+		debris.mesh = _heli_debris_mesh
+		debris.material_override = _heli_debris_material
+		debris.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		debris.visible = false
+		debris.add_to_group("transient_vfx")
+		(parent as Node3D).add_child(debris)
+		_heli_debris_nodes.append(debris)
 
 static func prepare_helicopter_damage_pool(parent: Node) -> void:
 	_ensure_helicopter_damage_pool(parent)
@@ -193,6 +220,35 @@ static func spawn_helicopter_damage_puff(parent: Node, pos: Vector3, critical: b
 	tween.chain().tween_callback(Callable(puff, "hide"))
 	puff.set_meta("heli_puff_tween", tween)
 
+static func _spawn_helicopter_debris(pos: Vector3) -> void:
+	if _heli_debris_nodes.is_empty():
+		return
+	var index := _heli_debris_cursor % _heli_debris_nodes.size()
+	_heli_debris_cursor = (index + 1) % _heli_debris_nodes.size()
+	var debris := _heli_debris_nodes[index]
+	if not is_instance_valid(debris):
+		return
+	var old_tween: Variant = debris.get_meta("heli_debris_tween", null)
+	if old_tween is Tween and (old_tween as Tween).is_running():
+		(old_tween as Tween).kill()
+	debris.visible = true
+	debris.transparency = 0.0
+	debris.global_position = pos
+	debris.rotation = Vector3(randf_range(-PI, PI), randf_range(-PI, PI), randf_range(-PI, PI))
+	debris.scale = Vector3.ONE * randf_range(0.75, 1.35)
+	var velocity := Vector3(randf_range(-5.5, 5.5), randf_range(3.0, 7.0), randf_range(-5.5, 5.5))
+	var apex := pos + velocity * 0.42 + Vector3(0.0, 0.85, 0.0)
+	var landing := pos + velocity * 0.9 + Vector3(0.0, -3.97, 0.0)
+	var tween := debris.create_tween()
+	tween.tween_property(debris, "global_position", apex, 0.42)
+	tween.parallel().tween_property(debris, "rotation", debris.rotation + Vector3(2.8, 3.4, 2.1), 0.42)
+	tween.tween_property(debris, "global_position", landing, 0.48)
+	tween.parallel().tween_property(debris, "rotation", debris.rotation + Vector3(5.6, 6.8, 4.2), 0.48)
+	tween.tween_interval(0.45)
+	tween.tween_property(debris, "transparency", 1.0, 0.75)
+	tween.tween_callback(Callable(debris, "hide"))
+	debris.set_meta("heli_debris_tween", tween)
+
 static func spawn_helicopter_crash(parent: Node, pos: Vector3, radius: float = 10.5) -> void:
 	if not is_instance_valid(parent):
 		return
@@ -202,6 +258,7 @@ static func spawn_helicopter_crash(parent: Node, pos: Vector3, radius: float = 1
 	for i in range(6):
 		var offset := Vector3(randf_range(-1.6, 1.6), randf_range(0.8, 2.6), randf_range(-1.6, 1.6))
 		spawn_helicopter_damage_puff(parent, pos + offset, true)
+		_spawn_helicopter_debris(pos + offset)
 
 static func spawn_flak_burst(parent: Node, pos: Vector3, radius: float = 6.0) -> void:
 	if not is_instance_valid(parent):
@@ -947,7 +1004,9 @@ static func clear_transient_effects(parent: Node) -> void:
 	_large_burst_nodes.clear()
 	_heli_smoke_nodes.clear()
 	_heli_fire_nodes.clear()
+	_heli_debris_nodes.clear()
 	_heli_smoke_cursor = 0
+	_heli_debris_cursor = 0
 	_heli_fire_cursor = 0
 	if parent.has_meta(MUZZLE_POOL_META):
 		parent.remove_meta(MUZZLE_POOL_META)
