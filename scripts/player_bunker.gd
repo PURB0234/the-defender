@@ -138,6 +138,7 @@ var _mortar_saved_pitch_rad: float = 0.0
 var _lock_target: Node3D = null
 var _lock_progress: float = 0.0
 var _lock_beep_timer: float = 0.0
+var _lock_scan_timer: float = 0.0
 
 var _dynamic_spread: float = 0.0
 var _sway_target: Vector2 = Vector2.ZERO
@@ -567,8 +568,13 @@ func _update_missile_lock(delta: float) -> void:
 		_lock_target = null
 		_lock_progress = 0.0
 		_lock_beep_timer = 0.0
+		_lock_scan_timer = 0.0
 		return
-	var candidate := _find_best_homing_target()
+	_lock_scan_timer = maxf(0.0, _lock_scan_timer - delta)
+	var candidate: Node3D = _lock_target if is_instance_valid(_lock_target) else null
+	if _lock_scan_timer <= 0.0:
+		_lock_scan_timer = 0.12
+		candidate = _find_best_homing_target()
 	if candidate != null and is_instance_valid(candidate):
 		if candidate != _lock_target:
 			_lock_target = candidate
