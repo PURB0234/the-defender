@@ -858,11 +858,15 @@ func _fire_hitscan(w: Dictionary) -> void:
 		if result.is_empty():
 			continue
 		tracer_end = result.position
-		var col = result.collider
+		var col: Object = result.collider
+		var hit_supply := resolve_supply_node(col)
 		var hit_enemy := resolve_enemy_node(col)
 		if world_root:
 			VFX.spawn_impact(world_root, result.position, result.normal, hit_enemy != null)
-		if hit_enemy != null and hit_enemy.has_method("take_damage"):
+		if is_instance_valid(hit_supply):
+			hit_supply.call("take_damage", float(w["damage"]) * damage_multiplier, float(w["armor_pen"]))
+			any_hit = true
+		elif hit_enemy != null and hit_enemy.has_method("take_damage"):
 			var killed: bool = bool(hit_enemy.call("take_damage", w["damage"] * damage_multiplier, w["armor_pen"], result.position))
 			any_hit = true
 			any_kill = any_kill or killed
@@ -966,6 +970,16 @@ static func resolve_enemy_node(collider: Object) -> Node:
 		# Only enemy roots belong to the armor-aware damage pipeline.
 		# Supply airdrops also expose take_damage(), but accept only two arguments.
 		if cur.is_in_group("enemies"):
+			return cur
+		cur = cur.get_parent()
+		depth += 1
+	return null
+
+static func resolve_supply_node(collider: Object) -> Node:
+	var cur := collider as Node
+	var depth := 0
+	while cur != null and depth < 6:
+		if cur.is_in_group("airdrops"):
 			return cur
 		cur = cur.get_parent()
 		depth += 1
