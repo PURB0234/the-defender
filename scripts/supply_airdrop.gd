@@ -29,9 +29,11 @@ func setup(spawn_pos: Vector3, terrain_ref: Node3D = null) -> void:
 
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(3.4, 5.2, 3.4)
+	# One lightweight body hitbox covers both the crate and the full parachute canopy.
+	# Layer 2 is included in the player hitscan mask (3) and projectile sweeps.
+	shape.size = Vector3(6.6, 8.0, 6.6)
 	col.shape = shape
-	col.position = Vector3(0.0, 2.2, 0.0)
+	col.position = Vector3(0.0, 3.6, 0.0)
 	add_child(col)
 
 	_build_visual()
