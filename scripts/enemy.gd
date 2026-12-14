@@ -113,6 +113,8 @@ var _ai_timer: float = 0.0
 var _ground_move_intent: Vector3 = Vector3.ZERO
 var _ground_move_speed: float = 0.0
 var _terrain_align_timer: float = 0.0
+var _terrain_sample_timer: float = 0.0
+var _cached_ground_height: float = 0.0
 var _target_ground_pitch: float = 0.0
 var _target_ground_roll: float = 0.0
 var _heli_vertical_velocity: float = 0.0
@@ -169,6 +171,8 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 	_ground_move_intent = Vector3.ZERO
 	_ground_move_speed = 0.0
 	_terrain_align_timer = randf_range(0.0, 0.08)
+	_terrain_sample_timer = randf_range(0.0, 0.045)
+	_cached_ground_height = spawn_pos.y
 	_heli_vertical_velocity = 0.0
 	_heli_previous_velocity = Vector3.ZERO
 
@@ -472,6 +476,7 @@ func _build_hp_bar() -> void:
 		_hp_bar_material.albedo_color = Color(0.95, 0.22, 0.18)
 		_hp_bar_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_hp_bar_fill.material_override = _hp_bar_material
+	_hp_bar_fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_hp_bar_fill.position = Vector3(0.0, bar_y, 0.0)
 	_hp_bar_fill.visible = false
 	add_child(_hp_bar_fill)
@@ -608,7 +613,11 @@ func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3)
 		var inward_speed := velocity.dot(-outward)
 		if inward_speed > 0.0:
 			velocity += outward * inward_speed
-	global_position.y = _terrain_height_at(global_position.x, global_position.z) + (0.05 if is_infantry_unit else 0.0)
+	_terrain_sample_timer -= delta
+	if _terrain_sample_timer <= 0.0:
+		_terrain_sample_timer = 0.045
+		_cached_ground_height = _terrain_height_at(global_position.x, global_position.z)
+	global_position.y = _cached_ground_height + (0.05 if is_infantry_unit else 0.0)
 
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
 	if horizontal_speed > 0.65:
@@ -728,7 +737,7 @@ func _update_helicopter(delta: float, _flat_dist: float, _dir_to_bunker: Vector3
 		var forward_yaw := atan2(-velocity.x, -velocity.z)
 		var previous_yaw := rotation.y
 		rotation.y = rotate_toward(rotation.y, forward_yaw, deg_to_rad(65.0) * delta)
-		var yaw_rate := angle_difference(previous_yaw, rotation.y) / maxf(delta, 0.0001)
+		var yaw_rate := wrapf(rotation.y - previous_yaw, -PI, PI) / maxf(delta, 0.0001)
 		if is_instance_valid(_visual_root):
 			var forward_dir := Vector3(-sin(rotation.y), 0.0, -cos(rotation.y))
 			var accel_forward := horizontal_accel.dot(forward_dir)
