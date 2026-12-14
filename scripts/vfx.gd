@@ -4,6 +4,9 @@ extends Node3D
 const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
 static var _scorch_nodes: Array[WeakRef] = []
 static var _impact_nodes: Array[WeakRef] = []
+static var _impact_particle_pool: Array[CPUParticles3D] = []
+static var _impact_particle_cursor: int = 0
+static var _impact_pool_parent_id: int = -1
 static var _large_burst_nodes: Array[WeakRef] = []
 static var _scorch_texture: Texture2D
 static var _muzzle_star_tex: Texture2D
@@ -412,15 +415,61 @@ static func spawn_tracer(parent: Node, from_pos: Vector3, to_pos: Vector3, color
 	tw.tween_callback(beam.queue_free)
 
 
+static func _ensure_impact_particle_pool(parent: Node) -> void:
+	if not is_instance_valid(parent) or not (parent is Node3D):
+		return
+	var parent_id := parent.get_instance_id()
+	if _impact_pool_parent_id == parent_id and not _impact_particle_pool.is_empty() and is_instance_valid(_impact_particle_pool[0]):
+		return
+	_impact_particle_pool.clear()
+	_impact_particle_cursor = 0
+	_impact_pool_parent_id = parent_id
+	_ensure_muzzle_particle_assets()
+	for i in range(32):
+		var particles := CPUParticles3D.new()
+		particles.name = "ImpactSparkPool_%02d" % i
+		particles.local_coords = false
+		particles.one_shot = true
+		particles.explosiveness = 0.96
+		particles.lifetime = 0.48
+		particles.amount = 8
+		particles.mesh = _spark_quad_mesh
+		particles.color_ramp = _spark_color_ramp
+		particles.scale_amount_curve = _spark_scale_curve
+		particles.scale_amount_min = 0.035
+		particles.scale_amount_max = 0.085
+		particles.initial_velocity_min = 1.5
+		particles.initial_velocity_max = 6.0
+		particles.gravity = Vector3(0.0, -9.8, 0.0)
+		particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		particles.emitting = false
+		particles.add_to_group("transient_vfx")
+		(parent as Node3D).add_child(particles)
+		_impact_particle_pool.append(particles)
+
+static func prepare_impact_pool(parent: Node) -> void:
+	_ensure_impact_particle_pool(parent)
+
 static func spawn_impact(parent: Node, pos: Vector3, normal: Vector3, armored: bool = false) -> void:
-	var root := Node3D.new()
-	parent.add_child(root)
-	root.add_to_group("transient_vfx")
-	_track_limited_effect(root, _impact_nodes, 20)
-	root.global_position = pos
-	var tint := Color(1.0, 0.72, 0.25, 1.0) if armored else Color(0.56, 0.48, 0.34, 0.85)
-	_add_particle_layer(root, 12 if armored else 9, 0.55, tint, 1.5, 6.0, 0.035, 0.08, 0.12, 24.0)
-	_free_after(root, 0.9)
+	if not is_instance_valid(parent):
+		return
+	_ensure_impact_particle_pool(parent)
+	if _impact_particle_pool.is_empty():
+		return
+	var index := _impact_particle_cursor % _impact_particle_pool.size()
+	_impact_particle_cursor = (index + 1) % _impact_particle_pool.size()
+	var particles := _impact_particle_pool[index]
+	if not is_instance_valid(particles):
+		return
+	particles.global_position = pos
+	particles.direction = normal.normalized() if normal.length_squared() > 0.001 else Vector3.UP
+	particles.spread = 28.0 if armored else 36.0
+	particles.amount = GraphicsSettings.scale_particle_count(10 if armored else 8)
+	particles.color = Color(1.0, 0.72, 0.25, 1.0) if armored else Color(0.56, 0.48, 0.34, 0.85)
+	particles.initial_velocity_min = 1.5 if armored else 1.1
+	particles.initial_velocity_max = 6.0 if armored else 4.8
+	particles.restart()
+	particles.emitting = true
 
 static func get_muzzle_star_texture() -> Texture2D:
 	if _muzzle_star_tex != null:
@@ -1004,6 +1053,9 @@ static func clear_transient_effects(parent: Node) -> void:
 		return
 	_scorch_nodes.clear()
 	_impact_nodes.clear()
+	_impact_particle_pool.clear()
+	_impact_particle_cursor = 0
+	_impact_pool_parent_id = -1
 	_large_burst_nodes.clear()
 	_heli_smoke_nodes.clear()
 	_heli_fire_nodes.clear()
