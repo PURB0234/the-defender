@@ -156,6 +156,9 @@ static func _ensure_helicopter_damage_pool(parent: Node) -> void:
 		(parent as Node3D).add_child(puff)
 		_heli_fire_nodes.append(puff)
 
+static func prepare_helicopter_damage_pool(parent: Node) -> void:
+	_ensure_helicopter_damage_pool(parent)
+
 static func spawn_helicopter_damage_puff(parent: Node, pos: Vector3, critical: bool = false) -> void:
 	if not is_instance_valid(parent) or not (parent is Node3D):
 		return
@@ -612,7 +615,8 @@ static func build_heavy_aa_muzzle_flash(parent: Node3D) -> Node3D:
 	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rig.add_child(core)
 	# Short lateral gas-port tongues, kept inside the muzzle flash envelope.
-	for side in [-1.0, 1.0]:
+	for side_index in range(2):
+		var side: float = -1.0 if side_index == 0 else 1.0
 		var flare := MeshInstance3D.new()
 		flare.mesh = _heavy_aa_plume_mesh
 		flare.material_override = _heavy_aa_plume_material
