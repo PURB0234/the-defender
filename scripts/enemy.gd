@@ -50,6 +50,8 @@ var _heli_altitude: float = 18.0
 var _heli_attack_phase_active: bool = false
 var _heli_attack_run_timer: float = 0.0
 var _heli_evasion_timer: float = 0.0
+var _heli_jink_timer: float = 0.0
+var _heli_jink_side: float = 1.0
 var _landing_curve_phase: float = 0.0
 var _landing_curve_side: float = 1.0
 var _jet_orbit_angle: float = 0.0
@@ -578,11 +580,13 @@ func _update_helicopter(delta: float, flat_dist: float, dir_to_bunker: Vector3) 
 		radial_push = 0.82
 	else:
 		radial_push -= 0.12
-	var move_dir := (tangent * (0.72 if attack_run_active else 1.0) + dir_to_bunker * radial_push).normalized()
+	_heli_jink_timer = maxf(0.0, _heli_jink_timer - delta)
+	var jink := tangent * _heli_jink_side * (2.4 if _heli_jink_timer > 0.0 else 0.0)
+	var move_dir := (tangent * (0.72 if attack_run_active else 1.0) + dir_to_bunker * radial_push + jink).normalized()
 	global_position += move_dir * move_speed * delta
 	global_position.y = _terrain_height_at(global_position.x, global_position.z) + _heli_altitude + sin(_anim_time * 2.2) * 1.4
 	if is_instance_valid(_visual_root):
-		var bank_target := 0.34 * _heli_orbit_dir if attack_run_active else 0.16 * _heli_orbit_dir
+		var bank_target := 0.42 * _heli_orbit_dir if _heli_jink_timer > 0.0 else (0.34 * _heli_orbit_dir if attack_run_active else 0.16 * _heli_orbit_dir)
 		_visual_root.rotation.z = lerpf(_visual_root.rotation.z, bank_target, clampf(delta * 2.8, 0.0, 1.0))
 
 	var target_look := Vector3(0.0, global_position.y - 4.0, 0.0)
@@ -630,9 +634,12 @@ func _fire_at_bunker() -> void:
 			_shots_before_reposition = randi_range(1, 2)
 			_reposition_timer = randf_range(1.0, 2.0)
 
-func take_damage(raw_damage: float, armor_pen: float = 0.5) -> bool:
+func take_damage(raw_damage: float, armor_pen: float = 0.5, hit_position: Vector3 = Vector3.ZERO) -> bool:
 	if _is_dead:
 		return false
+	if enemy_type == EnemyType.HELICOPTER and _variant_name == "scout_heli" and (hp < max_hp * 0.60 or raw_damage >= 18.0):
+		_heli_jink_timer = randf_range(0.55, 0.95)
+		_heli_jink_side = -1.0 if randf() < 0.5 else 1.0
 	var penetration := clampf(armor_pen, 0.0, 1.0)
 	var damage_factor := 1.0
 	match armor_tier:
@@ -642,6 +649,14 @@ func take_damage(raw_damage: float, armor_pen: float = 0.5) -> bool:
 		"heavy_armor":
 			# Small arms deal 20%; heavy AP weapons deal 82-100%.
 			damage_factor = 0.20 if penetration < 0.8 else lerpf(0.82, 1.0, clampf((penetration - 0.8) / 0.2, 0.0, 1.0))
+
+	# Siege tanks and armored transports have a tougher frontal plate; side/rear hits remain full-value.
+	if armor_tier == "heavy_armor" and _variant_name in ["standard_tank", "heavy_siege", "command_siege", "armored_transport"] and hit_position != Vector3.ZERO:
+		var incoming_direction := (hit_position - global_position).normalized()
+		var vehicle_forward := -global_transform.basis.z.normalized()
+		if vehicle_forward.dot(incoming_direction) > 0.45:
+			damage_factor *= 0.78 if _variant_name in ["heavy_siege", "command_siege", "armored_transport"] else 0.88
+
 	var final_dmg := raw_damage * damage_factor
 	hp -= maxf(final_dmg, raw_damage * 0.05)
 
