@@ -671,6 +671,9 @@ func clear_transient_weapon_effects() -> void:
 		muzzle_flash.visible = false
 	if is_instance_valid(_heavy_aa_muzzle_flash):
 		_heavy_aa_muzzle_flash.visible = false
+	for flak_flash in _flak_flash_rigs:
+		if is_instance_valid(flak_flash):
+			flak_flash.visible = false
 	if is_instance_valid(muzzle_light):
 		muzzle_light.light_energy = 0.0
 	if is_instance_valid(camera):
