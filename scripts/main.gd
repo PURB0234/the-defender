@@ -649,8 +649,10 @@ func _on_airstrike_requested(center_pos: Vector3, weapon: Dictionary) -> void:
 			ground_y = float(terrain_ref.call("get_terrain_height", bomb_pos.x, bomb_pos.z)) + 0.2
 		bomb_pos.y = ground_y
 		var delay := 0.45 + float(i) * 0.22
-		get_tree().create_timer(delay, false).timeout.connect(func():
-			if is_instance_valid(world_node) and not is_game_over:
+		var strike_tween := create_tween()
+		strike_tween.tween_interval(delay)
+		strike_tween.tween_callback(func() -> void:
+			if is_instance_valid(world_node) and _has_active_session and not is_game_over:
 				VFX.spawn_explosion(world_node, bomb_pos, weapon["splash_radius"])
 				sfx.play("explosion", -2.0, 0.15)
 				player.apply_splash_damage(bomb_pos, weapon["splash_radius"], (weapon["damage"] * player.damage_multiplier) / 5.0, weapon["armor_pen"])
