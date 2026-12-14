@@ -16,6 +16,7 @@ const UpgradeManager = preload("res://scripts/upgrade_manager.gd")
 const DayNightScript = preload("res://scripts/day_night_manager.gd")
 const TacticalData = preload("res://scripts/tactical_data.gd")
 const ShellPoolScript = preload("res://scripts/shell_pool.gd")
+const ProjectileScript = preload("res://scripts/projectile.gd")
 const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
 const MainMenuScript = preload("res://scripts/main_menu.gd")
 
@@ -811,7 +812,7 @@ func _show_main_menu_after_game_over() -> void:
 
 func cleanup_session() -> void:
 	# Called only at lifecycle boundaries, never from a per-frame callback.
-	for group_name in ["enemies", "airdrops", "projectiles", "projectile_pool", "transient_vfx"]:
+	for group_name in ["enemies", "airdrops", "projectiles", "projectile_pool"]:
 		for node in get_tree().get_nodes_in_group(group_name):
 			if is_instance_valid(node):
 				node.queue_free()
@@ -822,6 +823,7 @@ func cleanup_session() -> void:
 	enemies_to_spawn.clear()
 	active_boss = null
 	EnemyScript.clear_active_enemy_registry()
+	ProjectileScript.clear_pool()
 	if is_instance_valid(player) and player.has_method("clear_transient_weapon_effects"):
 		player.call("clear_transient_weapon_effects")
 	if is_instance_valid(shell_pool) and shell_pool.has_method("clear_all"):
