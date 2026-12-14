@@ -202,6 +202,7 @@ func _show_main_menu_from_pause() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _start_new_game() -> void:
+	cleanup_session()
 	_has_active_session = true
 	max_bunker_hp = 100.0 + float(UpgradeManager.get_level(upgrades, "bunker_armor")) * 15.0
 	bunker_hp = max_bunker_hp
@@ -627,6 +628,7 @@ func _try_auto_repair_bunker() -> void:
 func _trigger_game_over() -> void:
 	is_game_over = true
 	_has_active_session = false
+	cleanup_session()
 	get_tree().paused = true
 	player.controls_enabled = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -823,13 +825,28 @@ func _show_main_menu_after_game_over() -> void:
 	main_menu.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
-func _restart_scene() -> void:
-	_save_progress()
-	VFX.clear_transient_effects(world_node)
+func cleanup_session() -> void:
+	# Called only at lifecycle boundaries, never from a per-frame callback.
+	for group_name in ["enemies", "airdrops", "projectiles", "transient_vfx"]:
+		for node in get_tree().get_nodes_in_group(group_name):
+			if is_instance_valid(node):
+				node.queue_free()
+	_director_enemy_refs.clear()
+	_director_cursors.clear()
+	_director_rotation_timer = 0.0
+	active_enemies = 0
+	enemies_to_spawn.clear()
+	active_boss = null
+	EnemyScript.clear_active_enemy_registry()
 	if is_instance_valid(player) and player.has_method("clear_transient_weapon_effects"):
 		player.call("clear_transient_weapon_effects")
 	if is_instance_valid(shell_pool) and shell_pool.has_method("clear_all"):
 		shell_pool.call("clear_all")
+	VFX.clear_transient_effects(world_node)
+
+func _restart_scene() -> void:
+	_save_progress()
+	cleanup_session()
 	get_tree().set_meta("restart_gameplay", true)
 	get_tree().paused = false
 	get_tree().reload_current_scene()
