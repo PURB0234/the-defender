@@ -821,7 +821,7 @@ static func _add_scorch_decal(parent: Node, pos: Vector3, radius: float) -> void
 static func clear_transient_effects(parent: Node) -> void:
 	if not is_instance_valid(parent):
 		return
-	clear_scorch_decals()
+	_scorch_nodes.clear()
 	if parent.has_meta(MUZZLE_POOL_META):
 		parent.remove_meta(MUZZLE_POOL_META)
 	var tree := parent.get_tree()
