@@ -647,6 +647,7 @@ static func spawn_burning_wreck(parent: Node, pos: Vector3) -> void:
 	smoke_process.scale_min = 0.22
 	smoke_process.scale_max = 0.52
 	smoke_process.color = Color(0.12, 0.11, 0.10, 0.66)
+	smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	smoke.process_material = smoke_process
 	var smoke_mesh := SphereMesh.new()
 	smoke_mesh.radius = 0.22
@@ -684,6 +685,7 @@ static func spawn_burning_wreck(parent: Node, pos: Vector3) -> void:
 	fire_material.emission_energy_multiplier = 2.8
 	fire_mesh.material = fire_material
 	fire.draw_pass_1 = fire_mesh
+	fire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(fire)
 	_free_after(root, 4.6)
 
@@ -705,6 +707,7 @@ static func _add_particle_layer(parent: Node3D, count: int, life: float, tint: C
 	particles.explosiveness = 0.92
 	particles.emitting = true
 	particles.draw_order = GPUParticles3D.DRAW_ORDER_LIFETIME
+	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var process := ParticleProcessMaterial.new()
 	process.direction = Vector3.UP
 	process.spread = spread_degrees
