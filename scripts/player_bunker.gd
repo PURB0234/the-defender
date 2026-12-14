@@ -922,10 +922,11 @@ func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_u
 		# A seeker target is passed only after a completed vehicle lock.
 		homing_target = _lock_target
 
-	var proj := ProjectileScript.acquire(world_root, is_flak, is_heavy_kinetic)
+	var proj: Node3D = ProjectileScript.acquire(world_root, is_flak, is_heavy_kinetic)
 	if not is_instance_valid(proj):
 		return
-	proj.setup(
+	proj.call(
+		"setup",
 		launch_pos,
 		forward,
 		launch_speed,
@@ -939,7 +940,8 @@ func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_u
 		p_flak_radius if is_flak else 0.0,
 		is_heavy_kinetic
 	)
-	proj.exploded.connect(_on_projectile_exploded.bind(proj.suppress_explosion_shake, str(w["id"]) == "dual_autocannon"))
+	var suppress_shake := bool(proj.get("suppress_explosion_shake"))
+	proj.connect("exploded", _on_projectile_exploded.bind(suppress_shake, str(w["id"]) == "dual_autocannon"))
 
 func _call_airstrike(w: Dictionary) -> void:
 	var cam_origin := camera.global_position
