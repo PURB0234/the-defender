@@ -67,6 +67,7 @@ var _auto_repair_warning_timer: float = 0.0
 # Lightweight staggered attack director: weak references avoid per-frame scene-tree scans.
 var _director_enemy_refs: Array[WeakRef] = []
 var _director_rotation_timer: float = 0.0
+var _director_poll_timer: float = 0.0
 var _director_cursors: Dictionary = {}
 
 func _notification(what: int) -> void:
@@ -465,7 +466,12 @@ func _unregister_director_enemy(enemy: Node3D) -> void:
 
 
 func _update_engagement_director(delta: float) -> void:
-	_director_rotation_timer -= delta
+	# Poll the weak-reference director at 0.30 s; token rotations remain deliberately slower.
+	_director_poll_timer -= delta
+	if _director_poll_timer > 0.0:
+		return
+	_director_poll_timer = 0.30
+	_director_rotation_timer -= 0.30
 	if _director_rotation_timer > 0.0:
 		return
 	_director_rotation_timer = randf_range(3.5, 6.5)
@@ -819,6 +825,7 @@ func cleanup_session() -> void:
 	_director_enemy_refs.clear()
 	_director_cursors.clear()
 	_director_rotation_timer = 0.0
+	_director_poll_timer = 0.0
 	active_enemies = 0
 	enemies_to_spawn.clear()
 	active_boss = null
