@@ -922,8 +922,9 @@ func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_u
 		# A seeker target is passed only after a completed vehicle lock.
 		homing_target = _lock_target
 
-	var proj := ProjectileScript.new()
-	world_root.add_child(proj)
+	var proj := ProjectileScript.acquire(world_root, is_flak, is_heavy_kinetic)
+	if not is_instance_valid(proj):
+		return
 	proj.setup(
 		launch_pos,
 		forward,
