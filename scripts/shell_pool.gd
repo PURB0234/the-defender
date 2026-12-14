@@ -45,6 +45,17 @@ func eject(world_position: Vector3, direction: Vector3, large: bool = false) -> 
 	_lifetimes[index] = 2.2
 	_bounced[index] = false
 
+func clear_all() -> void:
+	for i in range(_shells.size()):
+		if is_instance_valid(_shells[i]):
+			_shells[i].visible = false
+		_velocities[i] = Vector3.ZERO
+		_rotations[i] = Vector3.ZERO
+		_lifetimes[i] = 0.0
+		_bounced[i] = false
+	_cursor = 0
+
+
 func _process(delta: float) -> void:
 	for i in range(POOL_SIZE):
 		if _lifetimes[i] <= 0.0:
