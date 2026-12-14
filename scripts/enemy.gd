@@ -553,7 +553,7 @@ func _physics_process(delta: float) -> void:
 		for nav in _nav_lights:
 			if is_instance_valid(nav):
 				nav.visible = blink
-	if not _afterburners.is_empty():
+	if not _afterburners.is_empty() and visual_lod_tick:
 		var pulse_z := 0.85 + sin(_anim_time * 38.0) * 0.25
 		for ab in _afterburners:
 			if is_instance_valid(ab):
@@ -720,14 +720,14 @@ func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3)
 				if is_instance_valid(wheel):
 					wheel.rotation.x -= horizontal_speed * visual_delta * 1.9
 			if enemy_type in [EnemyType.JEEP, EnemyType.TANK, EnemyType.BOSS]:
-				_terrain_align_timer -= delta
+				_terrain_align_timer -= visual_delta
 				if _terrain_align_timer <= 0.0:
 					_terrain_align_timer = 0.09
 					var terrain_normal := _terrain_normal_at(global_position.x, global_position.z)
 					_target_ground_pitch = atan2(terrain_normal.z, terrain_normal.y)
 					_target_ground_roll = -atan2(terrain_normal.x, terrain_normal.y)
-				rotation.x = lerp_angle(rotation.x, _target_ground_pitch, 1.0 - exp(-3.2 * delta))
-				rotation.z = lerp_angle(rotation.z, _target_ground_roll, 1.0 - exp(-3.2 * delta))
+				rotation.x = lerp_angle(rotation.x, _target_ground_pitch, 1.0 - exp(-3.2 * visual_delta))
+				rotation.z = lerp_angle(rotation.z, _target_ground_roll, 1.0 - exp(-3.2 * visual_delta))
 				if is_instance_valid(_turret_node) and update_visuals:
 					var local_aim := global_transform.basis.inverse() * dir_to_bunker
 					var turret_yaw := atan2(-local_aim.x, -local_aim.z)
