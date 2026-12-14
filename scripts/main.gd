@@ -348,7 +348,7 @@ func _start_next_wave() -> void:
 	var scout_count := maxi(0, (current_wave - 1) * 2)
 	var jeep_count := maxi(0, current_wave - 1)
 	var tank_count := maxi(0, int(current_wave / 2))
-	var heli_count := mini(6, 2 + int((current_wave - 1) / 2))
+	var heli_count := mini(6, 2 + int(current_wave / 2))
 
 	for i in range(infantry_count):
 		enemies_to_spawn.append(EnemyScript.EnemyType.INFANTRY)
