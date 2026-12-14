@@ -48,12 +48,6 @@ static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> 
 	flash.material_override = flash_mat
 	root.add_child(flash)
 
-	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.48, 0.16)
-	light.light_energy = 7.5
-	light.omni_range = radius * 3.0
-	light.shadow_enabled = false
-	root.add_child(light)
 
 	# Kurangi beban ledakan; detail utama tetap dipertahankan pada semua preset.
 	_add_particle_layer(root, 16, 0.72, Color(1.0, 0.32, 0.055, 0.95), 2.0, 9.0, 0.10, 0.24, radius * 0.10, 28.0)
@@ -82,7 +76,6 @@ static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> 
 	tw.set_parallel(true)
 	tw.tween_property(flash, "scale", Vector3.ONE * 2.8, 0.14)
 	tw.tween_property(flash_mat, "albedo_color:a", 0.0, 0.16)
-	tw.tween_property(light, "light_energy", 0.0, 0.34)
 	tw.tween_property(shock, "scale", Vector3.ONE * 3.8, 0.42)
 	tw.tween_property(ring_mat, "albedo_color:a", 0.0, 0.42)
 	_add_scorch_decal(parent, pos, radius)
@@ -126,13 +119,6 @@ static func spawn_flak_burst(parent: Node, pos: Vector3, radius: float = 6.0) ->
 	shockwave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	burst_root.add_child(shockwave)
 
-	var burst_light := OmniLight3D.new()
-	burst_light.light_color = Color(1.0, 0.42, 0.12)
-	burst_light.light_energy = 6.0
-	burst_light.omni_range = minf(visual_radius * 1.45, 22.0)
-	burst_light.light_energy = 4.8
-	burst_light.shadow_enabled = false
-	burst_root.add_child(burst_light)
 
 	_add_particle_layer(burst_root, 18, 1.4, Color(0.14, 0.14, 0.15, 0.82), 0.8, 3.8, 0.18, 0.48, visual_radius * 0.13, 32.0)
 	_add_particle_layer(burst_root, 22, 1.4, Color(1.0, 0.62, 0.18, 1.0), 4.0, 13.0, 0.035, 0.10, visual_radius * 0.085, 48.0)
@@ -141,7 +127,6 @@ static func spawn_flak_burst(parent: Node, pos: Vector3, radius: float = 6.0) ->
 	burst_tween.set_parallel(true)
 	burst_tween.tween_property(flash, "scale", Vector3.ONE * 2.2, 0.14)
 	burst_tween.tween_property(flash_mat, "albedo_color:a", 0.0, 0.16)
-	burst_tween.tween_property(burst_light, "light_energy", 0.0, 0.30)
 	burst_tween.tween_property(shockwave, "scale", Vector3.ONE * 1.9, 0.48)
 	burst_tween.tween_property(shock_mat, "albedo_color:a", 0.0, 0.48)
 
@@ -250,12 +235,6 @@ static func spawn_impact(parent: Node, pos: Vector3, normal: Vector3, armored: b
 	root.global_position = pos
 	var tint := Color(1.0, 0.72, 0.25, 1.0) if armored else Color(0.56, 0.48, 0.34, 0.85)
 	_add_particle_layer(root, 12 if armored else 9, 0.55, tint, 1.5, 6.0, 0.035, 0.08, 0.12, 24.0)
-	if armored:
-		var spark_light := OmniLight3D.new()
-		spark_light.light_color = Color(1.0, 0.54, 0.18)
-		spark_light.light_energy = 1.3
-		spark_light.omni_range = 2.8
-		root.add_child(spark_light)
 	_free_after(root, 0.9)
 
 static func get_muzzle_star_texture() -> Texture2D:
@@ -626,17 +605,10 @@ static func spawn_enemy_muzzle(parent: Node, pos: Vector3, tint: Color) -> void:
 	parent.add_child(flash)
 	flash.add_to_group("transient_vfx")
 	flash.global_position = pos
-	var light := OmniLight3D.new()
-	light.light_color = tint
-	light.light_energy = 2.0
-	light.omni_range = 4.0
-	light.shadow_enabled = false
-	flash.add_child(light)
 	var tw := flash.create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(flash, "scale", Vector3.ONE * 1.45, 0.08)
 	tw.tween_property(material, "albedo_color:a", 0.0, 0.085)
-	tw.tween_property(light, "light_energy", 0.0, 0.085)
 	_free_after(flash, 0.11)
 
 static func spawn_burning_wreck(parent: Node, pos: Vector3) -> void:
@@ -697,12 +669,6 @@ static func spawn_burning_wreck(parent: Node, pos: Vector3) -> void:
 	fire_mesh.material = fire_material
 	fire.draw_pass_1 = fire_mesh
 	root.add_child(fire)
-	var glow := OmniLight3D.new()
-	glow.light_color = Color(1.0, 0.25, 0.06)
-	glow.light_energy = 2.4
-	glow.omni_range = 7.0
-	glow.shadow_enabled = false
-	root.add_child(glow)
 	_free_after(root, 4.6)
 
 static func spawn_smoke_puff(parent: Node, pos: Vector3) -> void:
@@ -840,9 +806,9 @@ static func clear_scorch_decals() -> void:
 	_scorch_nodes.clear()
 
 static func _free_after(node: Node, seconds: float) -> void:
-	if node == null or not node.is_inside_tree():
+	if not is_instance_valid(node) or not node.is_inside_tree():
 		return
-	node.get_tree().create_timer(seconds).timeout.connect(func():
-		if is_instance_valid(node):
-			node.queue_free()
-	)
+	# A node-owned tween is cancelled automatically if the effect is cleared early.
+	var lifetime_tween := node.create_tween()
+	lifetime_tween.tween_interval(maxf(0.01, seconds))
+	lifetime_tween.tween_callback(node.queue_free)
