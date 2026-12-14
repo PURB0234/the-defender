@@ -693,7 +693,7 @@ static func spawn_burning_wreck(parent: Node, pos: Vector3) -> void:
 	glow.omni_range = 7.0
 	glow.shadow_enabled = false
 	root.add_child(glow)
-	_free_after(root, 5.2)
+	_free_after(root, 4.6)
 
 static func spawn_smoke_puff(parent: Node, pos: Vector3) -> void:
 	var root := Node3D.new()
@@ -744,7 +744,7 @@ static func _add_particle_layer(parent: Node3D, count: int, life: float, tint: C
 	parent.add_child(particles)
 
 static func _add_scorch_decal(parent: Node, pos: Vector3, radius: float) -> void:
-	if not parent is Node3D:
+	if not is_instance_valid(parent) or not parent is Node3D:
 		return
 	if _scorch_texture == null:
 		var gradient := Gradient.new()
@@ -782,19 +782,36 @@ static func _add_scorch_decal(parent: Node, pos: Vector3, radius: float) -> void
 		parent.add_child(decal)
 		decal.global_position = pos + Vector3(0.0, 1.2, 0.0)
 		scorch_node = decal
-	# WeakRef prevents the static cache from retaining freed scene nodes.
-	_scorch_nodes.append(weakref(scorch_node))
-	var max_scorches := 8 if GraphicsSettings.current_preset == "LOW" else (12 if GraphicsSettings.current_preset == "MEDIUM" else 40)
-	# Remove expired references first; their targets may already be freed with the parent scene.
+
+	# Remove expired weak references before enforcing the strict world-wide cap.
 	for i in range(_scorch_nodes.size() - 1, -1, -1):
 		var scorch_ref: WeakRef = _scorch_nodes[i]
 		if scorch_ref.get_ref() == null:
 			_scorch_nodes.remove_at(i)
-	while _scorch_nodes.size() > max_scorches:
+	while _scorch_nodes.size() >= 16:
 		var old_ref: WeakRef = _scorch_nodes.pop_front()
 		var old_node: Object = old_ref.get_ref()
 		if is_instance_valid(old_node) and old_node is Node:
 			(old_node as Node).queue_free()
+	_scorch_nodes.append(weakref(scorch_node))
+
+	# Keep the mark readable for 3.0 seconds, then fade only this instance.
+	var fade_tween := scorch_node.create_tween()
+	fade_tween.tween_interval(3.0)
+	if scorch_node is MeshInstance3D:
+		fade_tween.tween_property(scorch_node, "transparency", 1.0, 1.2)
+		fade_tween.parallel().tween_property(scorch_node, "scale", Vector3.ONE * 0.92, 1.2)
+	elif scorch_node is Decal:
+		fade_tween.tween_property(scorch_node, "modulate:a", 0.0, 1.2)
+	fade_tween.tween_callback(scorch_node.queue_free)
+
+
+static func clear_scorch_decals() -> void:
+	for scorch_ref in _scorch_nodes:
+		var scorch_obj: Object = scorch_ref.get_ref()
+		if is_instance_valid(scorch_obj) and scorch_obj is Node:
+			(scorch_obj as Node).queue_free()
+	_scorch_nodes.clear()
 
 static func _free_after(node: Node, seconds: float) -> void:
 	if node == null or not node.is_inside_tree():
