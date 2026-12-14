@@ -23,6 +23,15 @@ static var _heavy_aa_star_material: StandardMaterial3D
 static var _heavy_aa_ring_material: StandardMaterial3D
 static var _tracer_mesh: CylinderMesh
 static var _tracer_mat: Dictionary = {}
+static var _heli_damage_mesh: SphereMesh
+static var _heli_smoke_material: StandardMaterial3D
+static var _heli_fire_material: StandardMaterial3D
+static var _heli_smoke_nodes: Array[MeshInstance3D] = []
+static var _heli_fire_nodes: Array[MeshInstance3D] = []
+static var _heli_smoke_cursor: int = 0
+static var _heli_fire_cursor: int = 0
+const HELI_SMOKE_POOL_SIZE: int = 24
+const HELI_FIRE_POOL_SIZE: int = 12
 const MUZZLE_POOL_META: String = "_vfx_muzzle_particle_pool_v1"
 
 static func _track_limited_effect(node: Node, refs: Array[WeakRef], capacity: int) -> void:
@@ -94,6 +103,100 @@ static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> 
 	tw.tween_property(ring_mat, "albedo_color:a", 0.0, 0.42)
 	_add_scorch_decal(parent, pos, radius)
 	_free_after(root, 3.8)
+
+static func _ensure_helicopter_damage_pool(parent: Node) -> void:
+	if not is_instance_valid(parent) or not (parent is Node3D):
+		return
+	if not _heli_smoke_nodes.is_empty() and is_instance_valid(_heli_smoke_nodes[0]) and _heli_smoke_nodes[0].get_parent() == parent:
+		return
+	_heli_smoke_nodes.clear()
+	_heli_fire_nodes.clear()
+	_heli_smoke_cursor = 0
+	_heli_fire_cursor = 0
+	if _heli_damage_mesh == null:
+		_heli_damage_mesh = SphereMesh.new()
+		_heli_damage_mesh.radius = 0.34
+		_heli_damage_mesh.height = 0.68
+		_heli_damage_mesh.radial_segments = 7
+		_heli_damage_mesh.rings = 4
+	if _heli_smoke_material == null:
+		_heli_smoke_material = StandardMaterial3D.new()
+		_heli_smoke_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_heli_smoke_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_heli_smoke_material.albedo_color = Color(0.16, 0.17, 0.17, 0.62)
+		_heli_smoke_material.roughness = 1.0
+	if _heli_fire_material == null:
+		_heli_fire_material = StandardMaterial3D.new()
+		_heli_fire_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_heli_fire_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_heli_fire_material.albedo_color = Color(1.0, 0.24, 0.035, 0.94)
+		_heli_fire_material.emission_enabled = true
+		_heli_fire_material.emission = Color(1.0, 0.16, 0.015)
+		_heli_fire_material.emission_energy_multiplier = 2.8
+	for i in range(HELI_SMOKE_POOL_SIZE):
+		var puff := MeshInstance3D.new()
+		puff.name = "HeliSmokePuff_%02d" % i
+		puff.mesh = _heli_damage_mesh
+		puff.material_override = _heli_smoke_material
+		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		puff.visible = false
+		puff.add_to_group("transient_vfx")
+		(parent as Node3D).add_child(puff)
+		_heli_smoke_nodes.append(puff)
+	for i in range(HELI_FIRE_POOL_SIZE):
+		var puff := MeshInstance3D.new()
+		puff.name = "HeliFirePuff_%02d" % i
+		puff.mesh = _heli_damage_mesh
+		puff.material_override = _heli_fire_material
+		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		puff.visible = false
+		puff.add_to_group("transient_vfx")
+		(parent as Node3D).add_child(puff)
+		_heli_fire_nodes.append(puff)
+
+static func spawn_helicopter_damage_puff(parent: Node, pos: Vector3, critical: bool = false) -> void:
+	if not is_instance_valid(parent) or not (parent is Node3D):
+		return
+	_ensure_helicopter_damage_pool(parent)
+	var slots: Array[MeshInstance3D] = _heli_fire_nodes if critical else _heli_smoke_nodes
+	if slots.is_empty():
+		return
+	var cursor := _heli_fire_cursor if critical else _heli_smoke_cursor
+	var index := cursor % slots.size()
+	if critical:
+		_heli_fire_cursor = (index + 1) % slots.size()
+	else:
+		_heli_smoke_cursor = (index + 1) % slots.size()
+	var puff := slots[index]
+	if not is_instance_valid(puff):
+		return
+	var old_tween: Variant = puff.get_meta("heli_puff_tween", null)
+	if old_tween is Tween and (old_tween as Tween).is_running():
+		(old_tween as Tween).kill()
+	puff.visible = true
+	puff.transparency = 0.0
+	puff.global_position = pos
+	var start_scale := randf_range(0.20, 0.34) if critical else randf_range(0.25, 0.42)
+	puff.scale = Vector3.ONE * start_scale
+	var life := randf_range(0.30, 0.46) if critical else randf_range(0.72, 0.96)
+	var target_scale := Vector3.ONE * (start_scale * (2.0 if critical else 2.8))
+	var tween := puff.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(puff, "transparency", 1.0, life)
+	tween.tween_property(puff, "scale", target_scale, life)
+	tween.tween_property(puff, "global_position:y", pos.y + (0.75 if critical else 1.25), life)
+	tween.chain().tween_callback(Callable(puff, "hide"))
+	puff.set_meta("heli_puff_tween", tween)
+
+static func spawn_helicopter_crash(parent: Node, pos: Vector3, radius: float = 10.5) -> void:
+	if not is_instance_valid(parent):
+		return
+	# Reuse layered explosion, shockwave, water-splash detection and the 3-5 s scorch lifecycle.
+	spawn_explosion(parent, pos, radius)
+	spawn_burning_wreck(parent, pos)
+	for i in range(6):
+		var offset := Vector3(randf_range(-1.6, 1.6), randf_range(0.8, 2.6), randf_range(-1.6, 1.6))
+		spawn_helicopter_damage_puff(parent, pos + offset, true)
 
 static func spawn_flak_burst(parent: Node, pos: Vector3, radius: float = 6.0) -> void:
 	if not is_instance_valid(parent):
@@ -813,6 +916,10 @@ static func clear_transient_effects(parent: Node) -> void:
 	_scorch_nodes.clear()
 	_impact_nodes.clear()
 	_large_burst_nodes.clear()
+	_heli_smoke_nodes.clear()
+	_heli_fire_nodes.clear()
+	_heli_smoke_cursor = 0
+	_heli_fire_cursor = 0
 	if parent.has_meta(MUZZLE_POOL_META):
 		parent.remove_meta(MUZZLE_POOL_META)
 	var tree := parent.get_tree()
