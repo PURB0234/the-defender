@@ -459,6 +459,7 @@ func _unregister_director_enemy(enemy: Node3D) -> void:
 		var target: Object = enemy_ref.get_ref()
 		if target == null or target == enemy:
 			_director_enemy_refs.remove_at(i)
+	_director_rotation_timer = 0.0
 
 
 func _update_engagement_director(delta: float) -> void:
@@ -476,7 +477,7 @@ func _update_engagement_director(delta: float) -> void:
 	for i in range(_director_enemy_refs.size() - 1, -1, -1):
 		var enemy_ref: WeakRef = _director_enemy_refs[i]
 		var enemy_obj: Object = enemy_ref.get_ref()
-		if not is_instance_valid(enemy_obj) or not enemy_obj is Node3D:
+		if not is_instance_valid(enemy_obj) or not (enemy_obj is Node3D):
 			_director_enemy_refs.remove_at(i)
 			continue
 		var enemy := enemy_obj as Node3D
