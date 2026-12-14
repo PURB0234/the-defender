@@ -659,7 +659,7 @@ func take_damage(raw_damage: float, armor_pen: float = 0.5, hit_position: Vector
 		vehicle_forward.y = 0.0
 		vehicle_forward = vehicle_forward.normalized()
 		if vehicle_forward.dot(incoming_direction) > 0.45:
-			damage_factor *= 0.78 if _variant_name in ["heavy_siege", "command_siege", "armored_transport"] else 0.88
+			damage_factor *= 0.82 if _variant_name in ["heavy_siege", "command_siege", "armored_transport"] else 0.88
 
 	var final_dmg := raw_damage * damage_factor
 	hp -= maxf(final_dmg, raw_damage * 0.05)
