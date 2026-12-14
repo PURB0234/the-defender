@@ -793,6 +793,8 @@ func _clear_session_world() -> void:
 	VFX.clear_transient_effects(world_node)
 	if is_instance_valid(player) and player.has_method("clear_transient_weapon_effects"):
 		player.call("clear_transient_weapon_effects")
+	if is_instance_valid(shell_pool) and shell_pool.has_method("clear_all"):
+		shell_pool.call("clear_all")
 	_director_enemy_refs.clear()
 	_director_cursors.clear()
 	_director_rotation_timer = 0.0
@@ -826,6 +828,8 @@ func _restart_scene() -> void:
 	VFX.clear_transient_effects(world_node)
 	if is_instance_valid(player) and player.has_method("clear_transient_weapon_effects"):
 		player.call("clear_transient_weapon_effects")
+	if is_instance_valid(shell_pool) and shell_pool.has_method("clear_all"):
+		shell_pool.call("clear_all")
 	get_tree().set_meta("restart_gameplay", true)
 	get_tree().paused = false
 	get_tree().reload_current_scene()
