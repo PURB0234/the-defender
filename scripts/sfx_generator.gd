@@ -3,7 +3,7 @@ extends Node
 const AssetLoader = preload("res://scripts/asset_loader.gd")
 
 const SAMPLE_RATE: int = 22050
-const POOL_SIZE: int = 24
+const POOL_SIZE: int = 12
 const AUDIO_DIR: String = "res://assets/audio/"
 const TARGET_PEAK: float = 0.88
 
