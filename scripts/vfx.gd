@@ -16,9 +16,11 @@ static var _smoke_color_ramp: Gradient
 static var _spark_scale_curve: Curve
 static var _smoke_scale_curve: Curve
 static var _heavy_aa_plume_mesh: QuadMesh
+static var _heavy_aa_core_mesh: QuadMesh
 static var _heavy_aa_star_mesh: QuadMesh
 static var _heavy_aa_ring_mesh: TorusMesh
 static var _heavy_aa_plume_material: StandardMaterial3D
+static var _heavy_aa_core_material: StandardMaterial3D
 static var _heavy_aa_star_material: StandardMaterial3D
 static var _heavy_aa_ring_material: StandardMaterial3D
 static var _tracer_mesh: CylinderMesh
@@ -559,7 +561,10 @@ static func _get_muzzle_particle_pool(parent: Node3D, pool_kind: String) -> Dict
 static func _ensure_heavy_aa_flash_assets() -> void:
 	if _heavy_aa_plume_mesh == null:
 		_heavy_aa_plume_mesh = QuadMesh.new()
-		_heavy_aa_plume_mesh.size = Vector2(0.35, 0.62)
+		_heavy_aa_plume_mesh.size = Vector2(0.34, 0.92)
+	if _heavy_aa_core_mesh == null:
+		_heavy_aa_core_mesh = QuadMesh.new()
+		_heavy_aa_core_mesh.size = Vector2(0.19, 0.38)
 	if _heavy_aa_star_mesh == null:
 		_heavy_aa_star_mesh = QuadMesh.new()
 		_heavy_aa_star_mesh.size = Vector2(0.78, 0.78)
@@ -571,6 +576,8 @@ static func _ensure_heavy_aa_flash_assets() -> void:
 		_heavy_aa_ring_mesh.ring_segments = 16
 	if _heavy_aa_plume_material == null:
 		_heavy_aa_plume_material = _make_additive_flash_mat(get_muzzle_plume_texture(), Color(1.0, 0.82, 0.48, 0.96), false)
+	if _heavy_aa_core_material == null:
+		_heavy_aa_core_material = _make_additive_flash_mat(get_muzzle_plume_texture(), Color(1.0, 0.98, 0.76, 1.0), false)
 	if _heavy_aa_star_material == null:
 		_heavy_aa_star_material = _make_additive_flash_mat(get_muzzle_star_texture(), Color(1.0, 0.91, 0.68, 0.92), false)
 	if _heavy_aa_ring_material == null:
@@ -579,7 +586,7 @@ static func _ensure_heavy_aa_flash_assets() -> void:
 static func build_heavy_aa_muzzle_flash(parent: Node3D) -> Node3D:
 	_ensure_heavy_aa_flash_assets()
 	var rig := Node3D.new()
-	rig.name = "HeavyAA20mmMuzzleFlash"
+	rig.name = "Flak38ConicalMuzzleFlash"
 	rig.visible = false
 	parent.add_child(rig)
 	var star := MeshInstance3D.new()
@@ -588,14 +595,32 @@ static func build_heavy_aa_muzzle_flash(parent: Node3D) -> Node3D:
 	star.position.z = -0.025
 	star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rig.add_child(star)
-	for i in range(3):
+	# Four crossed tapered planes create a directional 0.9 m flame cone along -Z.
+	for i in range(4):
 		var plume := MeshInstance3D.new()
 		plume.mesh = _heavy_aa_plume_mesh
 		plume.material_override = _heavy_aa_plume_material
-		plume.position.z = -0.34
-		plume.rotation.z = float(i) * (PI / 3.0)
+		plume.position.z = -0.43
+		plume.basis = Basis(Vector3.FORWARD, float(i) * (PI / 4.0)) * Basis(Vector3.RIGHT, PI * 0.5)
 		plume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		rig.add_child(plume)
+	var core := MeshInstance3D.new()
+	core.mesh = _heavy_aa_core_mesh
+	core.material_override = _heavy_aa_core_material
+	core.position.z = -0.18
+	core.basis = Basis(Vector3.RIGHT, PI * 0.5)
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rig.add_child(core)
+	# Short lateral gas-port tongues, kept inside the muzzle flash envelope.
+	for side in [-1.0, 1.0]:
+		var flare := MeshInstance3D.new()
+		flare.mesh = _heavy_aa_plume_mesh
+		flare.material_override = _heavy_aa_plume_material
+		flare.position = Vector3(side * 0.12, 0.0, -0.12)
+		flare.scale = Vector3(0.34, 0.42, 0.34)
+		flare.basis = Basis(Vector3.FORWARD, side * 0.62) * Basis(Vector3.RIGHT, PI * 0.5)
+		flare.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rig.add_child(flare)
 	var blast_ring := MeshInstance3D.new()
 	blast_ring.mesh = _heavy_aa_ring_mesh
 	blast_ring.material_override = _heavy_aa_ring_material
