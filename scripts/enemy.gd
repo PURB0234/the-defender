@@ -585,6 +585,17 @@ func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3)
 	var acceleration := 5.5 if is_infantry_unit else (2.1 if enemy_type == EnemyType.JEEP else 1.25)
 	velocity = velocity.lerp(desired_velocity, 1.0 - exp(-acceleration * delta))
 	global_position += velocity * delta
+	# Resolve only the tiny residual inertia at the perimeter; remove inward momentum.
+	var post_move_radius := Vector2(global_position.x, global_position.z).length()
+	if post_move_radius < min_standoff:
+		var outward := Vector3(global_position.x, 0.0, global_position.z).normalized()
+		if outward.length_squared() < 0.001:
+			outward = -dir_to_bunker
+		global_position.x = outward.x * min_standoff
+		global_position.z = outward.z * min_standoff
+		var inward_speed := velocity.dot(-outward)
+		if inward_speed > 0.0:
+			velocity += outward * inward_speed
 	global_position.y = _terrain_height_at(global_position.x, global_position.z) + (0.05 if is_infantry_unit else 0.0)
 
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
@@ -609,7 +620,7 @@ func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3)
 		for wheel in _wheels:
 			if is_instance_valid(wheel):
 				wheel.rotation.x -= horizontal_speed * delta * 1.9
-			if enemy_type in [EnemyType.TANK, EnemyType.BOSS]:
+			if enemy_type in [EnemyType.JEEP, EnemyType.TANK, EnemyType.BOSS]:
 				_terrain_align_timer -= delta
 				if _terrain_align_timer <= 0.0:
 					_terrain_align_timer = 0.09
@@ -681,6 +692,16 @@ func _update_helicopter(delta: float, _flat_dist: float, _dir_to_bunker: Vector3
 	var horizontal_accel := (velocity - previous_velocity) / maxf(delta, 0.0001)
 	global_position.x += velocity.x * delta
 	global_position.z += velocity.z * delta
+	var post_flyby_radius := Vector2(global_position.x, global_position.z).length()
+	if post_flyby_radius < 18.0:
+		var safe_outward := Vector3(global_position.x, 0.0, global_position.z).normalized()
+		if safe_outward.length_squared() < 0.001:
+			safe_outward = radial_out
+		global_position.x = safe_outward.x * 18.0
+		global_position.z = safe_outward.z * 18.0
+		var inward_speed := velocity.dot(-safe_outward)
+		if inward_speed > 0.0:
+			velocity += safe_outward * inward_speed
 
 	# Altitude is terrain-relative and spring-damped; keep it inside the requested flight envelope.
 	var ground_y := _terrain_height_at(global_position.x, global_position.z)
