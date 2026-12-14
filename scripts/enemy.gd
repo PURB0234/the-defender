@@ -512,7 +512,10 @@ func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3)
 		else:
 			# Vehicles without an attack token hold a medium orbit / flank angle.
 			movement = (dir_to_bunker * 0.56 + lateral * 0.83).normalized()
-		global_position += movement * move_speed * delta
+		var movement_speed: float = move_speed
+		if _reposition_timer > 0.0:
+			movement_speed *= 0.42 if not is_infantry else 0.78
+		global_position += movement * movement_speed * delta
 		global_position.y = _terrain_height_at(global_position.x, global_position.z)
 		if is_infantry and _leg_l and _leg_r:
 			var swing := sin(_anim_time * 11.5) * 0.65
