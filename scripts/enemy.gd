@@ -12,6 +12,7 @@ extends CharacterBody3D
 const VFX = preload("res://scripts/vfx.gd")
 const AssetLoader = preload("res://scripts/asset_loader.gd")
 const EnemyMeshes = preload("res://scripts/enemy_meshes.gd")
+const SFXScript = preload("res://scripts/sfx_generator.gd")
 
 static var _variant_marker_small_mesh: SphereMesh
 static var _variant_marker_large_mesh: SphereMesh
@@ -21,6 +22,14 @@ static var _hp_bar_mesh_normal: BoxMesh
 static var _hp_bar_mesh_boss: BoxMesh
 static var _hp_bar_material: StandardMaterial3D
 static var _charred_material: StandardMaterial3D
+
+static func get_active_helicopter_count() -> int:
+	var count := 0
+	for enemy_ref in _active_enemy_refs:
+		var enemy_obj: Object = enemy_ref.get_ref()
+		if is_instance_valid(enemy_obj) and enemy_obj is Node and (enemy_obj as Node).get("enemy_type") == EnemyType.HELICOPTER:
+			count += 1
+	return count
 
 static func get_active_enemies() -> Array[Node3D]:
 	var result: Array[Node3D] = []
@@ -119,6 +128,12 @@ var _target_ground_pitch: float = 0.0
 var _target_ground_roll: float = 0.0
 var _heli_vertical_velocity: float = 0.0
 var _heli_previous_velocity: Vector3 = Vector3.ZERO
+var _heli_rotor_audio: AudioStreamPlayer3D = null
+var _heli_crashing: bool = false
+var _heli_crash_timer: float = 0.0
+var _heli_crash_spin: Vector3 = Vector3.ZERO
+var _heli_crash_velocity: Vector3 = Vector3.ZERO
+var _heli_crash_fx_timer: float = 0.0
 
 func set_terrain(surface: Node3D) -> void:
 	terrain = surface
@@ -295,6 +310,9 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 			_jet_orbit_angle = atan2(spawn_pos.z, spawn_pos.x)
 			_jet_pass_radius = 48.0
 
+	# Semua kendaraan tempur memiliki 5x HP dasar; infanteri/scout tetap normal.
+	if enemy_type in [EnemyType.JEEP, EnemyType.TANK, EnemyType.HELICOPTER, EnemyType.BOSS, EnemyType.LANDING_CRAFT, EnemyType.BOSS_JET]:
+		max_hp *= 5.0
 	hp = max_hp
 	_attack_timer = randf_range(1.2, attack_interval)
 	_tactic_timer = randf_range(1.2, 3.2)
@@ -321,6 +339,32 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 	_hit_overlay_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_hit_overlay_material.albedo_color = Color(1.0, 1.0, 1.0, 0.0)
 	_apply_overlay_recursive(_visual_root, _hit_overlay_material)
+	if enemy_type == EnemyType.HELICOPTER:
+		_start_helicopter_rotor_audio()
+
+func _start_helicopter_rotor_audio() -> void:
+	if is_instance_valid(_heli_rotor_audio):
+		_heli_rotor_audio.stop()
+		_heli_rotor_audio.queue_free()
+	_heli_rotor_audio = AudioStreamPlayer3D.new()
+	_heli_rotor_audio.name = "HelicopterRotorAudio"
+	_heli_rotor_audio.process_mode = Node.PROCESS_MODE_PAUSABLE
+	_heli_rotor_audio.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	_heli_rotor_audio.unit_size = 24.0
+	_heli_rotor_audio.max_distance = 170.0
+	_heli_rotor_audio.max_db = 0.0
+	_heli_rotor_audio.volume_db = -2.0
+	_heli_rotor_audio.bus = "CombatSFX"
+	_heli_rotor_audio.stream = SFXScript.get_helicopter_loop_stream()
+	add_child(_heli_rotor_audio)
+	_heli_rotor_audio.play(randf() * maxf(0.0, _heli_rotor_audio.stream.get_length()))
+
+func _stop_helicopter_rotor_audio() -> void:
+	if is_instance_valid(_heli_rotor_audio):
+		_heli_rotor_audio.stop()
+
+func _exit_tree() -> void:
+	_stop_helicopter_rotor_audio()
 
 func _build_mesh_and_collider() -> void:
 	_visual_root = Node3D.new()
@@ -488,6 +532,9 @@ func _build_hp_bar() -> void:
 	add_child(_hp_bar_fill)
 
 func _physics_process(delta: float) -> void:
+	if _heli_crashing:
+		_update_helicopter_crash(delta)
+		return
 	if _is_dead:
 		return
 	_anim_time += delta
@@ -506,12 +553,23 @@ func _physics_process(delta: float) -> void:
 			if is_instance_valid(ab):
 				ab.scale = Vector3(1.0, pulse_z, 1.0)
 
-	# Asap kerusakan untuk kendaraan berat ketika HP < 45%
-	if enemy_type != EnemyType.INFANTRY and enemy_type != EnemyType.SCOUT and hp < max_hp * 0.45:
-		_damage_fx_timer -= delta
-		if _damage_fx_timer <= 0.0:
-			_damage_fx_timer = 0.28
-			VFX.spawn_smoke_puff(get_parent(), global_position + Vector3(0.0, 1.8, 0.0))
+	# Kerusakan helikopter bertahap memakai rasio HP, bukan nilai HP absolut.
+	if enemy_type == EnemyType.HELICOPTER:
+		var hp_ratio := hp / maxf(max_hp, 1.0)
+		if hp_ratio < 0.70:
+			_damage_fx_timer -= delta
+			if _damage_fx_timer <= 0.0:
+				_damage_fx_timer = 0.085 if hp_ratio < 0.40 else 0.105
+				VFX.spawn_helicopter_damage_puff(get_parent(), to_global(Vector3(0.0, 0.55, 2.15)), hp_ratio < 0.40)
+			if hp_ratio < 0.40 and is_instance_valid(_visual_root):
+				_visual_root.rotation.z += sin(_anim_time * 13.0) * delta * 0.025
+	else:
+		# Asap kendaraan darat dipertahankan pada ambang lama.
+		if enemy_type != EnemyType.INFANTRY and enemy_type != EnemyType.SCOUT and hp < max_hp * 0.45:
+			_damage_fx_timer -= delta
+			if _damage_fx_timer <= 0.0:
+				_damage_fx_timer = 0.28
+				VFX.spawn_smoke_puff(get_parent(), global_position + Vector3(0.0, 1.8, 0.0))
 
 	var to_bunker := Vector3(-global_position.x, 0.0, -global_position.z)
 	var flat_dist := to_bunker.length()
@@ -528,6 +586,9 @@ func _physics_process(delta: float) -> void:
 
 	if _hp_bar_fill.visible and flat_dist > 0.5:
 		_hp_bar_fill.look_at(Vector3(0.0, _hp_bar_fill.global_position.y, 0.0), Vector3.UP)
+
+	if enemy_type == EnemyType.HELICOPTER:
+		_update_helicopter_audio(delta, dir_to_bunker)
 
 	if enemy_type == EnemyType.HELICOPTER and _has_attack_token:
 		if _heli_attack_phase_active:
@@ -692,6 +753,20 @@ func _update_landing_craft(delta: float) -> void:
 		var desired_yaw := atan2(global_position.x, maxf(1.0, global_position.z))
 		_landing_gun.rotation.y = lerp_angle(_landing_gun.rotation.y, desired_yaw, clampf(delta * 1.8, 0.0, 1.0))
 
+func _update_helicopter_audio(delta: float, dir_to_bunker: Vector3) -> void:
+	if not is_instance_valid(_heli_rotor_audio) or not _heli_rotor_audio.playing:
+		return
+	var radial_speed := velocity.dot(dir_to_bunker)
+	var doppler := clampf(radial_speed / 25.0, -1.0, 1.0) * 0.07
+	var banking := absf(_visual_root.rotation.z) if is_instance_valid(_visual_root) else 0.0
+	var target_pitch := clampf(1.0 + doppler + banking * 0.025, 0.92, 1.08)
+	if hp < max_hp * 0.40:
+		target_pitch *= 0.97 + 0.025 * sin(_anim_time * 18.0)
+	_heli_rotor_audio.pitch_scale = lerpf(_heli_rotor_audio.pitch_scale, target_pitch, clampf(delta * 2.8, 0.0, 1.0))
+	var active_count := maxi(1, get_active_helicopter_count())
+	var target_db := linear_to_db(1.0 / sqrt(float(active_count)))
+	_heli_rotor_audio.volume_db = lerpf(_heli_rotor_audio.volume_db, target_db, clampf(delta * 2.0, 0.0, 1.0))
+
 func _update_helicopter(delta: float, _flat_dist: float, _dir_to_bunker: Vector3) -> void:
 	if is_instance_valid(_rotor_node):
 		_rotor_node.rotation.y += 24.0 * delta
@@ -850,6 +925,9 @@ func _apply_overlay_recursive(node: Node, overlay: Material) -> void:
 		_apply_overlay_recursive(child, overlay)
 
 func _die() -> void:
+	if enemy_type == EnemyType.HELICOPTER:
+		_begin_helicopter_crash()
+		return
 	_is_dead = true
 	unregister_active_enemy(self)
 	if _hit_flash_tween != null and _hit_flash_tween.is_running():
@@ -887,6 +965,66 @@ func _die() -> void:
 		var wreck_mesh := mesh_node as MeshInstance3D
 		wreck_tween.parallel().tween_property(wreck_mesh, "transparency", 1.0, 1.2)
 	wreck_tween.chain().tween_callback(queue_free)
+
+func _begin_helicopter_crash() -> void:
+	if _heli_crashing or _is_dead:
+		return
+	_is_dead = true
+	_heli_crashing = true
+	_heli_crash_timer = 0.0
+	_heli_crash_fx_timer = 0.0
+	_heli_crash_velocity = _heli_previous_velocity if _heli_previous_velocity.length_squared() > 0.1 else velocity
+	_heli_crash_velocity.y = minf(_heli_crash_velocity.y, -1.5)
+	_heli_crash_spin = Vector3(randf_range(-1.2, 1.2), randf_range(2.2, 4.0), randf_range(-2.8, 2.8))
+	_has_attack_token = false
+	_heli_attack_phase_active = false
+	unregister_active_enemy(self)
+	if _hit_flash_tween != null and _hit_flash_tween.is_running():
+		_hit_flash_tween.kill()
+	collision_layer = 0
+	collision_mask = 0
+	var collider := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if is_instance_valid(collider):
+		collider.set_deferred("disabled", true)
+	died.emit(self, reward_coins, score_value)
+	_stop_helicopter_rotor_audio()
+	if is_instance_valid(sfx):
+		sfx.call("play", "explosion", -7.0, 0.08)
+	VFX.spawn_explosion(get_parent(), global_position + Vector3(0.0, 0.8, 0.0), 3.2)
+	VFX.spawn_helicopter_damage_puff(get_parent(), global_position + Vector3(0.0, 0.6, 0.0), true)
+
+func _update_helicopter_crash(delta: float) -> void:
+	_heli_crash_timer += delta
+	_heli_crash_velocity.y -= 9.8 * delta
+	_heli_crash_velocity.x = move_toward(_heli_crash_velocity.x, 0.0, 1.2 * delta)
+	_heli_crash_velocity.z = move_toward(_heli_crash_velocity.z, 0.0, 1.2 * delta)
+	global_position += _heli_crash_velocity * delta
+	rotation.y += _heli_crash_spin.y * delta
+	if is_instance_valid(_visual_root):
+		_visual_root.rotation.x += _heli_crash_spin.x * delta
+		_visual_root.rotation.z += _heli_crash_spin.z * delta
+	_heli_crash_fx_timer -= delta
+	if _heli_crash_fx_timer <= 0.0:
+		_heli_crash_fx_timer = 0.085
+		VFX.spawn_helicopter_damage_puff(get_parent(), global_position + Vector3(0.0, 0.45, 0.7), true)
+	var surface_y := _terrain_height_at(global_position.x, global_position.z)
+	if is_instance_valid(terrain) and bool(terrain.get("_has_ocean")) and global_position.z > 44.0:
+		surface_y = float(terrain.get("_water_level"))
+	if global_position.y <= surface_y + 1.25 or _heli_crash_timer >= 1.6:
+		_finish_helicopter_crash(surface_y)
+
+func _finish_helicopter_crash(surface_y: float) -> void:
+	_heli_crashing = false
+	_stop_helicopter_rotor_audio()
+	global_position.y = maxf(global_position.y, surface_y + 0.25)
+	var impact_pos := global_position
+	if is_instance_valid(sfx):
+		sfx.call("play", "explosion", -2.5, 0.12)
+	VFX.spawn_explosion(get_parent(), impact_pos, 10.5)
+	VFX.spawn_burning_wreck(get_parent(), impact_pos)
+	var cleanup := create_tween()
+	cleanup.tween_interval(4.2)
+	cleanup.tween_callback(queue_free)
 
 func get_radar_color() -> Color:
 	match enemy_type:
