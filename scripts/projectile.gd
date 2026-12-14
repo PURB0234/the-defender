@@ -360,9 +360,14 @@ func _physics_process(delta: float) -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
 		var hit_collider: Object = hit.get("collider")
+		var hit_supply := resolve_supply_node(hit_collider)
 		var hit_enemy := resolve_enemy_node(hit_collider)
 		VFX.spawn_impact(get_parent(), hit.position, hit.get("normal", Vector3.UP), hit_enemy != null)
-		_detonate(hit.position, is_flak_shell, hit_enemy, false)
+		if is_instance_valid(hit_supply):
+			hit_supply.call("take_damage", damage, armor_pen)
+			_detonate(hit.position, false, null, false)
+		else:
+			_detonate(hit.position, is_flak_shell, hit_enemy, false)
 		return
 
 	if next_pos.y <= 0.05:
@@ -383,6 +388,16 @@ static func resolve_enemy_node(collider: Object) -> Node:
 		# Only enemy roots use the three-argument armor-aware damage call.
 		# Friendly supply airdrops also expose take_damage(), but accept two arguments.
 		if cur.is_in_group("enemies"):
+			return cur
+		cur = cur.get_parent()
+		depth += 1
+	return null
+
+static func resolve_supply_node(collider: Object) -> Node:
+	var cur := collider as Node
+	var depth := 0
+	while cur != null and depth < 6:
+		if cur.is_in_group("airdrops"):
 			return cur
 		cur = cur.get_parent()
 		depth += 1
@@ -447,9 +462,12 @@ func _physics_process_heavy_kinetic(delta: float) -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
 		var collider: Object = hit.get("collider")
+		var supply := resolve_supply_node(collider)
 		var enemy := resolve_enemy_node(collider)
 		var hit_position: Vector3 = hit.get("position", next_position)
 		var hit_normal: Vector3 = hit.get("normal", Vector3.UP)
+		if is_instance_valid(supply):
+			supply.call("take_damage", damage, armor_pen)
 		var armored_hit := false
 		if is_instance_valid(enemy):
 			var enemy_type_value: Variant = enemy.get("enemy_type")
