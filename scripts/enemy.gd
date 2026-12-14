@@ -652,8 +652,12 @@ func take_damage(raw_damage: float, armor_pen: float = 0.5, hit_position: Vector
 
 	# Siege tanks and armored transports have a tougher frontal plate; side/rear hits remain full-value.
 	if armor_tier == "heavy_armor" and _variant_name in ["standard_tank", "heavy_siege", "command_siege", "armored_transport"] and hit_position != Vector3.ZERO:
-		var incoming_direction := (hit_position - global_position).normalized()
-		var vehicle_forward := -global_transform.basis.z.normalized()
+		var incoming_direction := hit_position - global_position
+		incoming_direction.y = 0.0
+		incoming_direction = incoming_direction.normalized()
+		var vehicle_forward := -global_transform.basis.z
+		vehicle_forward.y = 0.0
+		vehicle_forward = vehicle_forward.normalized()
 		if vehicle_forward.dot(incoming_direction) > 0.45:
 			damage_factor *= 0.78 if _variant_name in ["heavy_siege", "command_siege", "armored_transport"] else 0.88
 
