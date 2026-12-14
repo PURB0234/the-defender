@@ -822,6 +822,9 @@ func _show_main_menu_after_game_over() -> void:
 
 func _restart_scene() -> void:
 	_save_progress()
+	VFX.clear_transient_effects(world_node)
+	if is_instance_valid(player) and player.has_method("clear_transient_weapon_effects"):
+		player.call("clear_transient_weapon_effects")
 	get_tree().set_meta("restart_gameplay", true)
 	get_tree().paused = false
 	get_tree().reload_current_scene()
