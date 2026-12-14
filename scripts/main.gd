@@ -789,7 +789,7 @@ func _save_progress() -> void:
 func _clear_session_world() -> void:
 	if not is_instance_valid(world_node):
 		return
-	VFX.clear_scorch_decals()
+	VFX.clear_transient_effects(world_node)
 	_director_enemy_refs.clear()
 	_director_cursors.clear()
 	_director_rotation_timer = 0.0
