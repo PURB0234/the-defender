@@ -364,6 +364,11 @@ func _build_mesh_and_collider() -> void:
 			if not AssetLoader.try_add_model(_visual_root, "enemies", tank_asset, 3.2):
 				var parts := EnemyMeshes.build_tank(_visual_root, enemy_type == EnemyType.BOSS)
 				_turret_node = parts.get("turret") as Node3D
+			else:
+				for turret_name in ["TurretPivot", "Turret", "turret", "MainTurret"]:
+					_turret_node = _visual_root.find_child(turret_name, true, false) as Node3D
+					if is_instance_valid(_turret_node):
+						break
 			if enemy_type == EnemyType.BOSS:
 				_visual_root.scale = Vector3.ONE * 1.42
 		EnemyType.HELICOPTER:
