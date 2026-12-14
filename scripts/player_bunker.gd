@@ -1037,6 +1037,17 @@ func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: 
 			if sfx:
 				sfx.play("kill" if any_kill else "hit", -6.0, 0.06)
 		return
+
+	# Explosive weapons (including PDA airstrike) can claim a supply drop by splash.
+	for supply in get_tree().get_nodes_in_group("airdrops"):
+		if not is_instance_valid(supply) or not supply is Node3D:
+			continue
+		var supply_node := supply as Node3D
+		var supply_center := supply_node.global_position + Vector3(0.0, 2.2, 0.0)
+		if supply_center.distance_to(pos) <= radius + 2.0 and supply_node.has_method("take_damage"):
+			supply_node.call("take_damage", damage, armor_pen)
+			any_hit = true
+
 	var safe_radius := maxf(radius, 0.001)
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		if not is_instance_valid(enemy) or enemy == direct_enemy or not enemy.has_method("take_damage"):
