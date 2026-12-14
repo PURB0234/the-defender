@@ -26,7 +26,6 @@ const MAX_ONE_SHOT_DURATION: Dictionary = {
 	"missile": 1.85,
 	"mortar": 1.45,
 	"autocannon": 0.72,
-	"flakvierling": 0.58,
 	"airstrike": 2.10,
 }
 const ONE_SHOT_FADE_SEC: float = 0.24
@@ -40,7 +39,7 @@ const SOUND_GAIN_DB: Dictionary = {
 	"mortar": -3.5,
 	"airstrike": -5.0,
 	"autocannon": -3.8,
-	"flakvierling": -3.6,
+	"flakvierling": -1.8,
 	"explosion": -5.0,
 	"enemy_fire": -4.0,
 	"bunker_hit": -4.0,
@@ -63,7 +62,7 @@ const DEFAULT_PITCH_VARIATION: Dictionary = {
 	"missile": 0.025,
 	"mortar": 0.022,
 	"autocannon": 0.025,
-	"flakvierling": 0.032,
+	"flakvierling": 0.05,
 	"explosion": 0.035,
 	"enemy_fire": 0.025,
 	"bunker_hit": 0.025,
