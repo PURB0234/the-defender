@@ -34,6 +34,9 @@ static func unregister_active_enemy(enemy: Node) -> void:
 		if enemy_obj == null or enemy_obj == enemy:
 			_active_enemy_refs.remove_at(i)
 
+static func clear_active_enemy_registry() -> void:
+	_active_enemy_refs.clear()
+
 enum EnemyType { INFANTRY, JEEP, TANK, HELICOPTER, SCOUT, BOSS, BOSS_JET, LANDING_CRAFT }
 
 signal died(enemy: Node3D, reward_coins: int, score_value: int)
