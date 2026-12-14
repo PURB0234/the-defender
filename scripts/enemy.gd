@@ -542,8 +542,10 @@ func _physics_process(delta: float) -> void:
 	if _is_dead:
 		return
 	_anim_time += delta
-	if _visual_root != null:
-		AssetLoader.rotate_model_components(_visual_root, delta)
+	var far_visual_lod := Vector2(global_position.x, global_position.z).length_squared() > 3600.0 and enemy_type != EnemyType.HELICOPTER
+	var visual_lod_tick := not far_visual_lod or Engine.get_physics_frames() % 3 == 0
+	if _visual_root != null and visual_lod_tick:
+		AssetLoader.rotate_model_components(_visual_root, delta * (3.0 if far_visual_lod else 1.0))
 	if _tail_rotor_node:
 		_tail_rotor_node.rotation.x += 34.0 * delta
 	if not _nav_lights.is_empty():
@@ -588,7 +590,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		_update_ground_unit(delta, flat_dist, dir_to_bunker)
 
-	if _hp_bar_fill.visible and flat_dist > 0.5:
+	if _hp_bar_fill.visible and flat_dist > 0.5 and (flat_dist <= 60.0 or Engine.get_physics_frames() % 3 == 0):
 		_hp_bar_fill.look_at(Vector3(0.0, _hp_bar_fill.global_position.y, 0.0), Vector3.UP)
 
 	if enemy_type == EnemyType.HELICOPTER:
@@ -700,18 +702,23 @@ func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3)
 		var aim_yaw := atan2(-dir_to_bunker.x, -dir_to_bunker.z)
 		rotation.y = rotate_toward(rotation.y, aim_yaw, (6.0 if is_infantry_unit else 1.1) * delta)
 
+	var far_visual_lod := flat_dist > 60.0
+	var update_visuals := not far_visual_lod or Engine.get_physics_frames() % 3 == 0
+	var visual_delta := delta * (3.0 if far_visual_lod else 1.0)
 	if is_infantry_unit:
-		var stride := clampf(horizontal_speed / maxf(move_speed, 0.1), 0.0, 1.0)
-		if is_instance_valid(_leg_l) and is_instance_valid(_leg_r):
-			var swing := sin(_anim_time * 11.5) * 0.65 * stride
-			_leg_l.rotation.x = swing
-			_leg_r.rotation.x = -swing
-		if is_instance_valid(_visual_root):
-			_visual_root.rotation.z = lerpf(_visual_root.rotation.z, clampf(-velocity.x * 0.018, -0.10, 0.10), 1.0 - exp(-5.0 * delta))
+		if update_visuals:
+			var stride := clampf(horizontal_speed / maxf(move_speed, 0.1), 0.0, 1.0)
+			if is_instance_valid(_leg_l) and is_instance_valid(_leg_r):
+				var swing := sin(_anim_time * 11.5) * 0.65 * stride
+				_leg_l.rotation.x = swing
+				_leg_r.rotation.x = -swing
+			if is_instance_valid(_visual_root):
+				_visual_root.rotation.z = lerpf(_visual_root.rotation.z, clampf(-velocity.x * 0.018, -0.10, 0.10), 1.0 - exp(-5.0 * visual_delta))
 	else:
-		for wheel in _wheels:
-			if is_instance_valid(wheel):
-				wheel.rotation.x -= horizontal_speed * delta * 1.9
+		if update_visuals:
+			for wheel in _wheels:
+				if is_instance_valid(wheel):
+					wheel.rotation.x -= horizontal_speed * visual_delta * 1.9
 			if enemy_type in [EnemyType.JEEP, EnemyType.TANK, EnemyType.BOSS]:
 				_terrain_align_timer -= delta
 				if _terrain_align_timer <= 0.0:
@@ -721,10 +728,10 @@ func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3)
 					_target_ground_roll = -atan2(terrain_normal.x, terrain_normal.y)
 				rotation.x = lerp_angle(rotation.x, _target_ground_pitch, 1.0 - exp(-3.2 * delta))
 				rotation.z = lerp_angle(rotation.z, _target_ground_roll, 1.0 - exp(-3.2 * delta))
-				if is_instance_valid(_turret_node):
+				if is_instance_valid(_turret_node) and update_visuals:
 					var local_aim := global_transform.basis.inverse() * dir_to_bunker
 					var turret_yaw := atan2(-local_aim.x, -local_aim.z)
-					_turret_node.rotation.y = rotate_toward(_turret_node.rotation.y, turret_yaw, 1.15 * delta)
+					_turret_node.rotation.y = rotate_toward(_turret_node.rotation.y, turret_yaw, 1.15 * visual_delta)
 
 func _update_landing_craft(delta: float) -> void:
 	# Curved sea approach: each landing craft follows a different lateral arc and speed.
