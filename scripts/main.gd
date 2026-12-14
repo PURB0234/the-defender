@@ -821,6 +821,8 @@ func cleanup_session() -> void:
 	for group_name in ["enemies", "airdrops", "projectiles"]:
 		for node in get_tree().get_nodes_in_group(group_name):
 			if is_instance_valid(node):
+				if node.has_method("stop_audio"):
+					node.call("stop_audio")
 				node.queue_free()
 	_director_enemy_refs.clear()
 	_director_cursors.clear()
