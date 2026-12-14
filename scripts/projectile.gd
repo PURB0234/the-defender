@@ -358,7 +358,7 @@ func _build_visual(color: Color) -> void:
 	_glow_material = gmat
 	add_child(glow)
 
-projectile dynamic light	var trail := GPUParticles3D.new()
+	var trail := GPUParticles3D.new()
 	trail.amount = GraphicsSettings.scale_particle_count(28)
 	trail.set_meta("base_amount", 28)
 	trail.add_to_group("performance_particles")
