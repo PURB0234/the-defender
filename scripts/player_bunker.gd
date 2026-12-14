@@ -653,6 +653,19 @@ func select_weapon(index: int) -> void:
 	weapon_changed.emit(weapons[current_index], current_index)
 	ammo_changed.emit(weapons[current_index])
 
+func clear_transient_weapon_effects() -> void:
+	_muzzle_flash_timer = 0.0
+	if is_instance_valid(muzzle_flash):
+		muzzle_flash.visible = false
+	if is_instance_valid(_heavy_aa_muzzle_flash):
+		_heavy_aa_muzzle_flash.visible = false
+	if is_instance_valid(muzzle_light):
+		muzzle_light.light_energy = 0.0
+	if is_instance_valid(camera):
+		camera.h_offset = 0.0
+		camera.v_offset = 0.0
+
+
 func get_current_weapon() -> Dictionary:
 	return weapons[current_index]
 
