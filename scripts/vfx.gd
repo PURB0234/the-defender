@@ -31,6 +31,7 @@ static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> 
 	var root := Node3D.new()
 	root.position = pos
 	parent.add_child(root)
+	root.add_to_group("transient_vfx")
 
 	var flash := MeshInstance3D.new()
 	var flash_mesh := SphereMesh.new()
@@ -93,6 +94,7 @@ static func spawn_flak_burst(parent: Node, pos: Vector3, radius: float = 6.0) ->
 	var burst_root := Node3D.new()
 	burst_root.name = "FlakAirburst"
 	parent.add_child(burst_root)
+	burst_root.add_to_group("transient_vfx")
 	burst_root.global_position = pos
 
 	var flash := MeshInstance3D.new()
@@ -153,6 +155,7 @@ static func spawn_water_splash(parent: Node, pos: Vector3, scale_mult: float = 1
 	var splash_root := Node3D.new()
 	splash_root.name = "WaterImpactSplash"
 	parent.add_child(splash_root)
+	splash_root.add_to_group("transient_vfx")
 	splash_root.global_position = pos
 
 	var particles := CPUParticles3D.new()
@@ -230,6 +233,7 @@ static func spawn_tracer(parent: Node, from_pos: Vector3, to_pos: Vector3, color
 	beam.material_override = _tracer_mat[color_key] as StandardMaterial3D
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(beam)
+	beam.add_to_group("transient_vfx")
 	beam.global_position = from_pos
 	var dir := (to_pos - from_pos).normalized()
 	beam.look_at(from_pos + dir, Vector3.UP)
@@ -242,6 +246,7 @@ static func spawn_tracer(parent: Node, from_pos: Vector3, to_pos: Vector3, color
 static func spawn_impact(parent: Node, pos: Vector3, normal: Vector3, armored: bool = false) -> void:
 	var root := Node3D.new()
 	parent.add_child(root)
+	root.add_to_group("transient_vfx")
 	root.global_position = pos
 	var tint := Color(1.0, 0.72, 0.25, 1.0) if armored else Color(0.56, 0.48, 0.34, 0.85)
 	_add_particle_layer(root, 12 if armored else 9, 0.55, tint, 1.5, 6.0, 0.035, 0.08, 0.12, 24.0)
@@ -421,6 +426,7 @@ static func _get_muzzle_particle_pool(parent: Node3D, pool_kind: String) -> Dict
 		for slot_index in range(slot_count):
 			var particles := CPUParticles3D.new()
 			particles.name = "Muzzle_%s_Pool_%d" % [pool_kind, slot_index]
+			particles.add_to_group("transient_vfx")
 			particles.local_coords = false
 			particles.one_shot = true
 			particles.explosiveness = 0.95 if pool_kind == "sparks" else 0.85
@@ -508,6 +514,7 @@ static func spawn_kinetic_impact(parent: Node, pos: Vector3, normal: Vector3, ar
 		var splash_root := Node3D.new()
 		splash_root.name = "Heavy20mmWaterImpact"
 		parent.add_child(splash_root)
+	splash_root.add_to_group("transient_vfx")
 		splash_root.global_position = pos
 		var droplets := CPUParticles3D.new()
 		droplets.amount = GraphicsSettings.scale_particle_count(9)
@@ -533,6 +540,7 @@ static func spawn_kinetic_impact(parent: Node, pos: Vector3, normal: Vector3, ar
 	var root := Node3D.new()
 	root.name = "Heavy20mmKineticImpact"
 	parent.add_child(root)
+	root.add_to_group("transient_vfx")
 	root.global_position = pos
 	var tint := Color(1.0, 0.78, 0.36, 1.0) if armored else Color(0.72, 0.62, 0.46, 0.82)
 	_add_particle_layer(root, 10 if armored else 7, 0.34, tint, 2.8, 8.5, 0.025, 0.065, 0.045, 38.0)
@@ -616,6 +624,7 @@ static func spawn_enemy_muzzle(parent: Node, pos: Vector3, tint: Color) -> void:
 	var material := _make_additive_flash_mat(get_muzzle_star_texture(), Color(tint.r, tint.g, tint.b, 0.95), true)
 	flash.material_override = material
 	parent.add_child(flash)
+	flash.add_to_group("transient_vfx")
 	flash.global_position = pos
 	var light := OmniLight3D.new()
 	light.light_color = tint
@@ -633,6 +642,7 @@ static func spawn_enemy_muzzle(parent: Node, pos: Vector3, tint: Color) -> void:
 static func spawn_burning_wreck(parent: Node, pos: Vector3) -> void:
 	var root := Node3D.new()
 	parent.add_child(root)
+	root.add_to_group("transient_vfx")
 	root.global_position = pos
 	var smoke := GPUParticles3D.new()
 	smoke.amount = GraphicsSettings.scale_particle_count(22)
@@ -699,6 +709,7 @@ static func spawn_smoke_puff(parent: Node, pos: Vector3) -> void:
 	var root := Node3D.new()
 	root.position = pos
 	parent.add_child(root)
+	root.add_to_group("transient_vfx")
 	_add_particle_layer(root, 8, 0.8, Color(0.68, 0.69, 0.66, 0.42), 0.5, 2.4, 0.12, 0.26, 0.08, 8.0)
 	_free_after(root, 1.1)
 
@@ -783,6 +794,7 @@ static func _add_scorch_decal(parent: Node, pos: Vector3, radius: float) -> void
 		decal.global_position = pos + Vector3(0.0, 1.2, 0.0)
 		scorch_node = decal
 
+	scorch_node.add_to_group("transient_vfx")
 	# Remove expired weak references before enforcing the strict world-wide cap.
 	for i in range(_scorch_nodes.size() - 1, -1, -1):
 		var scorch_ref: WeakRef = _scorch_nodes[i]
@@ -804,6 +816,20 @@ static func _add_scorch_decal(parent: Node, pos: Vector3, radius: float) -> void
 	elif scorch_node is Decal:
 		fade_tween.tween_property(scorch_node, "modulate:a", 0.0, 1.2)
 	fade_tween.tween_callback(scorch_node.queue_free)
+
+
+static func clear_transient_effects(parent: Node) -> void:
+	if not is_instance_valid(parent):
+		return
+	clear_scorch_decals()
+	if parent.has_meta(MUZZLE_POOL_META):
+		parent.remove_meta(MUZZLE_POOL_META)
+	var tree := parent.get_tree()
+	if tree == null:
+		return
+	for effect_node in tree.get_nodes_in_group("transient_vfx"):
+		if is_instance_valid(effect_node):
+			effect_node.queue_free()
 
 
 static func clear_scorch_decals() -> void:
