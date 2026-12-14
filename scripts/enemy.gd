@@ -13,6 +13,10 @@ const VFX = preload("res://scripts/vfx.gd")
 const AssetLoader = preload("res://scripts/asset_loader.gd")
 const EnemyMeshes = preload("res://scripts/enemy_meshes.gd")
 
+static var _variant_marker_small_mesh: SphereMesh
+static var _variant_marker_large_mesh: SphereMesh
+static var _variant_marker_materials: Dictionary = {}
+
 enum EnemyType { INFANTRY, JEEP, TANK, HELICOPTER, SCOUT, BOSS, BOSS_JET, LANDING_CRAFT }
 
 signal died(enemy: Node3D, reward_coins: int, score_value: int)
@@ -356,17 +360,24 @@ func _add_variant_marker() -> void:
 	if enemy_type in [EnemyType.INFANTRY, EnemyType.SCOUT, EnemyType.BOSS_JET]:
 		return
 	_variant_marker = MeshInstance3D.new()
-	var marker_mesh := SphereMesh.new()
-	marker_mesh.radius = 0.16 if enemy_type != EnemyType.LANDING_CRAFT else 0.22
-	marker_mesh.height = marker_mesh.radius * 2.0
-	_variant_marker.mesh = marker_mesh
-	var marker_material := StandardMaterial3D.new()
-	marker_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	marker_material.albedo_color = _variant_color
-	marker_material.emission_enabled = true
-	marker_material.emission = _variant_color
-	marker_material.emission_energy_multiplier = 0.75
-	_variant_marker.material_override = marker_material
+	if _variant_marker_small_mesh == null:
+		_variant_marker_small_mesh = SphereMesh.new()
+		_variant_marker_small_mesh.radius = 0.16
+		_variant_marker_small_mesh.height = 0.32
+	if _variant_marker_large_mesh == null:
+		_variant_marker_large_mesh = SphereMesh.new()
+		_variant_marker_large_mesh.radius = 0.22
+		_variant_marker_large_mesh.height = 0.44
+	if not _variant_marker_materials.has(_variant_name):
+		var marker_material := StandardMaterial3D.new()
+		marker_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		marker_material.albedo_color = _variant_color
+		marker_material.emission_enabled = true
+		marker_material.emission = _variant_color
+		marker_material.emission_energy_multiplier = 0.75
+		_variant_marker_materials[_variant_name] = marker_material
+	_variant_marker.mesh = _variant_marker_large_mesh if enemy_type == EnemyType.LANDING_CRAFT else _variant_marker_small_mesh
+	_variant_marker.material_override = _variant_marker_materials[_variant_name] as StandardMaterial3D
 	_variant_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	match enemy_type:
 		EnemyType.JEEP:
