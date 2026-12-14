@@ -116,6 +116,8 @@ var _dual_left_recoil: float = 0.0
 var _dual_right_recoil: float = 0.0
 var _flak_barrels: Array[Node3D] = []
 var _flak_muzzles: Array[Node3D] = []
+var _flak_flash_rigs: Array[Node3D] = []
+var _flak_last_fired_index: int = 0
 var _flak_barrel_base_positions: Array[Vector3] = []
 var _flak_recoil_offsets: Array[float] = []
 var _flak_barrel_velocities: Array[float] = []
@@ -491,6 +493,9 @@ func _physics_process(delta: float) -> void:
 			muzzle_flash.visible = false
 			if is_instance_valid(_heavy_aa_muzzle_flash):
 				_heavy_aa_muzzle_flash.visible = false
+			for flak_flash in _flak_flash_rigs:
+				if is_instance_valid(flak_flash):
+					flak_flash.visible = false
 			muzzle_light.light_energy = 0.0
 
 	if _fire_cooldown > 0.0:
@@ -731,6 +736,7 @@ func _try_fire() -> void:
 		_dual_barrel_next_left = not _dual_barrel_next_left
 	elif str(w["id"]) == "flakvierling_38" and not _flak_barrels.is_empty() and _flak_muzzles.size() == _flak_barrels.size():
 		var flak_index := _flak_barrel_next_index % _flak_barrels.size()
+		_flak_last_fired_index = flak_index
 		_flak_recoil_offsets[flak_index] = 0.17
 		_flak_barrel_velocities[flak_index] = 0.0
 		_flak_barrels[flak_index].position = _flak_barrel_base_positions[flak_index] + Vector3(0.0, 0.0, 0.17)
@@ -793,7 +799,20 @@ func _try_fire() -> void:
 			"mortar": fscale = randf_range(1.55, 1.85)
 			"missile": fscale = randf_range(1.30, 1.60)
 		var flash_roll := randf_range(0.0, TAU)
-		if wid == "flakvierling_38" and is_instance_valid(_heavy_aa_muzzle_flash):
+		if wid == "flakvierling_38" and _flak_flash_rigs.size() == 4:
+			muzzle_flash.visible = false
+			if is_instance_valid(_heavy_aa_muzzle_flash):
+				_heavy_aa_muzzle_flash.visible = false
+			var active_flash := _flak_flash_rigs[_flak_last_fired_index]
+			if is_instance_valid(active_flash):
+				active_flash.visible = true
+				active_flash.scale = Vector3(
+					randf_range(0.85, 1.15),
+					randf_range(0.85, 1.15),
+					randf_range(0.85, 1.25)
+				)
+				active_flash.rotation.z = flash_roll
+		elif wid == "flakvierling_38" and is_instance_valid(_heavy_aa_muzzle_flash):
 			muzzle_flash.visible = false
 			_heavy_aa_muzzle_flash.visible = true
 			_heavy_aa_flash_base_scale = Vector3.ONE * randf_range(0.85, 1.25)
@@ -1205,6 +1224,7 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 	var flak_barrel_base_positions: Array[Vector3] = []
 	var flak_recoil_offsets: Array[float] = []
 	var flak_barrel_velocities: Array[float] = []
+	var flak_flash_rigs: Array[Node3D] = []
 	if wid == "flakvierling_38":
 		var flak_suffixes: Array[String] = ["TL", "BR", "TR", "BL"]
 		for suffix in flak_suffixes:
@@ -1216,6 +1236,7 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 				flak_barrel_base_positions.append(barrel_node.position)
 				flak_recoil_offsets.append(0.0)
 				flak_barrel_velocities.append(0.0)
+				flak_flash_rigs.append(VFX.build_heavy_aa_muzzle_flash(muzzle_node))
 		if is_instance_valid(dual_aa_sight_marker):
 			var sight_local: Vector3 = _get_node_local_pos_in_root(dual_aa_sight_marker, vm_root)
 			base_mount_pos = FLAK38_HIP_SIGHT_TARGET - sight_local
@@ -1271,6 +1292,7 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 		"mortar_slide_base_pos": mortar_slide_base_pos,
 		"flak_barrels": flak_barrels,
 		"flak_muzzles": flak_muzzles,
+		"flak_flash_rigs": flak_flash_rigs,
 		"flak_barrel_base_positions": flak_barrel_base_positions,
 		"flak_recoil_offsets": flak_recoil_offsets,
 		"flak_barrel_velocities": flak_barrel_velocities
@@ -1357,6 +1379,7 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	_dual_aa_sight_local_pos = entry.get("dual_aa_sight_local_pos", Vector3.ZERO)
 	_flak_barrels = entry.get("flak_barrels", [])
 	_flak_muzzles = entry.get("flak_muzzles", [])
+	_flak_flash_rigs = entry.get("flak_flash_rigs", [])
 	_flak_barrel_base_positions = entry.get("flak_barrel_base_positions", [])
 	_flak_recoil_offsets = entry.get("flak_recoil_offsets", [])
 	_flak_barrel_velocities = entry.get("flak_barrel_velocities", [])
