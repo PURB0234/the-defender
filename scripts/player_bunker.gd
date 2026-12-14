@@ -5,6 +5,7 @@ extends Node3D
 
 const WeaponData = preload("res://scripts/weapon_data.gd")
 const ProjectileScript = preload("res://scripts/projectile.gd")
+const EnemyScript = preload("res://scripts/enemy.gd")
 const VFX = preload("res://scripts/vfx.gd")
 const DUAL_AA_ARMOR_PEN: float = 1.25
 const FLAK38_HIP_SIGHT_TARGET: Vector3 = Vector3(0.0, -0.15, -0.48)
@@ -1091,7 +1092,7 @@ func _find_best_homing_target() -> Node3D:
 	var cam_fwd := -camera.global_transform.basis.z
 	var best_enemy: Node3D = null
 	var best_score := 0.86
-	for enemy in get_tree().get_nodes_in_group("enemies"):
+	for enemy in EnemyScript.get_active_enemies():
 		if not is_instance_valid(enemy) or not enemy.has_method("is_vehicle"):
 			continue
 		if not bool(enemy.call("is_vehicle")):
