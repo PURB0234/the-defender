@@ -1055,7 +1055,7 @@ func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: 
 			any_hit = true
 
 	var safe_radius := maxf(radius, 0.001)
-	for enemy in get_tree().get_nodes_in_group("enemies"):
+	for enemy in EnemyScript.get_active_enemies():
 		if not is_instance_valid(enemy) or enemy == direct_enemy or not enemy.has_method("take_damage"):
 			continue
 		var enemy_node := enemy as Node3D
