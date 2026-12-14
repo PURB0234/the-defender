@@ -97,6 +97,7 @@ func setup(
 		projectile_mesh.visible = true
 	for particle_node in find_children("*", "GPUParticles3D", true, false):
 		var particles := particle_node as GPUParticles3D
+		particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		particles.restart()
 		particles.emitting = true
 
