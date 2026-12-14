@@ -8,6 +8,8 @@ const EnemyScript = preload("res://scripts/enemy.gd")
 
 static var _heavy_aa_tracer_mesh: CylinderMesh
 static var _heavy_aa_tracer_material: StandardMaterial3D
+static var _projectile_pools: Dictionary = {0: [], 1: [], 2: []}
+const MAX_POOL_PER_TYPE: int = 24
 
 signal exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool, direct_target: Node, proximity_trigger: bool)
 
@@ -35,6 +37,10 @@ var _flame_material: StandardMaterial3D
 var _tracer_streak: Node3D
 var _airburst_scan_timer: float = 0.0
 var _airburst_scan_origin: Vector3 = Vector3.ZERO
+var _pool_key: int = 0
+var _is_pooled: bool = false
+var _visual_built: bool = false
+var _glow_material: StandardMaterial3D = null
 var _tracer_streak_elapsed: float = 0.0
 var _flame_clock: float = 0.0
 
@@ -52,8 +58,14 @@ func setup(
 	p_airburst_radius: float = 4.5,
 	p_heavy_aa_kinetic: bool = false
 ) -> void:
+	if is_in_group("projectile_pool"):
+		remove_from_group("projectile_pool")
 	add_to_group("projectiles")
+	_is_pooled = false
+	visible = true
+	set_physics_process(true)
 	global_position = start_pos
+	rotation = Vector3.ZERO
 	speed = p_speed
 	velocity = dir.normalized() * speed
 	damage = p_damage
@@ -66,13 +78,94 @@ func setup(
 	airburst_radius = maxf(0.1, p_airburst_radius) if not is_heavy_aa_kinetic else 0.0
 	splash_radius = 0.0 if is_heavy_aa_kinetic else p_splash
 	gravity_scale = p_gravity
-	lifetime = 2.8 if is_heavy_aa_kinetic else lifetime
+	lifetime = 2.8 if is_heavy_aa_kinetic else 6.0
 	homing_target = p_homing_target if is_instance_valid(p_homing_target) else null
+	_exploded = false
+	_smoke_timer = 0.0
+	_flame_clock = 0.0
+	_tracer_streak_elapsed = 0.0
 	_airburst_scan_origin = start_pos
 	_airburst_scan_timer = randf_range(0.0, 0.045)
-	_build_visual(p_color)
+	if not _visual_built:
+		_build_visual(p_color)
+		_visual_built = true
+	else:
+		_update_reused_visual(p_color)
 	for mesh_node in find_children("*", "MeshInstance3D", true, false):
-		(mesh_node as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var projectile_mesh := mesh_node as MeshInstance3D
+		projectile_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		projectile_mesh.visible = true
+	for particle_node in find_children("*", "GPUParticles3D", true, false):
+		var particles := particle_node as GPUParticles3D
+		particles.restart()
+		particles.emitting = true
+
+
+static func acquire(parent: Node, p_is_flak: bool = false, p_is_heavy_kinetic: bool = false) -> Node3D:
+	if not is_instance_valid(parent):
+		return null
+	var pool_key := 2 if p_is_heavy_kinetic else (1 if p_is_flak else 0)
+	var pool: Array = _projectile_pools.get(pool_key, [])
+	var projectile: Node3D = null
+	while not pool.is_empty():
+		var candidate: Variant = pool.pop_back()
+		if is_instance_valid(candidate) and (candidate as Node).get_parent() == parent:
+			projectile = candidate as Node3D
+			break
+		if is_instance_valid(candidate):
+			(candidate as Node).queue_free()
+	_projectile_pools[pool_key] = pool
+	if projectile == null:
+		var projectile_script := load("res://scripts/projectile.gd") as Script
+		projectile = projectile_script.new() as Node3D
+		parent.add_child(projectile)
+	projectile._pool_key = pool_key
+	projectile._is_pooled = false
+	projectile.visible = true
+	projectile.set_physics_process(true)
+	return projectile
+
+
+func _update_reused_visual(color: Color) -> void:
+	if is_instance_valid(_glow_material):
+		_glow_material.albedo_color = color
+		_glow_material.emission = color
+	if is_instance_valid(_tracer_streak):
+		_tracer_streak.scale = Vector3.ONE
+		_tracer_streak.scale.z = 0.15
+	if is_instance_valid(_thruster_flame):
+		_thruster_flame.scale = Vector3.ONE
+	for particle_node in find_children("*", "GPUParticles3D", true, false):
+		var particles := particle_node as GPUParticles3D
+		particles.restart()
+		particles.emitting = true
+
+
+func _return_to_pool() -> void:
+	if _is_pooled:
+		return
+	_is_pooled = true
+	_exploded = true
+	velocity = Vector3.ZERO
+	homing_target = null
+	set_physics_process(false)
+	visible = false
+	if is_in_group("projectiles"):
+		remove_from_group("projectiles")
+	add_to_group("projectile_pool")
+	for connection in exploded.get_connections():
+		var callback: Callable = connection.get("callable", Callable())
+		if callback.is_valid() and exploded.is_connected(callback):
+			exploded.disconnect(callback)
+	for particle_node in find_children("*", "GPUParticles3D", true, false):
+		(particle_node as GPUParticles3D).emitting = false
+	var pool: Array = _projectile_pools.get(_pool_key, [])
+	if pool.size() < MAX_POOL_PER_TYPE and is_instance_valid(get_parent()):
+		pool.append(self)
+		_projectile_pools[_pool_key] = pool
+	else:
+		queue_free()
+
 
 func _build_visual(color: Color) -> void:
 	if is_heavy_aa_kinetic:
@@ -251,6 +344,7 @@ func _build_visual(color: Color) -> void:
 	gmat.emission_energy_multiplier = 3.0
 	gmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glow.material_override = gmat
+	_glow_material = gmat
 	add_child(glow)
 
 projectile dynamic light	var trail := GPUParticles3D.new()
@@ -450,7 +544,7 @@ func _update_heavy_aa_tracer_orientation() -> void:
 func _physics_process_heavy_kinetic(delta: float) -> void:
 	lifetime -= delta
 	if lifetime <= 0.0:
-		queue_free()
+		_return_to_pool()
 		return
 	velocity.y -= _heavy_aa_gravity * delta
 	var previous_position := global_position
@@ -478,7 +572,7 @@ func _physics_process_heavy_kinetic(delta: float) -> void:
 		VFX.spawn_kinetic_impact(get_parent(), hit_position, hit_normal, armored_hit, is_water)
 		_exploded = true
 		exploded.emit(hit_position, 0.0, damage, armor_pen, false, enemy, false)
-		queue_free()
+		_return_to_pool()
 		return
 	if next_position.y <= 0.05:
 		var ground_position := Vector3(next_position.x, 0.05, next_position.z)
@@ -487,7 +581,7 @@ func _physics_process_heavy_kinetic(delta: float) -> void:
 		VFX.spawn_kinetic_impact(get_parent(), ground_position, Vector3.UP, false, water_hit)
 		_exploded = true
 		exploded.emit(ground_position, 0.0, damage, armor_pen, false, null, false)
-		queue_free()
+		_return_to_pool()
 		return
 	global_position = next_position
 	_update_heavy_aa_tracer_orientation()
@@ -503,4 +597,4 @@ func _detonate(pos: Vector3, airburst: bool = false, direct_target: Node = null,
 		else:
 			VFX.spawn_explosion(effect_parent, pos, splash_radius)
 	exploded.emit(pos, splash_radius, damage, armor_pen, airburst, direct_target, proximity_trigger)
-	queue_free()
+	_return_to_pool()
