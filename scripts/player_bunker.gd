@@ -763,7 +763,9 @@ func _try_fire() -> void:
 			var cannon_eject_pos := weapon_mount.global_position + camera.global_transform.basis.x * 0.16 - camera.global_transform.basis.y * 0.08
 			var cannon_eject_direction := (camera.global_transform.basis.x - camera.global_transform.basis.y * 0.32).normalized()
 			var delayed_shell_pool: Node = shell_pool
-			get_tree().create_timer(0.17, false).timeout.connect(func() -> void:
+			var eject_tween := create_tween()
+			eject_tween.tween_interval(0.17)
+			eject_tween.tween_callback(func() -> void:
 				if is_instance_valid(self) and is_instance_valid(delayed_shell_pool):
 					delayed_shell_pool.call("eject", cannon_eject_pos, cannon_eject_direction, true)
 			)
