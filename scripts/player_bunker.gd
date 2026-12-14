@@ -121,12 +121,6 @@ var _flak_barrel_velocities: Array[float] = []
 var _flak_vm_root: Node3D = null
 var _flak_vm_base_position: Vector3 = Vector3.ZERO
 var _flak_vm_base_rotation: Vector3 = Vector3.ZERO
-var _flak_kick_z: float = 0.0
-var _flak_kick_z_velocity: float = 0.0
-var _flak_kick_pitch: float = 0.0
-var _flak_kick_pitch_velocity: float = 0.0
-var _flak_kick_roll: float = 0.0
-var _flak_kick_roll_velocity: float = 0.0
 var _flak_sway: Vector3 = Vector3.ZERO
 var _flak_sway_target: Vector3 = Vector3.ZERO
 var _flak_barrel_next_index: int = 0
@@ -410,6 +404,7 @@ func _physics_process(delta: float) -> void:
 		weapon_mount.position = normal_mount_pos.lerp(desired_sight_mount_pos, dual_ads_curve)
 
 	if current_weapon_id == "flakvierling_38":
+		# The receiver, cradle and sight stay rigid; only the four barrel groups recoil.
 		var ads_damping: float = lerpf(1.0, 0.2, dual_ads_curve)
 		_flak_sway = _flak_sway.lerp(_flak_sway_target, 1.0 - exp(-17.0 * delta))
 		_flak_sway_target = _flak_sway_target.lerp(Vector3.ZERO, 1.0 - exp(-8.0 * delta))
@@ -425,26 +420,14 @@ func _physics_process(delta: float) -> void:
 				_flak_barrel_velocities[i] = 0.0
 			if is_instance_valid(_flak_barrels[i]):
 				_flak_barrels[i].position = _flak_barrel_base_positions[i] + Vector3(0.0, 0.0, _flak_recoil_offsets[i])
-		var body_accel_z: float = -190.0 * _flak_kick_z - 18.0 * _flak_kick_z_velocity
-		var body_accel_pitch: float = -190.0 * _flak_kick_pitch - 18.0 * _flak_kick_pitch_velocity
-		var body_accel_roll: float = -190.0 * _flak_kick_roll - 18.0 * _flak_kick_roll_velocity
-		_flak_kick_z_velocity += body_accel_z * delta
-		_flak_kick_pitch_velocity += body_accel_pitch * delta
-		_flak_kick_roll_velocity += body_accel_roll * delta
-		_flak_kick_z += _flak_kick_z_velocity * delta
-		_flak_kick_pitch += _flak_kick_pitch_velocity * delta
-		_flak_kick_roll += _flak_kick_roll_velocity * delta
 		if is_instance_valid(_flak_vm_root):
-			var recoil_scale: float = lerpf(1.0, 0.36, dual_ads_curve)
-			_flak_vm_root.position = _flak_vm_base_position + Vector3(0.0, 0.0, _flak_kick_z * recoil_scale)
-			_flak_vm_root.rotation = _flak_vm_base_rotation + Vector3(_visual_lag_pitch + _flak_sway.x * ads_damping + _flak_kick_pitch * recoil_scale, _visual_lag_yaw + _flak_sway.y * ads_damping, _flak_sway.z * ads_damping + _flak_kick_roll * recoil_scale)
+			_flak_vm_root.position = _flak_vm_base_position
+			_flak_vm_root.rotation = _flak_vm_base_rotation + Vector3(
+				_visual_lag_pitch + _flak_sway.x * ads_damping,
+				_visual_lag_yaw + _flak_sway.y * ads_damping,
+				_flak_sway.z * ads_damping
+			)
 	else:
-		_flak_kick_z = move_toward(_flak_kick_z, 0.0, delta * 0.8)
-		_flak_kick_pitch = move_toward(_flak_kick_pitch, 0.0, delta * 1.5)
-		_flak_kick_roll = move_toward(_flak_kick_roll, 0.0, delta * 1.5)
-		_flak_kick_z_velocity = 0.0
-		_flak_kick_pitch_velocity = 0.0
-		_flak_kick_roll_velocity = 0.0
 		_flak_sway = _flak_sway.lerp(Vector3.ZERO, 1.0 - exp(-16.0 * delta))
 		_flak_sway_target = Vector3.ZERO
 		if is_instance_valid(_flak_vm_root):
@@ -648,12 +631,6 @@ func select_weapon(index: int) -> void:
 		_mortar_camera_pitch = pitch_rad
 	_aim_target_yaw = yaw_rad
 	_aim_target_pitch = pitch_rad
-	_flak_kick_z = 0.0
-	_flak_kick_z_velocity = 0.0
-	_flak_kick_pitch = 0.0
-	_flak_kick_pitch_velocity = 0.0
-	_flak_kick_roll = 0.0
-	_flak_kick_roll_velocity = 0.0
 	_flak_sway = Vector3.ZERO
 	_flak_sway_target = Vector3.ZERO
 	_flak_barrel_velocities.fill(0.0)
@@ -737,14 +714,6 @@ func _try_fire() -> void:
 		_flak_recoil_offsets[flak_index] = 0.17
 		_flak_barrel_velocities[flak_index] = 0.0
 		_flak_barrels[flak_index].position = _flak_barrel_base_positions[flak_index] + Vector3(0.0, 0.0, 0.17)
-		var ads_kick_scale: float = 0.36 if is_zoomed else 1.0
-		_flak_kick_z = 0.014 * ads_kick_scale
-		_flak_kick_z_velocity = 0.0
-		_flak_kick_pitch = deg_to_rad(0.45 if not is_zoomed else 0.18)
-		_flak_kick_pitch_velocity = 0.0
-		var is_left_barrel: bool = flak_index == 0 or flak_index == 3
-		_flak_kick_roll = deg_to_rad(0.55 * (1.0 if is_left_barrel else -1.0) * ads_kick_scale)
-		_flak_kick_roll_velocity = 0.0
 		# Read the live muzzle marker after recoil so flash/tracer/projectile origin follows the barrel.
 		var active_muzzle: Node3D = _flak_muzzles[flak_index]
 		muzzle_point.global_position = active_muzzle.global_position
