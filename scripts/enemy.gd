@@ -16,6 +16,23 @@ const EnemyMeshes = preload("res://scripts/enemy_meshes.gd")
 static var _variant_marker_small_mesh: SphereMesh
 static var _variant_marker_large_mesh: SphereMesh
 static var _variant_marker_materials: Dictionary = {}
+static var _active_enemy_refs: Array[WeakRef] = []
+
+static func get_active_enemies() -> Array[Node3D]:
+	var result: Array[Node3D] = []
+	for i in range(_active_enemy_refs.size() - 1, -1, -1):
+		var enemy_obj: Object = _active_enemy_refs[i].get_ref()
+		if not is_instance_valid(enemy_obj) or not (enemy_obj is Node3D):
+			_active_enemy_refs.remove_at(i)
+		else:
+			result.append(enemy_obj as Node3D)
+	return result
+
+static func unregister_active_enemy(enemy: Node) -> void:
+	for i in range(_active_enemy_refs.size() - 1, -1, -1):
+		var enemy_obj: Object = _active_enemy_refs[i].get_ref()
+		if enemy_obj == null or enemy_obj == enemy:
+			_active_enemy_refs.remove_at(i)
 
 enum EnemyType { INFANTRY, JEEP, TANK, HELICOPTER, SCOUT, BOSS, BOSS_JET, LANDING_CRAFT }
 
@@ -85,6 +102,14 @@ var _landing_state_timer: float = 0.0
 var _landing_water_height: float = 0.0
 var _landing_deployed: bool = false
 var _variant_marker: MeshInstance3D = null
+var _ai_timer: float = 0.0
+var _ground_move_intent: Vector3 = Vector3.ZERO
+var _ground_move_speed: float = 0.0
+var _terrain_align_timer: float = 0.0
+var _target_ground_pitch: float = 0.0
+var _target_ground_roll: float = 0.0
+var _heli_vertical_velocity: float = 0.0
+var _heli_previous_velocity: Vector3 = Vector3.ZERO
 
 func set_terrain(surface: Node3D) -> void:
 	terrain = surface
@@ -131,6 +156,14 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 	collision_layer = 2
 	collision_mask = 0
 	add_to_group("enemies")
+	_active_enemy_refs.append(weakref(self))
+	velocity = Vector3.ZERO
+	_ai_timer = randf_range(0.0, 0.25)
+	_ground_move_intent = Vector3.ZERO
+	_ground_move_speed = 0.0
+	_terrain_align_timer = randf_range(0.0, 0.08)
+	_heli_vertical_velocity = 0.0
+	_heli_previous_velocity = Vector3.ZERO
 
 	match enemy_type:
 		EnemyType.INFANTRY:
@@ -495,59 +528,97 @@ func _physics_process(delta: float) -> void:
 			_fire_at_bunker()
 
 func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3) -> void:
-	_tactic_timer -= delta
-	if _tactic_timer <= 0.0:
-		_tactic_timer = randf_range(1.8, 3.8)
-		_tactic_side = -1.0 if randf() < 0.5 else 1.0
-	_reposition_timer = maxf(0.0, _reposition_timer - delta)
+	# Re-evaluate tactics at a staggered 0.20-0.30 s cadence; integrate motion every physics tick.
+	_ai_timer -= delta
+	if _ai_timer <= 0.0:
+		var decision_step := randf_range(0.20, 0.30)
+		_ai_timer = decision_step
+		_tactic_timer -= decision_step
+		if _tactic_timer <= 0.0:
+			_tactic_timer = randf_range(1.8, 3.8)
+			_tactic_side = -1.0 if randf() < 0.5 else 1.0
+		_reposition_timer = maxf(0.0, _reposition_timer - decision_step)
 
-	var lateral := Vector3(-dir_to_bunker.z, 0.0, dir_to_bunker.x) * _tactic_side
-	var is_infantry := enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT
-	var movement := Vector3.ZERO
-	var should_move := flat_dist > stop_distance or not _has_attack_token or _reposition_timer > 0.0
-	if should_move:
-		if _reposition_timer > 0.0:
-			movement = lateral
-		elif is_infantry:
-			match _tactic_style:
-				0: # Flanker: arc around the bunker before closing in.
-					movement = (dir_to_bunker * 0.76 + lateral * (0.58 * sin(_anim_time * 1.8))).normalized()
-				1: # Skirmisher: short advances and lateral displacement.
-					movement = (dir_to_bunker * 0.82 + lateral * (0.30 + 0.22 * absf(sin(_anim_time * 1.15)))).normalized()
-					if not _has_attack_token and flat_dist <= stop_distance + 7.0:
-						movement = lateral
-				_:
-					movement = (dir_to_bunker * 0.94 + lateral * 0.16).normalized()
-		elif _has_attack_token:
-			movement = dir_to_bunker
-		else:
-			# Vehicles without an attack token hold a medium orbit / flank angle.
-			movement = (dir_to_bunker * 0.56 + lateral * 0.83).normalized()
-		var movement_speed: float = move_speed
-		if _reposition_timer > 0.0:
-			movement_speed *= 0.42 if not is_infantry else 0.78
-		global_position += movement * movement_speed * delta
-		global_position.y = _terrain_height_at(global_position.x, global_position.z)
-		if is_infantry and _leg_l and _leg_r:
-			var swing := sin(_anim_time * 11.5) * 0.65
+		var lateral := Vector3(-dir_to_bunker.z, 0.0, dir_to_bunker.x) * _tactic_side
+		var is_infantry := enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT
+		var should_move := flat_dist > stop_distance or not _has_attack_token or _reposition_timer > 0.0
+		_ground_move_intent = Vector3.ZERO
+		_ground_move_speed = 0.0
+		if should_move:
+			var movement := Vector3.ZERO
+			if _reposition_timer > 0.0:
+				movement = lateral
+			elif is_infantry:
+				match _tactic_style:
+					0:
+						movement = (dir_to_bunker * 0.76 + lateral * (0.58 * sin(_anim_time * 1.8))).normalized()
+					1:
+						movement = (dir_to_bunker * 0.82 + lateral * (0.30 + 0.22 * absf(sin(_anim_time * 1.15)))).normalized()
+						if not _has_attack_token and flat_dist <= stop_distance + 7.0:
+							movement = lateral
+					_:
+						movement = (dir_to_bunker * 0.94 + lateral * 0.16).normalized()
+			elif _has_attack_token:
+				movement = dir_to_bunker
+			else:
+				movement = (dir_to_bunker * 0.56 + lateral * 0.83).normalized()
+			_ground_move_intent = movement
+			_ground_move_speed = move_speed * (0.42 if _reposition_timer > 0.0 and not is_infantry else (0.78 if _reposition_timer > 0.0 else 1.0))
+
+	var is_infantry_unit := enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT
+	var min_standoff := 7.5 if is_infantry_unit else (19.0 if enemy_type == EnemyType.JEEP else (25.0 if enemy_type == EnemyType.BOSS else 23.0))
+	var movement_intent := _ground_move_intent
+	if movement_intent.length_squared() > 0.001:
+		# Never command an inward velocity through the stand-off perimeter.
+		if flat_dist <= min_standoff + 2.0:
+			var inward_component := movement_intent.dot(dir_to_bunker)
+			if inward_component > 0.0:
+				movement_intent -= dir_to_bunker * inward_component
+			if flat_dist < min_standoff:
+				movement_intent += (-dir_to_bunker) * clampf((min_standoff - flat_dist) * 0.8, 0.0, 1.0)
+		if movement_intent.length_squared() > 0.001:
+			movement_intent = movement_intent.normalized()
+	var desired_velocity := movement_intent * _ground_move_speed
+	var acceleration := 5.5 if is_infantry_unit else (2.1 if enemy_type == EnemyType.JEEP else 1.25)
+	velocity = velocity.lerp(desired_velocity, 1.0 - exp(-acceleration * delta))
+	global_position += velocity * delta
+	global_position.y = _terrain_height_at(global_position.x, global_position.z) + (0.05 if is_infantry_unit else 0.0)
+
+	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
+	if horizontal_speed > 0.65:
+		var travel_dir := Vector3(velocity.x, 0.0, velocity.z).normalized()
+		var travel_yaw := atan2(-travel_dir.x, -travel_dir.z)
+		var turn_rate := 6.0 if is_infantry_unit else (1.8 if enemy_type == EnemyType.JEEP else 0.85)
+		rotation.y = rotate_toward(rotation.y, travel_yaw, turn_rate * delta)
+	elif _has_attack_token and flat_dist > 0.5:
+		var aim_yaw := atan2(-dir_to_bunker.x, -dir_to_bunker.z)
+		rotation.y = rotate_toward(rotation.y, aim_yaw, (6.0 if is_infantry_unit else 1.1) * delta)
+
+	if is_infantry_unit:
+		var stride := clampf(horizontal_speed / maxf(move_speed, 0.1), 0.0, 1.0)
+		if is_instance_valid(_leg_l) and is_instance_valid(_leg_r):
+			var swing := sin(_anim_time * 11.5) * 0.65 * stride
 			_leg_l.rotation.x = swing
 			_leg_r.rotation.x = -swing
+		if is_instance_valid(_visual_root):
+			_visual_root.rotation.z = lerpf(_visual_root.rotation.z, clampf(-velocity.x * 0.018, -0.10, 0.10), 1.0 - exp(-5.0 * delta))
+	else:
 		for wheel in _wheels:
 			if is_instance_valid(wheel):
-				wheel.rotation.x -= move_speed * delta * 1.9
-	elif is_infantry and _leg_l and _leg_r:
-		_leg_l.rotation.x = 0.0
-		_leg_r.rotation.x = 0.0
-
-	var target_look := Vector3(0.0, global_position.y, 0.0)
-	if global_position.distance_to(target_look) > 0.5:
-		look_at(target_look, Vector3.UP)
-	if enemy_type == EnemyType.JEEP or enemy_type == EnemyType.TANK or enemy_type == EnemyType.BOSS:
-		var terrain_normal := _terrain_normal_at(global_position.x, global_position.z)
-		var target_pitch := atan2(terrain_normal.z, terrain_normal.y)
-		var target_roll := -atan2(terrain_normal.x, terrain_normal.y)
-		rotation.x = lerp_angle(rotation.x, target_pitch, clampf(delta * 3.5, 0.0, 1.0))
-		rotation.z = lerp_angle(rotation.z, target_roll, clampf(delta * 3.5, 0.0, 1.0))
+				wheel.rotation.x -= horizontal_speed * delta * 1.9
+			if enemy_type in [EnemyType.TANK, EnemyType.BOSS]:
+				_terrain_align_timer -= delta
+				if _terrain_align_timer <= 0.0:
+					_terrain_align_timer = 0.09
+					var terrain_normal := _terrain_normal_at(global_position.x, global_position.z)
+					_target_ground_pitch = atan2(terrain_normal.z, terrain_normal.y)
+					_target_ground_roll = -atan2(terrain_normal.x, terrain_normal.y)
+				rotation.x = lerp_angle(rotation.x, _target_ground_pitch, 1.0 - exp(-3.2 * delta))
+				rotation.z = lerp_angle(rotation.z, _target_ground_roll, 1.0 - exp(-3.2 * delta))
+				if is_instance_valid(_turret_node):
+					var local_aim := global_transform.basis.inverse() * dir_to_bunker
+					var turret_yaw := atan2(-local_aim.x, -local_aim.z)
+					_turret_node.rotation.y = rotate_toward(_turret_node.rotation.y, turret_yaw, 1.15 * delta)
 
 func _update_landing_craft(delta: float) -> void:
 	# Curved sea approach: each landing craft follows a different lateral arc and speed.
@@ -580,32 +651,56 @@ func _update_landing_craft(delta: float) -> void:
 		var desired_yaw := atan2(global_position.x, maxf(1.0, global_position.z))
 		_landing_gun.rotation.y = lerp_angle(_landing_gun.rotation.y, desired_yaw, clampf(delta * 1.8, 0.0, 1.0))
 
-func _update_helicopter(delta: float, flat_dist: float, dir_to_bunker: Vector3) -> void:
-	if _rotor_node:
+func _update_helicopter(delta: float, _flat_dist: float, _dir_to_bunker: Vector3) -> void:
+	if is_instance_valid(_rotor_node):
 		_rotor_node.rotation.y += 24.0 * delta
-	if _tail_rotor_node:
+	if is_instance_valid(_tail_rotor_node):
 		_tail_rotor_node.rotation.x += 34.0 * delta
 
-	var tangent := Vector3(-dir_to_bunker.z, 0.0, dir_to_bunker.x) * _heli_orbit_dir
-	var radial_push := clampf((flat_dist - _heli_orbit_radius) * 0.055, -0.48, 0.48)
+	# Elliptical flyby with a hard horizontal exclusion radius around the bunker.
+	var radial := Vector3(global_position.x, 0.0, global_position.z)
+	var radius := radial.length()
+	var radial_out := radial.normalized() if radius > 0.01 else Vector3.RIGHT
+	var tangent := Vector3(-radial_out.z, 0.0, radial_out.x) * _heli_orbit_dir
 	var attack_run_active := _has_attack_token and _heli_attack_phase_active
-	if attack_run_active:
-		# Short strafing run; after the timer, the aircraft breaks away into orbit.
-		radial_push = 0.82
-	else:
-		radial_push -= 0.12
+	var desired_radius := maxf(24.0, _heli_orbit_radius if not attack_run_active else 25.0)
+	var radial_correction := clampf((desired_radius - radius) * 0.75, -7.0, 7.0)
+	if radius < 22.0:
+		radial_correction = maxf(radial_correction, 8.0 + (22.0 - radius) * 1.2)
 	_heli_jink_timer = maxf(0.0, _heli_jink_timer - delta)
-	var jink := tangent * _heli_jink_side * (2.4 if _heli_jink_timer > 0.0 else 0.0)
-	var move_dir := (tangent * (0.72 if attack_run_active else 1.0) + dir_to_bunker * radial_push + jink).normalized()
-	global_position += move_dir * move_speed * delta
-	global_position.y = _terrain_height_at(global_position.x, global_position.z) + _heli_altitude + sin(_anim_time * 2.2) * 1.4
-	if is_instance_valid(_visual_root):
-		var bank_target := 0.42 * _heli_orbit_dir if _heli_jink_timer > 0.0 else (0.34 * _heli_orbit_dir if attack_run_active else 0.16 * _heli_orbit_dir)
-		_visual_root.rotation.z = lerpf(_visual_root.rotation.z, bank_target, clampf(delta * 2.8, 0.0, 1.0))
+	var jink_strength := 2.0 if _heli_jink_timer > 0.0 else 0.0
+	var desired_horizontal := tangent * (move_speed * (0.82 if attack_run_active else 1.0))
+	desired_horizontal += radial_out * radial_correction
+	desired_horizontal += tangent * _heli_jink_side * jink_strength
+	var desired_velocity := Vector3(desired_horizontal.x, 0.0, desired_horizontal.z)
+	var previous_velocity := velocity
+	velocity = velocity.lerp(desired_velocity, 1.0 - exp(-2.8 * delta))
+	var horizontal_accel := (velocity - previous_velocity) / maxf(delta, 0.0001)
+	global_position.x += velocity.x * delta
+	global_position.z += velocity.z * delta
 
-	var target_look := Vector3(0.0, global_position.y - 4.0, 0.0)
-	if global_position.distance_to(target_look) > 1.0:
-		look_at(target_look, Vector3.UP)
+	# Altitude is terrain-relative and spring-damped; keep it inside the requested flight envelope.
+	var ground_y := _terrain_height_at(global_position.x, global_position.z)
+	var altitude := clampf(_heli_altitude, 14.0, 26.0)
+	var target_y := ground_y + altitude + sin(_anim_time * 2.0) * 0.45
+	var vertical_accel := (target_y - global_position.y) * 3.2 - _heli_vertical_velocity * 2.1
+	_heli_vertical_velocity += vertical_accel * delta
+	global_position.y += _heli_vertical_velocity * delta
+
+	var speed := Vector2(velocity.x, velocity.z).length()
+	if speed > 0.5:
+		var forward_yaw := atan2(-velocity.x, -velocity.z)
+		var previous_yaw := rotation.y
+		rotation.y = rotate_toward(rotation.y, forward_yaw, deg_to_rad(65.0) * delta)
+		var yaw_rate := angle_difference(previous_yaw, rotation.y) / maxf(delta, 0.0001)
+		if is_instance_valid(_visual_root):
+			var forward_dir := Vector3(-sin(rotation.y), 0.0, -cos(rotation.y))
+			var accel_forward := horizontal_accel.dot(forward_dir)
+			var pitch_target := clampf(-accel_forward * 0.035, deg_to_rad(-18.0), deg_to_rad(14.0))
+			var bank_target := clampf(-yaw_rate * speed * 0.045, deg_to_rad(-32.0), deg_to_rad(32.0))
+			_visual_root.rotation.x = lerp_angle(_visual_root.rotation.x, pitch_target, 1.0 - exp(-2.6 * delta))
+			_visual_root.rotation.z = lerp_angle(_visual_root.rotation.z, bank_target, 1.0 - exp(-3.0 * delta))
+	_heli_previous_velocity = velocity
 
 func _update_boss_jet(delta: float) -> void:
 	# Orbit serang elips berkecepatan tinggi dengan banking miring sinematik!
@@ -705,6 +800,9 @@ func _apply_overlay_recursive(node: Node, overlay: Material) -> void:
 
 func _die() -> void:
 	_is_dead = true
+	unregister_active_enemy(self)
+	if _hit_flash_tween != null and _hit_flash_tween.is_running():
+		_hit_flash_tween.kill()
 	collision_layer = 0
 	collision_mask = 0
 	var collider := get_node_or_null("CollisionShape3D") as CollisionShape3D
