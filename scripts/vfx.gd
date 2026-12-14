@@ -54,8 +54,10 @@ static func _track_limited_effect(node: Node, refs: Array[WeakRef], capacity: in
 static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> void:
 	# Any explosion over Beachhead water also creates a separate, short-lived water column.
 	var terrain_node := parent.find_child("TerrainSystem", true, false) if is_instance_valid(parent) else null
-	if is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean")) and (pos.z > 44.0 or pos.y <= 0.35):
-		spawn_water_splash(parent, Vector3(pos.x, 0.05, pos.z), clampf(radius / 6.0, 0.75, 1.6))
+	var is_water_impact := is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean")) and (pos.z > 44.0 or pos.y <= 0.35)
+	if is_water_impact:
+		var water_level := float(terrain_node.get("_water_level"))
+		spawn_water_splash(parent, Vector3(pos.x, water_level, pos.z), clampf(radius / 6.0, 0.75, 1.6))
 	var root := Node3D.new()
 	root.position = pos
 	parent.add_child(root)
@@ -107,7 +109,8 @@ static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> 
 	tw.tween_property(flash_mat, "albedo_color:a", 0.0, 0.16)
 	tw.tween_property(shock, "scale", Vector3.ONE * 3.8, 0.42)
 	tw.tween_property(ring_mat, "albedo_color:a", 0.0, 0.42)
-	_add_scorch_decal(parent, pos, radius)
+	if not is_water_impact:
+		_add_scorch_decal(parent, pos, radius)
 	_free_after(root, 3.8)
 
 static func _ensure_helicopter_damage_pool(parent: Node) -> void:
