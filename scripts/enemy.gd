@@ -340,6 +340,7 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 	_hit_overlay_material.albedo_color = Color(1.0, 1.0, 1.0, 0.0)
 	_apply_overlay_recursive(_visual_root, _hit_overlay_material)
 	if enemy_type == EnemyType.HELICOPTER:
+		VFX.prepare_helicopter_damage_pool(get_parent())
 		_start_helicopter_rotor_audio()
 
 func _start_helicopter_rotor_audio() -> void:
