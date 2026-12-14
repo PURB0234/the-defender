@@ -161,6 +161,7 @@ static func spawn_water_splash(parent: Node, pos: Vector3, scale_mult: float = 1
 	var particles := CPUParticles3D.new()
 	particles.name = "WhiteWaterColumn"
 	particles.amount = 34
+	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	particles.lifetime = 1.15
 	particles.one_shot = true
 	particles.explosiveness = 0.92
@@ -760,6 +761,7 @@ static func _add_scorch_decal(parent: Node, pos: Vector3, radius: float) -> void
 		var plane := PlaneMesh.new()
 		plane.size = Vector2(radius * 2.0, radius * 2.0)
 		quad.mesh = plane
+		quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var material := StandardMaterial3D.new()
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
