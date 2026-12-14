@@ -63,6 +63,12 @@ var _has_active_session: bool = false
 var _auto_repair_cooldown: float = 0.0
 var _auto_repair_warning_timer: float = 0.0
 
+# Lightweight staggered attack director: weak references avoid per-frame scene-tree scans.
+var _director_enemy_refs: Array[WeakRef] = []
+var _director_attack_tokens: Dictionary = {}
+var _director_rotation_timer: float = 0.0
+var _director_cursors: Dictionary = {}
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		_save_progress()
@@ -272,6 +278,7 @@ func _process(delta: float) -> void:
 	if is_main_menu_open or is_game_over or is_paused or is_weapon_menu_open:
 		return
 
+	_update_engagement_director(delta)
 	elapsed_time += delta
 	var elapsed_second := int(elapsed_time)
 	if elapsed_second != _last_timer_second:
@@ -342,7 +349,7 @@ func _start_next_wave() -> void:
 	var scout_count := maxi(0, (current_wave - 1) * 2)
 	var jeep_count := maxi(0, current_wave - 1)
 	var tank_count := maxi(0, int(current_wave / 2))
-	var heli_count := maxi(0, int((current_wave - 1) / 2))
+	var heli_count := mini(6, 2 + int((current_wave - 1) / 2))
 
 	for i in range(infantry_count):
 		enemies_to_spawn.append(EnemyScript.EnemyType.INFANTRY)
@@ -413,13 +420,14 @@ func _get_enemy_spawn_position(e_type: int) -> Vector3:
 	var distance := randf_range(76.0, 102.0)
 	return Vector3(cos(angle) * distance, 0.0, sin(angle) * distance)
 
+
 func _spawn_enemy_at(e_type: int, spawn_pos: Vector3, landing_craft: PhysicsBody3D = null) -> void:
-	var mult := minf(1.85, 1.0 + float(current_wave - 1) * 0.08)
 	var enemy := EnemyScript.new()
 	world_node.add_child(enemy)
 	enemy.sfx = sfx
 	enemy.set_terrain(env_builder.get("terrain") as Node3D)
-	enemy.setup(e_type, spawn_pos, mult)
+	enemy.setup(e_type, spawn_pos)
+	_register_director_enemy(enemy)
 	if is_instance_valid(landing_craft) and enemy is PhysicsBody3D:
 		(enemy as PhysicsBody3D).add_collision_exception_with(landing_craft)
 		landing_craft.add_collision_exception_with(enemy as PhysicsBody3D)
@@ -433,6 +441,82 @@ func _spawn_enemy_at(e_type: int, spawn_pos: Vector3, landing_craft: PhysicsBody
 
 	active_enemies += 1
 	hud.update_wave(current_wave, enemies_to_spawn.size() + active_enemies)
+
+func _register_director_enemy(enemy: Node3D) -> void:
+	if not is_instance_valid(enemy):
+		return
+	_director_enemy_refs.append(weakref(enemy))
+	_director_attack_tokens[enemy.get_instance_id()] = false
+	if enemy.has_method("set_attack_token"):
+		enemy.call("set_attack_token", false)
+
+
+func _unregister_director_enemy(enemy: Node3D) -> void:
+	if not is_instance_valid(enemy):
+		return
+	var enemy_id := enemy.get_instance_id()
+	_director_attack_tokens.erase(enemy_id)
+	if enemy.has_method("set_attack_token"):
+		enemy.call("set_attack_token", false)
+	for i in range(_director_enemy_refs.size() - 1, -1, -1):
+		var enemy_ref: WeakRef = _director_enemy_refs[i]
+		var target: Object = enemy_ref.get_ref()
+		if target == null or target == enemy:
+			_director_enemy_refs.remove_at(i)
+
+
+func _update_engagement_director(delta: float) -> void:
+	_director_rotation_timer -= delta
+	if _director_rotation_timer > 0.0:
+		return
+	_director_rotation_timer = randf_range(3.5, 6.5)
+
+	var groups: Dictionary = {
+		"infantry": [],
+		"ground": [],
+		"air": [],
+		"boat": []
+	}
+	for i in range(_director_enemy_refs.size() - 1, -1, -1):
+		var enemy_ref: WeakRef = _director_enemy_refs[i]
+		var enemy_obj: Object = enemy_ref.get_ref()
+		if not is_instance_valid(enemy_obj) or not enemy_obj is Node3D:
+			_director_enemy_refs.remove_at(i)
+			continue
+		var enemy := enemy_obj as Node3D
+		if bool(enemy.get("_is_dead")):
+			continue
+		var enemy_type_value: Variant = enemy.get("enemy_type")
+		var category := "infantry"
+		match int(enemy_type_value):
+			EnemyScript.EnemyType.JEEP, EnemyScript.EnemyType.TANK, EnemyScript.EnemyType.BOSS:
+				category = "ground"
+			EnemyScript.EnemyType.HELICOPTER, EnemyScript.EnemyType.BOSS_JET:
+				category = "air"
+			EnemyScript.EnemyType.LANDING_CRAFT:
+				category = "boat"
+			_:
+				category = "infantry"
+		var category_group: Array = groups[category]
+		category_group.append(enemy)
+		groups[category] = category_group
+
+	var quotas: Dictionary = {"infantry": 5, "ground": 2, "air": 2, "boat": 1}
+	for category_name in ["infantry", "ground", "air", "boat"]:
+		var category_enemies: Array = groups[category_name]
+		var group_size := category_enemies.size()
+		if group_size == 0:
+			continue
+		var cursor := posmod(int(_director_cursors.get(category_name, 0)), group_size)
+		var allowed_count: int = mini(int(quotas[category_name]), group_size)
+		for offset in range(group_size):
+			var enemy := category_enemies[(cursor + offset) % group_size] as Node3D
+			var allowed := offset < allowed_count
+			_director_attack_tokens[enemy.get_instance_id()] = allowed
+			if enemy.has_method("set_attack_token"):
+				enemy.call("set_attack_token", allowed)
+		_director_cursors[category_name] = (cursor + allowed_count) % group_size
+
 
 func _on_landing_deploy_requested(beach_position: Vector3, infantry_count: int, scout_count: int, landing_craft: PhysicsBody3D) -> void:
 	hud.show_banner("LANDING CRAFT DEPLOYING TROOPS!", 2.6)
@@ -480,7 +564,9 @@ func _on_airdrop_claimed(reward_type: String, amount: int, label_text: String) -
 	hud.show_banner(label_text, 2.4)
 	hud.push_killfeed(label_text, Color(0.45, 1.0, 0.58))
 
+
 func _on_enemy_died(enemy: Node3D, reward_coins: int, score_val: int) -> void:
+	_unregister_director_enemy(enemy)
 	active_enemies = maxi(0, active_enemies - 1)
 	total_kills += 1
 
@@ -704,9 +790,15 @@ func _save_progress() -> void:
 		save_data = pending_save
 		saved_session_kills = total_kills
 
+
 func _clear_session_world() -> void:
 	if not is_instance_valid(world_node):
 		return
+	VFX.clear_scorch_decals()
+	_director_enemy_refs.clear()
+	_director_attack_tokens.clear()
+	_director_cursors.clear()
+	_director_rotation_timer = 0.0
 	for group_name in ["enemies", "projectiles", "airdrops"]:
 		for node in get_tree().get_nodes_in_group(group_name):
 			if is_instance_valid(node) and node != player:
