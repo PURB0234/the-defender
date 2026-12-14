@@ -567,8 +567,7 @@ func _physics_process(delta: float) -> void:
 			if _damage_fx_timer <= 0.0:
 				_damage_fx_timer = 0.085 if hp_ratio < 0.40 else 0.105
 				VFX.spawn_helicopter_damage_puff(get_parent(), to_global(Vector3(0.0, 0.55, 2.15)), hp_ratio < 0.40)
-			if hp_ratio < 0.40 and is_instance_valid(_visual_root):
-				_visual_root.rotation.z += sin(_anim_time * 13.0) * delta * 0.025
+
 	else:
 		# Asap kendaraan darat dipertahankan pada ambang lama.
 		if enemy_type != EnemyType.INFANTRY and enemy_type != EnemyType.SCOUT and hp < max_hp * 0.45:
@@ -589,6 +588,9 @@ func _physics_process(delta: float) -> void:
 		_update_boss_jet(delta)
 	else:
 		_update_ground_unit(delta, flat_dist, dir_to_bunker)
+
+	if enemy_type == EnemyType.HELICOPTER and hp < max_hp * 0.40 and is_instance_valid(_visual_root):
+		_visual_root.rotation.z += sin(_anim_time * 13.0) * deg_to_rad(1.1)
 
 	if _hp_bar_fill.visible and flat_dist > 0.5 and (flat_dist <= 60.0 or Engine.get_physics_frames() % 3 == 0):
 		_hp_bar_fill.look_at(Vector3(0.0, _hp_bar_fill.global_position.y, 0.0), Vector3.UP)
@@ -1011,6 +1013,11 @@ func _update_helicopter_crash(delta: float) -> void:
 	_heli_crash_velocity.y -= 9.8 * delta
 	_heli_crash_velocity.x = move_toward(_heli_crash_velocity.x, 0.0, 1.2 * delta)
 	_heli_crash_velocity.z = move_toward(_heli_crash_velocity.z, 0.0, 1.2 * delta)
+	var rotor_spin_ratio := clampf(1.0 - _heli_crash_timer / 1.6, 0.0, 1.0)
+	if is_instance_valid(_rotor_node):
+		_rotor_node.rotation.y += 24.0 * delta * rotor_spin_ratio
+	if is_instance_valid(_tail_rotor_node):
+		_tail_rotor_node.rotation.x += 34.0 * delta * rotor_spin_ratio
 	global_position += _heli_crash_velocity * delta
 	rotation.y += _heli_crash_spin.y * delta
 	if is_instance_valid(_visual_root):
