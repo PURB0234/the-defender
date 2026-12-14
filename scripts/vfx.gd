@@ -514,7 +514,7 @@ static func spawn_kinetic_impact(parent: Node, pos: Vector3, normal: Vector3, ar
 		var splash_root := Node3D.new()
 		splash_root.name = "Heavy20mmWaterImpact"
 		parent.add_child(splash_root)
-	splash_root.add_to_group("transient_vfx")
+		splash_root.add_to_group("transient_vfx")
 		splash_root.global_position = pos
 		var droplets := CPUParticles3D.new()
 		droplets.amount = GraphicsSettings.scale_particle_count(9)
