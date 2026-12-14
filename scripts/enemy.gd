@@ -25,6 +25,9 @@ var enemy_type: int = EnemyType.INFANTRY
 var max_hp: float = 60.0
 var hp: float = 60.0
 var armor: float = 0.0
+var armor_tier: String = "unarmored"
+var _variant_name: String = "standard"
+var _variant_color: Color = Color(0.55, 0.82, 0.42)
 var move_speed: float = 7.0
 var stop_distance: float = 16.0
 var attack_damage: float = 5.0
@@ -34,8 +37,21 @@ var score_value: int = 100
 
 var _attack_timer: float = 1.5
 var _anim_time: float = 0.0
+var _has_attack_token: bool = false
+var _tactic_style: int = 0
+var _tactic_side: float = 1.0
+var _tactic_timer: float = 0.0
+var _reposition_timer: float = 0.0
+var _shots_before_reposition: int = 2
+var _shots_since_reposition: int = 0
 var _heli_orbit_dir: float = 1.0
+var _heli_orbit_radius: float = 38.0
 var _heli_altitude: float = 18.0
+var _heli_attack_phase_active: bool = false
+var _heli_attack_run_timer: float = 0.0
+var _heli_evasion_timer: float = 0.0
+var _landing_curve_phase: float = 0.0
+var _landing_curve_side: float = 1.0
 var _jet_orbit_angle: float = 0.0
 var _jet_pass_radius: float = 52.0
 var _jet_altitude: float = 28.0
@@ -62,6 +78,7 @@ var _landing_state: int = 0 # 0 approach, 1 ramp/deploy, 2 support
 var _landing_state_timer: float = 0.0
 var _landing_water_height: float = 0.0
 var _landing_deployed: bool = false
+var _variant_marker: MeshInstance3D = null
 
 func set_terrain(surface: Node3D) -> void:
 	terrain = surface
@@ -102,8 +119,8 @@ func _terrain_normal_at(x: float, z: float) -> Vector3:
 		return normal
 	return Vector3.UP
 
-# wave_multiplier hanya memengaruhi HP (bukan attack_damage), agar damage musuh tetap adil di semua wave.
-func setup(e_type: int, spawn_pos: Vector3, wave_multiplier: float = 1.0) -> void:
+
+func setup(e_type: int, spawn_pos: Vector3) -> void:
 	enemy_type = e_type
 	collision_layer = 2
 	collision_mask = 0
@@ -111,8 +128,13 @@ func setup(e_type: int, spawn_pos: Vector3, wave_multiplier: float = 1.0) -> voi
 
 	match enemy_type:
 		EnemyType.INFANTRY:
-			max_hp = 52.0 * wave_multiplier
+			max_hp = 52.0
 			armor = 0.0
+			armor_tier = "unarmored"
+			_variant_name = "infantry"
+			_variant_color = Color(0.48, 0.78, 0.38)
+			_tactic_style = randi_range(0, 2)
+			_tactic_side = -1.0 if randf() < 0.5 else 1.0
 			move_speed = randf_range(6.2, 8.2)
 			stop_distance = randf_range(13.0, 22.0)
 			attack_damage = 3.0
@@ -120,8 +142,12 @@ func setup(e_type: int, spawn_pos: Vector3, wave_multiplier: float = 1.0) -> voi
 			reward_coins = 45
 			score_value = 100
 		EnemyType.JEEP:
-			max_hp = 155.0 * wave_multiplier
+			max_hp = 220.0
 			armor = 0.35
+			armor_tier = "light_armor"
+			_variant_name = "armored_jeep"
+			_variant_color = Color(0.88, 0.70, 0.30)
+			_tactic_side = -1.0 if randf() < 0.5 else 1.0
 			move_speed = randf_range(11.5, 14.0)
 			stop_distance = randf_range(22.0, 30.0)
 			attack_damage = 6.0
@@ -129,17 +155,27 @@ func setup(e_type: int, spawn_pos: Vector3, wave_multiplier: float = 1.0) -> voi
 			reward_coins = 110
 			score_value = 250
 		EnemyType.TANK:
-			max_hp = 340.0 * wave_multiplier
-			armor = 0.72
-			move_speed = 4.8
-			stop_distance = randf_range(28.0, 38.0)
-			attack_damage = 12.0
-			attack_interval = 3.2
-			reward_coins = 220
-			score_value = 500
+			var siege_variant := randf() < 0.34
+			_variant_name = "heavy_siege" if siege_variant else "standard_tank"
+			_variant_color = Color(0.82, 0.43, 0.22) if siege_variant else Color(0.78, 0.72, 0.36)
+			max_hp = 620.0 if siege_variant else 460.0
+			armor = 0.84 if siege_variant else 0.76
+			armor_tier = "heavy_armor"
+			move_speed = 3.2 if siege_variant else 4.8
+			stop_distance = randf_range(30.0, 40.0)
+			attack_damage = 14.0 if siege_variant else 12.0
+			attack_interval = 3.2 if siege_variant else 3.0
+			reward_coins = 260 if siege_variant else 220
+			score_value = 620 if siege_variant else 500
+			_tactic_side = -1.0 if randf() < 0.5 else 1.0
 		EnemyType.SCOUT:
-			max_hp = 38.0 * wave_multiplier
+			max_hp = 38.0
 			armor = 0.0
+			armor_tier = "unarmored"
+			_variant_name = "scout_infantry"
+			_variant_color = Color(0.88, 0.44, 0.38)
+			_tactic_style = randi_range(0, 2)
+			_tactic_side = -1.0 if randf() < 0.5 else 1.0
 			move_speed = randf_range(10.5, 13.0)
 			stop_distance = randf_range(10.0, 16.0)
 			attack_damage = 2.2
@@ -147,8 +183,11 @@ func setup(e_type: int, spawn_pos: Vector3, wave_multiplier: float = 1.0) -> voi
 			reward_coins = 55
 			score_value = 130
 		EnemyType.BOSS:
-			max_hp = 980.0 * wave_multiplier
-			armor = 0.78
+			max_hp = 1180.0
+			armor = 0.88
+			armor_tier = "heavy_armor"
+			_variant_name = "command_siege"
+			_variant_color = Color(0.92, 0.28, 0.18)
 			move_speed = 3.5
 			stop_distance = 32.0
 			attack_damage = 16.0
@@ -156,31 +195,45 @@ func setup(e_type: int, spawn_pos: Vector3, wave_multiplier: float = 1.0) -> voi
 			reward_coins = 620
 			score_value = 1500
 		EnemyType.HELICOPTER:
-			max_hp = 230.0 * wave_multiplier
-			armor = 0.45
-			move_speed = 14.5
-			stop_distance = randf_range(30.0, 44.0)
-			attack_damage = 8.0
-			attack_interval = 2.1
-			reward_coins = 260
-			score_value = 600
+			var gunship_variant := randf() < 0.55
+			_variant_name = "gunship" if gunship_variant else "scout_heli"
+			_variant_color = Color(0.92, 0.34, 0.22) if gunship_variant else Color(0.30, 0.82, 0.92)
+			max_hp = 340.0 if gunship_variant else 235.0
+			armor = 0.56 if gunship_variant else 0.42
+			armor_tier = "light_armor"
+			move_speed = 13.2 if gunship_variant else 18.5
+			stop_distance = randf_range(34.0, 44.0) if gunship_variant else randf_range(38.0, 48.0)
+			attack_damage = 9.0 if gunship_variant else 7.0
+			attack_interval = 2.1 if gunship_variant else 2.35
+			reward_coins = 300 if gunship_variant else 260
+			score_value = 680 if gunship_variant else 600
 			_heli_orbit_dir = -1.0 if randf() < 0.5 else 1.0
 			_heli_altitude = randf_range(16.0, 24.0)
+			_heli_orbit_radius = stop_distance + randf_range(3.0, 9.0)
 		EnemyType.LANDING_CRAFT:
-			max_hp = 720.0 * wave_multiplier
-			armor = 0.68
-			move_speed = 9.0
+			var armored_transport := randf() < 0.5
+			_variant_name = "armored_transport" if armored_transport else "fast_landing_craft"
+			_variant_color = Color(0.82, 0.42, 0.24) if armored_transport else Color(0.34, 0.78, 0.88)
+			max_hp = 900.0 if armored_transport else 620.0
+			armor = 0.82 if armored_transport else 0.56
+			armor_tier = "heavy_armor" if armored_transport else "light_armor"
+			move_speed = 7.2 if armored_transport else 11.0
 			stop_distance = 42.0
-			attack_damage = 10.0
+			attack_damage = 12.0 if armored_transport else 8.0
 			attack_interval = 2.35
-			reward_coins = 420
-			score_value = 950
+			reward_coins = 480 if armored_transport else 420
+			score_value = 1080 if armored_transport else 950
 			_landing_state = 0
 			_landing_state_timer = 0.0
 			_landing_deployed = false
+			_landing_curve_phase = randf_range(0.0, TAU)
+			_landing_curve_side = -1.0 if randf() < 0.5 else 1.0
 		EnemyType.BOSS_JET:
-			max_hp = 820.0 * wave_multiplier
-			armor = 0.52
+			max_hp = 920.0
+			armor = 0.62
+			armor_tier = "light_armor"
+			_variant_name = "strike_jet"
+			_variant_color = Color(0.86, 0.28, 0.88)
 			move_speed = 32.0
 			stop_distance = 48.0
 			attack_damage = 11.0
@@ -194,6 +247,9 @@ func setup(e_type: int, spawn_pos: Vector3, wave_multiplier: float = 1.0) -> voi
 
 	hp = max_hp
 	_attack_timer = randf_range(1.2, attack_interval)
+	_tactic_timer = randf_range(1.2, 3.2)
+	_shots_before_reposition = randi_range(1, 2)
+	_shots_since_reposition = 0
 	global_position = spawn_pos
 	if enemy_type == EnemyType.HELICOPTER:
 		global_position.y = _terrain_height_at(global_position.x, global_position.z) + _heli_altitude
@@ -207,6 +263,7 @@ func setup(e_type: int, spawn_pos: Vector3, wave_multiplier: float = 1.0) -> voi
 		global_position.y = _terrain_height_at(global_position.x, global_position.z) + ground_offset
 
 	_build_mesh_and_collider()
+	_add_variant_marker()
 	_build_hp_bar()
 	_hit_overlay_material = StandardMaterial3D.new()
 	_hit_overlay_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -292,6 +349,47 @@ func _build_mesh_and_collider() -> void:
 					if n is MeshInstance3D:
 						_nav_lights.append(n as MeshInstance3D)
 
+
+func _add_variant_marker() -> void:
+	if enemy_type in [EnemyType.INFANTRY, EnemyType.SCOUT, EnemyType.BOSS_JET]:
+		return
+	_variant_marker = MeshInstance3D.new()
+	var marker_mesh := SphereMesh.new()
+	marker_mesh.radius = 0.16 if enemy_type != EnemyType.LANDING_CRAFT else 0.22
+	marker_mesh.height = marker_mesh.radius * 2.0
+	_variant_marker.mesh = marker_mesh
+	var marker_material := StandardMaterial3D.new()
+	marker_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	marker_material.albedo_color = _variant_color
+	marker_material.emission_enabled = true
+	marker_material.emission = _variant_color
+	marker_material.emission_energy_multiplier = 0.75
+	_variant_marker.material_override = marker_material
+	_variant_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	match enemy_type:
+		EnemyType.JEEP:
+			_variant_marker.position = Vector3(0.0, 1.55, 0.0)
+		EnemyType.TANK, EnemyType.BOSS:
+			_variant_marker.position = Vector3(0.0, 2.55, 0.0)
+		EnemyType.HELICOPTER:
+			_variant_marker.position = Vector3(0.0, 1.45, 0.0)
+		EnemyType.LANDING_CRAFT:
+			_variant_marker.position = Vector3(0.0, 2.25, 0.0)
+	_visual_root.add_child(_variant_marker)
+
+
+func set_attack_token(allowed: bool) -> void:
+	if _is_dead:
+		return
+	if allowed and not _has_attack_token and enemy_type == EnemyType.HELICOPTER:
+		_heli_attack_phase_active = true
+		_heli_attack_run_timer = randf_range(2.5, 4.0)
+		_heli_evasion_timer = 0.0
+	elif not allowed:
+		_heli_attack_phase_active = false
+	_has_attack_token = allowed
+
+
 func _build_hp_bar() -> void:
 	var bar_y := 2.75
 	if enemy_type == EnemyType.BOSS:
@@ -359,28 +457,71 @@ func _physics_process(delta: float) -> void:
 	if _hp_bar_fill.visible and flat_dist > 0.5:
 		_hp_bar_fill.look_at(Vector3(0.0, _hp_bar_fill.global_position.y, 0.0), Vector3.UP)
 
+	if enemy_type == EnemyType.HELICOPTER and _has_attack_token:
+		if _heli_attack_phase_active:
+			_heli_attack_run_timer -= delta
+			if _heli_attack_run_timer <= 0.0:
+				_heli_attack_phase_active = false
+				_heli_evasion_timer = randf_range(2.2, 3.6)
+		else:
+			_heli_evasion_timer -= delta
+			if _heli_evasion_timer <= 0.0:
+				_heli_attack_phase_active = true
+				_heli_attack_run_timer = randf_range(2.5, 4.0)
+
 	var attack_range := stop_distance + (38.0 if enemy_type == EnemyType.BOSS_JET else 18.0)
-	if flat_dist <= attack_range:
+	var attack_phase_ready := _has_attack_token
+	if enemy_type == EnemyType.HELICOPTER:
+		attack_phase_ready = attack_phase_ready and _heli_attack_phase_active
+	elif enemy_type == EnemyType.LANDING_CRAFT:
+		attack_phase_ready = attack_phase_ready and _landing_state >= 2
+	if attack_phase_ready and flat_dist <= attack_range:
 		_attack_timer -= delta
 		if _attack_timer <= 0.0:
 			_attack_timer = attack_interval
 			_fire_at_bunker()
 
 func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3) -> void:
-	if flat_dist > stop_distance:
-		global_position += dir_to_bunker * move_speed * delta
+	_tactic_timer -= delta
+	if _tactic_timer <= 0.0:
+		_tactic_timer = randf_range(1.8, 3.8)
+		_tactic_side = -1.0 if randf() < 0.5 else 1.0
+	_reposition_timer = maxf(0.0, _reposition_timer - delta)
+
+	var lateral := Vector3(-dir_to_bunker.z, 0.0, dir_to_bunker.x) * _tactic_side
+	var is_infantry := enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT
+	var movement := Vector3.ZERO
+	var should_move := flat_dist > stop_distance or not _has_attack_token or _reposition_timer > 0.0
+	if should_move:
+		if _reposition_timer > 0.0:
+			movement = lateral
+		elif is_infantry:
+			match _tactic_style:
+				0: # Flanker: arc around the bunker before closing in.
+					movement = (dir_to_bunker * 0.76 + lateral * (0.58 * sin(_anim_time * 1.8))).normalized()
+				1: # Skirmisher: short advances and lateral displacement.
+					movement = (dir_to_bunker * 0.82 + lateral * (0.30 + 0.22 * absf(sin(_anim_time * 1.15)))).normalized()
+					if not _has_attack_token and flat_dist <= stop_distance + 7.0:
+						movement = lateral
+				_:
+					movement = (dir_to_bunker * 0.94 + lateral * 0.16).normalized()
+		elif _has_attack_token:
+			movement = dir_to_bunker
+		else:
+			# Vehicles without an attack token hold a medium orbit / flank angle.
+			movement = (dir_to_bunker * 0.56 + lateral * 0.83).normalized()
+		global_position += movement * move_speed * delta
 		global_position.y = _terrain_height_at(global_position.x, global_position.z)
-		if (enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT) and _leg_l and _leg_r:
+		if is_infantry and _leg_l and _leg_r:
 			var swing := sin(_anim_time * 11.5) * 0.65
 			_leg_l.rotation.x = swing
 			_leg_r.rotation.x = -swing
-		for w in _wheels:
-			if is_instance_valid(w):
-				w.rotation.x -= move_speed * delta * 1.9
-	else:
-		if (enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT) and _leg_l and _leg_r:
-			_leg_l.rotation.x = 0.0
-			_leg_r.rotation.x = 0.0
+		for wheel in _wheels:
+			if is_instance_valid(wheel):
+				wheel.rotation.x -= move_speed * delta * 1.9
+	elif is_infantry and _leg_l and _leg_r:
+		_leg_l.rotation.x = 0.0
+		_leg_r.rotation.x = 0.0
 
 	var target_look := Vector3(0.0, global_position.y, 0.0)
 	if global_position.distance_to(target_look) > 0.5:
@@ -393,10 +534,12 @@ func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3)
 		rotation.z = lerp_angle(rotation.z, target_roll, clampf(delta * 3.5, 0.0, 1.0))
 
 func _update_landing_craft(delta: float) -> void:
-	# Vessel enters from the positive-Z sea lane, beaches and deploys its squad.
+	# Curved sea approach: each landing craft follows a different lateral arc and speed.
 	if _landing_state == 0:
-		global_position.z = move_toward(global_position.z, 43.0, move_speed * delta)
-		global_position.x = move_toward(global_position.x, 0.0, 2.2 * delta)
+		var curve_target_x := sin(_anim_time * 0.62 + _landing_curve_phase) * 5.5 * _landing_curve_side
+		var approach_speed := move_speed * (0.78 + 0.16 * sin(_anim_time * 0.9 + _landing_curve_phase))
+		global_position.z = move_toward(global_position.z, 43.0, approach_speed * delta)
+		global_position.x = move_toward(global_position.x, curve_target_x, move_speed * 0.34 * delta)
 		if global_position.z <= 43.2:
 			_landing_state = 1
 			_landing_state_timer = 2.0
@@ -424,17 +567,23 @@ func _update_landing_craft(delta: float) -> void:
 func _update_helicopter(delta: float, flat_dist: float, dir_to_bunker: Vector3) -> void:
 	if _rotor_node:
 		_rotor_node.rotation.y += 24.0 * delta
+	if _tail_rotor_node:
+		_tail_rotor_node.rotation.x += 34.0 * delta
 
 	var tangent := Vector3(-dir_to_bunker.z, 0.0, dir_to_bunker.x) * _heli_orbit_dir
-	var radial_push := 0.0
-	if flat_dist > stop_distance + 4.0:
-		radial_push = 1.0
-	elif flat_dist < stop_distance - 4.0:
-		radial_push = -0.6
-
-	var move_dir := (tangent * 0.85 + dir_to_bunker * radial_push).normalized()
+	var radial_push := clampf((flat_dist - _heli_orbit_radius) * 0.055, -0.48, 0.48)
+	var attack_run_active := _has_attack_token and _heli_attack_phase_active
+	if attack_run_active:
+		# Short strafing run; after the timer, the aircraft breaks away into orbit.
+		radial_push = 0.82
+	else:
+		radial_push -= 0.12
+	var move_dir := (tangent * (0.72 if attack_run_active else 1.0) + dir_to_bunker * radial_push).normalized()
 	global_position += move_dir * move_speed * delta
 	global_position.y = _terrain_height_at(global_position.x, global_position.z) + _heli_altitude + sin(_anim_time * 2.2) * 1.4
+	if is_instance_valid(_visual_root):
+		var bank_target := 0.34 * _heli_orbit_dir if attack_run_active else 0.16 * _heli_orbit_dir
+		_visual_root.rotation.z = lerpf(_visual_root.rotation.z, bank_target, clampf(delta * 2.8, 0.0, 1.0))
 
 	var target_look := Vector3(0.0, global_position.y - 4.0, 0.0)
 	if global_position.distance_to(target_look) > 1.0:
@@ -474,13 +623,27 @@ func _fire_at_bunker() -> void:
 	var tracer_col := Color(1.0, 0.55, 0.12) if is_boss() else Color(1.0, 0.32, 0.18)
 	VFX.spawn_tracer(get_parent(), muzzle, bunker_pos, tracer_col)
 	attacked_bunker.emit(attack_damage, global_position)
+	if enemy_type in [EnemyType.INFANTRY, EnemyType.SCOUT, EnemyType.JEEP, EnemyType.TANK, EnemyType.BOSS]:
+		_shots_since_reposition += 1
+		if _shots_since_reposition >= _shots_before_reposition:
+			_shots_since_reposition = 0
+			_shots_before_reposition = randi_range(1, 2)
+			_reposition_timer = randf_range(1.0, 2.0)
 
 func take_damage(raw_damage: float, armor_pen: float = 0.5) -> bool:
 	if _is_dead:
 		return false
-	var effective_armor := maxf(0.0, armor - armor_pen * 0.65)
-	var final_dmg := raw_damage * (1.0 - effective_armor)
-	hp -= maxf(final_dmg, raw_damage * 0.15)
+	var penetration := clampf(armor_pen, 0.0, 1.0)
+	var damage_factor := 1.0
+	match armor_tier:
+		"light_armor":
+			# Rifle/LMG-class penetration deals 38%; AP/ordnance deals 82-95%.
+			damage_factor = 0.38 if penetration < 0.8 else lerpf(0.82, 0.95, clampf((penetration - 0.8) / 0.2, 0.0, 1.0))
+		"heavy_armor":
+			# Small arms deal 20%; heavy AP weapons deal 82-100%.
+			damage_factor = 0.20 if penetration < 0.8 else lerpf(0.82, 1.0, clampf((penetration - 0.8) / 0.2, 0.0, 1.0))
+	var final_dmg := raw_damage * damage_factor
+	hp -= maxf(final_dmg, raw_damage * 0.05)
 
 	_hp_bar_fill.visible = true
 	var ratio := clampf(hp / max_hp, 0.02, 1.0)
@@ -533,10 +696,13 @@ func _die() -> void:
 	charred.metallic = 0.15
 	_apply_overlay_recursive(_visual_root, charred)
 	var wreck_tween := create_tween()
-	wreck_tween.tween_interval(4.3)
+	wreck_tween.tween_interval(3.0)
 	wreck_tween.set_parallel(true)
-	wreck_tween.tween_property(_visual_root, "position:y", -2.0, 0.8)
-	wreck_tween.tween_property(_visual_root, "scale", Vector3.ONE * 0.72, 0.8)
+	wreck_tween.tween_property(_visual_root, "position:y", -1.8, 1.2)
+	wreck_tween.tween_property(_visual_root, "scale", Vector3.ONE * 0.72, 1.2)
+	for mesh_node in _visual_root.find_children("*", "MeshInstance3D", true, false):
+		var wreck_mesh := mesh_node as MeshInstance3D
+		wreck_tween.parallel().tween_property(wreck_mesh, "transparency", 1.0, 1.2)
 	wreck_tween.chain().tween_callback(queue_free)
 
 func get_radar_color() -> Color:
