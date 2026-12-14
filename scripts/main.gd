@@ -812,7 +812,7 @@ func _show_main_menu_after_game_over() -> void:
 
 func cleanup_session() -> void:
 	# Called only at lifecycle boundaries, never from a per-frame callback.
-	for group_name in ["enemies", "airdrops", "projectiles", "projectile_pool"]:
+	for group_name in ["enemies", "airdrops", "projectiles"]:
 		for node in get_tree().get_nodes_in_group(group_name):
 			if is_instance_valid(node):
 				node.queue_free()
