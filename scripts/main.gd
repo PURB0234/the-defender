@@ -790,6 +790,8 @@ func _clear_session_world() -> void:
 	if not is_instance_valid(world_node):
 		return
 	VFX.clear_transient_effects(world_node)
+	if is_instance_valid(player) and player.has_method("clear_transient_weapon_effects"):
+		player.call("clear_transient_weapon_effects")
 	_director_enemy_refs.clear()
 	_director_cursors.clear()
 	_director_rotation_timer = 0.0
