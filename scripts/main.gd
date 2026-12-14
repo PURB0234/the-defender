@@ -101,6 +101,7 @@ func _setup_scene() -> void:
 	world_node.name = "World"
 	world_node.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world_node)
+	VFX.prepare_impact_pool(world_node)
 
 	sfx = SFXScript.new()
 	sfx.process_mode = Node.PROCESS_MODE_ALWAYS
