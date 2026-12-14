@@ -713,14 +713,14 @@ static func build_heavy_aa_muzzle_flash(parent: Node3D) -> Node3D:
 		plume.mesh = _heavy_aa_plume_mesh
 		plume.material_override = _heavy_aa_plume_material
 		plume.position.z = -0.43
-		plume.basis = Basis(Vector3.FORWARD, float(i) * (PI / 4.0)) * Basis(Vector3.RIGHT, PI * 0.5)
+		plume.basis = Basis(Vector3.FORWARD, float(i) * (PI / 4.0)) * Basis(Vector3.RIGHT, -PI * 0.5)
 		plume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		rig.add_child(plume)
 	var core := MeshInstance3D.new()
 	core.mesh = _heavy_aa_core_mesh
 	core.material_override = _heavy_aa_core_material
 	core.position.z = -0.18
-	core.basis = Basis(Vector3.RIGHT, PI * 0.5)
+	core.basis = Basis(Vector3.RIGHT, -PI * 0.5)
 	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rig.add_child(core)
 	# Short lateral gas-port tongues, kept inside the muzzle flash envelope.
@@ -731,7 +731,7 @@ static func build_heavy_aa_muzzle_flash(parent: Node3D) -> Node3D:
 		flare.material_override = _heavy_aa_plume_material
 		flare.position = Vector3(side * 0.12, 0.0, -0.12)
 		flare.scale = Vector3(0.34, 0.42, 0.34)
-		flare.basis = Basis(Vector3.FORWARD, side * 0.62) * Basis(Vector3.RIGHT, PI * 0.5)
+		flare.basis = Basis(Vector3.FORWARD, side * 0.62) * Basis(Vector3.RIGHT, -PI * 0.5)
 		flare.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		rig.add_child(flare)
 	var blast_ring := MeshInstance3D.new()
