@@ -3,6 +3,8 @@ extends Node3D
 # Layered short-lived effects. Particle nodes and decals are explicitly bounded.
 const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
 static var _scorch_nodes: Array[WeakRef] = []
+static var _impact_nodes: Array[WeakRef] = []
+static var _large_burst_nodes: Array[WeakRef] = []
 static var _scorch_texture: Texture2D
 static var _muzzle_star_tex: Texture2D
 static var _muzzle_plume_tex: Texture2D
@@ -23,6 +25,17 @@ static var _tracer_mesh: CylinderMesh
 static var _tracer_mat: Dictionary = {}
 const MUZZLE_POOL_META: String = "_vfx_muzzle_particle_pool_v1"
 
+static func _track_limited_effect(node: Node, refs: Array[WeakRef], capacity: int) -> void:
+	for i in range(refs.size() - 1, -1, -1):
+		if refs[i].get_ref() == null:
+			refs.remove_at(i)
+	while refs.size() >= capacity:
+		var old_ref: WeakRef = refs.pop_front()
+		var old_node: Object = old_ref.get_ref()
+		if is_instance_valid(old_node) and old_node is Node:
+			(old_node as Node).queue_free()
+	refs.append(weakref(node))
+
 static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> void:
 	# Any explosion over Beachhead water also creates a separate, short-lived water column.
 	var terrain_node := parent.find_child("TerrainSystem", true, false) if is_instance_valid(parent) else null
@@ -32,6 +45,7 @@ static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> 
 	root.position = pos
 	parent.add_child(root)
 	root.add_to_group("transient_vfx")
+	_track_limited_effect(root, _large_burst_nodes, 6)
 
 	var flash := MeshInstance3D.new()
 	var flash_mesh := SphereMesh.new()
@@ -88,6 +102,7 @@ static func spawn_flak_burst(parent: Node, pos: Vector3, radius: float = 6.0) ->
 	burst_root.name = "FlakAirburst"
 	parent.add_child(burst_root)
 	burst_root.add_to_group("transient_vfx")
+	_track_limited_effect(burst_root, _large_burst_nodes, 6)
 	burst_root.global_position = pos
 
 	var flash := MeshInstance3D.new()
@@ -232,6 +247,7 @@ static func spawn_impact(parent: Node, pos: Vector3, normal: Vector3, armored: b
 	var root := Node3D.new()
 	parent.add_child(root)
 	root.add_to_group("transient_vfx")
+	_track_limited_effect(root, _impact_nodes, 20)
 	root.global_position = pos
 	var tint := Color(1.0, 0.72, 0.25, 1.0) if armored else Color(0.56, 0.48, 0.34, 0.85)
 	_add_particle_layer(root, 12 if armored else 9, 0.55, tint, 1.5, 6.0, 0.035, 0.08, 0.12, 24.0)
@@ -766,7 +782,7 @@ static func _add_scorch_decal(parent: Node, pos: Vector3, radius: float) -> void
 		var scorch_ref: WeakRef = _scorch_nodes[i]
 		if scorch_ref.get_ref() == null:
 			_scorch_nodes.remove_at(i)
-	while _scorch_nodes.size() >= 16:
+	while _scorch_nodes.size() >= 12:
 		var old_ref: WeakRef = _scorch_nodes.pop_front()
 		var old_node: Object = old_ref.get_ref()
 		if is_instance_valid(old_node) and old_node is Node:
@@ -788,6 +804,8 @@ static func clear_transient_effects(parent: Node) -> void:
 	if not is_instance_valid(parent):
 		return
 	_scorch_nodes.clear()
+	_impact_nodes.clear()
+	_large_burst_nodes.clear()
 	if parent.has_meta(MUZZLE_POOL_META):
 		parent.remove_meta(MUZZLE_POOL_META)
 	var tree := parent.get_tree()
