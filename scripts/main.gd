@@ -790,25 +790,7 @@ func _save_progress() -> void:
 
 
 func _clear_session_world() -> void:
-	if not is_instance_valid(world_node):
-		return
-	VFX.clear_transient_effects(world_node)
-	if is_instance_valid(player) and player.has_method("clear_transient_weapon_effects"):
-		player.call("clear_transient_weapon_effects")
-	if is_instance_valid(shell_pool) and shell_pool.has_method("clear_all"):
-		shell_pool.call("clear_all")
-	_director_enemy_refs.clear()
-	_director_cursors.clear()
-	_director_rotation_timer = 0.0
-	for group_name in ["enemies", "projectiles", "airdrops"]:
-		for node in get_tree().get_nodes_in_group(group_name):
-			if is_instance_valid(node) and node != player:
-				node.queue_free()
-	enemies_to_spawn.clear()
-	active_enemies = 0
-	active_boss = null
-	spawn_timer = 0.0
-	next_wave_delay = 0.0
+	cleanup_session()
 
 func _show_main_menu_after_game_over() -> void:
 	if not is_game_over:
