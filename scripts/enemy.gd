@@ -363,6 +363,9 @@ func _stop_helicopter_rotor_audio() -> void:
 	if is_instance_valid(_heli_rotor_audio):
 		_heli_rotor_audio.stop()
 
+func stop_audio() -> void:
+	_stop_helicopter_rotor_audio()
+
 func _exit_tree() -> void:
 	_stop_helicopter_rotor_audio()
 
