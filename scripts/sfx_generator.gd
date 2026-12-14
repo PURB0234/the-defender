@@ -21,6 +21,7 @@ const ONE_SHOT_START_OFFSET: Dictionary = {"cannon": 0.08}
 # Mencegah rekaman MP3 panjang (mis. missile.mp3 22.9 dtk, cannon.mp3 5.4 dtk, mortar.mp3 4.8 dtk)
 # memblokir tembakan berikutnya atau terus berbunyi terlalu lama setelah satu tembakan.
 const MAX_ONE_SHOT_DURATION: Dictionary = {
+	"flakvierling": 0.38,
 	"cannon": 1.55,
 	"missile": 1.85,
 	"mortar": 1.45,
@@ -88,6 +89,43 @@ var _loop_release_start_db: Dictionary = {}
 var _loop_resume_timers: Dictionary = {}
 var _loop_resume_start_db: Dictionary = {}
 var _loop_base_db: Dictionary = {}
+static var _helicopter_loop_stream: AudioStreamWAV = null
+
+
+static func get_helicopter_loop_stream() -> AudioStreamWAV:
+	if _helicopter_loop_stream != null:
+		return _helicopter_loop_stream
+	var count := SAMPLE_RATE
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	for i in range(count):
+		var t := float(i) / float(SAMPLE_RATE)
+		var blade_phase := fposmod(t * 12.0, 1.0)
+		var phase_distance := minf(blade_phase, 1.0 - blade_phase)
+		var blade_envelope := exp(-pow(phase_distance / 0.075, 2.0))
+		var sub_bass := (sin(TAU * 58.0 * t) * 0.48 + sin(TAU * 76.0 * t + 0.3) * 0.20) * (0.42 + blade_envelope * 0.58)
+		var turbine_mod := 1.0 + 0.012 * sin(TAU * 3.0 * t) + 0.006 * sin(TAU * 7.0 * t)
+		var turbine := (sin(TAU * 720.0 * t) * 0.10 + sin(TAU * 887.0 * t + 0.7) * 0.065 + sin(TAU * 1130.0 * t + 1.1) * 0.035) * turbine_mod
+		var wash_noise := sin(TAU * 233.0 * t + 0.4) * 0.10 + sin(TAU * 311.0 * t + 1.7) * 0.075 + sin(TAU * 419.0 * t + 2.2) * 0.055 + sin(TAU * 557.0 * t + 0.9) * 0.035
+		var blade_slap := blade_envelope * (sin(TAU * 52.0 * t) * 0.22 + sin(TAU * 68.0 * t + 0.6) * 0.12)
+		samples[i] = tanh((sub_bass + turbine + wash_noise + blade_slap) * 1.22)
+	var peak := 0.0
+	for sample in samples:
+		peak = maxf(peak, absf(sample))
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var gain := 0.76 / maxf(peak, 0.00001)
+	for i in range(count):
+		data.encode_s16(i * 2, int(round(clampf(samples[i] * gain, -0.96, 0.96) * 32767.0)))
+	_helicopter_loop_stream = AudioStreamWAV.new()
+	_helicopter_loop_stream.format = AudioStreamWAV.FORMAT_16_BITS
+	_helicopter_loop_stream.mix_rate = SAMPLE_RATE
+	_helicopter_loop_stream.stereo = false
+	_helicopter_loop_stream.data = data
+	_helicopter_loop_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	_helicopter_loop_stream.loop_begin = 0
+	_helicopter_loop_stream.loop_end = count
+	return _helicopter_loop_stream
 
 
 func _ready() -> void:
@@ -109,7 +147,7 @@ func _ready() -> void:
 	# selalu langsung berbunyi tanpa harus menunggu audio sebelumnya selesai.
 	for sound_id in ["cannon", "missile", "mortar", "autocannon", "flakvierling", "airstrike"]:
 		var voices: Array[AudioStreamPlayer] = []
-		var voice_count := ONE_SHOT_VOICES_PER_WEAPON
+		var voice_count := 4 if sound_id == "flakvierling" else ONE_SHOT_VOICES_PER_WEAPON
 		for _v in range(voice_count):
 			var one_shot_player := AudioStreamPlayer.new()
 			one_shot_player.volume_db = -8.0
@@ -457,6 +495,12 @@ func _build_all_sounds() -> void:
 				loaded.append(_synthesize_clip(sound_id, 1))
 		_variants[sound_id] = loaded
 
+	# Flakvierling memakai sintesis khusus 20 mm; tidak bergantung pada file eksternal.
+	_variants["flakvierling"] = [
+		_make_flakvierling_clip(0),
+		_make_flakvierling_clip(1)
+	]
+
 	# Deck melakukan loop manual, jadi stream otomatis harus non-loop.
 	for automatic_id in ["lmg", "minigun"]:
 		var automatic_variants: Array = _variants.get(automatic_id, [])
@@ -672,6 +716,45 @@ func _synthesize_clip(sound_id: String, variant_index: int) -> AudioStreamWAV:
 		samples[i] = tanh(sample_value * 1.25)
 
 	return _create_wav_normalized(samples, TARGET_PEAK)
+
+
+func _make_flakvierling_clip(variant_index: int) -> AudioStreamWAV:
+	var duration := 0.30
+	var count := int(duration * SAMPLE_RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("flakvierling_heavy_20mm_%d" % variant_index)
+	var sub_phase := rng.randf_range(0.0, TAU)
+	var metal_phase := rng.randf_range(0.0, TAU)
+	var low_noise := 0.0
+	var mid_noise := 0.0
+	var tail_noise := 0.0
+	for i in range(count):
+		var t := float(i) / float(SAMPLE_RATE)
+		var sub_t := minf(t, 0.095)
+		var sub_freq := lerpf(112.0, 48.0, clampf(sub_t / 0.095, 0.0, 1.0))
+		sub_phase += TAU * sub_freq / float(SAMPLE_RATE)
+		var sub_env := exp(-t * 17.0) * clampf(t * 180.0, 0.0, 1.0)
+		var sub_layer := sin(sub_phase) * sub_env * 0.78
+		var noise := rng.randf_range(-1.0, 1.0)
+		low_noise = lerpf(low_noise, noise, 0.035)
+		mid_noise = lerpf(mid_noise, noise, 0.24)
+		var high_noise := noise - mid_noise
+		var crack_env := exp(-t * 25.0) * clampf(t * 500.0, 0.0, 1.0)
+		var roar_env := exp(-t * 8.0) * (1.0 - exp(-t * 90.0))
+		var crack := (high_noise * 0.42 + (noise - low_noise) * 0.20) * crack_env
+		var roar := (mid_noise * 0.55 + low_noise * 0.42) * roar_env * 0.72
+		var metal_t := clampf((t - 0.015) / 0.030, 0.0, 1.0)
+		var metal_freq := lerpf(3500.0, 1850.0, metal_t)
+		metal_phase += TAU * metal_freq / float(SAMPLE_RATE)
+		var metal_env := exp(-maxf(0.0, t - 0.015) * 72.0) * clampf((t - 0.012) * 250.0, 0.0, 1.0) * (1.0 if t < 0.075 else 0.0)
+		var metallic := sin(metal_phase) * metal_env * 0.22
+		tail_noise = lerpf(tail_noise, noise, 0.018)
+		var tail_env := clampf((t - 0.075) / 0.035, 0.0, 1.0) * exp(-maxf(0.0, t - 0.075) * 9.0)
+		var outdoor_tail := (tail_noise * 0.24 + sin(TAU * 142.0 * t + 0.4) * 0.13) * tail_env
+		samples[i] = tanh((sub_layer + crack + roar + metallic + outdoor_tail) * 1.55)
+	return _create_wav_normalized(samples, 0.82)
 
 
 func _get_sound_spec(sound_id: String) -> Dictionary:
