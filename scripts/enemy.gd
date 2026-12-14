@@ -311,6 +311,7 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 	else:
 		var ground_offset := 0.05 if enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT else 0.0
 		global_position.y = _terrain_height_at(global_position.x, global_position.z) + ground_offset
+	_cached_ground_height = global_position.y - (0.05 if enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT else 0.0)
 
 	_build_mesh_and_collider()
 	_add_variant_marker()
