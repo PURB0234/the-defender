@@ -963,7 +963,9 @@ static func resolve_enemy_node(collider: Object) -> Node:
 	var cur := collider as Node
 	var depth := 0
 	while cur != null and depth < 6:
-		if cur.is_in_group("enemies") or cur.has_method("take_damage"):
+		# Only enemy roots belong to the armor-aware damage pipeline.
+		# Supply airdrops also expose take_damage(), but accept only two arguments.
+		if cur.is_in_group("enemies"):
 			return cur
 		cur = cur.get_parent()
 		depth += 1
