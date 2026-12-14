@@ -844,7 +844,7 @@ func _fire_hitscan(w: Dictionary) -> void:
 		if world_root:
 			VFX.spawn_impact(world_root, result.position, result.normal, hit_enemy != null)
 		if hit_enemy != null and hit_enemy.has_method("take_damage"):
-			var killed: bool = bool(hit_enemy.call("take_damage", w["damage"] * damage_multiplier, w["armor_pen"]))
+			var killed: bool = bool(hit_enemy.call("take_damage", w["damage"] * damage_multiplier, w["armor_pen"], result.position))
 			any_hit = true
 			any_kill = any_kill or killed
 	if world_root:
@@ -992,7 +992,7 @@ func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: 
 			direct_damage = _compute_dual_aa_target_damage(direct_enemy, damage, 1.0, true)
 			if airburst and direct_type == 6:
 				direct_damage *= 1.35
-		var direct_killed := bool(direct_enemy.call("take_damage", direct_damage, armor_pen))
+		var direct_killed := bool(direct_enemy.call("take_damage", direct_damage, armor_pen, pos))
 		any_hit = true
 		any_kill = any_kill or direct_killed
 
@@ -1027,7 +1027,7 @@ func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: 
 				splash_damage = _compute_dual_aa_target_damage(enemy_node, damage, falloff, false)
 				if enemy_type == 6 and airburst:
 					splash_damage *= 1.35
-			var killed := bool(enemy_node.call("take_damage", splash_damage, armor_pen))
+			var killed := bool(enemy_node.call("take_damage", splash_damage, armor_pen, pos))
 			any_hit = true
 			any_kill = any_kill or killed
 	if any_hit:
