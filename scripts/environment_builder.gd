@@ -548,61 +548,16 @@ func _build_beachhead_hedgehogs() -> void:
 		beam_y.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		beam_x.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		beam_z.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	# Low sandbag cover remains behind the bunker and below the horizon line.
-	var bag_mat := _make_mat(Color(0.48, 0.43, 0.32), 0.96)
-	for side_index in range(2):
-		var side: float = -1.0 if side_index == 0 else 1.0
-		for i in range(3):
-			var x: float = side * (5.2 + float(i) * 1.0)
-			var bag := _add_box(self, Vector3(1.7, 0.48, 0.72), Vector3(x, _get_ground_height(x, -5.5) + 0.24, -5.5), bag_mat)
-			bag.rotation.y = side * 0.08
+	# Low bunker-side sandbag piles removed to keep the firing lane unobstructed.
 
 func _build_sandbag_bunker() -> void:
+	# Keep the low concrete bunker floor, but remove the surrounding sandbag ring.
+	# The bunker is an open firing position; no hidden sandbag collision is retained.
 	var bunker := Node3D.new()
-	bunker.name = "SandbagBunker"
+	bunker.name = "BunkerFloor"
 	bunker.position.y = _get_ground_height(0.0, 0.0)
 	add_child(bunker)
 
-	var burlap_tex := _load_tex("res://assets/textures/terrain/burlap_sandbag_gritty.png")
-	var burlap_norm := _load_tex("res://assets/textures/terrain/burlap_normal.png")
-	var sandbag_tint: Color = current_map_preset.get("sandbag_tint", Color(0.88, 0.84, 0.76))
-
-	var base_bag_mat := StandardMaterial3D.new()
-	base_bag_mat.albedo_texture = burlap_tex
-	base_bag_mat.normal_enabled = true
-	base_bag_mat.normal_texture = burlap_norm
-	base_bag_mat.normal_scale = 0.65
-	base_bag_mat.roughness = 0.96
-	base_bag_mat.uv1_scale = Vector3(2.0, 1.3, 1.0)
-
-	var bag_mat_a := base_bag_mat.duplicate() as StandardMaterial3D
-	bag_mat_a.albedo_color = sandbag_tint
-	var bag_mat_b := base_bag_mat.duplicate() as StandardMaterial3D
-	bag_mat_b.albedo_color = sandbag_tint.darkened(0.14)
-	var bag_mesh := _create_sandbag_mesh()
-
-	var radius := 2.95
-	var bags_per_ring := 16
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 2002
-	for row in range(3):
-		var angle_offset := 0.5 * (TAU / float(bags_per_ring)) if (row % 2 == 1) else 0.0
-		var row_radius := radius - float(row) * 0.05
-		for i in range(bags_per_ring):
-			var ang := float(i) / float(bags_per_ring) * TAU + angle_offset
-			var bag_position := Vector3(cos(ang) * row_radius, 0.02 + float(row) * 0.34, sin(ang) * row_radius)
-			var bag_yaw := -ang + PI * 0.5 + rng.randf_range(-0.04, 0.04)
-			if _try_add_prop("sandbag", bag_position, bag_yaw, 0.85):
-				continue
-			var bag := MeshInstance3D.new()
-			bag.mesh = bag_mesh
-			bag.material_override = bag_mat_a if ((i + row) % 2 == 0) else bag_mat_b
-			bag.position = bag_position
-			bag.rotation.y = bag_yaw
-			bag.scale = Vector3(rng.randf_range(0.97, 1.04), rng.randf_range(0.96, 1.04), 1.0)
-			bunker.add_child(bag)
-
-	# Lantai beton gelap bunker
 	var floor_mesh := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = 2.92
