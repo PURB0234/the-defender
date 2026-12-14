@@ -380,7 +380,9 @@ static func resolve_enemy_node(collider: Object) -> Node:
 	var cur := collider as Node
 	var depth := 0
 	while cur != null and depth < 6:
-		if cur.is_in_group("enemies") or cur.has_method("take_damage"):
+		# Only enemy roots use the three-argument armor-aware damage call.
+		# Friendly supply airdrops also expose take_damage(), but accept two arguments.
+		if cur.is_in_group("enemies"):
 			return cur
 		cur = cur.get_parent()
 		depth += 1
