@@ -119,8 +119,8 @@ static func acquire(parent: Node, p_is_flak: bool = false, p_is_heavy_kinetic: b
 		var projectile_script := load("res://scripts/projectile.gd") as Script
 		projectile = projectile_script.new() as Node3D
 		parent.add_child(projectile)
-	projectile._pool_key = pool_key
-	projectile._is_pooled = false
+	projectile.set("_pool_key", pool_key)
+	projectile.set("_is_pooled", false)
 	projectile.visible = true
 	projectile.set_physics_process(true)
 	return projectile
