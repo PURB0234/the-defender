@@ -513,6 +513,7 @@ static func spawn_kinetic_impact(parent: Node, pos: Vector3, normal: Vector3, ar
 		splash_root.add_to_group("transient_vfx")
 		splash_root.global_position = pos
 		var droplets := CPUParticles3D.new()
+		droplets.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		droplets.amount = GraphicsSettings.scale_particle_count(9)
 		droplets.lifetime = 0.42
 		droplets.one_shot = true
@@ -661,6 +662,7 @@ static func spawn_burning_wreck(parent: Node, pos: Vector3) -> void:
 	smoke.draw_pass_1 = smoke_mesh
 	root.add_child(smoke)
 	var fire := GPUParticles3D.new()
+	fire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	fire.amount = GraphicsSettings.scale_particle_count(14)
 	fire.set_meta("base_amount", 14)
 	fire.add_to_group("performance_particles")
