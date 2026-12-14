@@ -17,6 +17,10 @@ static var _variant_marker_small_mesh: SphereMesh
 static var _variant_marker_large_mesh: SphereMesh
 static var _variant_marker_materials: Dictionary = {}
 static var _active_enemy_refs: Array[WeakRef] = []
+static var _hp_bar_mesh_normal: BoxMesh
+static var _hp_bar_mesh_boss: BoxMesh
+static var _hp_bar_material: StandardMaterial3D
+static var _charred_material: StandardMaterial3D
 
 static func get_active_enemies() -> Array[Node3D]:
 	var result: Array[Node3D] = []
@@ -453,13 +457,21 @@ func _build_hp_bar() -> void:
 		bar_y = 5.0
 
 	_hp_bar_fill = MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(3.4 if is_boss() else 2.2, 0.28 if is_boss() else 0.22, 0.08)
-	_hp_bar_fill.mesh = bm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(1.0, 0.28, 0.14) if is_boss() else Color(0.95, 0.22, 0.18)
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_hp_bar_fill.material_override = mat
+	if is_boss():
+		if _hp_bar_mesh_boss == null:
+			_hp_bar_mesh_boss = BoxMesh.new()
+			_hp_bar_mesh_boss.size = Vector3(3.4, 0.28, 0.08)
+		_hp_bar_fill.mesh = _hp_bar_mesh_boss
+	else:
+		if _hp_bar_mesh_normal == null:
+			_hp_bar_mesh_normal = BoxMesh.new()
+			_hp_bar_mesh_normal.size = Vector3(2.2, 0.22, 0.08)
+		_hp_bar_fill.mesh = _hp_bar_mesh_normal
+	if _hp_bar_material == null:
+		_hp_bar_material = StandardMaterial3D.new()
+		_hp_bar_material.albedo_color = Color(0.95, 0.22, 0.18)
+		_hp_bar_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_hp_bar_fill.material_override = _hp_bar_material
 	_hp_bar_fill.position = Vector3(0.0, bar_y, 0.0)
 	_hp_bar_fill.visible = false
 	add_child(_hp_bar_fill)
@@ -845,11 +857,12 @@ func _die() -> void:
 		queue_free()
 		return
 	VFX.spawn_burning_wreck(get_parent(), global_position + Vector3(0.0, 1.0, 0.0))
-	var charred := StandardMaterial3D.new()
-	charred.albedo_color = Color(0.075, 0.07, 0.06)
-	charred.roughness = 0.98
-	charred.metallic = 0.15
-	_apply_overlay_recursive(_visual_root, charred)
+	if _charred_material == null:
+		_charred_material = StandardMaterial3D.new()
+		_charred_material.albedo_color = Color(0.075, 0.07, 0.06)
+		_charred_material.roughness = 0.98
+		_charred_material.metallic = 0.15
+	_apply_overlay_recursive(_visual_root, _charred_material)
 	var wreck_tween := create_tween()
 	wreck_tween.tween_interval(3.0)
 	wreck_tween.set_parallel(true)
