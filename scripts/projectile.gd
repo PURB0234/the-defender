@@ -4,6 +4,7 @@ extends Node3D
 
 const VFX = preload("res://scripts/vfx.gd")
 const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
+const EnemyScript = preload("res://scripts/enemy.gd")
 
 static var _heavy_aa_tracer_mesh: CylinderMesh
 static var _heavy_aa_tracer_material: StandardMaterial3D
@@ -31,8 +32,9 @@ var _smoke_timer: float = 0.0
 var _exploded: bool = false
 var _thruster_flame: MeshInstance3D
 var _flame_material: StandardMaterial3D
-var _engine_light: OmniLight3D
 var _tracer_streak: Node3D
+var _airburst_scan_timer: float = 0.0
+var _airburst_scan_origin: Vector3 = Vector3.ZERO
 var _tracer_streak_elapsed: float = 0.0
 var _flame_clock: float = 0.0
 
@@ -66,7 +68,11 @@ func setup(
 	gravity_scale = p_gravity
 	lifetime = 2.8 if is_heavy_aa_kinetic else lifetime
 	homing_target = p_homing_target if is_instance_valid(p_homing_target) else null
+	_airburst_scan_origin = start_pos
+	_airburst_scan_timer = randf_range(0.0, 0.045)
 	_build_visual(p_color)
+	for mesh_node in find_children("*", "MeshInstance3D", true, false):
+		(mesh_node as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _build_visual(color: Color) -> void:
 	if is_heavy_aa_kinetic:
@@ -247,16 +253,7 @@ func _build_visual(color: Color) -> void:
 	glow.material_override = gmat
 	add_child(glow)
 
-	var engine_light := OmniLight3D.new()
-	engine_light.position = Vector3(0.0, 0.0, 0.9)
-	engine_light.light_color = Color(1.0, 0.32, 0.08)
-	engine_light.light_energy = 1.8
-	engine_light.omni_range = 5.0
-	engine_light.shadow_enabled = false
-	_engine_light = engine_light
-	add_child(engine_light)
-
-	var trail := GPUParticles3D.new()
+projectile dynamic light	var trail := GPUParticles3D.new()
 	trail.amount = GraphicsSettings.scale_particle_count(28)
 	trail.set_meta("base_amount", 28)
 	trail.add_to_group("performance_particles")
@@ -302,11 +299,10 @@ func _physics_process(delta: float) -> void:
 		_tracer_streak_elapsed = minf(0.035, _tracer_streak_elapsed + delta)
 		var tracer_t := _tracer_streak_elapsed / 0.035
 		_tracer_streak.scale.z = lerpf(0.15, 1.0, tracer_t)
-	if is_instance_valid(_thruster_flame) and is_instance_valid(_flame_material) and is_instance_valid(_engine_light):
+	if is_instance_valid(_thruster_flame) and is_instance_valid(_flame_material):
 		var flicker := randf_range(0.86, 1.14)
 		_thruster_flame.scale = Vector3(1.0, 1.0, flicker)
 		_flame_material.emission_energy_multiplier = 4.0 + flicker * 1.8
-		_engine_light.light_energy = 1.2 + flicker * 0.8
 	lifetime -= delta
 	if lifetime <= 0.0:
 		_detonate(global_position)
@@ -328,32 +324,35 @@ func _physics_process(delta: float) -> void:
 	var prev_pos: Vector3 = global_position
 	var next_pos: Vector3 = prev_pos + velocity * delta
 
-	# Universal swept-segment proximity fuze for all living enemies.
+	# Flak proximity scans use the central weak-reference registry at 20 Hz,
+	# testing the complete swept segment accumulated since the previous scan.
 	if is_flak_shell and airburst_radius > 0.0 and not _exploded:
-		var seg: Vector3 = next_pos - prev_pos
-		var seg_len_sq: float = seg.length_squared()
-		for enemy in get_tree().get_nodes_in_group("enemies"):
-			if not is_instance_valid(enemy) or not enemy is Node3D:
-				continue
-			var enemy_node: Node3D = enemy as Node3D
-			var hp_value: Variant = enemy_node.get("hp")
-			if hp_value == null or float(hp_value) <= 0.0:
-				continue
-
-			var enemy_type_value: Variant = enemy_node.get("enemy_type")
-			var is_air_target: bool = int(enemy_type_value) == 3 or int(enemy_type_value) == 6 or enemy_node.global_position.y > 6.0
-			var target_center: Vector3 = enemy_node.global_position if is_air_target else enemy_node.global_position + Vector3(0.0, 1.3, 0.0)
-			var t: float = 0.0 if seg_len_sq <= 0.0001 else clampf((target_center - prev_pos).dot(seg) / seg_len_sq, 0.0, 1.0)
-			var closest_pt: Vector3 = prev_pos + seg * t
-
-			var trigger_r: float = airburst_radius * 0.50
-			if is_air_target or target_center.y > 6.0:
-				trigger_r = airburst_radius
-			elif enemy_node.has_method("is_vehicle") and bool(enemy_node.call("is_vehicle")):
-				trigger_r = airburst_radius * 0.72
-			if closest_pt.distance_to(target_center) <= trigger_r:
-				_detonate(closest_pt, true, enemy_node, true)
-				return
+		_airburst_scan_timer -= delta
+		if _airburst_scan_timer <= 0.0:
+			_airburst_scan_timer = 0.05
+			var seg: Vector3 = next_pos - _airburst_scan_origin
+			var seg_len_sq: float = seg.length_squared()
+			var scan_origin := _airburst_scan_origin
+			_airburst_scan_origin = next_pos
+			for enemy_node in EnemyScript.get_active_enemies():
+				if not is_instance_valid(enemy_node):
+					continue
+				var hp_value: Variant = enemy_node.get("hp")
+				if hp_value == null or float(hp_value) <= 0.0:
+					continue
+				var enemy_type_value: Variant = enemy_node.get("enemy_type")
+				var is_air_target: bool = int(enemy_type_value) == 3 or int(enemy_type_value) == 6 or enemy_node.global_position.y > 6.0
+				var target_center: Vector3 = enemy_node.global_position if is_air_target else enemy_node.global_position + Vector3(0.0, 1.3, 0.0)
+				var t: float = 0.0 if seg_len_sq <= 0.0001 else clampf((target_center - scan_origin).dot(seg) / seg_len_sq, 0.0, 1.0)
+				var closest_pt: Vector3 = scan_origin + seg * t
+				var trigger_r: float = airburst_radius * 0.50
+				if is_air_target or target_center.y > 6.0:
+					trigger_r = airburst_radius
+				elif enemy_node.has_method("is_vehicle") and bool(enemy_node.call("is_vehicle")):
+					trigger_r = airburst_radius * 0.72
+				if closest_pt.distance_to(target_center) <= trigger_r:
+					_detonate(closest_pt, true, enemy_node, true)
+					return
 
 	# Retain the swept raycast for direct hits and world geometry.
 	var query := PhysicsRayQueryParameters3D.create(prev_pos, next_pos, 3)
