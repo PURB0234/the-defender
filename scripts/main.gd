@@ -65,7 +65,6 @@ var _auto_repair_warning_timer: float = 0.0
 
 # Lightweight staggered attack director: weak references avoid per-frame scene-tree scans.
 var _director_enemy_refs: Array[WeakRef] = []
-var _director_attack_tokens: Dictionary = {}
 var _director_rotation_timer: float = 0.0
 var _director_cursors: Dictionary = {}
 
@@ -446,7 +445,6 @@ func _register_director_enemy(enemy: Node3D) -> void:
 	if not is_instance_valid(enemy):
 		return
 	_director_enemy_refs.append(weakref(enemy))
-	_director_attack_tokens[enemy.get_instance_id()] = false
 	if enemy.has_method("set_attack_token"):
 		enemy.call("set_attack_token", false)
 
@@ -454,8 +452,6 @@ func _register_director_enemy(enemy: Node3D) -> void:
 func _unregister_director_enemy(enemy: Node3D) -> void:
 	if not is_instance_valid(enemy):
 		return
-	var enemy_id := enemy.get_instance_id()
-	_director_attack_tokens.erase(enemy_id)
 	if enemy.has_method("set_attack_token"):
 		enemy.call("set_attack_token", false)
 	for i in range(_director_enemy_refs.size() - 1, -1, -1):
@@ -512,7 +508,6 @@ func _update_engagement_director(delta: float) -> void:
 		for offset in range(group_size):
 			var enemy := category_enemies[(cursor + offset) % group_size] as Node3D
 			var allowed := offset < allowed_count
-			_director_attack_tokens[enemy.get_instance_id()] = allowed
 			if enemy.has_method("set_attack_token"):
 				enemy.call("set_attack_token", allowed)
 		_director_cursors[category_name] = (cursor + allowed_count) % group_size
@@ -796,7 +791,6 @@ func _clear_session_world() -> void:
 		return
 	VFX.clear_scorch_decals()
 	_director_enemy_refs.clear()
-	_director_attack_tokens.clear()
 	_director_cursors.clear()
 	_director_rotation_timer = 0.0
 	for group_name in ["enemies", "projectiles", "airdrops"]:
