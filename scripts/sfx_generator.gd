@@ -191,7 +191,7 @@ static func get_helicopter_loop_stream() -> AudioStream:
 
 
 func play_3d(parent: Node, sound_name: String, world_position: Vector3, volume_db: float = -15.0, pitch_jitter: float = 0.04) -> void:
-	if not is_instance_valid(parent) or not parent is Node3D or not _variants.has(sound_name):
+	if not is_instance_valid(parent) or not (parent is Node3D) or not _variants.has(sound_name):
 		return
 	var streams: Array = _variants[sound_name]
 	if streams.is_empty():
@@ -199,6 +199,7 @@ func play_3d(parent: Node, sound_name: String, world_position: Vector3, volume_d
 	var player := AudioStreamPlayer3D.new()
 	player.name = "AIGunnerGunfire3D"
 	player.stream = streams[randi_range(0, streams.size() - 1)] as AudioStream
+	player.add_to_group("ai_gunner_audio")
 	player.bus = "CombatSFX"
 	player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 	player.unit_size = 18.0
