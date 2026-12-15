@@ -15,6 +15,7 @@ var graphics_quality: String = "MEDIUM"
 var current_map_id: String = "AIRFIELD"
 var current_map_preset: Dictionary = {}
 var bunker_origin_xz: Vector2 = Vector2.ZERO
+var extra_bunker_pads: Array[Vector2] = []
 var _searchlight_pivots: Array[Node3D] = []
 var _radar_pivot: Node3D
 var _is_night: bool = false
@@ -55,8 +56,9 @@ func get_map_preset() -> Dictionary:
 		current_map_preset = MapPresets.get_preset(current_map_id)
 	return current_map_preset
 
-func build_arena(map_id: String = "", bunker_origin: Vector2 = Vector2.ZERO) -> void:
+func build_arena(map_id: String = "", bunker_origin: Vector2 = Vector2.ZERO, extra_pads: Array[Vector2] = []) -> void:
 	bunker_origin_xz = bunker_origin
+	extra_bunker_pads = extra_pads.duplicate()
 	if map_id != "":
 		current_map_id = MapPresets.normalize_id(map_id)
 	current_map_preset = MapPresets.get_preset(current_map_id)
@@ -79,6 +81,13 @@ func build_arena(map_id: String = "", bunker_origin: Vector2 = Vector2.ZERO) -> 
 	if bool(current_map_preset.get("has_ocean", false)):
 		_build_beachhead_coast()
 	_build_sandbag_bunker()
+	for pad in extra_bunker_pads:
+		var pad_y := _get_ground_height(pad.x, pad.y)
+		var tower_data := build_dual_aa_bunker_tower(true)
+		var tower_root := tower_data.get("root") as Node3D
+		if is_instance_valid(tower_root):
+			tower_root.position = Vector3(pad.x, pad_y, pad.y)
+			add_child(tower_root)
 	if current_map_id == "BEACHHEAD":
 		_build_beachhead_props()
 	else:
@@ -212,7 +221,7 @@ func _build_terrain() -> void:
 	terrain = TerrainSystemScript.new()
 	terrain.name = "TerrainSystem"
 	add_child(terrain)
-	terrain.build(current_map_preset, bunker_origin_xz)
+	terrain.build(current_map_preset, bunker_origin_xz, extra_bunker_pads)
 
 
 func _build_natural_terrain_dressing() -> void:
@@ -352,7 +361,12 @@ func _is_on_main_road(x: float, z: float) -> bool:
 	return absf(x + 28.0) < 11.0 or absf(z + 48.0) < 11.0
 
 func _is_inside_bunker_exclusion(world_xz: Vector2, extra_radius: float = 0.0) -> bool:
-	return world_xz.distance_to(bunker_origin_xz) < 15.0 + maxf(extra_radius, 0.0)
+	if world_xz.distance_to(bunker_origin_xz) < 15.0 + maxf(extra_radius, 0.0):
+		return true
+	for pad in extra_bunker_pads:
+		if world_xz.distance_to(pad) < 12.5 + maxf(extra_radius, 0.0):
+			return true
+	return false
 
 
 func _is_near_structure(x: float, z: float) -> bool:
@@ -529,6 +543,83 @@ func _create_ship_turret(parent: Node3D, pos: Vector3, mat: Material, barrel_cou
 		barrel.material_override = mat
 		barrel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(barrel)
+
+
+const DUAL_AA_DECK_HEIGHT: float = 5.0
+const DUAL_AA_WEAPON_MOUNT_Y: float = 5.45
+
+func build_dual_aa_bunker_tower(with_collision: bool = true) -> Dictionary:
+	var root := Node3D.new()
+	root.name = "DualAABunkerTower"
+	var concrete := PBRMaterials.get_material("concrete", Color(0.56, 0.57, 0.54))
+	var dark_concrete := PBRMaterials.get_material("concrete", Color(0.32, 0.34, 0.33))
+	var steel := PBRMaterials.get_material("gunmetal", Color(0.42, 0.46, 0.44))
+	var sandbag := PBRMaterials.get_material("sandbag", Color(0.64, 0.58, 0.43))
+	_add_box(root, Vector3(7.0, 1.8, 7.0), Vector3(0.0, -0.9, 0.0), dark_concrete)
+	_add_box(root, Vector3(6.2, 4.85, 6.2), Vector3(0.0, 2.42, 0.0), concrete)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var buttress := _add_box(root, Vector3(0.72, 5.0, 0.72), Vector3(sx * 2.72, 2.48, sz * 2.72), dark_concrete)
+			buttress.rotation.y = deg_to_rad(45.0)
+	_add_box(root, Vector3(6.8, 0.34, 6.8), Vector3(0.0, DUAL_AA_DECK_HEIGHT - 0.17, 0.0), concrete)
+	# Waist-high protective parapet: four low sides leave broad firing lanes.
+	for side in [-1.0, 1.0]:
+		_add_box(root, Vector3(6.8, 0.95, 0.38), Vector3(0.0, 5.0 + 0.475, side * 3.22), concrete)
+		_add_box(root, Vector3(0.38, 0.95, 6.8), Vector3(side * 3.22, 5.0 + 0.475, 0.0), concrete)
+	# Rear armored door and narrow slit embrasure.
+	_add_box(root, Vector3(1.45, 2.35, 0.12), Vector3(0.0, 1.18, 3.13), steel)
+	_add_box(root, Vector3(1.95, 0.16, 0.16), Vector3(0.0, 3.72, 3.16), dark_concrete)
+	_add_box(root, Vector3(1.35, 0.10, 0.08), Vector3(0.0, 3.72, 3.05), steel)
+	# Rear ladder and rungs.
+	for rung in range(13):
+		_add_box(root, Vector3(0.08, 0.08, 0.12), Vector3(0.68, 0.30 + float(rung) * 0.38, 3.20), steel)
+	for rail_x in [0.56, 0.80]:
+		_add_box(root, Vector3(0.07, 5.0, 0.07), Vector3(rail_x, 2.48, 3.20), steel)
+	# Central bolted steel traverse ring.
+	var ring := MeshInstance3D.new()
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 0.72
+	ring_mesh.outer_radius = 0.91
+	ring_mesh.rings = 12
+	ring_mesh.ring_segments = 32
+	ring.mesh = ring_mesh
+	ring.position.y = DUAL_AA_WEAPON_MOUNT_Y - 0.12
+	ring.material_override = steel
+	root.add_child(ring)
+	var pedestal := MeshInstance3D.new()
+	var pedestal_mesh := CylinderMesh.new()
+	pedestal_mesh.top_radius = 0.72
+	pedestal_mesh.bottom_radius = 0.82
+	pedestal_mesh.height = 0.34
+	pedestal_mesh.radial_segments = 16
+	pedestal.mesh = pedestal_mesh
+	pedestal.position.y = 5.17
+	pedestal.material_override = dark_concrete
+	root.add_child(pedestal)
+	for i in range(12):
+		var angle := TAU * float(i) / 12.0
+		var bolt := MeshInstance3D.new()
+		var bolt_mesh := CylinderMesh.new()
+		bolt_mesh.top_radius = 0.055
+		bolt_mesh.bottom_radius = 0.055
+		bolt_mesh.height = 0.08
+		bolt.mesh = bolt_mesh
+		bolt.position = Vector3(cos(angle) * 0.82, DUAL_AA_WEAPON_MOUNT_Y - 0.08, sin(angle) * 0.82)
+		bolt.material_override = steel
+		root.add_child(bolt)
+	for crate_pos in [Vector3(-2.15, 5.48, -1.95), Vector3(2.10, 5.48, -1.95), Vector3(0.0, 5.48, 2.15)]:
+		_add_box(root, Vector3(0.78, 0.72, 0.68), crate_pos, sandbag)
+	if with_collision:
+		var body := StaticBody3D.new()
+		body.name = "TowerCollision"
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(6.0, 5.0, 6.0)
+		shape.shape = box
+		shape.position.y = 2.5
+		body.add_child(shape)
+		root.add_child(body)
+	return {"root": root, "weapon_mount_y": DUAL_AA_WEAPON_MOUNT_Y}
 
 func _build_beachhead_props() -> void:
 	_create_watchtower(Vector3(-44.0, 0.0, -43.0))
