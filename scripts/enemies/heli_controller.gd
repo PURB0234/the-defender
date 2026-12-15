@@ -42,6 +42,7 @@ var _death_emitted: bool = false
 var _combat_ready: bool = false
 var _breakaway_timer: float = 0.0
 var _overwatch_flare_timer: float = 0.0
+var _overwatch_attack_timer: float = 0.0
 var _damage_fx_timer: float = 0.0
 var _health: Node
 var _flight: Node
@@ -86,20 +87,13 @@ func setup(spawn_pos: Vector3) -> void:
 		_visual_model = _tilt_pivot.find_child("ExternalModel_helicopter", true, false) as Node3D
 		if is_instance_valid(_visual_model):
 			_visual_model.name = "VisualModel"
+			_visual_model.visible = true
 			_stop_model_animations()
+			_ensure_visual_meshes_visible()
 			_verify_nose_orientation()
-		_main_rotor = _tilt_pivot.find_child("MainRotor_Pivot", true, false) as Node3D
-		_tail_rotor = _tilt_pivot.find_child("TailRotor_Pivot", true, false) as Node3D
-		if not is_instance_valid(_main_rotor):
-			_main_rotor = _tilt_pivot.find_child("rotor", true, false) as Node3D
-		_main_rotor_axis_pivot = _create_rotor_axis_pivot(_main_rotor, "MainRotor_AxisPivot", "Object_10")
-		_tail_rotor_axis_pivot = _create_rotor_axis_pivot(_tail_rotor, "TailRotor_AxisPivot", "Object_13")
-		if is_instance_valid(_main_rotor_axis_pivot):
-			_main_rotor = _main_rotor_axis_pivot
-		if is_instance_valid(_tail_rotor_axis_pivot):
-			_tail_rotor = _tail_rotor_axis_pivot
-		_fit_hitbox_to_fuselage()
-		_log_calibrated_visual_bounds()
+			_setup_rotor_axis_pivots()
+			_fit_hitbox_to_fuselage()
+			_log_calibrated_visual_bounds()
 	else:
 		push_warning("[HeliController] helicopter.glb failed to load; visual fallback is unavailable.")
 
@@ -144,29 +138,90 @@ func _stop_model_animations() -> void:
 		stopped_count += 1
 	print("[HeliController] Stopped %d GLB AnimationPlayer(s); rotor motion is script-driven." % stopped_count)
 
+func _ensure_visual_meshes_visible() -> void:
+	if not is_instance_valid(_visual_model):
+		return
+	var visible_count: int = 0
+	for item in _visual_model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := item as MeshInstance3D
+		mesh_instance.visible = true
+		visible_count += 1
+	var fuselage := _visual_model.find_child("Object_5", true, false) as MeshInstance3D
+	if not is_instance_valid(fuselage):
+		push_error("[HeliController] CRITICAL: Object_5 fuselage MeshInstance3D is missing from helicopter.glb.")
+	else:
+		fuselage.visible = true
+		print("[HeliController] Object_5 fuselage found and visible=true; forced visible meshes=%d." % visible_count)
+
 func _verify_nose_orientation() -> void:
 	if not is_instance_valid(_visual_model) or not is_instance_valid(_tilt_pivot):
 		return
-	var chin_mesh := _visual_model.find_child("Object_8", true, false) as MeshInstance3D
-	if not is_instance_valid(chin_mesh) or chin_mesh.mesh == null:
-		push_warning("[HeliController] Object_8 chin-gun muzzle mesh unavailable for orientation check.")
+	for node_name in ["Object_5", "Object_6", "Object_8"]:
+		var mesh_node := _visual_model.find_child(node_name, true, false) as MeshInstance3D
+		if not is_instance_valid(mesh_node) or mesh_node.mesh == null:
+			push_error("[HeliController] CRITICAL: %s mesh missing from imported helicopter.glb." % node_name)
+			continue
+		mesh_node.visible = true
+		var mesh_aabb: AABB = mesh_node.mesh.get_aabb()
+		var center_world: Vector3 = mesh_node.global_transform * mesh_aabb.get_center()
+		var center_local: Vector3 = _tilt_pivot.to_local(center_world)
+		var world_bounds: AABB = mesh_node.global_transform * mesh_aabb
+		print("[HeliController] %s visible=%s under_TiltPivot=%s center_local=%s world_size=%s" % [node_name, str(mesh_node.visible), str(_tilt_pivot.is_ancestor_of(mesh_node)), center_local, world_bounds.size])
+		if node_name == "Object_8" and center_local.z >= 0.0:
+			push_warning("[HeliController] Object_8 chin-gun center is not forward on -Z (local z=%.3f)." % center_local.z)
+
+func _setup_rotor_axis_pivots() -> void:
+	if not is_instance_valid(_visual_model) or not is_instance_valid(_tilt_pivot):
 		return
-	var chin_world: Vector3 = chin_mesh.global_transform * chin_mesh.get_aabb().get_center()
-	var local_chin_z := _tilt_pivot.to_local(chin_world).z
-	print("[HeliController] Object_8 chin-gun AABB center local Z=%.4f (nose forward is -Z)." % local_chin_z)
-	if local_chin_z >= 0.0:
-		push_warning("[HeliController] Object_8 chin-gun AABB center is not forward on -Z; inspect GLB calibration.")
+	var main_blades := _visual_model.find_child("Object_10", true, false) as MeshInstance3D
+	var main_hub := _visual_model.find_child("Object_11", true, false) as MeshInstance3D
+	var tail_blades := _visual_model.find_child("Object_13", true, false) as MeshInstance3D
+
+	if is_instance_valid(main_blades) or is_instance_valid(main_hub):
+		var hub_ref: MeshInstance3D = main_hub if is_instance_valid(main_hub) and main_hub.mesh != null else main_blades
+		if is_instance_valid(hub_ref) and hub_ref.mesh != null:
+			var hub_world: Vector3 = hub_ref.global_transform * hub_ref.mesh.get_aabb().get_center()
+			var main_pivot := Node3D.new()
+			main_pivot.name = "MainRotor_AxisPivot"
+			main_pivot.position = _tilt_pivot.to_local(hub_world)
+			main_pivot.basis = Basis.IDENTITY
+			_tilt_pivot.add_child(main_pivot)
+			if is_instance_valid(main_blades):
+				main_blades.reparent(main_pivot, true)
+			if is_instance_valid(main_hub):
+				main_hub.reparent(main_pivot, true)
+			_main_rotor_axis_pivot = main_pivot
+			_main_rotor = main_pivot
+			print("[HeliController] MainRotor_AxisPivot local=%s; Object_10=%s Object_11=%s." % [main_pivot.position, str(is_instance_valid(main_blades)), str(is_instance_valid(main_hub))])
+		else:
+			push_error("[HeliController] CRITICAL: Object_10/Object_11 rotor meshes have no usable mesh resource.")
+	else:
+		push_error("[HeliController] CRITICAL: Object_10 main rotor blades and Object_11 hub are missing.")
+
+	if is_instance_valid(tail_blades) and tail_blades.mesh != null:
+		var tail_hub_world: Vector3 = tail_blades.global_transform * tail_blades.mesh.get_aabb().get_center()
+		var tail_pivot := Node3D.new()
+		tail_pivot.name = "TailRotor_AxisPivot"
+		tail_pivot.position = _tilt_pivot.to_local(tail_hub_world)
+		tail_pivot.basis = Basis.IDENTITY
+		_tilt_pivot.add_child(tail_pivot)
+		tail_blades.reparent(tail_pivot, true)
+		_tail_rotor_axis_pivot = tail_pivot
+		_tail_rotor = tail_pivot
+		print("[HeliController] TailRotor_AxisPivot local=%s; Object_13 reparented once." % tail_pivot.position)
+	else:
+		push_error("[HeliController] CRITICAL: Object_13 tail rotor blade mesh is missing.")
 
 func _log_calibrated_visual_bounds() -> void:
 	if not is_instance_valid(_visual_model):
 		return
 	var world_bounds := AABB()
-	var has_bounds := false
+	var has_bounds: bool = false
 	for item in _visual_model.find_children("*", "MeshInstance3D", true, false):
 		var mesh_instance := item as MeshInstance3D
 		if mesh_instance.mesh == null:
 			continue
-		var mesh_bounds: AABB = mesh_instance.mesh.get_aabb() * mesh_instance.global_transform
+		var mesh_bounds: AABB = mesh_instance.global_transform * mesh_instance.mesh.get_aabb()
 		if not has_bounds:
 			world_bounds = mesh_bounds
 			has_bounds = true
@@ -174,29 +229,10 @@ func _log_calibrated_visual_bounds() -> void:
 			world_bounds = world_bounds.merge(mesh_bounds)
 	if has_bounds:
 		print("[HeliController] Final world AABB size=%s (target max extent 13.5 m)." % world_bounds.size)
-
-func _create_rotor_axis_pivot(rotor_node: Node3D, pivot_name: String, mesh_name: String) -> Node3D:
-	if not is_instance_valid(rotor_node) or rotor_node == _tilt_pivot:
-		return null
-	var preferred_hub_name := "Object_11" if pivot_name == "MainRotor_AxisPivot" else mesh_name
-	var rotor_mesh := rotor_node.find_child(preferred_hub_name, true, false) as MeshInstance3D
-	if not is_instance_valid(rotor_mesh):
-		rotor_mesh = rotor_node.find_child(mesh_name, true, false) as MeshInstance3D
-	var hub_world := rotor_node.global_position
-	if is_instance_valid(rotor_mesh) and rotor_mesh.mesh != null:
-		hub_world = rotor_mesh.global_transform * rotor_mesh.get_aabb().get_center()
-	var hub_pos_in_tilt: Vector3 = _tilt_pivot.to_local(hub_world)
-	var rotor_global_transform: Transform3D = rotor_node.global_transform
-	var axis_pivot := Node3D.new()
-	axis_pivot.name = pivot_name
-	axis_pivot.position = hub_pos_in_tilt
-	axis_pivot.basis = Basis.IDENTITY
-	_tilt_pivot.add_child(axis_pivot)
-	rotor_node.reparent(axis_pivot, true)
-	rotor_node.global_transform = rotor_global_transform
-	print("[HeliController] %s hub in TiltPivot=%s; local rotation axis=%s." % [pivot_name, hub_pos_in_tilt, "Y" if pivot_name == "MainRotor_AxisPivot" else "X"])
-	return axis_pivot
-
+	if is_instance_valid(_main_rotor_axis_pivot):
+		print("[HeliController] MainRotor_AxisPivot verification local=%s (expected roof y>0)." % _main_rotor_axis_pivot.position)
+	if is_instance_valid(_tail_rotor_axis_pivot):
+		print("[HeliController] TailRotor_AxisPivot verification local=%s (expected tail z>0)." % _tail_rotor_axis_pivot.position)
 func _fit_hitbox_to_fuselage() -> void:
 	if not is_instance_valid(_visual_model) or not is_instance_valid(_collider):
 		return
@@ -268,7 +304,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	if state == State.ORBIT_CRUISE:
-		_flight.call("set_flight_mode", 0, 20.0)
+		_flight.call("set_flight_mode", 0, 26.0)
 		var active_lane := int(_flight.get("lane_index"))
 		if _has_attack_token and active_lane >= 0 and active_lane < 6:
 			if FlightLanes.is_attack_zone(active_lane, float(_flight.get("progress"))):
@@ -283,7 +319,11 @@ func _physics_process(delta: float) -> void:
 		return
 	elif state == State.ATTACK_OVERWATCH:
 		_overwatch_flare_timer = maxf(0.0, _overwatch_flare_timer - delta)
-		_flight.call("set_flight_mode", 2 if _overwatch_flare_timer > 0.0 else 4, 0.0)
+		_overwatch_attack_timer = maxf(0.0, _overwatch_attack_timer - delta)
+		if _overwatch_attack_timer <= 0.0:
+			_begin_breakaway()
+			return
+		_flight.call("set_flight_mode", 2 if _overwatch_flare_timer > 0.0 else 4, 4.5)
 		_flight.call("update_flight", delta, int(_health.get("damage_stage")), _bunker_target_pos)
 		_combat.call("update_combat", delta, true, _bunker_target_pos)
 		_update_damage_fx(delta)
@@ -291,7 +331,7 @@ func _physics_process(delta: float) -> void:
 		_update_rotor_audio(delta, false)
 		return
 	elif state == State.BREAKAWAY:
-		_flight.call("set_flight_mode", 3, 24.0)
+		_flight.call("set_flight_mode", 3, 28.0)
 		_breakaway_timer -= delta
 		if _breakaway_timer <= 0.0:
 			state = State.ORBIT_CRUISE
@@ -311,6 +351,7 @@ func _begin_attack() -> void:
 	var overwatch := lane_index >= 4
 	state = State.ATTACK_OVERWATCH if overwatch else State.ATTACK_GUNRUN
 	_overwatch_flare_timer = 0.65 if overwatch else 0.0
+	_overwatch_attack_timer = 3.8 if overwatch else 0.0
 	_combat.call("begin_attack", 1 if overwatch else 0)
 
 func _on_attack_salvo_finished() -> void:
