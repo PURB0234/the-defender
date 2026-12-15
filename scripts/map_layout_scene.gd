@@ -188,6 +188,11 @@ func _rebuild_preview() -> void:
 	if not is_instance_valid(builder.get_node_or_null("Sun")):
 		_fail_preview_rebuild("environment lighting", "preset '%s' has no Sun light" % preset_id)
 		return
+	var bunker_floor := builder.get_node_or_null("BunkerFloor")
+	var bunker_floor_mesh := bunker_floor.find_child("*", "MeshInstance3D", true, false) as MeshInstance3D if is_instance_valid(bunker_floor) else null
+	if not is_instance_valid(bunker_floor_mesh) or bunker_floor_mesh.mesh == null:
+		_fail_preview_rebuild("bunker geometry", "preset '%s' has no renderable BunkerFloor mesh" % preset_id)
+		return
 
 	var day_manager := DayNightManagerScript.new() as Node
 	if not is_instance_valid(day_manager):
@@ -254,7 +259,8 @@ func _count_preview_geometry(node: Node) -> Array[int]:
 		var child_counts := _count_preview_geometry(child)
 		mesh_count += child_counts[0]
 		multimesh_count += child_counts[1]
-	return [mesh_count, multimesh_count]
+	var counts: Array[int] = [mesh_count, multimesh_count]
+	return counts
 
 
 func _build_weapon_preview(parent: Node3D) -> bool:
