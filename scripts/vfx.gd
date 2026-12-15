@@ -1088,8 +1088,7 @@ static func clear_transient_effects(parent: Node) -> void:
 	_heli_debris_cursor = 0
 	_heli_fire_cursor = 0
 	if parent.has_meta(MUZZLE_POOL_META):
-		if parent.has_meta(MUZZLE_POOL_META):
-			parent.remove_meta(MUZZLE_POOL_META)
+		parent.remove_meta(MUZZLE_POOL_META)
 	var tree := parent.get_tree()
 	if tree == null:
 		return
