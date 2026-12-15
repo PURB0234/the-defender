@@ -511,6 +511,11 @@ static func spawn_helicopter_explosion(parent: Node, world_pos: Vector3, scale_m
 static func spawn_helicopter_crash(parent: Node, pos: Vector3, radius: float = 10.5) -> void:
 	if not is_instance_valid(parent):
 		return
+	var terrain_node := parent.find_child("TerrainSystem", true, false)
+	var has_ocean := is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean"))
+	var water_level := float(terrain_node.get("_water_level")) if has_ocean else -INF
+	if has_ocean and pos.z > 44.0 and absf(pos.y - water_level) < 1.5:
+		spawn_water_splash(parent, Vector3(pos.x, water_level, pos.z), clampf(radius / 6.0, 0.75, 1.6))
 	spawn_helicopter_explosion(parent, pos, 1.35, false)
 	spawn_burning_wreck(parent, pos)
 	if _is_valid_scorch_impact(parent, pos):
