@@ -86,6 +86,7 @@ var controls_enabled: bool = true:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 var _fire_cooldown: float = 0.0
+var _fire_input_lock: bool = false
 var _recoil_offset: float = 0.0
 var _shake_strength: float = 0.0
 var _external_shake_strength: float = 0.0
@@ -202,7 +203,11 @@ func _start_station_glide(to_dual: bool) -> void:
 		_station_transition_tween.kill()
 	_station_target_dual = to_dual
 	_station_transitioning = true
-	_fire_cooldown = maxf(_fire_cooldown, 0.12)
+	_fire_input_lock = true
+	_fire_cooldown = maxf(_fire_cooldown, 0.18)
+	_stop_automatic_fire_audio(true)
+	if is_instance_valid(sfx) and sfx.has_method("stop_weapon_audio"):
+		sfx.call("stop_weapon_audio")
 	station_changed.emit(_station_is_dual, true)
 	var start_position := global_position
 	var destination := Vector3(bunker_origin_xz.x, bunker_anchor_y + 1.85, bunker_origin_xz.y)
@@ -308,6 +313,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			and not release_mouse.pressed
 			and not Input.is_key_pressed(KEY_SPACE)
 		):
+			_fire_input_lock = false
 			_stop_automatic_fire_audio()
 	elif event is InputEventKey:
 		var release_key := event as InputEventKey
@@ -316,6 +322,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			and not release_key.pressed
 			and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 		):
+			_fire_input_lock = false
 			_stop_automatic_fire_audio()
 
 	if event is InputEventMouseMotion:
@@ -607,7 +614,10 @@ func _physics_process(delta: float) -> void:
 	_update_missile_lock(delta)
 
 	# Tembak selama Klik Kiri atau Spasi ditahan
-	var firing := not _station_transitioning and (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_key_pressed(KEY_SPACE))
+	var fire_input_down := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_key_pressed(KEY_SPACE)
+	if _fire_input_lock and not fire_input_down:
+		_fire_input_lock = false
+	var firing := not _fire_input_lock and not _station_transitioning and fire_input_down
 	var cur_id := str(weapons[current_index]["id"])
 	var automatic_audio_active := (
 		firing
@@ -699,6 +709,15 @@ func select_weapon(index: int) -> void:
 		return
 	_dual_aa_ads_blend = 0.0
 	ads_blend_changed.emit(0.0)
+	_fire_input_lock = true
+	_fire_cooldown = maxf(_fire_cooldown, 0.18)
+	_stop_automatic_fire_audio(true)
+	_minigun_spin_speed = 0.0
+	_minigun_vibration = 0.0
+	_recoil_offset = 0.0
+	_cannon_camera_kick = 0.0
+	_dual_left_recoil = 0.0
+	_dual_right_recoil = 0.0
 	if is_instance_valid(sfx) and sfx.has_method("stop_weapon_audio"):
 		sfx.call("stop_weapon_audio")
 	weapon_mount.visible = true
