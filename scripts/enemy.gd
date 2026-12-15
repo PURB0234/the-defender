@@ -646,7 +646,8 @@ func _update_landing_craft(delta: float) -> void:
 	global_position.y = _landing_water_height + sin(_anim_time * 2.4) * 0.22
 	rotation.y = lerp_angle(rotation.y, 0.0, clampf(delta * 2.0, 0.0, 1.0))
 	if is_instance_valid(_landing_gun):
-		var desired_yaw := atan2(global_position.x, maxf(1.0, global_position.z))
+		var to_bunker := Vector3(bunker_position.x - global_position.x, 0.0, bunker_position.z - global_position.z)
+		var desired_yaw := atan2(-to_bunker.x, -to_bunker.z)
 		_landing_gun.rotation.y = lerp_angle(_landing_gun.rotation.y, desired_yaw, clampf(delta * 1.8, 0.0, 1.0))
 
 func _update_boss_jet(delta: float) -> void:
@@ -670,7 +671,7 @@ func _fire_at_bunker() -> void:
 	var muzzle := global_position + Vector3(0.0, 1.5, 0.0)
 	if enemy_type == EnemyType.LANDING_CRAFT:
 		muzzle = global_position + Vector3(0.0, 3.6, -1.2)
-	var bunker_pos := bunker_position + Vector3(randf_range(-1.8, 1.8), randf_range(0.8, 1.6), randf_range(-1.8, 1.8))
+	var bunker_pos := bunker_position + Vector3(randf_range(-1.8, 1.8), randf_range(0.15, 0.95), randf_range(-1.8, 1.8))
 	if (enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT) and _arm_l and _arm_r:
 		var arm_tween := create_tween()
 		arm_tween.tween_property(_arm_l, "rotation:x", -0.14, 0.06)
