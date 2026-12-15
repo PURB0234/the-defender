@@ -293,7 +293,6 @@ static func _make_batch(parent: Node3D, mesh: Mesh, material: Material, count: i
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.color_format = MultiMesh.COLOR_FLOAT
 	mm.mesh = mesh
 	mm.instance_count = count
 	var instance := MultiMeshInstance3D.new()
