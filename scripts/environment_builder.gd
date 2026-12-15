@@ -240,7 +240,7 @@ func _build_natural_terrain_dressing() -> void:
 		var x := rng.randf_range(-220.0, 220.0)
 		var z := rng.randf_range(-220.0, 220.0)
 		var dist := Vector2(x - bunker_origin_xz.x, z - bunker_origin_xz.y).length()
-		if dist < 15.0 or _is_near_structure(x, z) or _is_on_main_road(x, z):
+		if dist < 18.0 or _is_near_structure(x, z) or _is_on_main_road(x, z):
 			continue
 		var y := _get_ground_height(x, z)
 		if current_map_id == "BEACHHEAD" and (z >= 12.0 or y <= 1.2):
@@ -316,7 +316,7 @@ func _build_natural_terrain_dressing() -> void:
 		attempts += 1
 		var x := rng.randf_range(-218.0, 218.0)
 		var z := rng.randf_range(-218.0, 218.0)
-		if Vector2(x - bunker_origin_xz.x, z - bunker_origin_xz.y).length() < 15.0 or _is_near_structure(x, z) or _is_on_main_road(x, z):
+		if Vector2(x - bunker_origin_xz.x, z - bunker_origin_xz.y).length() < 16.0 or _is_near_structure(x, z) or _is_on_main_road(x, z):
 			continue
 		var y := _get_ground_height(x, z)
 		if current_map_id == "BEACHHEAD" and (z >= 12.0 or y <= 1.2):
@@ -354,7 +354,10 @@ func _is_on_main_road(x: float, z: float) -> bool:
 func _is_near_structure(x: float, z: float) -> bool:
 	if Vector2(x - bunker_origin_xz.x, z - bunker_origin_xz.y).length() < 15.0:
 		return true
-	for point in [Vector2(-42.0, -56.0), Vector2(-64.0, -20.0), Vector2(54.0, -34.0), Vector2(-56.0, 42.0), Vector2(34.0, -76.0), Vector2(-44.0, -43.0), Vector2(44.0, -43.0), Vector2(-16.0, -48.0), Vector2(-18.0, -38.0), Vector2(24.0, -40.0)]:
+	var structure_points: Array[Vector2] = [Vector2(-42.0, -56.0), Vector2(-64.0, -20.0), Vector2(54.0, -34.0), Vector2(-56.0, 42.0), Vector2(34.0, -76.0), Vector2(-44.0, -43.0), Vector2(44.0, -43.0)]
+	if current_map_id == "BEACHHEAD":
+		structure_points.append_array([Vector2(-16.0, -48.0), Vector2(-18.0, -38.0), Vector2(24.0, -40.0)])
+	for point in structure_points:
 		if Vector2(x, z).distance_to(point) < 18.0:
 			return true
 	return false
