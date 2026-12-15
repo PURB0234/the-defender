@@ -190,25 +190,36 @@ static func get_helicopter_loop_stream() -> AudioStream:
 	return _helicopter_loop_stream
 
 
-func play_3d(parent: Node, sound_name: String, world_position: Vector3, volume_db: float = -15.0, pitch_jitter: float = 0.04) -> void:
+func play_3d(parent: Node, sound_name: String, world_position: Vector3, volume_db: float = -15.0, pitch_jitter: float = 0.04, reusable_player: AudioStreamPlayer3D = null) -> void:
 	if not is_instance_valid(parent) or not (parent is Node3D) or not _variants.has(sound_name):
 		return
 	var streams: Array = _variants[sound_name]
 	if streams.is_empty():
 		return
-	var player := AudioStreamPlayer3D.new()
-	player.name = "AIGunnerGunfire3D"
-	player.stream = streams[randi_range(0, streams.size() - 1)] as AudioStream
+	var player := reusable_player
+	var owns_player := not is_instance_valid(player)
+	if owns_player:
+		player = AudioStreamPlayer3D.new()
+		player.name = "AIGunnerGunfire3D"
+		(parent as Node3D).add_child(player)
+	elif player.get_parent() != parent:
+		if player.get_parent() != null:
+			player.reparent(parent)
+		else:
+			(parent as Node3D).add_child(player)
 	player.add_to_group("ai_gunner_audio")
 	player.bus = "CombatSFX"
+	player.max_polyphony = 1
 	player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	player.unit_size = 18.0
-	player.max_distance = 155.0
-	player.volume_db = clampf(volume_db + float(SOUND_GAIN_DB.get(sound_name, -4.0)), -36.0, 0.0)
+	player.unit_size = 8.0
+	player.max_distance = 90.0
+	player.volume_db = clampf(volume_db + float(SOUND_GAIN_DB.get(sound_name, -4.0)), -14.0, -10.0)
 	player.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter)
-	(parent as Node3D).add_child(player)
+	player.stream = streams[randi_range(0, streams.size() - 1)] as AudioStream
+	player.stop()
 	player.global_position = world_position
-	player.finished.connect(player.queue_free)
+	if owns_player:
+		player.finished.connect(player.queue_free)
 	player.play()
 
 func _ready() -> void:
@@ -258,6 +269,8 @@ func _ready() -> void:
 		_loop_base_db[sound_id] = -9.0
 
 	_build_all_sounds()
+	# A short clean mechanical tick replaces the harsh legacy switch recording.
+	_variants["switch"] = [_make_switch_click()]
 
 
 func _process(delta: float) -> void:
@@ -517,6 +530,12 @@ func set_weapon_fire_loop(sound_name: String, active: bool, immediate_stop: bool
 # Dipakai saat ganti senjata, pause, menu, atau kehilangan fokus window (stop instan).
 func stop_weapon_audio() -> void:
 	_one_shot_envelopes.clear()
+	for player in _pool:
+		if is_instance_valid(player):
+			player.stop()
+	for ai_audio in get_tree().get_nodes_in_group("ai_gunner_audio"):
+		if is_instance_valid(ai_audio) and ai_audio is AudioStreamPlayer3D:
+			(ai_audio as AudioStreamPlayer3D).stop()
 	for id_variant in _weapon_loop_decks.keys():
 		var sound_id := str(id_variant)
 		_loop_release_timers[sound_id] = 0.0
@@ -899,6 +918,21 @@ func _create_wav_normalized(samples: PackedFloat32Array, target_peak: float, kee
 
 func _create_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
 	return _create_wav_normalized(samples, 0.72)
+
+
+func _make_switch_click() -> AudioStreamWAV:
+	const DURATION: float = 0.14
+	var sample_count := int(DURATION * SAMPLE_RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(sample_count)
+	for i in range(sample_count):
+		var t := float(i) / float(SAMPLE_RATE)
+		var attack := clampf(t * 900.0, 0.0, 1.0)
+		var envelope := attack * exp(-t * 42.0)
+		var low_click := sin(TAU * 620.0 * t) * 0.62
+		var high_tick := sin(TAU * 1480.0 * t) * 0.18 * exp(-t * 58.0)
+		samples[i] = (low_click + high_tick) * envelope
+	return _create_wav_normalized(samples, 0.24)
 
 
 func _make_beep(duration: float, frequency: float, volume: float) -> AudioStreamWAV:
