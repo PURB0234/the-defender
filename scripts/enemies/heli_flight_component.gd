@@ -13,7 +13,7 @@ const MAX_DESCENT_RATE: float = 6.5
 const ATTITUDE_OMEGA: float = 5.5
 const ATTITUDE_DAMPING: float = 1.0
 
-enum FlightPhase { TRANSIT, BRAKE_TO_HOVER, ALIGN_TO_BUNKER, ATTACK_HOLD, DISENGAGE, EVADE_BREAK }
+enum FlightPhase { INGRESS, TRANSIT, BRAKE_TO_HOVER, ALIGN_TO_BUNKER, ATTACK_HOLD, DISENGAGE, EVADE_BREAK }
 
 var lane_index: int = -1
 var progress: float = 0.0
