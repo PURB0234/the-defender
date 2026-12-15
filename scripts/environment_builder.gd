@@ -1,3 +1,4 @@
+@tool
 extends Node3D
 
 # Arena Pangkalan Militer Klasik 360 derajat (Multi-Map: Airfield, Desert, Highland):
