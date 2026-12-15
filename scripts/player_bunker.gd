@@ -458,8 +458,9 @@ func _physics_process(delta: float) -> void:
 		pitch_pivot.rotation.x = pitch_rad + _cannon_camera_kick
 
 	# CLU mode hides only the first-person launcher model; world/camera stay unobstructed.
-	var dual_aa_scoped := current_weapon_id == "dual_autocannon" and is_zoomed and _dual_aa_ads_blend >= 0.65
-	weapon_mount.visible = not is_missile_clu_active() and not dual_aa_scoped
+	# The existing AA ADS uses the 3D sight model (HUD hides the generic zoom overlay).
+	# Keep the weapon visible and rely on the measured forward/down ADS offset.
+	weapon_mount.visible = not is_missile_clu_active()
 
 	# Weapon sway elastis, breathing idle, dan recovery crosshair
 	_breathing_time += delta
