@@ -1,5 +1,5 @@
-extends Node3D
 class_name HeliExplosionVFX
+extends Node3D
 
 # Compatibility-renderer-safe helicopter detonation. No custom shaders or 3D blob meshes.
 static var _cache_ready: bool = false
