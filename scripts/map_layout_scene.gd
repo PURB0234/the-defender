@@ -55,7 +55,11 @@ var preview_turret_pitch_deg: float = 8.0:
 		if _is_ready and Engine.is_editor_hint():
 			_update_weapon_angles()
 
-@export var auto_snap_bunker_to_terrain: bool = true
+@export var auto_snap_bunker_to_terrain: bool = true:
+	set(value):
+		auto_snap_bunker_to_terrain = value
+		if _is_ready and Engine.is_editor_hint():
+			_schedule_rebuild()
 
 @export_tool_button("Rebuild Map Preview")
 var rebuild_map_preview_button: Callable = _rebuild_preview
