@@ -136,7 +136,7 @@ var _mortar_slide: Node3D = null
 var _mortar_muzzle_marker: Marker3D = null
 var _terrain_system: Node = null
 var _mortar_range: float = 48.0
-var _mortar_target_pos: Vector3 = Vector3(0.0, 0.0, -48.0)
+var _mortar_target_pos: Vector3 = Vector3.ZERO
 var _mortar_camera_pitch: float = 0.0
 var _mortar_saved_pitch_rad: float = 0.0
 
