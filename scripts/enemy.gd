@@ -429,6 +429,7 @@ func _setup_helicopter_combat() -> void:
 	_heli_combat.name = "ApacheCombatSystem"
 	add_child(_heli_combat)
 	var model := _visual_root.find_child("ExternalModel_helicopter", true, false) as Node3D
+	VFX.prepare_impact_pool(get_parent())
 	_heli_combat.call("setup", self, _visual_root, model, sfx)
 
 
