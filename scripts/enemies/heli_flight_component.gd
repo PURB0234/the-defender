@@ -231,7 +231,6 @@ func update_brake_to_hover(delta: float, damage_stage: int = 0) -> bool:
 	desired_speed = minf(desired_speed, _forward_speed)
 	var desired_accel: float = clampf((desired_speed - _forward_speed) * 2.2, -BRAKE_DECELERATION, 0.0)
 	_forward_accel = move_toward(_forward_accel, desired_accel, MAX_JERK * delta)
-	var old_speed: float = _forward_speed
 	_forward_speed = maxf(0.0, _forward_speed + _forward_accel * delta)
 	if _forward_speed < 0.08:
 		_forward_speed = 0.0
