@@ -3,6 +3,8 @@ class_name AIBunkerGunner
 
 const EnemyRegistry = preload("res://scripts/enemy.gd")
 const WeaponMeshes = preload("res://scripts/weapon_meshes.gd")
+const AssetLoader = preload("res://scripts/asset_loader.gd")
+const ModelCalibration = preload("res://scripts/model_calibration.gd")
 const ProjectileScript = preload("res://scripts/projectile.gd")
 const VFX = preload("res://scripts/vfx.gd")
 
@@ -31,7 +33,9 @@ var _target: Node3D
 var _target_lock_time: float = 0.0
 var _burst_left: float = 0.0
 var _pause_left: float = 0.0
+var _activation_grace_left: float = 0.0
 var _fire_clock: float = 0.0
+var _ai_audio_player: AudioStreamPlayer3D
 var _next_left: bool = true
 var _scan_time: float = 0.0
 var _last_target_position: Vector3 = Vector3.ZERO
@@ -63,34 +67,73 @@ func _build_turret() -> void:
 	_weapon_root = Node3D.new()
 	_weapon_root.name = "AIGunnerWeapon"
 	_pitch_pivot.add_child(_weapon_root)
+
 	var weapon_id := "dual_autocannon" if role == "dual_aa" else "minigun"
-	var parts: Dictionary = WeaponMeshes.build_weapon(_weapon_root, weapon_id)
-	_dual_barrel_left = parts.get("dual_barrel_left") as Node3D
-	_dual_barrel_right = parts.get("dual_barrel_right") as Node3D
+	var parts: Dictionary = {}
+	var external_dual_loaded := role == "dual_aa" and AssetLoader.try_add_model(_weapon_root, "weapons", weapon_id, 1.0)
+	if external_dual_loaded:
+		_dual_barrel_left = _weapon_root.find_child("DualBarrelLeft", true, false) as Node3D
+		_dual_barrel_right = _weapon_root.find_child("DualBarrelRight", true, false) as Node3D
+		_muzzle_main = _weapon_root.find_child("MuzzlePoint", true, false) as Marker3D
+	else:
+		parts = WeaponMeshes.build_weapon(_weapon_root, weapon_id)
+		_dual_barrel_left = parts.get("dual_barrel_left") as Node3D
+		_dual_barrel_right = parts.get("dual_barrel_right") as Node3D
+		_minigun_barrel = parts.get("minigun_barrel") as Node3D
+		_muzzle_main = Marker3D.new()
+		_muzzle_main.name = "AIMuzzle"
+		_muzzle_main.position = parts.get("muzzle_pos", Vector3(0.0, 0.04, -1.3))
+		_weapon_root.add_child(_muzzle_main)
+
 	if is_instance_valid(_dual_barrel_left):
 		_dual_barrel_left_base = _dual_barrel_left.position
 	if is_instance_valid(_dual_barrel_right):
 		_dual_barrel_right_base = _dual_barrel_right.position
-	_minigun_barrel = parts.get("minigun_barrel") as Node3D
-	_weapon_root.position = Vector3.ZERO
-	var muzzle_pos: Vector3 = parts.get("muzzle_pos", Vector3(0.0, 0.04, -1.3))
-	_muzzle_main = Marker3D.new()
-	_muzzle_main.name = "AIMuzzle"
-	_muzzle_main.position = muzzle_pos
-	_weapon_root.add_child(_muzzle_main)
-	_muzzle_left = Marker3D.new()
-	_muzzle_left.name = "AIMuzzleLeft"
-	var left_muzzle_pos: Vector3 = parts.get("muzzle_left_pos", Vector3(-0.145, 0.03, -1.60))
-	if is_instance_valid(_dual_barrel_left):
-		left_muzzle_pos = Vector3(0.0, 0.0, -1.60)
-	_muzzle_left.position = left_muzzle_pos
-	if is_instance_valid(_dual_barrel_left):
-		_dual_barrel_left.add_child(_muzzle_left)
-	else:
+
+	if external_dual_loaded and is_instance_valid(_muzzle_main):
+		var muzzle_local := _get_local_position_in_root(_weapon_root, _muzzle_main)
+		_muzzle_left = Marker3D.new()
+		_muzzle_left.name = "AIMuzzleLeft"
+		_muzzle_left.position = muzzle_local + Vector3(-0.132, 0.0, 0.0)
 		_weapon_root.add_child(_muzzle_left)
-	_muzzle_right = Marker3D.new()
-	_muzzle_right.name = "AIMuzzleRight"
-	_muzzle_right.position = parts.get("muzzle_right_pos", Vector3(0.145, 0.03, -1.60))
+		_muzzle_right = Marker3D.new()
+		_muzzle_right.name = "AIMuzzleRight"
+		_muzzle_right.position = muzzle_local + Vector3(0.132, 0.0, 0.0)
+		_weapon_root.add_child(_muzzle_right)
+	else:
+		_muzzle_left = Marker3D.new()
+		_muzzle_left.name = "AIMuzzleLeft"
+		var left_muzzle_pos: Vector3 = parts.get("muzzle_left_pos", Vector3(-0.145, 0.03, -1.60))
+		if is_instance_valid(_dual_barrel_left):
+			left_muzzle_pos = Vector3(0.0, 0.0, -1.60)
+			_dual_barrel_left.add_child(_muzzle_left)
+		else:
+			_weapon_root.add_child(_muzzle_left)
+		_muzzle_left.position = left_muzzle_pos
+
+		_muzzle_right = Marker3D.new()
+		_muzzle_right.name = "AIMuzzleRight"
+		_muzzle_right.position = parts.get("muzzle_right_pos", Vector3(0.145, 0.03, -1.60))
+		if is_instance_valid(_dual_barrel_right):
+			_dual_barrel_right.add_child(_muzzle_right)
+		else:
+			_weapon_root.add_child(_muzzle_right)
+
+	# The imported GLB and procedural fallback both use their measured lower AABB as mount origin.
+	var weapon_bounds := ModelCalibration.measure_bounds(_weapon_root)
+	if weapon_bounds.size.length() > 0.001:
+		_weapon_root.position.y = -weapon_bounds.position.y
+
+	_ai_audio_player = AudioStreamPlayer3D.new()
+	_ai_audio_player.name = "AIGunnerReusableGunfire3D"
+	_ai_audio_player.bus = "CombatSFX"
+	_ai_audio_player.max_polyphony = 1
+	_ai_audio_player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	_ai_audio_player.unit_size = 8.0
+	_ai_audio_player.max_distance = 90.0
+	_ai_audio_player.volume_db = -12.0
+	_ai_audio_player.add_to_group("ai_gunner_audio")
+	add_child(_ai_audio_player)
 	_weapon_root.visible = turret_visible
 
 func set_active_ai(enabled: bool, yaw: float, pitch: float) -> void:
@@ -101,8 +144,17 @@ func set_active_ai(enabled: bool, yaw: float, pitch: float) -> void:
 		_pitch_pivot.rotation.x = pitch
 	if enabled:
 		_burst_left = 0.0
-		_pause_left = randf_range(0.35, 0.9)
+		_pause_left = 0.0
+		_activation_grace_left = 0.55
+		_fire_clock = 0.55
+		_target = null
 		_target_lock_time = 0.0
+	else:
+		_activation_grace_left = 0.0
+		_burst_left = 0.0
+		_pause_left = 0.0
+		if is_instance_valid(_ai_audio_player):
+			_ai_audio_player.stop()
 
 func set_turret_visible(visible: bool) -> void:
 	turret_visible = visible
@@ -133,6 +185,11 @@ func _physics_process(delta: float) -> void:
 		return
 	_update_target(delta)
 	_update_aim(delta)
+	if _activation_grace_left > 0.0:
+		_activation_grace_left = maxf(0.0, _activation_grace_left - delta)
+		_burst_left = 0.0
+		_fire_clock = maxf(_fire_clock, _activation_grace_left)
+		return
 	_update_burst(delta)
 
 func _update_target(delta: float) -> void:
@@ -256,7 +313,7 @@ func _update_burst(delta: float) -> void:
 			var error := rad_to_deg(acos(clampf(forward.normalized().dot(desired), -1.0, 1.0)))
 			if error <= 7.0:
 				_fire_round(aim_pos)
-			_fire_clock = 0.20 if role == "dual_aa" else 0.085
+			_fire_clock = 0.25 if role == "dual_aa" else 0.085
 		if _burst_left <= 0.0:
 			_pause_left = randf_range(0.6, 1.3) if role == "dual_aa" else randf_range(0.5, 1.1)
 	elif _pause_left > 0.0:
@@ -306,8 +363,18 @@ func _fire_round(aim_pos: Vector3) -> void:
 	VFX.spawn_enemy_muzzle(get_parent(), origin, Color(1.0, 0.52, 0.18) if role == "dual_aa" else Color(1.0, 0.32, 0.12))
 	VFX.spawn_muzzle_sparks(get_parent(), origin, direction, "dual_autocannon" if role == "dual_aa" else "minigun")
 	_recoil = 0.035 if role == "dual_aa" else 0.12
-	if is_instance_valid(sfx) and sfx.has_method("play_3d"):
-		sfx.call("play_3d", get_parent(), "autocannon" if role == "dual_aa" else "minigun", origin, -14.5, 0.035)
+	if is_instance_valid(sfx) and sfx.has_method("play_3d") and is_instance_valid(_ai_audio_player):
+		sfx.call("play_3d", self, "autocannon" if role == "dual_aa" else "minigun", origin, -8.0, 0.035, _ai_audio_player)
+
+func _get_local_position_in_root(root: Node3D, node: Node3D) -> Vector3:
+	var relative := Transform3D.IDENTITY
+	var cursor: Node = node
+	while cursor != null and cursor != root:
+		if cursor is Node3D:
+			relative = (cursor as Node3D).transform * relative
+		cursor = cursor.get_parent()
+	return relative.origin
+
 
 func _on_ai_projectile_exploded(pos: Vector3, _radius: float, damage: float, armor_pen: float, _airburst: bool, direct_target: Node, _proximity_trigger: bool) -> void:
 	if not is_instance_valid(direct_target) or not direct_target.is_in_group("enemies"):
