@@ -54,7 +54,10 @@ static func acquire(owner: Node3D) -> Dictionary:
 			_owners[lane] = owner
 			return {"lane": lane, "progress": _curves[lane].get_baked_length() * 0.5}
 	var overflow_lane := int(owner.get_instance_id() % LANE_COUNT)
-	return {"lane": overflow_lane, "progress": _curves[overflow_lane].get_baked_length() * 0.5}
+	var curve_length := _curves[overflow_lane].get_baked_length()
+	var existing_owner := _owners[overflow_lane]
+	var existing_progress := float(existing_owner.get("_heli_lane_progress")) if is_instance_valid(existing_owner) else 0.0
+	return {"lane": overflow_lane, "progress": fposmod(existing_progress + curve_length * 0.5, curve_length)}
 
 static func release(owner: Node3D, lane: int) -> void:
 	if _curves.is_empty():
