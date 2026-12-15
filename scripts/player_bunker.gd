@@ -40,6 +40,8 @@ var shell_pool: Node = null
 var world_root: Node3D = null
 var bunker_origin_xz: Vector2 = Vector2.ZERO
 var bunker_initial_yaw: float = 0.0
+var bunker_anchor_y: float = 0.0
+var auto_snap_bunker_to_terrain: bool = true
 
 var yaw_rad: float = 0.0
 var pitch_rad: float = 0.0
@@ -158,9 +160,11 @@ func _notification(what: int) -> void:
 			sfx.call("stop_weapon_audio")
 
 
-func set_bunker_anchor(origin_xz: Vector2, initial_yaw: float) -> void:
+func set_bunker_anchor(origin_xz: Vector2, initial_yaw: float, anchor_y: float = 0.0, auto_snap: bool = true) -> void:
 	bunker_origin_xz = origin_xz
 	bunker_initial_yaw = initial_yaw
+	bunker_anchor_y = anchor_y
+	auto_snap_bunker_to_terrain = auto_snap
 	yaw_rad = initial_yaw
 
 func get_bunker_position() -> Vector3:
@@ -171,7 +175,8 @@ func _ready() -> void:
 	var ground_height := 0.0
 	if is_instance_valid(terrain_node) and terrain_node.has_method("get_terrain_height"):
 		ground_height = float(terrain_node.call("get_terrain_height", bunker_origin_xz.x, bunker_origin_xz.y))
-	position = Vector3(bunker_origin_xz.x, ground_height + 1.85, bunker_origin_xz.y)
+	var bunker_base_y := ground_height if auto_snap_bunker_to_terrain else bunker_anchor_y
+	position = Vector3(bunker_origin_xz.x, bunker_base_y + 1.85, bunker_origin_xz.y)
 	weapons = WeaponData.get_weapons()
 
 	yaw_pivot = Node3D.new()
@@ -226,7 +231,8 @@ func sync_ground_height() -> void:
 	var ground_height := 0.0
 	if is_instance_valid(terrain_node) and terrain_node.has_method("get_terrain_height"):
 		ground_height = float(terrain_node.call("get_terrain_height", bunker_origin_xz.x, bunker_origin_xz.y))
-	global_position = Vector3(bunker_origin_xz.x, ground_height + 1.85, bunker_origin_xz.y)
+	var bunker_base_y := ground_height if auto_snap_bunker_to_terrain else bunker_anchor_y
+	global_position = Vector3(bunker_origin_xz.x, bunker_base_y + 1.85, bunker_origin_xz.y)
 	yaw_rad = bunker_initial_yaw
 	if is_instance_valid(yaw_pivot):
 		yaw_pivot.rotation.y = bunker_initial_yaw
