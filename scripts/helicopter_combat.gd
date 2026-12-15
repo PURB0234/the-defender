@@ -2,7 +2,6 @@ extends Node
 
 const ProjectileScript = preload("res://scripts/projectile.gd")
 const VFX = preload("res://scripts/vfx.gd")
-const Calibration = preload("res://scripts/model_calibration.gd")
 const ATGMScript = preload("res://scripts/helicopter_atgm.gd")
 
 var _heli: Node3D = null
@@ -39,13 +38,14 @@ func _build_hardpoints() -> void:
 	if not is_instance_valid(_model):
 		return
 	var fuselage := _model.find_child("Object_5", true, false) as MeshInstance3D
+	var chin_gun_mesh := _model.find_child("Object_8", true, false) as MeshInstance3D
 	if not is_instance_valid(fuselage) or fuselage.mesh == null:
 		push_warning("[ApacheCombat] Fuselage mesh Object_5 not found; weapon sockets were not guessed from rotor bounds.")
 		return
 	# Object_5 is the audited fuselage/wing mesh. Coordinates are source-mesh units;
 	# convert through the live mesh transform so model calibration/scale stays exact.
 	var sockets: Dictionary = {
-		"Socket_ChinGun": Vector3(0.0, 350.0, 28.0),
+		"Socket_ChinGun": Vector3(5.2, 171.5, 65.3),
 		"Socket_RocketPod_L": Vector3(-235.0, 95.0, 162.0),
 		"Socket_RocketPod_R": Vector3(235.0, 95.0, 162.0),
 		"Socket_ATGM_L": Vector3(-137.0, 175.0, 190.0),
@@ -56,7 +56,8 @@ func _build_hardpoints() -> void:
 	var model_inverse := _model.global_transform.affine_inverse()
 	for socket_name in sockets:
 		var source_position: Vector3 = sockets[socket_name]
-		var model_position := model_inverse * (fuselage.global_transform * source_position)
+		var source_mesh := chin_gun_mesh if socket_name == "Socket_ChinGun" and is_instance_valid(chin_gun_mesh) else fuselage
+		var model_position := model_inverse * (source_mesh.global_transform * source_position)
 		var marker := Marker3D.new()
 		marker.name = str(socket_name)
 		marker.position = model_position
