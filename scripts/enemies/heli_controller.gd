@@ -6,6 +6,7 @@ const FlightScript = preload("res://scripts/enemies/heli_flight_component.gd")
 const HealthScript = preload("res://scripts/components/health_armor_component.gd")
 const VFX = preload("res://scripts/vfx.gd")
 const SFXScript = preload("res://scripts/sfx_generator.gd")
+const FlightLanes = preload("res://scripts/helicopter_flight_lanes.gd")
 
 enum State {
 	APPROACH,
@@ -31,6 +32,7 @@ var sfx: Node
 var terrain: Node3D
 var state: State = State.APPROACH
 var _is_dead: bool = false
+var _heli_lane_progress: float = 0.0
 var _has_attack_token: bool = false
 var _death_emitted: bool = false
 var _breakaway_timer: float = 0.0
@@ -83,21 +85,22 @@ func setup(spawn_pos: Vector3) -> void:
 	_health.name = "HealthArmorComponent"
 	add_child(_health)
 	_health.call("configure", max_hp, armor_tier)
-	_health.damaged.connect(_on_health_damaged)
-	_health.damage_stage_changed.connect(_on_damage_stage_changed)
-	_health.depleted.connect(_on_health_depleted)
+	_health.connect("damaged", Callable(self, "_on_health_damaged"))
+	_health.connect("damage_stage_changed", Callable(self, "_on_damage_stage_changed"))
+	_health.connect("depleted", Callable(self, "_on_health_depleted"))
 
 	_flight = FlightScript.new()
 	_flight.name = "HeliFlightComponent"
 	add_child(_flight)
 	_flight.call("configure", self, _tilt_pivot, _main_rotor, _tail_rotor, terrain)
+	_flight.connect("crash_impact", Callable(self, "_on_crash_impact"))
 
 	_combat = CombatScript.new()
 	_combat.name = "HeliCombatComponent"
 	add_child(_combat)
 	if is_instance_valid(_visual_model):
 		_combat.call("setup", self, _tilt_pivot, _visual_model, sfx)
-		_combat.attack_salvo_finished.connect(_on_attack_salvo_finished)
+		_combat.connect("attack_salvo_finished", Callable(self, "_on_attack_salvo_finished"))
 
 	VFX.prepare_helicopter_damage_pool(get_parent())
 	_build_health_bar()
@@ -124,12 +127,13 @@ func _physics_process(delta: float) -> void:
 
 	if state == State.ORBIT_CRUISE:
 		_flight.call("set_flight_mode", 0, 20.0)
-		if _has_attack_token and _flight.lane_index >= 0 and _flight.lane_index < 6:
-			if bool(preload("res://scripts/helicopter_flight_lanes.gd").is_attack_zone(_flight.lane_index, _flight.progress)):
+		var active_lane := int(_flight.get("lane_index"))
+		if _has_attack_token and active_lane >= 0 and active_lane < 6:
+			if FlightLanes.is_attack_zone(active_lane, float(_flight.get("progress"))):
 				_begin_attack()
 	elif state == State.ATTACK_GUNRUN:
 		_flight.call("set_flight_mode", 1, 11.5)
-		_flight.call("update_flight", delta, _health.damage_stage, Vector3.ZERO)
+		_flight.call("update_flight", delta, int(_health.get("damage_stage")), Vector3(0.0, 1.2, 0.0))
 		_combat.call("update_combat", delta, true, Vector3(0.0, 1.2, 0.0))
 		_update_damage_fx(delta)
 		_update_health_bar()
@@ -149,7 +153,7 @@ func _physics_process(delta: float) -> void:
 		if _breakaway_timer <= 0.0:
 			state = State.ORBIT_CRUISE
 
-	_flight.call("update_flight", delta, _health.damage_stage)
+	_flight.call("update_flight", delta, int(_health.get("damage_stage")))
 	_update_damage_fx(delta)
 	_update_health_bar()
 	_update_rotor_audio(delta, false)
@@ -196,12 +200,12 @@ func _on_damage_stage_changed(stage: int) -> void:
 		_damage_fx_timer = 0.0
 
 func _update_damage_fx(delta: float) -> void:
-	if _health.damage_stage <= 0:
+	if int(_health.get("damage_stage")) <= 0:
 		return
 	_damage_fx_timer -= delta
 	if _damage_fx_timer > 0.0:
 		return
-	_damage_fx_timer = 0.085 if _health.damage_stage >= 2 else 0.105
+	_damage_fx_timer = 0.085 if int(_health.get("damage_stage")) >= 2 else 0.105
 	if is_instance_valid(_combat):
 		var origin := _combat.call("get_damage_origin", _health.damage_stage >= 2) as Vector3
 		VFX.spawn_helicopter_damage_puff(get_parent(), origin, _health.damage_stage >= 2)
