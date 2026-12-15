@@ -23,7 +23,7 @@ const _ALTITUDE_BANDS := {
 static var _owners: Dictionary = {}
 static var _next_slot: int = 0
 
-static func acquire(owner: Node3D, bunker_pos: Vector3 = Vector3.ZERO) -> Dictionary:
+static func acquire(owner: Node3D, _bunker_pos: Vector3 = Vector3.ZERO) -> Dictionary:
 	if not is_instance_valid(owner):
 		return {"lane": -1, "progress": 0.0}
 	var key := owner.get_instance_id()
@@ -64,7 +64,7 @@ static func generate_spawn(bunker_pos: Vector3, terrain: Node3D, forward: Vector
 	point.y = _ground_height(terrain, point.x, point.z) + randf_range(48.0, 66.0)
 	return point
 
-static func generate_path(owner: Node3D, bunker_pos: Vector3, terrain: Node3D, forward: Vector3, mode: int = 0) -> Array[Vector3]:
+static func generate_path(_owner: Node3D, bunker_pos: Vector3, terrain: Node3D, forward: Vector3, mode: int = 0) -> Array[Vector3]:
 	_prune_owners()
 	var safe_mode := clampi(mode, 0, 4)
 	var range_band: Vector2 = _RANGE_BANDS[safe_mode]
