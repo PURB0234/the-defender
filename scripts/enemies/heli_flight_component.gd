@@ -140,14 +140,10 @@ func _integrate_flight(delta: float, damage_stage: int, target_pos: Vector3, app
 	_root.global_position += _velocity * delta
 
 	# Keep both the aircraft and its near-future trajectory clear of terrain.
-	var pos := _root.global_position
-	pos.x = clampf(pos.x, -MAP_LIMIT, MAP_LIMIT)
-	pos.z = clampf(pos.z, -MAP_LIMIT, MAP_LIMIT)
+	var pos := FlightLanes.constrain_point(_root.global_position, _bunker_pos, _forward)
 	var clearance := MIN_GROUND_CLEARANCE
 	var ground_now := _ground_height(pos.x, pos.z)
-	var lookahead := pos + _velocity * 1.25
-	lookahead.x = clampf(lookahead.x, -MAP_LIMIT, MAP_LIMIT)
-	lookahead.z = clampf(lookahead.z, -MAP_LIMIT, MAP_LIMIT)
+	var lookahead := FlightLanes.constrain_point(pos + _velocity * 1.25, _bunker_pos, _forward)
 	var lookahead_floor := _ground_height(lookahead.x, lookahead.z) + clearance
 	var required_y := maxf(ground_now + clearance, lookahead_floor)
 	if pos.y < required_y:
