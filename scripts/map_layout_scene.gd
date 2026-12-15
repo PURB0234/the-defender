@@ -86,6 +86,7 @@ func _ready() -> void:
 		return
 	_is_ready = true
 	set_process(true)
+	_rebuild_queued = true
 	call_deferred("_rebuild_preview")
 
 func _exit_tree() -> void:
@@ -216,9 +217,14 @@ func _rebuild_preview() -> void:
 	if mesh_count <= 0:
 		_fail_preview_rebuild("geometry validation", "preset '%s' generated zero mesh instances" % preset_id)
 		return
-	if show_weapon_preview and not is_instance_valid(_preview_weapon_root):
-		_fail_preview_rebuild("bunker/weapon preview", "preset '%s' is missing LiveBunkerWeaponPreview" % preset_id)
-		return
+	if show_weapon_preview:
+		if not is_instance_valid(_preview_weapon_root):
+			_fail_preview_rebuild("bunker/weapon preview", "preset '%s' is missing LiveBunkerWeaponPreview" % preset_id)
+			return
+		var weapon_counts := _count_preview_geometry(_preview_weapon_root)
+		if int(weapon_counts[0]) <= 0:
+			_fail_preview_rebuild("bunker/weapon preview", "preset '%s' created a weapon rig without renderable meshes" % preset_id)
+			return
 
 	_is_rebuilding = false
 	print("[MapLayoutScene] Built %s | bunker=%s meshes=%d multimeshes=%d" % [
