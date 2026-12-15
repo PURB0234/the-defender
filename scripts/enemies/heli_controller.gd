@@ -84,6 +84,14 @@ var _rotor_audio: AudioStreamPlayer3D
 var _collider: CollisionShape3D
 var _health_bar_fill: MeshInstance3D
 var _bunker_target_pos: Vector3 = Vector3(0.0, 1.2, 0.0)
+var bunker_origin_xz: Vector2 = Vector2.ZERO
+
+func set_bunker_position(world_position: Vector3) -> void:
+	_bunker_target_pos = world_position + Vector3(0.0, 1.2, 0.0)
+	bunker_origin_xz = Vector2(world_position.x, world_position.z)
+
+func get_bunker_position() -> Vector3:
+	return _bunker_target_pos
 
 func setup(spawn_pos: Vector3) -> void:
 	add_to_group("enemies")
@@ -136,11 +144,11 @@ func setup(spawn_pos: Vector3) -> void:
 	_flight = FlightScript.new()
 	_flight.name = "HeliFlightComponent"
 	add_child(_flight)
-	var bunker_ground := 0.0
+	var bunker_ground := _bunker_target_pos.y - 1.2
 	if is_instance_valid(terrain) and terrain.has_method("get_terrain_height"):
-		bunker_ground = float(terrain.call("get_terrain_height", 0.0, 0.0))
-	_bunker_target_pos = Vector3(0.0, bunker_ground + 1.2, 0.0)
-	_flight.call("configure", self, _tilt_pivot, _main_rotor, _tail_rotor, terrain, spawn_pos)
+		bunker_ground = float(terrain.call("get_terrain_height", bunker_origin_xz.x, bunker_origin_xz.y))
+	_bunker_target_pos = Vector3(bunker_origin_xz.x, bunker_ground + 1.2, bunker_origin_xz.y)
+	_flight.call("configure", self, _tilt_pivot, _main_rotor, _tail_rotor, terrain, spawn_pos, _bunker_target_pos)
 	_personality = _flight.call("get_personality_profile")
 	_flight.call("set_flight_phase", FlightPhase.INGRESS)
 	_flight.connect("crash_impact", Callable(self, "_on_crash_impact"))
