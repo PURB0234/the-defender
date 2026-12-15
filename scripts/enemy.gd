@@ -71,7 +71,7 @@ static func unregister_active_helicopter(enemy: Node) -> void:
 static func clear_active_enemy_registry() -> void:
 	_active_enemy_refs.clear()
 	_active_helis.clear()
-	HelicopterFlightLanes.clear()
+	HelicopterFlightLanes.cleanup_all_lanes()
 
 static func _register_active_helicopter(heli: Node3D) -> void:
 	unregister_active_helicopter(heli)
