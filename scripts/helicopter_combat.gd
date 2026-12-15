@@ -48,13 +48,13 @@ func _build_hardpoints() -> void:
 	# Convert through the live mesh transform so model calibration/scale stays exact.
 	var sockets: Dictionary = {
 		# Mesh-vertex anchors from Object_5; small forward offsets put flashes outside each muzzle.
-		"Socket_ChinGun": Vector3(0.05, 299.9, 64.02),
+		"Socket_ChinGun": Vector3(5.48, 376.0, 259.56),
 		"Socket_RocketPod_L": Vector3(-229.64, 105.82, 167.21),
 		"Socket_RocketPod_R": Vector3(229.75, 105.82, 167.21),
 		"Socket_ATGM_L": Vector3(-133.15, 125.94, 188.07),
 		"Socket_ATGM_R": Vector3(133.25, 125.94, 188.07),
-		"Socket_Exhaust_L": Vector3(-67.29, 83.59, 195.59),
-		"Socket_Exhaust_R": Vector3(67.39, 83.59, 195.59)
+		"Socket_Exhaust_L": Vector3(-65.0, -222.0, 63.5),
+		"Socket_Exhaust_R": Vector3(65.0, -222.0, 63.5)
 	}
 	var model_inverse := _model.global_transform.affine_inverse()
 	var socket_report: Array[String] = []
@@ -90,12 +90,11 @@ func _build_hardpoints() -> void:
 		_lock_indicator.position = right_socket.position
 	_lock_indicator.visible = false
 	_model.add_child(_lock_indicator)
-	for candidate in _model.find_children("*", "Node3D", true, false):
-		var node_name := str(candidate.name).to_lower()
-		if node_name.contains("chin") or node_name.contains("m230"):
-			_chin_gun_pivot = candidate as Node3D
-			_chin_gun_base_rotation = _chin_gun_pivot.rotation
-			break
+	_chin_gun_pivot = _model.find_child("AH64_APACHE.001_0", true, false) as Node3D
+	if is_instance_valid(_chin_gun_pivot):
+		_chin_gun_base_rotation = _chin_gun_pivot.rotation
+	else:
+		push_warning("[ApacheCombat] AH64_APACHE.001_0 chin-gun gimbal parent not found.")
 
 func has_hardpoint(point_name: String) -> bool:
 	return is_instance_valid(_hardpoints.get(point_name) as Marker3D)
@@ -251,7 +250,7 @@ func _fire_hydra_rocket(target_pos: Vector3) -> void:
 	projectile.set("lifetime", 4.2)
 	projectile.set("ray_collision_mask", 1)
 	projectile.set("owner_exclude", _heli.get_rid())
-	projectile.connect("exploded", Callable(self, "_on_projectile_exploded"))
+	_connect_owned_signal(projectile, "exploded", "_on_projectile_exploded")
 	VFX.spawn_muzzle_smoke(_heli.get_parent(), muzzle)
 	VFX.spawn_muzzle_sparks(_heli.get_parent(), muzzle, direction, "missile")
 	_play_sfx("missile", -10.0, 0.08)
