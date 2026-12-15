@@ -78,6 +78,8 @@ func setup(spawn_pos: Vector3) -> void:
 	add_child(_tilt_pivot)
 	if AssetLoader.try_add_model(_tilt_pivot, "enemies", "helicopter", 3.0):
 		_visual_model = _tilt_pivot.find_child("ExternalModel_helicopter", true, false) as Node3D
+		if is_instance_valid(_visual_model):
+			_visual_model.name = "VisualModel"
 		_main_rotor = _tilt_pivot.find_child("MainRotor_Pivot", true, false) as Node3D
 		_tail_rotor = _tilt_pivot.find_child("TailRotor_Pivot", true, false) as Node3D
 		if not is_instance_valid(_main_rotor):
