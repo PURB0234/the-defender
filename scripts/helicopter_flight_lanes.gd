@@ -25,79 +25,53 @@ static func _ensure_built(bunker_pos: Vector3) -> void:
 
 	for lane in range(LANE_COUNT):
 		var side := 1.0 if lane % 2 == 0 else -1.0
-		var points: Array[Vector3] = []
+		var center_x := 0.0
+		var center_z := 0.0
+		var half_straight := 0.0
+		var turn_radius := 0.0
+		var altitude := 0.0
+		var attack_target := Vector2.ZERO
 
 		match lane:
 			0, 1:
-				# Wide, diagonal gunrun approach: tangent naturally points toward the bunker.
-				points = [
-					Vector3(-48.0 * side, 28.0, 108.0),
-					Vector3(-22.0 * side, 21.0, 56.0),
-					Vector3(18.0 * side, 25.0, 68.0),
-					Vector3(32.0 * side, 28.0, 112.0),
-					Vector3(12.0 * side, 27.0, 136.0),
-					Vector3(-24.0 * side, 24.0, 134.0),
-					Vector3(-56.0 * side, 23.0, 126.0),
-					Vector3(-62.0 * side, 25.0, 116.0)
-				]
+				# Low gunrun racetrack: 27 m end turns and a diagonal forward attack leg.
+				center_x = -4.0 * side
+				center_z = 94.0
+				half_straight = 36.0
+				turn_radius = 27.0
+				altitude = 24.0
+				attack_target = Vector2(-63.0 * side, 80.5)
 			2, 3:
-				# Wider mid-altitude sweep with a second diagonal attack leg.
-				points = [
-					Vector3(-56.0 * side, 38.0, 130.0),
-					Vector3(-34.0 * side, 28.0, 64.0),
-					Vector3(24.0 * side, 31.0, 70.0),
-					Vector3(52.0 * side, 38.0, 98.0),
-					Vector3(48.0 * side, 36.0, 128.0),
-					Vector3(10.0 * side, 34.0, 136.0),
-					Vector3(-34.0 * side, 34.0, 134.0),
-					Vector3(-58.0 * side, 36.0, 132.0)
-				]
-			_:
-				var radius_x := 50.0 if lane == 4 else 58.0
-				var center_x := -5.0 if lane == 4 else 5.0
-				var center_z := 106.0
-				var radius_z := 30.0
-				for point_index in range(8):
-					var angle := PI * 0.5 - TAU * float(point_index) / 8.0
-					var altitude := 44.0 + sin(angle) * 6.0
-					points.append(Vector3(
-						center_x + cos(angle) * radius_x,
-						altitude,
-						center_z + sin(angle) * radius_z
-					))
+				# Mid-altitude racetrack, with the same smooth 27 m turn radius.
+				center_x = -6.0 * side
+				center_z = 95.0
+				half_straight = 30.0
+				turn_radius = 27.0
+				altitude = 33.0
+				attack_target = Vector2(-59.0 * side, 81.5)
+			4, 5:
+				# High overwatch racetrack: 30 m end turns; it can decelerate into a hover.
+				center_x = -5.0 * side
+				center_z = 106.0
+				half_straight = 30.0
+				turn_radius = 30.0
+				altitude = 44.0
+				attack_target = Vector2(-5.0 * side, 76.0)
 
 		var curve := Curve3D.new()
 		curve.closed = true
 		curve.bake_interval = 0.35
-		for point_index in range(points.size()):
-			var previous: Vector3 = points[posmod(point_index - 1, points.size())]
-			var point: Vector3 = points[point_index]
-			var next: Vector3 = points[(point_index + 1) % points.size()]
-			var incoming := (point - previous).normalized()
-			var outgoing := (next - point).normalized()
-			var tangent := (incoming + outgoing).normalized()
-			if tangent.length_squared() < 0.001:
-				tangent = outgoing
-			var handle_length := minf(point.distance_to(previous), point.distance_to(next)) * 0.35
-			var handle := tangent * handle_length
-			curve.add_point(bunker_pos + point, -handle, handle)
-
+		_append_stadium_curve(
+			curve,
+			bunker_pos,
+			center_x,
+			center_z,
+			half_straight,
+			turn_radius,
+			altitude,
+			side
+		)
 		_curves.append(curve)
-
-		var attack_target := Vector2.ZERO
-		match lane:
-			0:
-				attack_target = Vector2(-35.0, 82.0)
-			1:
-				attack_target = Vector2(35.0, 82.0)
-			2:
-				attack_target = Vector2(-45.0, 97.0)
-			3:
-				attack_target = Vector2(45.0, 97.0)
-			4:
-				attack_target = Vector2(-5.0, 76.0)
-			5:
-				attack_target = Vector2(5.0, 76.0)
 
 		var curve_length := curve.get_baked_length()
 		var best_distance := INF
@@ -111,6 +85,59 @@ static func _ensure_built(bunker_pos: Vector3) -> void:
 				best_distance = distance
 				best_progress = sample_progress
 		_attack_centers.append(best_progress)
+
+
+static func _append_stadium_curve(
+	curve: Curve3D,
+	bunker_pos: Vector3,
+	center_x: float,
+	center_z: float,
+	half_straight: float,
+	turn_radius: float,
+	altitude: float,
+	side: float
+) -> void:
+	# Start at the rear/top-left junction so spawn approach enters the loop from +Z.
+	# The six anchors form two straight legs and four exact cubic quarter-circle turns.
+	var quarter_turn_handle := turn_radius * 0.55228475
+	var straight_handle := half_straight * 2.0 / 3.0
+	var local_points: Array[Vector3] = [
+		Vector3(-half_straight, 0.0, turn_radius),
+		Vector3(-half_straight - turn_radius, 0.0, 0.0),
+		Vector3(-half_straight, 0.0, -turn_radius),
+		Vector3(half_straight, 0.0, -turn_radius),
+		Vector3(half_straight + turn_radius, 0.0, 0.0),
+		Vector3(half_straight, 0.0, turn_radius)
+	]
+	var in_handles: Array[Vector3] = [
+		Vector3(straight_handle, 0.0, 0.0),
+		Vector3(0.0, 0.0, quarter_turn_handle),
+		Vector3(-quarter_turn_handle, 0.0, 0.0),
+		Vector3(-straight_handle, 0.0, 0.0),
+		Vector3(0.0, 0.0, -quarter_turn_handle),
+		Vector3(quarter_turn_handle, 0.0, 0.0)
+	]
+	var out_handles: Array[Vector3] = [
+		Vector3(-quarter_turn_handle, 0.0, 0.0),
+		Vector3(0.0, 0.0, -quarter_turn_handle),
+		Vector3(straight_handle, 0.0, 0.0),
+		Vector3(quarter_turn_handle, 0.0, 0.0),
+		Vector3(0.0, 0.0, quarter_turn_handle),
+		Vector3(-straight_handle, 0.0, 0.0)
+	]
+
+	for point_index in range(local_points.size()):
+		var local_point := local_points[point_index]
+		var point := Vector3(
+			bunker_pos.x + center_x + local_point.x * side,
+			bunker_pos.y + altitude,
+			bunker_pos.z + center_z + local_point.z
+		)
+		var in_handle := in_handles[point_index]
+		var out_handle := out_handles[point_index]
+		in_handle.x *= side
+		out_handle.x *= side
+		curve.add_point(point, in_handle, out_handle)
 
 
 static func acquire(owner: Node3D, bunker_pos: Vector3 = Vector3.ZERO) -> Dictionary:
