@@ -132,6 +132,9 @@ func cancel_atgm_lock() -> void:
 			_lock_indicator.visible = false
 		_play_sfx("enemy_fire", -13.0, 0.04)
 
+func is_attack_complete() -> bool:
+	return not _active or (_gun_shots_left <= 0 and _bursts_left <= 0 and _rockets_left <= 0 and _atgm_lock_timer <= 0.0)
+
 func update_combat(delta: float, firing_window: bool, target_pos: Vector3) -> void:
 	if _atgm_cooldown > 0.0:
 		_atgm_cooldown = maxf(0.0, _atgm_cooldown - delta)
