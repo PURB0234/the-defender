@@ -125,6 +125,12 @@ func get_damage_origin(critical: bool) -> Vector3:
 		return left if randf() < 0.5 else right
 	return left.lerp(right, 0.5)
 
+func update_cooldowns(delta: float) -> void:
+	if _atgm_cooldown > 0.0:
+		_atgm_cooldown = maxf(0.0, _atgm_cooldown - delta)
+	if _rocket_cooldown > 0.0:
+		_rocket_cooldown = maxf(0.0, _rocket_cooldown - delta)
+
 func begin_attack(pattern: int) -> void:
 	if not _flight_authorizes_fire():
 		return
@@ -166,10 +172,6 @@ func is_attack_complete() -> bool:
 	return not _active or (_gun_shots_left <= 0 and _bursts_left <= 0 and _rockets_left <= 0 and _atgm_lock_timer <= 0.0)
 
 func update_combat(delta: float, firing_window: bool, target_pos: Vector3, _tactical_profile: int = -1) -> void:
-	if _atgm_cooldown > 0.0:
-		_atgm_cooldown = maxf(0.0, _atgm_cooldown - delta)
-	if _rocket_cooldown > 0.0:
-		_rocket_cooldown = maxf(0.0, _rocket_cooldown - delta)
 	if not firing_window or not is_instance_valid(_heli) or not _flight_authorizes_fire():
 		return
 	var forward := -_heli.global_transform.basis.z
