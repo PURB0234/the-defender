@@ -17,6 +17,16 @@ const WEAPON_OPTIONS: Array[String] = [
 	"PDA Strike", "Dual Autocannon", "Flakvierling 38"
 ]
 
+@export var preview_enabled: bool = true:
+	set(value):
+		preview_enabled = value
+		if _is_ready and Engine.is_editor_hint():
+			if preview_enabled:
+				_preview_rebuild_failed = false
+				_schedule_rebuild()
+			else:
+				_clear_preview()
+
 @export var map_preset_id: String = "BEACHHEAD":
 	set(value):
 		map_preset_id = value.strip_edges().to_upper()
@@ -94,7 +104,7 @@ func _exit_tree() -> void:
 	_clear_preview()
 
 func _process(delta: float) -> void:
-	if not Engine.is_editor_hint():
+	if not Engine.is_editor_hint() or not preview_enabled:
 		return
 
 	# @tool scripts can be reloaded after external edits without another _ready().
@@ -138,7 +148,7 @@ func _schedule_rebuild() -> void:
 
 func _rebuild_preview() -> void:
 	_rebuild_queued = false
-	if not Engine.is_editor_hint() or not is_inside_tree() or _is_rebuilding:
+	if not Engine.is_editor_hint() or not preview_enabled or not is_inside_tree() or _is_rebuilding:
 		return
 	_is_ready = true
 	_preview_rebuild_failed = false
@@ -189,7 +199,7 @@ func _rebuild_preview() -> void:
 		_fail_preview_rebuild("environment lighting", "preset '%s' has no Sun light" % preset_id)
 		return
 	var bunker_floor := builder.get_node_or_null("BunkerFloor")
-	var bunker_floor_mesh := bunker_floor.find_child("*", "MeshInstance3D", true, false) as MeshInstance3D if is_instance_valid(bunker_floor) else null
+	var bunker_floor_mesh := bunker_floor.find_child("*", true, false) as MeshInstance3D if is_instance_valid(bunker_floor) else null
 	if not is_instance_valid(bunker_floor_mesh) or bunker_floor_mesh.mesh == null:
 		_fail_preview_rebuild("bunker geometry", "preset '%s' has no renderable BunkerFloor mesh" % preset_id)
 		return
