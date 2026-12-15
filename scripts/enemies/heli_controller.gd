@@ -55,6 +55,7 @@ var _tail_rotor_axis_pivot: Node3D
 var _rotor_audio: AudioStreamPlayer3D
 var _collider: CollisionShape3D
 var _health_bar_fill: MeshInstance3D
+var _bunker_target_pos: Vector3 = Vector3(0.0, 1.2, 0.0)
 
 func setup(spawn_pos: Vector3) -> void:
 	add_to_group("enemies")
@@ -73,29 +74,32 @@ func setup(spawn_pos: Vector3) -> void:
 	_collider = CollisionShape3D.new()
 	_collider.name = "CollisionShape3D"
 	var body_shape := BoxShape3D.new()
-	body_shape.size = Vector3(5.6, 3.4, 9.0)
+	body_shape.size = Vector3(4.8, 2.8, 10.5)
 	_collider.shape = body_shape
-	_collider.position = Vector3(0.0, 0.6, 0.0)
+	_collider.position = Vector3.ZERO
 	add_child(_collider)
 
 	_tilt_pivot = Node3D.new()
 	_tilt_pivot.name = "TiltPivot"
 	add_child(_tilt_pivot)
-	if AssetLoader.try_add_model(_tilt_pivot, "enemies", "helicopter", 3.0):
+	if AssetLoader.try_add_model(_tilt_pivot, "enemies", "helicopter", 1.0):
 		_visual_model = _tilt_pivot.find_child("ExternalModel_helicopter", true, false) as Node3D
 		if is_instance_valid(_visual_model):
 			_visual_model.name = "VisualModel"
+			_stop_model_animations()
+			_verify_nose_orientation()
 		_main_rotor = _tilt_pivot.find_child("MainRotor_Pivot", true, false) as Node3D
 		_tail_rotor = _tilt_pivot.find_child("TailRotor_Pivot", true, false) as Node3D
 		if not is_instance_valid(_main_rotor):
 			_main_rotor = _tilt_pivot.find_child("rotor", true, false) as Node3D
-		_main_rotor_axis_pivot = _create_rotor_axis_pivot(_main_rotor, "MainRotor_AxisPivot")
-		_tail_rotor_axis_pivot = _create_rotor_axis_pivot(_tail_rotor, "TailRotor_AxisPivot")
+		_main_rotor_axis_pivot = _create_rotor_axis_pivot(_main_rotor, "MainRotor_AxisPivot", "Object_10")
+		_tail_rotor_axis_pivot = _create_rotor_axis_pivot(_tail_rotor, "TailRotor_AxisPivot", "Object_13")
 		if is_instance_valid(_main_rotor_axis_pivot):
 			_main_rotor = _main_rotor_axis_pivot
 		if is_instance_valid(_tail_rotor_axis_pivot):
 			_tail_rotor = _tail_rotor_axis_pivot
 		_fit_hitbox_to_fuselage()
+		_log_calibrated_visual_bounds()
 	else:
 		push_warning("[HeliController] helicopter.glb failed to load; visual fallback is unavailable.")
 
@@ -110,7 +114,11 @@ func setup(spawn_pos: Vector3) -> void:
 	_flight = FlightScript.new()
 	_flight.name = "HeliFlightComponent"
 	add_child(_flight)
-	_flight.call("configure", self, _tilt_pivot, _main_rotor, _tail_rotor, terrain)
+	var bunker_ground := 0.0
+	if is_instance_valid(terrain) and terrain.has_method("get_terrain_height"):
+		bunker_ground = float(terrain.call("get_terrain_height", 0.0, 0.0))
+	_bunker_target_pos = Vector3(0.0, bunker_ground + 1.2, 0.0)
+	_flight.call("configure", self, _tilt_pivot, _main_rotor, _tail_rotor, terrain, spawn_pos)
 	_flight.connect("crash_impact", Callable(self, "_on_crash_impact"))
 
 	_combat = CombatScript.new()
@@ -124,12 +132,59 @@ func setup(spawn_pos: Vector3) -> void:
 	VFX.prepare_helicopter_damage_pool(get_parent())
 	_build_health_bar()
 	_start_rotor_audio()
-	state = State.ORBIT_CRUISE
+	state = State.APPROACH
 
-func _create_rotor_axis_pivot(rotor_node: Node3D, pivot_name: String) -> Node3D:
+func _stop_model_animations() -> void:
+	if not is_instance_valid(_visual_model):
+		return
+	var stopped_count := 0
+	for item in _visual_model.find_children("*", "AnimationPlayer", true, false):
+		var animation_player := item as AnimationPlayer
+		animation_player.stop()
+		stopped_count += 1
+	print("[HeliController] Stopped %d GLB AnimationPlayer(s); rotor motion is script-driven." % stopped_count)
+
+func _verify_nose_orientation() -> void:
+	if not is_instance_valid(_visual_model) or not is_instance_valid(_tilt_pivot):
+		return
+	var chin_gun := _visual_model.find_child("Object_6", true, false) as Node3D
+	if not is_instance_valid(chin_gun):
+		push_warning("[HeliController] Object_6 chin-gun orientation check unavailable.")
+		return
+	var local_chin_z := _tilt_pivot.to_local(chin_gun.global_position).z
+	if local_chin_z > 0.0:
+		_visual_model.rotation.y = wrapf(_visual_model.rotation.y + PI, -PI, PI)
+		local_chin_z = _tilt_pivot.to_local(chin_gun.global_position).z
+	print("[HeliController] Chin-gun local Z=%.4f (nose forward is -Z)." % local_chin_z)
+	if local_chin_z >= 0.0:
+		push_warning("[HeliController] Chin-gun check did not resolve to negative Z; inspect GLB Object_6 origin.")
+
+func _log_calibrated_visual_bounds() -> void:
+	if not is_instance_valid(_visual_model):
+		return
+	var world_bounds := AABB()
+	var has_bounds := false
+	for item in _visual_model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := item as MeshInstance3D
+		if mesh_instance.mesh == null:
+			continue
+		var mesh_bounds: AABB = mesh_instance.mesh.get_aabb() * mesh_instance.global_transform
+		if not has_bounds:
+			world_bounds = mesh_bounds
+			has_bounds = true
+		else:
+			world_bounds = world_bounds.merge(mesh_bounds)
+	if has_bounds:
+		print("[HeliController] Final world AABB size=%s (target max extent 13.5 m)." % world_bounds.size)
+
+func _create_rotor_axis_pivot(rotor_node: Node3D, pivot_name: String, mesh_name: String) -> Node3D:
 	if not is_instance_valid(rotor_node) or rotor_node == _tilt_pivot:
 		return null
-	var hub_pos_in_tilt: Vector3 = _tilt_pivot.to_local(rotor_node.global_position)
+	var rotor_mesh := rotor_node.find_child(mesh_name, true, false) as MeshInstance3D
+	var hub_world := rotor_node.global_position
+	if is_instance_valid(rotor_mesh) and rotor_mesh.mesh != null:
+		hub_world = rotor_mesh.global_transform * rotor_mesh.get_aabb().get_center()
+	var hub_pos_in_tilt: Vector3 = _tilt_pivot.to_local(hub_world)
 	var rotor_global_transform: Transform3D = rotor_node.global_transform
 	var axis_pivot := Node3D.new()
 	axis_pivot.name = pivot_name
@@ -138,6 +193,7 @@ func _create_rotor_axis_pivot(rotor_node: Node3D, pivot_name: String) -> Node3D:
 	_tilt_pivot.add_child(axis_pivot)
 	rotor_node.reparent(axis_pivot, true)
 	rotor_node.global_transform = rotor_global_transform
+	print("[HeliController] %s hub in TiltPivot=%s; local rotation axis=%s." % [pivot_name, hub_pos_in_tilt, "Y" if pivot_name == "MainRotor_AxisPivot" else "X"])
 	return axis_pivot
 
 func _fit_hitbox_to_fuselage() -> void:
@@ -201,6 +257,15 @@ func _physics_process(delta: float) -> void:
 		_update_rotor_audio(delta, true)
 		return
 
+	if state == State.APPROACH:
+		var reached_entry := bool(_flight.call("update_approach", delta, int(_health.get("damage_stage"))))
+		_update_damage_fx(delta)
+		_update_health_bar()
+		_update_rotor_audio(delta, false)
+		if reached_entry:
+			state = State.ORBIT_CRUISE
+		return
+
 	if state == State.ORBIT_CRUISE:
 		_flight.call("set_flight_mode", 0, 20.0)
 		var active_lane := int(_flight.get("lane_index"))
@@ -208,24 +273,24 @@ func _physics_process(delta: float) -> void:
 			if FlightLanes.is_attack_zone(active_lane, float(_flight.get("progress"))):
 				_begin_attack()
 	elif state == State.ATTACK_GUNRUN:
-		_flight.call("set_flight_mode", 1, 11.5)
-		_flight.call("update_flight", delta, int(_health.get("damage_stage")), Vector3(0.0, 1.2, 0.0))
-		_combat.call("update_combat", delta, true, Vector3(0.0, 1.2, 0.0))
+		_flight.call("set_flight_mode", 1, 15.0)
+		_flight.call("update_flight", delta, int(_health.get("damage_stage")), _bunker_target_pos)
+		_combat.call("update_combat", delta, true, _bunker_target_pos)
 		_update_damage_fx(delta)
 		_update_health_bar()
 		_update_rotor_audio(delta, false)
 		return
 	elif state == State.ATTACK_OVERWATCH:
 		_overwatch_flare_timer = maxf(0.0, _overwatch_flare_timer - delta)
-		_flight.call("set_flight_mode", 2 if _overwatch_flare_timer > 0.0 else 4, 2.2)
-		_flight.call("update_flight", delta, int(_health.get("damage_stage")), Vector3(0.0, 1.2, 0.0))
-		_combat.call("update_combat", delta, true, Vector3(0.0, 1.2, 0.0))
+		_flight.call("set_flight_mode", 2 if _overwatch_flare_timer > 0.0 else 4, 0.0)
+		_flight.call("update_flight", delta, int(_health.get("damage_stage")), _bunker_target_pos)
+		_combat.call("update_combat", delta, true, _bunker_target_pos)
 		_update_damage_fx(delta)
 		_update_health_bar()
 		_update_rotor_audio(delta, false)
 		return
 	elif state == State.BREAKAWAY:
-		_flight.call("set_flight_mode", 3, 21.0)
+		_flight.call("set_flight_mode", 3, 24.0)
 		_breakaway_timer -= delta
 		if _breakaway_timer <= 0.0:
 			state = State.ORBIT_CRUISE
