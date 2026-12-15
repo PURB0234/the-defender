@@ -354,7 +354,7 @@ func _fire_round(aim_pos: Vector3) -> void:
 	direction = (direction + _yaw_pivot.global_transform.basis.x * randf_range(-spread, spread) + _pitch_pivot.global_transform.basis.y * randf_range(-spread, spread)).normalized()
 	var is_dual := role == "dual_aa"
 	var damage_value := (165.0 if is_dual else 260.0) * damage_scale
-	var projectile_origin := muzzle_origin + direction * 0.85
+	var projectile_origin := muzzle_origin
 	var projectile: Node3D
 	if is_dual:
 		# Match Player dual_autocannon: 375 m/s flak shell, 5.5 m fuse,
@@ -363,7 +363,7 @@ func _fire_round(aim_pos: Vector3) -> void:
 		if is_instance_valid(projectile):
 			projectile.call(
 				"setup", projectile_origin, direction, projectile_speed,
-				damage_value, 12.0, 1.25, 0.0, null,
+				damage_value, 12.0, 1.25, 0.015, null,
 				Color(0.30, 0.36, 0.34), true, 5.5, false, false, true
 			)
 	else:
