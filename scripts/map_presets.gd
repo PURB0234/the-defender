@@ -62,6 +62,7 @@ static func get_preset(map_id: String) -> Dictionary:
 			return {
 				"id": "DESERT",
 				"label": "GURUN PERBATASAN",
+				"layout_scene": "res://scenes/maps/desert_border.tscn",
 				"tex_primary": "res://assets/textures/terrain/desert_sand_packed.png",
 				"tex_secondary": "res://assets/textures/terrain/desert_gravel_dark.png",
 				"tex_dark": "res://assets/textures/terrain/airfield_mud_dark.png",
@@ -89,6 +90,7 @@ static func get_preset(map_id: String) -> Dictionary:
 			return {
 				"id": "HIGHLAND",
 				"label": "DATARAN TINGGI",
+				"layout_scene": "res://scenes/maps/highland_defense.tscn",
 				"tex_primary": "res://assets/textures/terrain/highland_moss_grass.png",
 				"tex_secondary": "res://assets/textures/terrain/airfield_dirt_worn.png",
 				"tex_dark": "res://assets/textures/terrain/highland_mud_wet.png",
@@ -117,6 +119,7 @@ static func get_preset(map_id: String) -> Dictionary:
 			return {
 				"id": "AIRFIELD",
 				"label": "PANGKALAN UDARA",
+				"layout_scene": "res://scenes/maps/mainland_defense.tscn",
 				"tex_primary": "res://assets/textures/terrain/airfield_grass_dry.png",
 				"tex_secondary": "res://assets/textures/terrain/airfield_dirt_worn.png",
 				"tex_dark": "res://assets/textures/terrain/airfield_mud_dark.png",
