@@ -342,8 +342,12 @@ func _build_layers() -> void:
 		_add_batch("smoke_%d" % i, _quad_mesh(), _smoke_materials[i], 12)
 	_add_batch("sparks", _quad_mesh(), _spark_material, 46)
 	_add_batch("trail_smoke", _quad_mesh(), _smoke_materials[0], 96)
-	_add_batch("embers", BoxMesh.new(), _ember_material, 8)
-	_add_batch("shrapnel", BoxMesh.new(), _shard_material, 30)
+	var ember_mesh := BoxMesh.new()
+	ember_mesh.size = Vector3(0.62, 0.18, 0.30)
+	var shrapnel_mesh := BoxMesh.new()
+	shrapnel_mesh.size = Vector3(0.70, 0.13, 0.36)
+	_add_batch("embers", ember_mesh, _ember_material, 8)
+	_add_batch("shrapnel", shrapnel_mesh, _shard_material, 30)
 	_build_particles()
 
 func _build_particles() -> void:
@@ -456,7 +460,7 @@ func _write_array_batch(key: String, items: Array[Dictionary], camera_pos: Vecto
 				width = lerpf(0.55, 0.16, t) * _scale_mult
 				basis = Basis(right * width, vdir * length, face_n)
 				pos -= vdir * length * 0.35
-				color = Color(4.2 * fade, 3.2 * fade, 1.6 * fade, fade)
+				color = Color(lerpf(4.2, 1.6, t) * fade, lerpf(3.2, 0.24, t) * fade, lerpf(1.6, 0.035, t) * fade, fade)
 			elif key == "trail_smoke":
 				var fade: float = 1.0 - _smooth(0.0, 1.0, t)
 				color = Color(0.16 * fade, 0.14 * fade, 0.13 * fade, 0.58 * fade)
