@@ -9,7 +9,6 @@ const EnemyScript = preload("res://scripts/enemy.gd")
 const VFX = preload("res://scripts/vfx.gd")
 const DUAL_AA_ARMOR_PEN: float = 1.25
 const DUAL_AA_HIPFIRE_MOUNT_OFFSET: Vector3 = Vector3(0.0, -0.52, -1.28)
-const DUAL_AA_ADS_MOUNT_OFFSET: Vector3 = Vector3(0.0, -0.62, -1.48)
 const DUAL_AA_CAMERA_CLEARANCE_Z: float = -0.35
 const DUAL_AA_RETICLE_CLEARANCE_Y: float = -0.14
 const FLAK38_HIP_SIGHT_TARGET: Vector3 = Vector3(0.0, -0.15, -0.48)
