@@ -14,6 +14,7 @@ const MapPresets = preload("res://scripts/map_presets.gd")
 var graphics_quality: String = "MEDIUM"
 var current_map_id: String = "AIRFIELD"
 var current_map_preset: Dictionary = {}
+var bunker_origin_xz: Vector2 = Vector2.ZERO
 var _searchlight_pivots: Array[Node3D] = []
 var _radar_pivot: Node3D
 var _is_night: bool = false
@@ -54,7 +55,8 @@ func get_map_preset() -> Dictionary:
 		current_map_preset = MapPresets.get_preset(current_map_id)
 	return current_map_preset
 
-func build_arena(map_id: String = "") -> void:
+func build_arena(map_id: String = "", bunker_origin: Vector2 = Vector2.ZERO) -> void:
+	bunker_origin_xz = bunker_origin
 	if map_id != "":
 		current_map_id = MapPresets.normalize_id(map_id)
 	current_map_preset = MapPresets.get_preset(current_map_id)
@@ -210,7 +212,7 @@ func _build_terrain() -> void:
 	terrain = TerrainSystemScript.new()
 	terrain.name = "TerrainSystem"
 	add_child(terrain)
-	terrain.build(current_map_preset)
+	terrain.build(current_map_preset, bunker_origin_xz)
 
 
 func _build_natural_terrain_dressing() -> void:
@@ -237,8 +239,8 @@ func _build_natural_terrain_dressing() -> void:
 		attempts += 1
 		var x := rng.randf_range(-220.0, 220.0)
 		var z := rng.randf_range(-220.0, 220.0)
-		var dist := Vector2(x, z).length()
-		if dist < 18.0 or _is_near_structure(x, z) or _is_on_main_road(x, z):
+		var dist := Vector2(x - bunker_origin_xz.x, z - bunker_origin_xz.y).length()
+		if dist < 15.0 or _is_near_structure(x, z) or _is_on_main_road(x, z):
 			continue
 		var y := _get_ground_height(x, z)
 		if current_map_id == "BEACHHEAD" and (z >= 12.0 or y <= 1.2):
@@ -314,7 +316,7 @@ func _build_natural_terrain_dressing() -> void:
 		attempts += 1
 		var x := rng.randf_range(-218.0, 218.0)
 		var z := rng.randf_range(-218.0, 218.0)
-		if Vector2(x, z).length() < 16.0 or _is_near_structure(x, z) or _is_on_main_road(x, z):
+		if Vector2(x - bunker_origin_xz.x, z - bunker_origin_xz.y).length() < 15.0 or _is_near_structure(x, z) or _is_on_main_road(x, z):
 			continue
 		var y := _get_ground_height(x, z)
 		if current_map_id == "BEACHHEAD" and (z >= 12.0 or y <= 1.2):
@@ -350,7 +352,9 @@ func _is_on_main_road(x: float, z: float) -> bool:
 	return absf(x + 28.0) < 11.0 or absf(z + 48.0) < 11.0
 
 func _is_near_structure(x: float, z: float) -> bool:
-	for point in [Vector2(-42.0, -56.0), Vector2(-64.0, -20.0), Vector2(54.0, -34.0), Vector2(-56.0, 42.0), Vector2(34.0, -76.0), Vector2(-44.0, -43.0), Vector2(44.0, -43.0)]:
+	if Vector2(x - bunker_origin_xz.x, z - bunker_origin_xz.y).length() < 15.0:
+		return true
+	for point in [Vector2(-42.0, -56.0), Vector2(-64.0, -20.0), Vector2(54.0, -34.0), Vector2(-56.0, 42.0), Vector2(34.0, -76.0), Vector2(-44.0, -43.0), Vector2(44.0, -43.0), Vector2(-16.0, -48.0), Vector2(-18.0, -38.0), Vector2(24.0, -40.0)]:
 		if Vector2(x, z).distance_to(point) < 18.0:
 			return true
 	return false
@@ -534,6 +538,8 @@ func _build_beachhead_hedgehogs() -> void:
 	for i in range(positions.size()):
 		var x: float = float(positions[i])
 		var z: float = 25.0 + float(i % 3) * 4.2
+		if Vector2(x - bunker_origin_xz.x, z - bunker_origin_xz.y).length() < 15.0:
+			continue
 		var hedge := Node3D.new()
 		hedge.name = "CzechHedgehog_%02d" % i
 		hedge.position = Vector3(x, _get_ground_height(x, z) + 1.18, z)
@@ -556,7 +562,7 @@ func _build_sandbag_bunker() -> void:
 	# The bunker is an open firing position; no hidden sandbag collision is retained.
 	var bunker := Node3D.new()
 	bunker.name = "BunkerFloor"
-	bunker.position.y = _get_ground_height(0.0, 0.0)
+	bunker.position = Vector3(bunker_origin_xz.x, _get_ground_height(bunker_origin_xz.x, bunker_origin_xz.y), bunker_origin_xz.y)
 	add_child(bunker)
 
 	var floor_mesh := MeshInstance3D.new()
