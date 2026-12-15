@@ -178,10 +178,10 @@ func _fire_chin_round(target_pos: Vector3) -> void:
 	var muzzle := get_hardpoint_position("ChinGun_Muzzle")
 	var aim_point := target_pos + Vector3(randf_range(-2.8, 2.8), randf_range(-1.0, 1.4), randf_range(-2.8, 2.8))
 	var direction := (aim_point - muzzle).normalized()
-	var projectile := ProjectileScript.acquire(_heli.get_parent(), false, false)
+	var projectile := ProjectileScript.acquire(_heli.get_parent(), false, false, true)
 	if projectile == null:
 		return
-	projectile.call("setup", muzzle, direction, 125.0, 5.5, 0.0, 0.92, 0.015, null, Color(1.0, 0.66, 0.24), false, 0.0, false)
+	projectile.call("setup", muzzle, direction, 125.0, 5.5, 0.0, 0.92, 0.015, null, Color(1.0, 0.66, 0.24), false, 0.0, false, true)
 	projectile.set("lifetime", 2.4)
 	projectile.set("suppress_explosion_shake", true)
 	projectile.set("ray_collision_mask", 1)
