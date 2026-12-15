@@ -191,7 +191,11 @@ func _load_map_layout(map_id: String) -> void:
 func _mount_layout_custom_props() -> void:
 	if not is_instance_valid(map_layout) or not is_instance_valid(env_builder):
 		return
-	var props := map_layout.call("get_custom_props_container") as Node3D if map_layout.has_method("get_custom_props_container") else map_layout.get_node_or_null("CustomProps") as Node3D
+	var props: Node3D = null
+	if map_layout.has_method("get_custom_props_container"):
+		props = map_layout.call("get_custom_props_container") as Node3D
+	else:
+		props = map_layout.get_node_or_null("CustomProps") as Node3D
 	if is_instance_valid(props):
 		props.reparent(env_builder, true)
 
