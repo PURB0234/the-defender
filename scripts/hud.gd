@@ -90,7 +90,6 @@ var heat_bar: ProgressBar
 var _combo_fade_timer: float = 0.0
 var _dual_aa_ads_blend: float = 0.0
 var _dual_aa_crosshair_alpha: float = 1.0
-var _dual_aa_ads_mode: bool = false
 var _flak_38_ads_mode: bool = false
 var _zoomed_state: bool = false
 
@@ -108,14 +107,11 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var ads_t := _dual_aa_ads_blend
-	var ads_ease := ads_t * ads_t * ads_t * (ads_t * (ads_t * 6.0 - 15.0) + 10.0)
 	if _flak_38_ads_mode:
 		_dual_aa_crosshair_alpha = 1.0 - clampf(ads_t * 1.4, 0.0, 1.0)
-	elif _dual_aa_ads_mode:
-		# Dual AA's vintage reticle is part of the visible 3D weapon sight;
-		# keep the HUD aim crosshair as a backup throughout the ADS transition.
-		_dual_aa_crosshair_alpha = 1.0
 	else:
+		# Dual AA's vintage reticle is part of the visible 3D weapon sight.
+		# Keep the HUD aim crosshair visible as a backup throughout ADS.
 		_dual_aa_crosshair_alpha = 1.0
 	if is_instance_valid(crosshair_root):
 		var base_alpha := 0.25 if _mortar_mode else 1.0
@@ -804,7 +800,6 @@ func update_weapon(w: Dictionary) -> void:
 	ammo_label.text = ammo_value
 	var weapon_id := str(w.get("id", ""))
 	_mortar_mode = weapon_id == "mortar"
-	_dual_aa_ads_mode = weapon_id == "dual_autocannon"
 	_flak_38_ads_mode = weapon_id == "flakvierling_38"
 	if weapon_id != "missile":
 		set_missile_clu_active(false)
