@@ -489,7 +489,6 @@ func _on_health_depleted() -> void:
 	_death_emitted = true
 	_is_dead = true
 	EnemyRegistry.unregister_active_enemy(self)
-	state = State.CRASHING
 	_has_attack_token = false
 	collision_layer = 0
 	collision_mask = 0
@@ -499,12 +498,21 @@ func _on_health_depleted() -> void:
 		_combat.call("end_attack")
 		_combat.set_process(false)
 		_combat.set_physics_process(false)
-	if is_instance_valid(_flight):
-		_flight.call("begin_crash")
 	died.emit(self, reward_coins, score_value)
 	if is_instance_valid(sfx):
 		sfx.call("play", "explosion", -7.0, 0.08)
-	VFX.spawn_explosion(get_parent(), global_position + Vector3(0.0, 0.8, 0.0), 3.2)
+	# Catastrophic fuel detonation is an immediate kill; otherwise the damaged
+	# aircraft keeps its established spiral-crash flight and detonates on impact.
+	if randf() < 0.32:
+		state = State.DESTROYED
+		_stop_audio()
+		VFX.spawn_helicopter_explosion(get_parent(), global_position + Vector3(0.0, 0.8, 0.0), 1.15, true)
+		queue_free()
+		return
+	state = State.CRASHING
+	if is_instance_valid(_flight):
+		_flight.call("begin_crash")
+	VFX.spawn_helicopter_explosion(get_parent(), global_position + Vector3(0.0, 0.8, 0.0), 0.65, true)
 
 func _on_crash_impact(impact_pos: Vector3, _hit_water: bool) -> void:
 	if state != State.CRASHING:
