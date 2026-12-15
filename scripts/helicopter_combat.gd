@@ -5,7 +5,6 @@ const VFX = preload("res://scripts/vfx.gd")
 const ATGMScript = preload("res://scripts/helicopter_atgm.gd")
 
 var _heli: Node3D = null
-var _pivot: Node3D = null
 var _model: Node3D = null
 var _sfx: Node = null
 var _hardpoints: Dictionary = {}
@@ -27,9 +26,8 @@ var _lock_indicator: MeshInstance3D = null
 var _chin_gun_pivot: Node3D = null
 var _chin_gun_base_rotation: Vector3 = Vector3.ZERO
 
-func setup(heli: Node3D, pivot: Node3D, model: Node3D, sfx_node: Node = null) -> void:
+func setup(heli: Node3D, _pivot_node: Node3D, model: Node3D, sfx_node: Node = null) -> void:
 	_heli = heli
-	_pivot = pivot
 	_model = model
 	_sfx = sfx_node
 	_build_hardpoints()
@@ -132,9 +130,6 @@ func cancel_atgm_lock() -> void:
 		if is_instance_valid(_lock_indicator):
 			_lock_indicator.visible = false
 		_play_sfx("enemy_fire", -13.0, 0.04)
-
-func is_attack_complete() -> bool:
-	return not _active
 
 func update_combat(delta: float, firing_window: bool, target_pos: Vector3) -> void:
 	if _atgm_cooldown > 0.0:
