@@ -351,7 +351,7 @@ func _update_aim(delta: float) -> void:
 	else:
 		velocity = (target_pos - _last_target_position) / maxf(delta, 0.001)
 	_last_target_position = target_pos
-	var effective_projectile_speed := projectile_speed if role == "dual_aa" else 245.0
+	var effective_projectile_speed := projectile_speed if role == "dual_aa" else 310.0
 	var aim_pos := target_pos + velocity * clampf(dist / maxf(effective_projectile_speed, 1.0), 0.0, 1.4)
 	var direction := aim_pos - global_position
 	var desired_yaw := atan2(-direction.x, -direction.z)
@@ -413,7 +413,7 @@ func _fire_round(aim_pos: Vector3) -> void:
 		_flak_recoil_offsets[barrel_index] = 0.075
 	var muzzle_origin := muzzle.global_position
 	var direction := (aim_pos - muzzle_origin).normalized()
-	var spread := deg_to_rad(1.25)
+	var spread := deg_to_rad(1.0)
 	direction = (direction + _yaw_pivot.global_transform.basis.x * randf_range(-spread, spread) + _pitch_pivot.global_transform.basis.y * randf_range(-spread, spread)).normalized()
 	var is_dual := role == "dual_aa"
 	var damage_value := (165.0 if is_dual else 260.0) * damage_scale
@@ -435,9 +435,9 @@ func _fire_round(aim_pos: Vector3) -> void:
 		projectile = ProjectileScript.acquire(get_parent(), false, true)
 		if is_instance_valid(projectile):
 			projectile.call(
-				"setup", projectile_origin, direction, 245.0,
+				"setup", projectile_origin, direction, 310.0,
 				damage_value, 0.0, 2.0, 0.0, null,
-				Color(0.34, 0.39, 0.32), false, 0.0, true, false, true
+				Color(0.34, 0.39, 0.32), false, 0.0, true, false, true, true
 			)
 	if is_instance_valid(projectile):
 		# Both stations exclude their own tower collider and retain the normal
