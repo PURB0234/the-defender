@@ -141,7 +141,8 @@ func _integrate_flight(delta: float, damage_stage: int, target_pos: Vector3, app
 		_velocity.y = maxf(_velocity.y, 0.0)
 	_root.global_position = pos
 	if _root is CharacterBody3D:
-		(_root as CharacterBody3D).velocity = _velocity
+		var body := _root as CharacterBody3D
+		body.velocity = _velocity
 	if not approaching and flight_mode != 2:
 		_curve_progress = minf(_curve_length, _curve_progress + maxf(4.0, _velocity.length()) * delta)
 		if _curve_progress >= _curve_length - 8.0:
