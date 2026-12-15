@@ -284,7 +284,7 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 	_shots_before_reposition = randi_range(1, 2)
 	_shots_since_reposition = 0
 	global_position = spawn_pos
-	elif enemy_type == EnemyType.BOSS_JET:
+	if enemy_type == EnemyType.BOSS_JET:
 		global_position.y = _terrain_height_at(global_position.x, global_position.z) + _jet_altitude
 	elif enemy_type == EnemyType.LANDING_CRAFT:
 		_landing_water_height = spawn_pos.y
@@ -467,7 +467,7 @@ func _physics_process(delta: float) -> void:
 			if is_instance_valid(ab):
 				ab.scale = Vector3(1.0, pulse_z, 1.0)
 
-	else:
+	if enemy_type != EnemyType.INFANTRY and enemy_type != EnemyType.SCOUT and hp < max_hp * 0.45:
 		# Asap kendaraan darat dipertahankan pada ambang lama.
 		if enemy_type != EnemyType.INFANTRY and enemy_type != EnemyType.SCOUT and hp < max_hp * 0.45:
 			_damage_fx_timer -= delta
@@ -709,7 +709,6 @@ func take_damage(raw_damage: float, armor_pen: float = 0.5, hit_position: Vector
 			damage_factor *= 0.82 if _variant_name in ["heavy_siege", "command_siege", "armored_transport"] else 0.88
 
 	var final_dmg := raw_damage * damage_factor
-	var previous_hp := hp
 	hp -= maxf(final_dmg, raw_damage * 0.05)
 	_hp_bar_fill.visible = true
 	var ratio := clampf(hp / max_hp, 0.02, 1.0)
