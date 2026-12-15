@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 const AssetLoader = preload("res://scripts/asset_loader.gd")
+const EnemyRegistry = preload("res://scripts/enemy.gd")
 const CombatScript = preload("res://scripts/helicopter_combat.gd")
 const FlightScript = preload("res://scripts/enemies/heli_flight_component.gd")
 const HealthScript = preload("res://scripts/components/health_armor_component.gd")
@@ -52,6 +53,7 @@ var _health_bar_fill: MeshInstance3D
 
 func setup(spawn_pos: Vector3) -> void:
 	add_to_group("enemies")
+	EnemyRegistry.register_external_active_enemy(self)
 	collision_layer = 2
 	collision_mask = 0
 	var gunship_variant := randf() < 0.55
@@ -230,6 +232,7 @@ func _on_health_depleted() -> void:
 		return
 	_death_emitted = true
 	_is_dead = true
+	EnemyRegistry.unregister_active_enemy(self)
 	state = State.CRASHING
 	_has_attack_token = false
 	collision_layer = 0
@@ -314,5 +317,6 @@ func get_radar_color() -> Color:
 
 func _exit_tree() -> void:
 	_stop_audio()
+	EnemyRegistry.unregister_active_enemy(self)
 	if is_instance_valid(_flight):
 		_flight.call("release_lane")
