@@ -488,7 +488,8 @@ class _HeliExplosion3D:
 			node.position += (velocity + Vector3.UP * 1.15) * delta
 			var base_scale: Vector3 = item["base_scale"]
 			node.scale = base_scale * (1.0 + 0.45 * t)
-			node.rotation += item["spin"] * delta
+			var spin: Vector3 = item["spin"]
+			node.rotation += spin * delta
 			var fade: float = 1.0 - smoothstep(0.55, 1.0, t)
 			var color: Color = material.albedo_color
 			color.a = 0.95 * fade
