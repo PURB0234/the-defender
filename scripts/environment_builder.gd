@@ -365,7 +365,7 @@ func _build_beachhead_coast() -> void:
 	_ocean_material.normal_scale = 0.55
 	_ocean_material.roughness = 0.42
 	_ocean_material.metallic = 0.08
-	_ocean_material.specular = 0.22
+	_ocean_material.metallic_specular = 0.22
 	_ocean_material.uv1_scale = Vector3(36.0, 20.0, 1.0)
 	_ocean_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var ocean := MeshInstance3D.new()
