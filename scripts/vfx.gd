@@ -271,10 +271,10 @@ static func _spawn_helicopter_debris(pos: Vector3) -> void:
 static func prewarm_helicopter_explosion() -> void:
 	HeliExplosionVFXModule.prewarm()
 
-static func spawn_helicopter_explosion(parent: Node, world_pos: Vector3, scale_mult: float = 1.0, is_midair: bool = true) -> void:
-	HeliExplosionVFXModule.spawn(parent, world_pos, scale_mult, is_midair)
+static func spawn_helicopter_explosion(parent: Node, world_pos: Vector3, scale_mult: float = 1.0, is_midair: bool = true, initial_velocity: Vector3 = Vector3.ZERO) -> void:
+	HeliExplosionVFXModule.spawn(parent, world_pos, scale_mult, is_midair, initial_velocity)
 
-static func spawn_helicopter_crash(parent: Node, pos: Vector3, radius: float = 10.5) -> void:
+static func spawn_helicopter_crash(parent: Node, pos: Vector3, radius: float = 10.5, initial_velocity: Vector3 = Vector3.ZERO) -> void:
 	if not is_instance_valid(parent):
 		return
 	var terrain_node := parent.find_child("TerrainSystem", true, false)
@@ -282,7 +282,7 @@ static func spawn_helicopter_crash(parent: Node, pos: Vector3, radius: float = 1
 	var water_level := float(terrain_node.get("_water_level")) if has_ocean else -INF
 	if has_ocean and pos.z > 44.0 and absf(pos.y - water_level) < 1.5:
 		spawn_water_splash(parent, Vector3(pos.x, water_level, pos.z), clampf(radius / 6.0, 0.75, 1.6))
-	spawn_helicopter_explosion(parent, pos, 1.35, false)
+	spawn_helicopter_explosion(parent, pos, 1.35, false, initial_velocity)
 	spawn_burning_wreck(parent, pos)
 	if _is_valid_scorch_impact(parent, pos):
 		_add_scorch_decal(parent, pos, minf(radius, 10.0))
