@@ -78,6 +78,7 @@ static func try_add_model(parent: Node3D, category: String, asset_id: String, mo
 	# Rotor pivots are authored once into the cached PackedScene, not rebuilt per spawn.
 	if category == "enemies" and asset_id == "helicopter" and not _helicopter_rigged_scene_cache.has(resolved_path):
 		_prepare_helicopter_rotor_rig(instance)
+		_set_helicopter_scene_owner(instance, instance)
 		var rigged_scene := PackedScene.new()
 		var rig_pack_error: Error = rigged_scene.pack(instance)
 		if rig_pack_error == OK:
@@ -747,6 +748,12 @@ static func _reparent_mesh_to_rotor_pivot(mesh_instance: MeshInstance3D, pivot_n
 	pivot.add_child(mesh_instance)
 	mesh_instance.transform = Transform3D(Basis.IDENTITY, -hub)
 	return pivot
+
+
+static func _set_helicopter_scene_owner(node: Node, scene_root: Node) -> void:
+	for child in node.get_children():
+		child.owner = scene_root
+		_set_helicopter_scene_owner(child, scene_root)
 
 
 static func _ensure_helicopter_blur_resources() -> void:
