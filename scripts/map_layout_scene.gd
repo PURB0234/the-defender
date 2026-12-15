@@ -460,7 +460,10 @@ func _update_dual_aa_preview_position() -> void:
 		tower.global_position = Vector3(anchor.global_position.x, ground_y, anchor.global_position.z)
 	var weapon := _preview_root.find_child("DualAABunkerWeaponPreview", true, false) as Node3D
 	if is_instance_valid(weapon):
-		weapon.global_position = Vector3(anchor.global_position.x, anchor.global_position.y + 5.45, anchor.global_position.z)
+		var weapon_ground_y := anchor.global_position.y
+		if auto_snap_bunker_to_terrain and is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
+			weapon_ground_y = float(_terrain.call("get_terrain_height", anchor.global_position.x, anchor.global_position.z))
+		weapon.global_position = Vector3(anchor.global_position.x, weapon_ground_y + EnvironmentBuilderScript.DUAL_AA_WEAPON_MOUNT_Y, anchor.global_position.z)
 		weapon.global_rotation.y = anchor.global_rotation.y
 
 func get_bunker_xz() -> Vector2:
