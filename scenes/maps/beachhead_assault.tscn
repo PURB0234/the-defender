@@ -1,20 +1,12 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://bp53vurhtr3c4"]
 
-[ext_resource type="Script" path="res://scripts/map_layout_scene.gd" id="1_layout"]
+[ext_resource type="Script" uid="uid://b8y7ifne0tnnx" path="res://scripts/map_layout_scene.gd" id="1_layout"]
 
-[node name="BeachheadAssaultLayout" type="Node3D"]
+[node name="BeachheadAssaultLayout" type="Node3D" unique_id=1201963194]
 script = ExtResource("1_layout")
-map_preset_id = "BEACHHEAD"
-lighting_mode_index = 0
-show_weapon_preview = true
-preview_weapon_index = 7
-preview_turret_yaw_deg = 0.0
-preview_turret_pitch_deg = 8.0
-auto_snap_bunker_to_terrain = true
 
-[node name="BunkerAnchor" type="Marker3D" parent="."]
-position = Vector3(0, 4.6, -28)
-rotation = Vector3(0, 3.1415927, 0)
+[node name="BunkerAnchor" type="Marker3D" parent="." unique_id=63071257]
+transform = Transform3D(-1, 0, -1.509958e-07, 0, 1, 0, 1.509958e-07, 0, -1, 26.829895, 4.6, -32.80503)
 
 [node name="CustomProps" type="Node3D" parent="."]
 
