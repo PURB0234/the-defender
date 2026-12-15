@@ -51,6 +51,7 @@ static func clear_active_enemy_registry() -> void:
 	_active_enemy_refs.clear()
 
 enum EnemyType { INFANTRY, JEEP, TANK, HELICOPTER, SCOUT, BOSS, BOSS_JET, LANDING_CRAFT }
+enum HelicopterFlightPhase { APPROACH, ORBIT_CRUISE, ATTACK_HOLD, BREAKAWAY }
 
 signal died(enemy: Node3D, reward_coins: int, score_value: int)
 signal attacked_bunker(damage: float, source_pos: Vector3)
@@ -82,13 +83,18 @@ var _reposition_timer: float = 0.0
 var _shots_before_reposition: int = 2
 var _shots_since_reposition: int = 0
 var _heli_orbit_dir: float = 1.0
-var _heli_orbit_radius: float = 38.0
-var _heli_altitude: float = 18.0
-var _heli_attack_phase_active: bool = false
-var _heli_attack_run_timer: float = 0.0
-var _heli_evasion_timer: float = 0.0
-var _heli_jink_timer: float = 0.0
-var _heli_jink_side: float = 1.0
+var _heli_orbit_radius: float = 40.0
+var _heli_altitude: float = 20.0
+var _heli_cruise_speed: float = 20.0
+var _heli_orbit_angle: float = 0.0
+var _heli_entry_angle: float = 0.0
+var _heli_flight_phase: int = HelicopterFlightPhase.APPROACH
+var _heli_phase_timer: float = 0.0
+var _heli_attack_brake_timer: float = 0.0
+var _heli_attack_burst_timer: float = 0.0
+var _heli_attack_anchor: Vector3 = Vector3.ZERO
+var _heli_main_rotor_axis_z: bool = false
+var _heli_blur_disc: MeshInstance3D = null
 var _landing_curve_phase: float = 0.0
 var _landing_curve_side: float = 1.0
 var _jet_orbit_angle: float = 0.0
@@ -277,10 +283,21 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 			reward_coins = 300 if gunship_variant else 260
 			score_value = 680 if gunship_variant else 600
 			_heli_orbit_dir = -1.0 if randf() < 0.5 else 1.0
-			_heli_base_pitch = 0.93 if gunship_variant else 1.03
-			_heli_turbulence_phase = randf_range(0.0, TAU)
-			_heli_altitude = randf_range(16.0, 24.0)
-			_heli_orbit_radius = stop_distance + randf_range(3.0, 9.0)
+			_heli_altitude = randf_range(16.0, 25.0)
+			_heli_orbit_radius = randf_range(36.0, 48.0)
+			_heli_cruise_speed = randf_range(18.0, 22.0)
+			_heli_orbit_angle = atan2(spawn_pos.z, spawn_pos.x)
+			var spawn_radius := Vector2(spawn_pos.x, spawn_pos.z).length()
+			if spawn_radius > _heli_orbit_radius + 1.0:
+				var tangent_offset := acos(clampf(_heli_orbit_radius / spawn_radius, 0.0, 1.0))
+				_heli_entry_angle = _heli_orbit_angle + _heli_orbit_dir * tangent_offset
+				_heli_flight_phase = HelicopterFlightPhase.APPROACH
+			else:
+				_heli_entry_angle = _heli_orbit_angle
+				_heli_flight_phase = HelicopterFlightPhase.ORBIT_CRUISE
+			_heli_phase_timer = 0.0
+			_heli_attack_brake_timer = 0.0
+			_heli_attack_burst_timer = 0.0
 		EnemyType.LANDING_CRAFT:
 			var armored_transport := randf() < 0.5
 			_variant_name = "armored_transport" if armored_transport else "fast_landing_craft"
@@ -378,6 +395,7 @@ func _exit_tree() -> void:
 
 func _build_mesh_and_collider() -> void:
 	_visual_root = Node3D.new()
+	_visual_root.name = "TiltPivot" if enemy_type == EnemyType.HELICOPTER else "VisualRoot"
 	add_child(_visual_root)
 
 	var col := CollisionShape3D.new()
@@ -430,7 +448,12 @@ func _build_mesh_and_collider() -> void:
 			box.size = Vector3(5.6, 3.4, 9.0)
 			col.shape = box
 			col.position = Vector3(0.0, 0.6, 0.0)
-			if not AssetLoader.try_add_model(_visual_root, "enemies", "helicopter", 3.0):
+			if AssetLoader.try_add_model(_visual_root, "enemies", "helicopter", 3.0):
+				_rotor_node = _visual_root.find_child("MainRotor_Pivot", true, false) as Node3D
+				_tail_rotor_node = _visual_root.find_child("TailRotor_Pivot", true, false) as Node3D
+				_heli_blur_disc = _visual_root.find_child("MainRotor_BlurDisc", true, false) as MeshInstance3D
+				_heli_main_rotor_axis_z = is_instance_valid(_rotor_node)
+			else:
 				var parts := EnemyMeshes.build_helicopter(_visual_root)
 				_rotor_node = parts.get("rotor") as Node3D
 				_tail_rotor_node = parts.get("tail_rotor") as Node3D
@@ -498,13 +521,9 @@ func _add_variant_marker() -> void:
 func set_attack_token(allowed: bool) -> void:
 	if _is_dead:
 		return
-	if allowed and not _has_attack_token and enemy_type == EnemyType.HELICOPTER:
-		_heli_attack_phase_active = true
-		_heli_attack_run_timer = randf_range(2.5, 4.0)
-		_heli_evasion_timer = 0.0
-	elif not allowed:
-		_heli_attack_phase_active = false
 	_has_attack_token = allowed
+	if enemy_type == EnemyType.HELICOPTER and not allowed and _heli_flight_phase == HelicopterFlightPhase.ATTACK_HOLD:
+		_begin_helicopter_breakaway()
 
 
 func _build_hp_bar() -> void:
@@ -550,10 +569,10 @@ func _physics_process(delta: float) -> void:
 	_anim_time += delta
 	var far_visual_lod := Vector2(global_position.x, global_position.z).length_squared() > 3600.0 and enemy_type != EnemyType.HELICOPTER
 	var visual_lod_tick := not far_visual_lod or Engine.get_physics_frames() % 3 == 0
-	if _visual_root != null and visual_lod_tick:
+	if enemy_type == EnemyType.HELICOPTER:
+		_update_helicopter_rotors(delta, 1.0)
+	elif _visual_root != null and visual_lod_tick:
 		AssetLoader.rotate_model_components(_visual_root, delta * (3.0 if far_visual_lod else 1.0))
-	if _tail_rotor_node:
-		_tail_rotor_node.rotation.x += 34.0 * delta
 	if not _nav_lights.is_empty():
 		var blink := fmod(_anim_time, 1.1) < 0.55
 		for nav in _nav_lights:
@@ -595,31 +614,17 @@ func _physics_process(delta: float) -> void:
 	else:
 		_update_ground_unit(delta, flat_dist, dir_to_bunker)
 
-	if enemy_type == EnemyType.HELICOPTER and hp < max_hp * 0.40 and is_instance_valid(_visual_root):
-		_visual_root.rotation.z += sin(_anim_time * 13.0) * deg_to_rad(1.1)
-
 	if _hp_bar_fill.visible and flat_dist > 0.5 and (flat_dist <= 60.0 or Engine.get_physics_frames() % 3 == 0):
 		_hp_bar_fill.look_at(Vector3(0.0, _hp_bar_fill.global_position.y, 0.0), Vector3.UP)
 
 	if enemy_type == EnemyType.HELICOPTER:
 		_update_helicopter_audio(delta, dir_to_bunker)
 
-	if enemy_type == EnemyType.HELICOPTER and _has_attack_token:
-		if _heli_attack_phase_active:
-			_heli_attack_run_timer -= delta
-			if _heli_attack_run_timer <= 0.0:
-				_heli_attack_phase_active = false
-				_heli_evasion_timer = randf_range(2.2, 3.6)
-		else:
-			_heli_evasion_timer -= delta
-			if _heli_evasion_timer <= 0.0:
-				_heli_attack_phase_active = true
-				_heli_attack_run_timer = randf_range(2.5, 4.0)
-
 	var attack_range := stop_distance + (38.0 if enemy_type == EnemyType.BOSS_JET else 18.0)
 	var attack_phase_ready := _has_attack_token
 	if enemy_type == EnemyType.HELICOPTER:
-		attack_phase_ready = attack_phase_ready and _heli_attack_phase_active
+		attack_range = 46.0
+		attack_phase_ready = _has_attack_token and _heli_flight_phase == HelicopterFlightPhase.ATTACK_HOLD and _heli_attack_brake_timer <= 0.0
 	elif enemy_type == EnemyType.LANDING_CRAFT:
 		attack_phase_ready = attack_phase_ready and _landing_state >= 2
 	if attack_phase_ready and flat_dist <= attack_range:
@@ -785,96 +790,150 @@ func _update_helicopter_audio(delta: float, dir_to_bunker: Vector3) -> void:
 	_heli_rotor_audio.volume_db = lerpf(_heli_rotor_audio.volume_db, target_db, 1.0 - exp(-2.0 * delta))
 
 func _update_helicopter(delta: float, _flat_dist: float, _dir_to_bunker: Vector3) -> void:
-	# Orbit patrol and attack hover remain outside the bunker exclusion cylinder.
-	var radial := Vector3(global_position.x, 0.0, global_position.z)
+	# A four-phase controller: tangent approach, constant-radius orbit, attack hold, breakaway.
+	if _has_attack_token and _heli_flight_phase == HelicopterFlightPhase.ORBIT_CRUISE:
+		_begin_helicopter_attack_hold()
+	elif not _has_attack_token and _heli_flight_phase == HelicopterFlightPhase.ATTACK_HOLD:
+		_begin_helicopter_breakaway()
+
+	var horizontal_pos := Vector3(global_position.x, 0.0, global_position.z)
+	var radial := horizontal_pos
 	var radius := radial.length()
 	var radial_out := radial.normalized() if radius > 0.01 else Vector3.RIGHT
-	var tangent := Vector3(-radial_out.z, 0.0, radial_out.x) * _heli_orbit_dir
-	var attack_run_active := _has_attack_token and _heli_attack_phase_active
-	var attack_hover := attack_run_active and radius >= 24.0 and radius <= 55.0
-	var desired_radius := maxf(22.5, _heli_orbit_radius if not attack_run_active else 25.0)
-	var radial_correction := clampf((desired_radius - radius) * 0.82, -8.0, 8.0)
-	if radius < 22.5:
-		radial_correction = maxf(radial_correction, 10.0 + (22.5 - radius) * 1.5)
+	var desired_horizontal := Vector3.ZERO
+	var target_horizontal := horizontal_pos
+	var orbit_speed := _heli_cruise_speed
 
-	_heli_jink_timer = maxf(0.0, _heli_jink_timer - delta)
-	var jink_strength := 1.8 if _heli_jink_timer > 0.0 else 0.0
-	var orbit_speed := move_speed
-	if attack_hover:
-		orbit_speed = 5.2
-	elif attack_run_active:
-		orbit_speed = move_speed * 0.62
+	match _heli_flight_phase:
+		HelicopterFlightPhase.APPROACH:
+			var entry_point := Vector3(cos(_heli_entry_angle), 0.0, sin(_heli_entry_angle)) * _heli_orbit_radius
+			target_horizontal = entry_point
+			var approach_vector := entry_point - horizontal_pos
+			desired_horizontal = approach_vector.normalized() * orbit_speed if approach_vector.length() > 0.01 else Vector3.ZERO
+			if approach_vector.length() <= 1.8:
+				_heli_flight_phase = HelicopterFlightPhase.ORBIT_CRUISE
+				_heli_orbit_angle = atan2(global_position.z, global_position.x)
+				var entry_tangent := Vector3(-sin(_heli_orbit_angle), 0.0, cos(_heli_orbit_angle)) * _heli_orbit_dir
+				desired_horizontal = entry_tangent * orbit_speed
+		HelicopterFlightPhase.ORBIT_CRUISE, HelicopterFlightPhase.BREAKAWAY:
+			_heli_orbit_angle += _heli_orbit_dir * (orbit_speed / maxf(_heli_orbit_radius, 1.0)) * delta
+			var look_ahead_angle := _heli_orbit_angle + _heli_orbit_dir * 0.085
+			target_horizontal = Vector3(cos(look_ahead_angle), 0.0, sin(look_ahead_angle)) * _heli_orbit_radius
+			var orbit_vector := target_horizontal - horizontal_pos
+			var radial_error := _heli_orbit_radius - radius
+			desired_horizontal = orbit_vector.normalized() * orbit_speed + radial_out * clampf(radial_error * 0.9, -4.0, 4.0)
+			if _heli_flight_phase == HelicopterFlightPhase.BREAKAWAY:
+				_heli_phase_timer -= delta
+				if _heli_phase_timer <= 0.0:
+					_heli_flight_phase = HelicopterFlightPhase.ORBIT_CRUISE
+		HelicopterFlightPhase.ATTACK_HOLD:
+			_heli_attack_brake_timer = maxf(0.0, _heli_attack_brake_timer - delta)
+			if _heli_attack_brake_timer <= 0.0:
+				_heli_attack_burst_timer -= delta
+				if _heli_attack_burst_timer <= 0.0:
+					_begin_helicopter_breakaway()
+			var hold_point := Vector3(_heli_attack_anchor.x, 0.0, _heli_attack_anchor.z)
+			var hold_vector := hold_point - horizontal_pos
+			desired_horizontal = hold_vector * 1.65
+			if desired_horizontal.length() > 3.0:
+				desired_horizontal = desired_horizontal.normalized() * 3.0
+			if hold_vector.length() < 0.65:
+				desired_horizontal = Vector3.ZERO
 
-	var desired_horizontal := tangent * orbit_speed
-	desired_horizontal += radial_out * radial_correction
-	desired_horizontal += tangent * _heli_jink_side * jink_strength
-	var desired_velocity := Vector3(desired_horizontal.x, 0.0, desired_horizontal.z)
 	var previous_velocity := velocity
-	var acceleration_rate := 2.35 if attack_hover else 2.8
-	velocity = velocity.lerp(desired_velocity, 1.0 - exp(-acceleration_rate * delta))
-	var actual_accel := (velocity - previous_velocity) / maxf(delta, 0.0001)
-	_heli_smooth_accel = _heli_smooth_accel.lerp(actual_accel, 1.0 - exp(-5.0 * delta))
+	var desired_velocity := Vector3(desired_horizontal.x, 0.0, desired_horizontal.z)
+	velocity = velocity.lerp(desired_velocity, 1.0 - exp(-2.8 * delta))
 	global_position.x += velocity.x * delta
 	global_position.z += velocity.z * delta
+	var actual_accel := (velocity - previous_velocity) / maxf(delta, 0.0001)
+	_heli_smooth_accel = _heli_smooth_accel.lerp(actual_accel, 1.0 - exp(-5.0 * delta))
 
-	# Hard safety projection removes accumulated inertia before it can cross the 22 m limit.
+	# Hard exclusion radius: never let inertia carry the aircraft inside 24 metres.
 	var post_radius := Vector2(global_position.x, global_position.z).length()
-	if post_radius < 22.5:
+	if post_radius < 24.0:
 		var safe_outward := Vector3(global_position.x, 0.0, global_position.z).normalized()
 		if safe_outward.length_squared() < 0.001:
 			safe_outward = radial_out
-		global_position.x = safe_outward.x * 22.5
-		global_position.z = safe_outward.z * 22.5
+		global_position.x = safe_outward.x * 24.0
+		global_position.z = safe_outward.z * 24.0
 		var inward_speed := velocity.dot(-safe_outward)
 		if inward_speed > 0.0:
 			velocity += safe_outward * inward_speed
 
-	# Collective/vertical spring with a small independent low-frequency air disturbance.
+	# Altitude hold uses terrain clearance plus only a 35 cm slow variation.
 	var ground_y := _terrain_height_at(global_position.x, global_position.z)
-	var altitude := clampf(_heli_altitude, 14.0, 26.0)
-	var turbulence := sin(_anim_time * 0.58 + _heli_turbulence_phase) * 0.25
-	var target_y := ground_y + altitude + turbulence
-	var vertical_accel := (target_y - global_position.y) * 3.2 - _heli_vertical_velocity * 2.1
+	var target_y := ground_y + clampf(_heli_altitude, 16.0, 25.0) + sin(_anim_time * 0.9) * 0.35
+	var vertical_accel := (target_y - global_position.y) * 4.2 - _heli_vertical_velocity * 3.6
 	_heli_vertical_velocity += vertical_accel * delta
 	global_position.y += _heli_vertical_velocity * delta
+	velocity.y = _heli_vertical_velocity
 
 	var speed := Vector2(velocity.x, velocity.z).length()
 	var desired_yaw := rotation.y
-	if attack_hover:
+	if _heli_flight_phase == HelicopterFlightPhase.ATTACK_HOLD:
 		var to_bunker := Vector3(-global_position.x, 0.0, -global_position.z).normalized()
 		desired_yaw = atan2(-to_bunker.x, -to_bunker.z)
 	elif speed > 0.5:
-		var travel_dir := Vector3(velocity.x, 0.0, velocity.z).normalized()
-		desired_yaw = atan2(-travel_dir.x, -travel_dir.z)
+		desired_yaw = atan2(-velocity.x, -velocity.z)
 
 	var previous_yaw := rotation.y
-	rotation.y = rotate_toward(rotation.y, desired_yaw, deg_to_rad(52.0) * delta)
+	rotation.x = 0.0
+	rotation.z = 0.0
+	rotation.y = rotate_toward(rotation.y, desired_yaw, deg_to_rad(55.0) * delta)
 	var yaw_rate := wrapf(rotation.y - previous_yaw, -PI, PI) / maxf(delta, 0.0001)
+
 	if is_instance_valid(_visual_root):
-		var forward_dir := Vector3(-sin(rotation.y), 0.0, -cos(rotation.y))
-		var right_dir := Vector3(cos(rotation.y), 0.0, -sin(rotation.y))
-		var forward_speed := velocity.dot(forward_dir)
-		var forward_accel := _heli_smooth_accel.dot(forward_dir)
-		var lateral_velocity := velocity.dot(right_dir)
-		var pitch_target := clampf(
-			-forward_speed * 0.011 - forward_accel * 0.024,
-			deg_to_rad(-18.0),
-			deg_to_rad(12.0)
-		)
-		# Flare while decelerating into the attack hover; pitch down when leaving the run.
-		if attack_hover and forward_accel < -0.5:
-			pitch_target = maxf(pitch_target, deg_to_rad(8.0))
-		elif _has_attack_token and not _heli_attack_phase_active and _heli_evasion_timer > 0.0:
-			pitch_target = minf(pitch_target, deg_to_rad(-14.0))
-		var bank_target := clampf(
-			-yaw_rate * speed * 0.055 - lateral_velocity * 0.028,
-			deg_to_rad(-34.0),
-			deg_to_rad(34.0)
-		)
-		_visual_root.rotation.x = lerp_angle(_visual_root.rotation.x, pitch_target, 1.0 - exp(-4.5 * delta))
-		_visual_root.rotation.z = lerp_angle(_visual_root.rotation.z, bank_target, 1.0 - exp(-5.0 * delta))
+		var pitch_target := deg_to_rad(-10.0)
+		var bank_target := -_heli_orbit_dir * deg_to_rad(20.0)
+		match _heli_flight_phase:
+			HelicopterFlightPhase.APPROACH:
+				pitch_target = deg_to_rad(-12.0)
+				bank_target = clampf(-yaw_rate * 0.22, deg_to_rad(-10.0), deg_to_rad(10.0))
+			HelicopterFlightPhase.ORBIT_CRUISE:
+				pitch_target = deg_to_rad(-10.0)
+				bank_target = -_heli_orbit_dir * deg_to_rad(20.0)
+			HelicopterFlightPhase.ATTACK_HOLD:
+				pitch_target = deg_to_rad(7.0) if _heli_attack_brake_timer > 0.0 else deg_to_rad(-3.0)
+				bank_target = 0.0
+			HelicopterFlightPhase.BREAKAWAY:
+				pitch_target = deg_to_rad(-14.0)
+				bank_target = -_heli_orbit_dir * deg_to_rad(26.0)
+		_visual_root.rotation.x = lerp_angle(_visual_root.rotation.x, pitch_target, 1.0 - exp(-3.8 * delta))
+		_visual_root.rotation.y = 0.0
+		_visual_root.rotation.z = lerp_angle(_visual_root.rotation.z, bank_target, 1.0 - exp(-4.2 * delta))
 
 	_heli_previous_velocity = velocity
+
+
+func _begin_helicopter_attack_hold() -> void:
+	var radial := Vector3(global_position.x, 0.0, global_position.z)
+	var radial_dir := radial.normalized() if radial.length_squared() > 0.01 else Vector3.RIGHT
+	var hold_radius := clampf(_heli_orbit_radius - 3.0, 26.0, 42.0)
+	_heli_attack_anchor = radial_dir * hold_radius
+	_heli_attack_anchor.y = _terrain_height_at(_heli_attack_anchor.x, _heli_attack_anchor.z) + _heli_altitude
+	_heli_attack_brake_timer = 1.2
+	_heli_attack_burst_timer = randf_range(2.8, 4.0)
+	_heli_flight_phase = HelicopterFlightPhase.ATTACK_HOLD
+
+
+func _begin_helicopter_breakaway() -> void:
+	if _heli_flight_phase == HelicopterFlightPhase.BREAKAWAY:
+		return
+	_heli_flight_phase = HelicopterFlightPhase.BREAKAWAY
+	_heli_phase_timer = randf_range(5.0, 8.0)
+
+
+func _update_helicopter_rotors(delta: float, speed_ratio: float) -> void:
+	var spin_ratio := clampf(speed_ratio, 0.0, 1.0)
+	if is_instance_valid(_rotor_node):
+		if _heli_main_rotor_axis_z:
+			_rotor_node.rotate_z(26.0 * delta * spin_ratio)
+		else:
+			_rotor_node.rotate_y(26.0 * delta * spin_ratio)
+	if is_instance_valid(_tail_rotor_node):
+		_tail_rotor_node.rotate_x(54.0 * delta * spin_ratio)
+	if is_instance_valid(_heli_blur_disc):
+		_heli_blur_disc.visible = spin_ratio > 0.2
 
 func _update_boss_jet(delta: float) -> void:
 	# Orbit serang elips berkecepatan tinggi dengan banking miring sinematik!
@@ -920,9 +979,6 @@ func _fire_at_bunker() -> void:
 func take_damage(raw_damage: float, armor_pen: float = 0.5, hit_position: Vector3 = Vector3.ZERO) -> bool:
 	if _is_dead:
 		return false
-	if enemy_type == EnemyType.HELICOPTER and _variant_name == "scout_heli" and (hp < max_hp * 0.60 or raw_damage >= 18.0):
-		_heli_jink_timer = randf_range(0.55, 0.95)
-		_heli_jink_side = -1.0 if randf() < 0.5 else 1.0
 	var penetration := clampf(armor_pen, 0.0, 1.0)
 	var damage_factor := 1.0
 	match armor_tier:
@@ -945,7 +1001,11 @@ func take_damage(raw_damage: float, armor_pen: float = 0.5, hit_position: Vector
 			damage_factor *= 0.82 if _variant_name in ["heavy_siege", "command_siege", "armored_transport"] else 0.88
 
 	var final_dmg := raw_damage * damage_factor
+	var previous_hp := hp
 	hp -= maxf(final_dmg, raw_damage * 0.05)
+	if enemy_type == EnemyType.HELICOPTER and hp > 0.0 and _heli_flight_phase != HelicopterFlightPhase.BREAKAWAY:
+		if raw_damage >= 32.0 or (previous_hp >= max_hp * 0.60 and hp < max_hp * 0.60):
+			_begin_helicopter_breakaway()
 
 	_hp_bar_fill.visible = true
 	var ratio := clampf(hp / max_hp, 0.02, 1.0)
@@ -1025,7 +1085,6 @@ func _begin_helicopter_crash() -> void:
 	_heli_crash_velocity.y = minf(_heli_crash_velocity.y, -1.5)
 	_heli_crash_spin = Vector3(randf_range(-1.2, 1.2), randf_range(2.2, 4.0), randf_range(-2.8, 2.8))
 	_has_attack_token = false
-	_heli_attack_phase_active = false
 	unregister_active_enemy(self)
 	if _hit_flash_tween != null and _hit_flash_tween.is_running():
 		_hit_flash_tween.kill()
@@ -1048,14 +1107,13 @@ func _update_helicopter_crash(delta: float) -> void:
 	_heli_crash_velocity.y -= 9.8 * delta
 	_heli_crash_velocity.x = move_toward(_heli_crash_velocity.x, 0.0, 1.2 * delta)
 	_heli_crash_velocity.z = move_toward(_heli_crash_velocity.z, 0.0, 1.2 * delta)
-	var rotor_spin_ratio := clampf(1.0 - _heli_crash_timer / 1.6, 0.0, 1.0)
+	var rotor_spin_ratio := lerpf(1.0, 0.15, clampf(_heli_crash_timer / 1.6, 0.0, 1.0))
+	if is_instance_valid(_heli_blur_disc):
+		_heli_blur_disc.visible = false
 	if is_instance_valid(_heli_rotor_audio):
 		_heli_rotor_audio.pitch_scale = lerpf(_heli_rotor_audio.pitch_scale, 0.45, 1.0 - exp(-2.4 * delta))
 		_heli_rotor_audio.volume_db = lerpf(_heli_rotor_audio.volume_db, -18.0, 1.0 - exp(-1.8 * delta))
-	if is_instance_valid(_rotor_node):
-		_rotor_node.rotation.y += 24.0 * delta * rotor_spin_ratio
-	if is_instance_valid(_tail_rotor_node):
-		_tail_rotor_node.rotation.x += 34.0 * delta * rotor_spin_ratio
+	_update_helicopter_rotors(delta, rotor_spin_ratio)
 	global_position += _heli_crash_velocity * delta
 	rotation.y += _heli_crash_spin.y * delta
 	if is_instance_valid(_visual_root):
