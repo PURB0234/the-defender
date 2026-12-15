@@ -351,8 +351,9 @@ func _physics_process(delta: float) -> void:
 		State.STANDOFF_HOVER:
 			_flight.call("set_flight_mode", 2, 17.0)
 			_flight.call("update_flight", delta, damage_stage, _bunker_target_pos)
-			_combat.call("update_combat", delta, true, _bunker_target_pos)
-			if bool(_flight.call("has_reached_maneuver_target")):
+			var standoff_arrived := bool(_flight.call("has_reached_maneuver_target"))
+			_combat.call("update_combat", delta, standoff_arrived, _bunker_target_pos)
+			if standoff_arrived:
 				_state_timer -= delta
 				if _state_timer <= 0.0:
 					_begin_breakaway()
