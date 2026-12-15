@@ -68,7 +68,7 @@ func _previous_target(mode: int) -> void:
 	_last_requested_mode = clampi(mode, 0, 4)
 	_leg_timer = 0.0
 	_leg_arrived = false
-	_leg_duration = randf_range(LEG_DURATION_MIN, LEG_DURATION_MAX)
+	_leg_duration = randf_range(11.0, 15.0) if _last_requested_mode == 2 else randf_range(LEG_DURATION_MIN, LEG_DURATION_MAX)
 	var points := FlightLanes.generate_path(_root, _bunker_pos, _terrain, _forward, _last_requested_mode)
 	_flight_curve = Curve3D.new()
 	_flight_curve.bake_interval = 0.55
@@ -123,7 +123,7 @@ func _integrate_flight(delta: float, damage_stage: int, target_pos: Vector3, app
 	var remaining_leg_distance := maxf(0.0, _curve_length - _curve_progress)
 	var speed_limit := approach_speed if approaching else _target_speed
 	if flight_mode == 2 and not approaching:
-		speed_limit = 17.0 if remaining_leg_distance > 22.0 else 4.0
+		speed_limit = 23.0 if remaining_leg_distance > 22.0 else 4.0
 	var braking_distance := remaining_leg_distance
 	var braking_speed := sqrt(maxf(0.0, 2.0 * 7.0 * braking_distance))
 	var desired_speed := minf(speed_limit, braking_speed)
