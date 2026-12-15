@@ -133,7 +133,8 @@ func take_damage(raw_damage: float, _armor_pen: float = 1.0, hit_position: Vecto
 	hp -= maxf(0.0, raw_damage)
 	if hp <= 0.0:
 		_detonate(hit_position if hit_position != Vector3.ZERO else global_position, true)
-	return true
+		return true
+	return false
 
 func _detonate(pos: Vector3, intercepted: bool) -> void:
 	if not _active:
