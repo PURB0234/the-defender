@@ -66,38 +66,6 @@ static func _register_active_helicopter(heli: Node3D) -> void:
 	unregister_active_helicopter(heli)
 	_active_helis.append(weakref(heli))
 
-static func _choose_helicopter_airspace(heli: Node3D) -> Dictionary:
-	const ALTITUDE_MIN: Array[float] = [26.0, 36.0, 48.0]
-	const ALTITUDE_MAX: Array[float] = [34.0, 46.0, 62.0]
-	const RADIUS_MIN: Array[float] = [34.0, 44.0, 54.0]
-	const RADIUS_MAX: Array[float] = [48.0, 60.0, 74.0]
-	var lane_counts: Array[int] = [0, 0, 0]
-	var live_helis: Array[Node3D] = []
-	for i in range(_active_helis.size() - 1, -1, -1):
-		var candidate_obj: Object = _active_helis[i].get_ref()
-		if not is_instance_valid(candidate_obj) or not (candidate_obj is Node3D):
-			_active_helis.remove_at(i)
-			continue
-		var candidate := candidate_obj as Node3D
-		if candidate == heli or bool(candidate.get("_heli_crashing")):
-			continue
-		live_helis.append(candidate)
-		var candidate_altitude := float(candidate.get("_heli_altitude"))
-		var lane_index := 0 if candidate_altitude < 35.0 else (1 if candidate_altitude < 47.0 else 2)
-		lane_counts[lane_index] += 1
-	var selected_lane := 0
-	for lane_index in range(1, ALTITUDE_MIN.size()):
-		if lane_counts[lane_index] < lane_counts[selected_lane]:
-			selected_lane = lane_index
-	var slot_index := live_helis.size()
-	var angle_offset := TAU * float(slot_index) / float(maxi(1, live_helis.size() + 1))
-	return {
-		"tier": selected_lane,
-		"altitude": randf_range(ALTITUDE_MIN[selected_lane], ALTITUDE_MAX[selected_lane]),
-		"radius": randf_range(RADIUS_MIN[selected_lane], RADIUS_MAX[selected_lane]),
-		"angle_offset": angle_offset
-	}
-
 enum EnemyType { INFANTRY, JEEP, TANK, HELICOPTER, SCOUT, BOSS, BOSS_JET, LANDING_CRAFT }
 enum HelicopterFlightPhase { ORBIT_CRUISE, ATTACK_HOLD, BREAKAWAY }
 
@@ -134,6 +102,7 @@ var _heli_orbit_dir: float = 1.0
 var _heli_attack_pattern: int = 0
 var _heli_combat: Node = null
 var _heli_cruise_speed: float = 20.0
+var _heli_base_pitch: float = 1.0
 var _heli_flight_phase: int = HelicopterFlightPhase.ORBIT_CRUISE
 var _heli_lane_index: int = -1
 var _heli_lane_progress: float = 0.0
@@ -241,9 +210,7 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 	_terrain_align_timer = randf_range(0.0, 0.08)
 	_terrain_sample_timer = randf_range(0.0, 0.045)
 	_cached_ground_height = spawn_pos.y
-	_heli_vertical_velocity = 0.0
 	_heli_previous_velocity = Vector3.ZERO
-	_heli_smooth_accel = Vector3.ZERO
 
 	match enemy_type:
 		EnemyType.INFANTRY:
@@ -326,6 +293,7 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 			attack_interval = 2.1 if gunship_variant else 2.35
 			reward_coins = 300 if gunship_variant else 260
 			score_value = 680 if gunship_variant else 600
+			_heli_base_pitch = 0.93 if gunship_variant else 1.03
 			_heli_cruise_speed = randf_range(18.0, 22.0)
 			_heli_lane_speed = _heli_cruise_speed
 			_heli_flight_phase = HelicopterFlightPhase.ORBIT_CRUISE
@@ -842,7 +810,7 @@ func _update_helicopter_audio(delta: float, dir_to_bunker: Vector3) -> void:
 		return
 	var radial_speed := velocity.dot(dir_to_bunker)
 	var doppler := clampf(radial_speed / 25.0, -1.0, 1.0) * 0.06
-	var maneuver_pitch := clampf(_heli_smooth_accel.length() / 24.0, 0.0, 1.0) * 0.025
+	var maneuver_pitch := clampf(absf(_visual_root.rotation.z) / deg_to_rad(30.0), 0.0, 1.0) * 0.025 if is_instance_valid(_visual_root) else 0.0
 	var target_pitch := clampf(_heli_base_pitch + doppler + maneuver_pitch, 0.88, 1.09)
 	_heli_rotor_audio.pitch_scale = lerpf(_heli_rotor_audio.pitch_scale, target_pitch, 1.0 - exp(-2.8 * delta))
 	var active_count := maxi(1, get_active_helicopter_count())
