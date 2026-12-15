@@ -16,10 +16,10 @@ static func _ensure_built() -> void:
 	_attack_centers.clear()
 	_owners.resize(LANE_COUNT)
 	for lane in range(LANE_COUNT):
-		var rx := [39.0, 42.0, 52.0, 58.0, 66.0, 74.0][lane]
-		var rz := [34.0, 36.0, 44.0, 48.0, 56.0, 62.0][lane]
-		var base_altitude := [30.0, 32.0, 40.0, 44.0, 52.0, 56.0][lane]
-		var center_x := [-5.0, 5.0, 0.0, -8.0, 8.0, 0.0][lane]
+		var rx: float = [39.0, 42.0, 52.0, 58.0, 66.0, 74.0][lane]
+		var rz: float = [34.0, 36.0, 44.0, 48.0, 56.0, 62.0][lane]
+		var base_altitude: float = [30.0, 32.0, 40.0, 44.0, 52.0, 56.0][lane]
+		var center_x: float = [-5.0, 5.0, 0.0, -8.0, 8.0, 0.0][lane]
 		var curve := Curve3D.new()
 		curve.closed = true
 		curve.bake_interval = 0.5
@@ -58,7 +58,8 @@ static func acquire(owner: Node3D) -> Dictionary:
 	return {"lane": overflow_lane, "progress": _curves[overflow_lane].get_baked_length() * 0.5}
 
 static func release(owner: Node3D, lane: int) -> void:
-	_ensure_built()
+	if _curves.is_empty():
+		return
 	if lane >= 0 and lane < _owners.size() and _owners[lane] == owner:
 		_owners[lane] = null
 
