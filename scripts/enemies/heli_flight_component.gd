@@ -31,7 +31,7 @@ func configure(root: Node3D, tilt_pivot: Node3D, main_rotor: Node3D, tail_rotor:
 	_main_rotor = main_rotor
 	_tail_rotor = tail_rotor
 	_terrain = terrain
-	var bunker_pos := Vector3(0.0, _ground_height(0.0, 0.0), 0.0)
+	var bunker_pos := Vector3(0.0, _ground_height(0.0, 0.0) + 1.85, 0.0)
 	var booking := FlightLanes.acquire(root, bunker_pos)
 	lane_index = int(booking.get("lane", -1))
 	progress = float(booking.get("progress", 0.0))
