@@ -185,6 +185,8 @@ func _update_heading_and_attitude(delta: float, target_pos: Vector3, damage_stag
 	heading_direction.y = 0.0
 	if heading_direction.length_squared() > 0.001:
 		var desired_yaw := atan2(-heading_direction.normalized().x, -heading_direction.normalized().z)
+		if _unstable_modifier and fposmod(_time, 4.8) < 0.28:
+			desired_yaw += sin(_time * 34.0) * deg_to_rad(1.0)
 		var previous_yaw := _root.rotation.y
 		var yaw_rate := MAX_YAW_RATE * (0.78 if _unstable_modifier else 1.0)
 		_root.rotation.y = rotate_toward(previous_yaw, desired_yaw, yaw_rate * delta)
