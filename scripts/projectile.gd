@@ -605,7 +605,10 @@ func _detonate(pos: Vector3, airburst: bool = false, direct_target: Node = null,
 	if is_instance_valid(effect_parent):
 		if is_flak_shell:
 			VFX.spawn_flak_burst(effect_parent, pos, splash_radius)
-		else:
+		elif splash_radius > 0.1:
 			VFX.spawn_explosion(effect_parent, pos, splash_radius)
+		else:
+			# High-rate chain-gun impacts reuse the prewarmed particle ring buffer.
+			VFX.spawn_impact(effect_parent, pos, Vector3.UP, false)
 	exploded.emit(pos, splash_radius, damage, armor_pen, airburst, direct_target, proximity_trigger)
 	_return_to_pool()
