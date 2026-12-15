@@ -17,6 +17,7 @@ static var _glow_material: StandardMaterial3D
 static var _flare_material: StandardMaterial3D
 static var _ring_material: StandardMaterial3D
 static var _shard_material: StandardMaterial3D
+static var _ember_material: StandardMaterial3D
 static var _prewarm_ms: float = 0.0
 
 var _elapsed: float = 0.0
@@ -31,7 +32,6 @@ var _embers: Array[Dictionary] = []
 var _shards: Array[Dictionary] = []
 var _trails: Array[Dictionary] = []
 var _trail_accumulator: float = 0.0
-var _camera: Camera3D
 
 static func prewarm() -> void:
 	if _cache_ready:
@@ -157,7 +157,7 @@ static func _make_streak_texture() -> Texture2D:
 			var dx: float = absf(u - 0.5) / maxf(0.001, width)
 			var along: float = _smooth(0.0, 0.10, v) * (1.0 - _smooth(0.80, 1.0, v))
 			var alpha: float = exp(-dx * dx * 5.0) * along
-			if x == 0 or y == 0 or x == w - 1 or y == h - 1:
+			if x < 3 or y < 3 or x >= w - 3 or y >= h - 3:
 				alpha = 0.0
 			var idx: int = (y * w + x) * 4
 			bytes[idx] = 255
@@ -275,6 +275,14 @@ static func _build_material_bank() -> void:
 	_shard_material.roughness = 0.8
 	_shard_material.metallic = 0.35
 	_shard_material.vertex_color_use_as_albedo = true
+	_ember_material = StandardMaterial3D.new()
+	_ember_material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	_ember_material.albedo_color = Color(0.42, 0.10, 0.018)
+	_ember_material.emission_enabled = true
+	_ember_material.emission = Color(1.0, 0.22, 0.025)
+	_ember_material.emission_energy_multiplier = 2.4
+	_ember_material.roughness = 0.82
+	_ember_material.vertex_color_use_as_albedo = true
 
 static func _quad_mesh() -> QuadMesh:
 	var mesh := QuadMesh.new()
@@ -317,7 +325,6 @@ func _add_batch(key: String, mesh: Mesh, material: Material, count: int) -> Mult
 	return batch
 
 func _build_layers() -> void:
-	_camera = get_viewport().get_camera_3d() if is_inside_tree() else null
 	_light = OmniLight3D.new()
 	_light.name = "DetonationInternalOmniLight"
 	_light.light_color = Color(1.0, 0.48, 0.14)
@@ -336,7 +343,7 @@ func _build_layers() -> void:
 		_add_batch("smoke_%d" % i, _quad_mesh(), _smoke_materials[i], 12)
 	_add_batch("sparks", _quad_mesh(), _spark_material, 46)
 	_add_batch("trail_smoke", _quad_mesh(), _smoke_materials[0], 96)
-	_add_batch("embers", BoxMesh.new(), _shard_material, 8)
+	_add_batch("embers", BoxMesh.new(), _ember_material, 8)
 	_add_batch("shrapnel", BoxMesh.new(), _shard_material, 30)
 	_build_particles()
 
@@ -392,7 +399,7 @@ func _write_single(key: String, pos: Vector3, size: Vector2, color: Color, roll:
 	mm.set_instance_transform(0, transform if active else Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO))
 	mm.set_instance_color(0, color if active else Color(0.0, 0.0, 0.0, 0.0))
 
-func _write_array_batch(key: String, items: Array[Dictionary], material_additive: bool, camera_pos: Vector3) -> void:
+func _write_array_batch(key: String, items: Array[Dictionary], camera_pos: Vector3) -> void:
 	var batch: MultiMeshInstance3D = _batches[key]
 	var mm: MultiMesh = batch.multimesh
 	var sorted: Array[int] = []
@@ -532,7 +539,6 @@ func _spawn_trail(position_local: Vector3) -> void:
 func _update_batches() -> void:
 	var cam: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
 	var camera_pos: Vector3 = cam.global_position if is_instance_valid(cam) else global_position + Vector3(0.0, 0.0, 40.0)
-	_camera = cam
 	var core_t: float = clampf(_elapsed / 0.22, 0.0, 1.0)
 	var core_fade: float = 1.0 - core_t
 	_write_single("core_flash", Vector3.ZERO, Vector2.ONE * lerpf(2.5, 11.5, core_t) * _scale_mult, Color(3.4 * core_fade, 2.3 * core_fade, 1.2 * core_fade, core_fade), 0.0)
@@ -546,12 +552,12 @@ func _update_batches() -> void:
 	var ring_ease: float = 1.0 - pow(1.0 - ring_t, 3.0)
 	var ring_fade: float = 0.48 * (1.0 - ring_t)
 	_write_single("shockwave", Vector3.ZERO, Vector2.ONE * lerpf(2.0, 24.0, ring_ease) * _scale_mult, Color(0.16 * ring_fade, 0.14 * ring_fade, 0.11 * ring_fade, ring_fade))
-	_write_array_batch("fire_a", _filter_variant(_fire, 0), true, camera_pos)
-	_write_array_batch("fire_b", _filter_variant(_fire, 1), true, camera_pos)
+	_write_array_batch("fire_a", _filter_variant(_fire, 0), camera_pos)
+	_write_array_batch("fire_b", _filter_variant(_fire, 1), camera_pos)
 	for i in range(4):
-		_write_array_batch("smoke_%d" % i, _filter_variant(_smoke, i), false, camera_pos)
-	_write_array_batch("sparks", _sparks, true, camera_pos)
-	_write_array_batch("trail_smoke", _trails, false, camera_pos)
+		_write_array_batch("smoke_%d" % i, _filter_variant(_smoke, i), camera_pos)
+	_write_array_batch("sparks", _sparks, camera_pos)
+	_write_array_batch("trail_smoke", _trails, camera_pos)
 	_write_mesh_batch("embers", _embers, 8)
 	_write_mesh_batch("shrapnel", _shards, 30)
 	if is_instance_valid(_light):
