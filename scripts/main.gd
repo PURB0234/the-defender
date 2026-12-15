@@ -182,15 +182,16 @@ func _load_map_layout(map_id: String) -> void:
 	if not is_instance_valid(map_layout):
 		return
 	world_node.add_child(map_layout)
-	var anchor := map_layout.get_node_or_null("BunkerAnchor") as Marker3D
-	if is_instance_valid(anchor):
-		bunker_origin_xz = Vector2(anchor.position.x, anchor.position.z)
-		bunker_initial_yaw = anchor.rotation.y
+	if map_layout.has_method("get_bunker_xz"):
+		var layout_origin: Vector2 = map_layout.call("get_bunker_xz")
+		bunker_origin_xz = layout_origin
+	if map_layout.has_method("get_bunker_initial_yaw"):
+		bunker_initial_yaw = float(map_layout.call("get_bunker_initial_yaw"))
 
 func _mount_layout_custom_props() -> void:
 	if not is_instance_valid(map_layout) or not is_instance_valid(env_builder):
 		return
-	var props := map_layout.get_node_or_null("CustomProps") as Node3D
+	var props := map_layout.call("get_custom_props_container") as Node3D if map_layout.has_method("get_custom_props_container") else map_layout.get_node_or_null("CustomProps") as Node3D
 	if is_instance_valid(props):
 		props.reparent(env_builder, true)
 
