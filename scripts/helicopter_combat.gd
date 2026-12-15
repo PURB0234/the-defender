@@ -322,13 +322,15 @@ func _connect_owned_signal(source: Object, signal_name: String, method_name: Str
 func _on_projectile_exploded(pos: Vector3, radius: float, damage_value: float, _armor_pen_value: float, _airburst: bool, _direct_target: Node, _proximity_trigger: bool) -> void:
 	if not is_instance_valid(_heli):
 		return
-	var bunker_delta := Vector2(pos.x, pos.z)
+	var bunker_pos := _heli.call("get_bunker_position") as Vector3 if _heli.has_method("get_bunker_position") else Vector3.ZERO
+	var bunker_delta := Vector2(pos.x - bunker_pos.x, pos.z - bunker_pos.z)
 	if bunker_delta.length() <= 10.0 + radius:
 		_heli.emit_signal("attacked_bunker", damage_value, pos)
 
 func _on_atgm_detonated(pos: Vector3, damage_value: float, intercepted: bool) -> void:
 	_atgm_active = false
-	if not intercepted and is_instance_valid(_heli) and Vector2(pos.x, pos.z).length() <= 10.0:
+	var bunker_pos := _heli.call("get_bunker_position") as Vector3 if is_instance_valid(_heli) and _heli.has_method("get_bunker_position") else Vector3.ZERO
+	if not intercepted and is_instance_valid(_heli) and Vector2(pos.x - bunker_pos.x, pos.z - bunker_pos.z).length() <= 10.0:
 		_heli.emit_signal("attacked_bunker", damage_value, pos)
 
 func _play_sfx(sound_id: String, volume_db: float, pitch: float) -> void:
