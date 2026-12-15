@@ -284,7 +284,7 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 			_heli_orbit_dir = -1.0 if randf() < 0.5 else 1.0
 			_heli_altitude = randf_range(16.0, 25.0)
 			_heli_base_pitch = 0.93 if gunship_variant else 1.03
-			_heli_orbit_radius = randf_range(36.0, 42.0)
+			_heli_orbit_radius = randf_range(36.0, 40.0)
 			_heli_cruise_speed = randf_range(18.0, 22.0)
 			_heli_orbit_angle = atan2(spawn_pos.z, spawn_pos.x)
 			var spawn_radius := Vector2(spawn_pos.x, spawn_pos.z).length()
@@ -827,18 +827,22 @@ func _update_helicopter(delta: float, _flat_dist: float, _dir_to_bunker: Vector3
 				if _heli_phase_timer <= 0.0:
 					_heli_flight_phase = HelicopterFlightPhase.ORBIT_CRUISE
 		HelicopterFlightPhase.ATTACK_HOLD:
-			_heli_attack_brake_timer = maxf(0.0, _heli_attack_brake_timer - delta)
-			if _heli_attack_brake_timer <= 0.0:
+			if _heli_attack_brake_timer > 0.0:
+				_heli_attack_brake_timer = maxf(0.0, _heli_attack_brake_timer - delta)
+				desired_horizontal = Vector3.ZERO
+				if _heli_attack_brake_timer <= 0.0:
+					_heli_attack_anchor = Vector3(global_position.x, 0.0, global_position.z)
+			else:
 				_heli_attack_burst_timer -= delta
 				if _heli_attack_burst_timer <= 0.0:
 					_begin_helicopter_breakaway()
-			var hold_point := Vector3(_heli_attack_anchor.x, 0.0, _heli_attack_anchor.z)
-			var hold_vector := hold_point - horizontal_pos
-			desired_horizontal = hold_vector * 1.65
-			if desired_horizontal.length() > 3.0:
-				desired_horizontal = desired_horizontal.normalized() * 3.0
-			if hold_vector.length() < 0.65:
-				desired_horizontal = Vector3.ZERO
+				var hold_point := Vector3(_heli_attack_anchor.x, 0.0, _heli_attack_anchor.z)
+				var hold_vector := hold_point - horizontal_pos
+				desired_horizontal = hold_vector * 1.65
+				if desired_horizontal.length() > 3.0:
+					desired_horizontal = desired_horizontal.normalized() * 3.0
+				if hold_vector.length() < 0.65:
+					desired_horizontal = Vector3.ZERO
 
 	var previous_velocity := velocity
 	var desired_velocity := Vector3(desired_horizontal.x, 0.0, desired_horizontal.z)
@@ -906,11 +910,7 @@ func _update_helicopter(delta: float, _flat_dist: float, _dir_to_bunker: Vector3
 
 
 func _begin_helicopter_attack_hold() -> void:
-	var radial := Vector3(global_position.x, 0.0, global_position.z)
-	var radial_dir := radial.normalized() if radial.length_squared() > 0.01 else Vector3.RIGHT
-	var hold_radius := clampf(_heli_orbit_radius - 3.0, 26.0, 42.0)
-	_heli_attack_anchor = radial_dir * hold_radius
-	_heli_attack_anchor.y = _terrain_height_at(_heli_attack_anchor.x, _heli_attack_anchor.z) + _heli_altitude
+	_heli_attack_anchor = Vector3(global_position.x, 0.0, global_position.z)
 	_heli_attack_brake_timer = 1.2
 	_heli_attack_burst_timer = randf_range(2.8, 4.0)
 	_heli_flight_phase = HelicopterFlightPhase.ATTACK_HOLD
