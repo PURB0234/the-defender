@@ -413,10 +413,10 @@ func _start_rotor_audio() -> void:
 	_rotor_audio.name = "RotorAudio3D"
 	_rotor_audio.process_mode = Node.PROCESS_MODE_PAUSABLE
 	_rotor_audio.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	_rotor_audio.unit_size = 52.0
-	_rotor_audio.max_distance = 220.0
-	_rotor_audio.max_db = 4.0
-	_rotor_audio.volume_db = 0.0
+	_rotor_audio.unit_size = 34.0
+	_rotor_audio.max_distance = 195.0
+	_rotor_audio.max_db = 1.0
+	_rotor_audio.volume_db = -2.5
 	_rotor_audio.bus = "CombatSFX"
 	_rotor_audio.stream = SFXScript.get_helicopter_loop_stream()
 	add_child(_rotor_audio)
