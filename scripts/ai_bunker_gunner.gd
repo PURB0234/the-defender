@@ -282,6 +282,7 @@ func _fire_round(aim_pos: Vector3) -> void:
 	direction = (direction + _yaw_pivot.global_transform.basis.x * randf_range(-spread, spread) + _pitch_pivot.global_transform.basis.y * randf_range(-spread, spread)).normalized()
 	var raw_damage := 150.0 if role == "dual_aa" else 30.0
 	var damage_value := raw_damage * damage_scale
+	var tracer_end := aim_pos
 	if role == "dual_aa":
 		var projectile := ProjectileScript.acquire(get_parent(), false, true)
 		if is_instance_valid(projectile):
@@ -291,6 +292,8 @@ func _fire_round(aim_pos: Vector3) -> void:
 		var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 240.0, 2)
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
 		if not hit.is_empty():
+			tracer_end = hit.position
+			VFX.spawn_impact(get_parent(), hit.position, hit.normal, true)
 			var collider: Object = hit.collider
 			var node := collider as Node
 			var depth := 0
@@ -299,7 +302,7 @@ func _fire_round(aim_pos: Vector3) -> void:
 				depth += 1
 			if is_instance_valid(node) and node.has_method("take_damage"):
 				node.call("take_damage", damage_value, 0.72, hit.position)
-	VFX.spawn_tracer(get_parent(), origin, aim_pos, Color(1.0, 0.78, 0.38) if role == "dual_aa" else Color(1.0, 0.58, 0.22))
+	VFX.spawn_tracer(get_parent(), origin, tracer_end, Color(1.0, 0.78, 0.38) if role == "dual_aa" else Color(1.0, 0.58, 0.22))
 	VFX.spawn_enemy_muzzle(get_parent(), origin, Color(1.0, 0.52, 0.18) if role == "dual_aa" else Color(1.0, 0.32, 0.12))
 	VFX.spawn_muzzle_sparks(get_parent(), origin, direction, "dual_autocannon" if role == "dual_aa" else "minigun')
 	_recoil = 0.035 if role == "dual_aa" else 0.12
