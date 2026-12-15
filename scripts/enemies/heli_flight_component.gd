@@ -103,7 +103,10 @@ func begin_crash() -> void:
 	_crash_elapsed = 0.0
 	_crash_velocity = _last_velocity
 	_crash_velocity.y = minf(_crash_velocity.y, -1.5)
-	_crash_spin = Vector3(randf_range(-1.2, 1.2), randf_range(2.2, 4.0), randf_range(-2.8, 2.8))
+	_crash_spin = Vector3(0.0, 3.8, 0.0)
+	if is_instance_valid(_tilt_pivot):
+		_tilt_pivot.rotation.x = deg_to_rad(-34.0)
+		_tilt_pivot.rotation.z = deg_to_rad(28.0)
 
 func update_crash(delta: float) -> void:
 	if not is_crashing or _crash_impact_sent or not is_instance_valid(_root):
@@ -113,20 +116,24 @@ func update_crash(delta: float) -> void:
 	_crash_velocity.x = move_toward(_crash_velocity.x, 0.0, 1.2 * delta)
 	_crash_velocity.z = move_toward(_crash_velocity.z, 0.0, 1.2 * delta)
 	_root.global_position += _crash_velocity * delta
-	_root.rotation.y += _crash_spin.y * delta
+	_root.rotation.y += 3.8 * delta
 	if is_instance_valid(_tilt_pivot):
-		_tilt_pivot.rotation.x += _crash_spin.x * delta
-		_tilt_pivot.rotation.z += _crash_spin.z * delta
-	_update_rotors(delta, lerpf(1.0, 0.12, clampf(_crash_elapsed / 1.6, 0.0, 1.0)))
+		var crash_blend := 1.0 - exp(-2.2 * delta)
+		_tilt_pivot.rotation.x = lerpf(_tilt_pivot.rotation.x, deg_to_rad(-34.0), crash_blend)
+		_tilt_pivot.rotation.z = lerpf(_tilt_pivot.rotation.z, deg_to_rad(28.0), crash_blend)
+	_update_rotors(delta, lerpf(1.0, 0.12, clampf(_crash_elapsed / 4.5, 0.0, 1.0)))
 
 	var surface_y := _ground_height(_root.global_position.x, _root.global_position.z)
 	var hit_water := false
 	if is_instance_valid(_terrain) and bool(_terrain.get("_has_ocean")) and _root.global_position.z > 44.0:
 		surface_y = float(_terrain.get("_water_level"))
 		hit_water = true
-	if _root.global_position.y <= surface_y + 1.0 or _crash_elapsed >= 1.6:
+	var touched_surface := _root.global_position.y <= surface_y + 1.0
+	var outside_map_timeout := _crash_elapsed >= 4.5
+	if touched_surface or outside_map_timeout:
 		_crash_impact_sent = true
-		_root.global_position.y = maxf(_root.global_position.y, surface_y + 0.2)
+		if touched_surface:
+			_root.global_position.y = surface_y + 0.2
 		crash_impact.emit(_root.global_position, hit_water)
 
 func release_lane() -> void:
