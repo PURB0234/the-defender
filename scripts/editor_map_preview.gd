@@ -63,7 +63,7 @@ var lighting_mode_index: int = 0:
 		show_bunker_marker = value
 		if not _is_ready or not Engine.is_editor_hint():
 			return
-		_schedule_rebuild()
+		_schedule_weapon_rebuild()
 
 @export var show_airspace_guides: bool = false:
 	set(value):
