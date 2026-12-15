@@ -148,7 +148,7 @@ func _closest(candidates: Array[Node3D]) -> Node3D:
 	for candidate in candidates:
 		var d := global_position.distance_to(candidate.global_position)
 		var score := d
-		if candidate.is_in_group("helicopters") and bool(candidate.get("_has_attack_token")):
+		if (candidate.is_in_group("helicopters") or int(candidate.get("enemy_type")) == 6) and bool(candidate.get("_has_attack_token")):
 			score *= 0.82
 		if score < best_score:
 			best_score = score
@@ -174,9 +174,10 @@ func _target_in_role_arc(target: Node3D) -> bool:
 
 func _target_in_role_range(target: Node3D) -> bool:
 	var d := global_position.distance_to(target.global_position)
+	var is_air := target.is_in_group("helicopters") or int(target.get("enemy_type")) == 6
 	if role == "dual_aa":
-		return d >= 18.0 and d <= 360.0
-	return d >= 10.0 and d <= 220.0
+		return d >= (25.0 if is_air else 18.0) and d <= 360.0
+	return d >= (18.0 if is_air else 10.0) and d <= 220.0
 
 func _within_safe_ground_depression(target: Node3D) -> bool:
 	var delta := target.global_position - global_position
