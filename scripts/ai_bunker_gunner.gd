@@ -304,7 +304,7 @@ func _fire_round(aim_pos: Vector3) -> void:
 				node.call("take_damage", damage_value, 0.72, hit.position)
 	VFX.spawn_tracer(get_parent(), origin, tracer_end, Color(1.0, 0.78, 0.38) if role == "dual_aa" else Color(1.0, 0.58, 0.22))
 	VFX.spawn_enemy_muzzle(get_parent(), origin, Color(1.0, 0.52, 0.18) if role == "dual_aa" else Color(1.0, 0.32, 0.12))
-	VFX.spawn_muzzle_sparks(get_parent(), origin, direction, "dual_autocannon" if role == "dual_aa" else "minigun')
+	VFX.spawn_muzzle_sparks(get_parent(), origin, direction, "dual_autocannon" if role == "dual_aa" else "minigun")
 	_recoil = 0.035 if role == "dual_aa" else 0.12
 	if is_instance_valid(sfx) and sfx.has_method("play_3d"):
 		sfx.call("play_3d", get_parent(), "autocannon" if role == "dual_aa" else "minigun", origin, -14.5, 0.035)
