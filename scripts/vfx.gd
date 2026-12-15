@@ -58,7 +58,9 @@ static func _track_limited_effect(node: Node, refs: Array[WeakRef], capacity: in
 static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> void:
 	# Any explosion over Beachhead water also creates a separate, short-lived water column.
 	var terrain_node := parent.find_child("TerrainSystem", true, false) if is_instance_valid(parent) else null
-	var is_water_impact := is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean")) and (pos.z > 44.0 or pos.y <= 0.35)
+	var has_ocean := is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean"))
+	var water_level := float(terrain_node.get("_water_level")) if has_ocean else -INF
+	var is_water_impact := has_ocean and pos.z > 44.0 and absf(pos.y - water_level) < 1.5
 	if is_water_impact:
 		var water_level := float(terrain_node.get("_water_level"))
 		spawn_water_splash(parent, Vector3(pos.x, water_level, pos.z), clampf(radius / 6.0, 0.75, 1.6))
