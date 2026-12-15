@@ -154,7 +154,8 @@ static func generate_path(owner: Node3D, bunker_pos: Vector3, terrain: Node3D, f
 			found_valid = true
 			break
 	if not found_valid and best_distance < MIN_RELOCATION_DISTANCE:
-		# Keep the farthest sampled legal sector; normal map geometry should make this rare.
+		# The farthest candidate sampled above is retained as the map-edge fallback.
+		pass
 
 	var altitude_band: Vector2 = _SECTOR_ALTITUDES[selected_sector]
 	var mode_altitude := altitude_band
