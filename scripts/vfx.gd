@@ -113,7 +113,7 @@ static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> 
 	tw.tween_property(flash_mat, "albedo_color:a", 0.0, 0.16)
 	tw.tween_property(shock, "scale", Vector3.ONE * 3.8, 0.42)
 	tw.tween_property(ring_mat, "albedo_color:a", 0.0, 0.42)
-	if not is_water_impact:
+	if _is_valid_scorch_impact(parent, pos):
 		_add_scorch_decal(parent, pos, radius)
 	_free_after(root, 3.8)
 
@@ -326,7 +326,7 @@ static func spawn_flak_burst(parent: Node, pos: Vector3, radius: float = 6.0) ->
 	burst_tween.tween_property(shockwave, "scale", Vector3.ONE * 1.9, 0.48)
 	burst_tween.tween_property(shock_mat, "albedo_color:a", 0.0, 0.48)
 
-	if pos.y <= 2.5:
+	if _is_valid_scorch_impact(parent, pos):
 		_add_scorch_decal(parent, pos, minf(visual_radius, 10.0))
 	_free_after(burst_root, 1.6)
 
@@ -992,6 +992,19 @@ static func _add_particle_layer(parent: Node3D, count: int, life: float, tint: C
 	particle_mesh.material = particle_material
 	particles.draw_pass_1 = particle_mesh
 	parent.add_child(particles)
+
+static func _is_valid_scorch_impact(parent: Node, impact_pos: Vector3) -> bool:
+	if not is_instance_valid(parent):
+		return false
+	var terrain_node := parent.find_child("TerrainSystem", true, false)
+	if not is_instance_valid(terrain_node) or not terrain_node.has_method("get_terrain_height"):
+		return false
+	var ground_y := float(terrain_node.call("get_terrain_height", impact_pos.x, impact_pos.z))
+	var has_ocean := bool(terrain_node.get("_has_ocean"))
+	var water_y := float(terrain_node.get("_water_level")) if has_ocean else -INF
+	if has_ocean and impact_pos.z > 44.0 and impact_pos.y <= water_y + 1.5:
+		return false
+	return impact_pos.y > water_y and absf(impact_pos.y - ground_y) < 1.5
 
 static func _add_scorch_decal(parent: Node, pos: Vector3, radius: float) -> void:
 	if not is_instance_valid(parent) or not parent is Node3D:
