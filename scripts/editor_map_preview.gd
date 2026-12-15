@@ -126,6 +126,7 @@ var _weapon_preview_root: Node3D
 var _weapon_yaw_pivot: Node3D
 var _weapon_pitch_pivot: Node3D
 var _weapon_mount: Node3D
+var _weapon_angle_tween: Tween
 
 
 func _ready() -> void:
@@ -316,8 +317,24 @@ func _apply_weapon_preview_angles() -> void:
 	if not is_instance_valid(_weapon_yaw_pivot) or not is_instance_valid(_weapon_pitch_pivot):
 		return
 	var map_yaw := PI if _get_selected_map_id() == "BEACHHEAD" else 0.0
-	_weapon_yaw_pivot.rotation.y = map_yaw + deg_to_rad(preview_turret_yaw_deg)
-	_weapon_pitch_pivot.rotation.x = deg_to_rad(preview_turret_pitch_deg)
+	if is_instance_valid(_weapon_angle_tween):
+		_weapon_angle_tween.kill()
+	_weapon_angle_tween = create_tween()
+	_weapon_angle_tween.set_parallel(true)
+	_weapon_angle_tween.set_trans(Tween.TRANS_SINE)
+	_weapon_angle_tween.set_ease(Tween.EASE_OUT)
+	_weapon_angle_tween.tween_property(
+		_weapon_yaw_pivot,
+		"rotation:y",
+		map_yaw + deg_to_rad(preview_turret_yaw_deg),
+		0.16
+	)
+	_weapon_angle_tween.tween_property(
+		_weapon_pitch_pivot,
+		"rotation:x",
+		deg_to_rad(preview_turret_pitch_deg),
+		0.16
+	)
 
 
 func _clear_preview() -> void:
@@ -325,6 +342,7 @@ func _clear_preview() -> void:
 	_weapon_yaw_pivot = null
 	_weapon_pitch_pivot = null
 	_weapon_mount = null
+	_weapon_angle_tween = null
 	_weapon_rebuild_queued = false
 	if is_instance_valid(_transient_root):
 		var old_root: Node3D = _transient_root
