@@ -186,8 +186,8 @@ func update_combat(delta: float, firing_window: bool, target_pos: Vector3, tacti
 					_patrol_shots_left -= 1
 					_patrol_shot_timer = 0.14
 			elif _patrol_burst_cooldown <= 0.0:
-				_patrol_shots_left = randi_range(3, 5)
-				_patrol_burst_cooldown = randf_range(2.0, 3.2)
+				_patrol_shots_left = randi_range(2, 3)
+				_patrol_burst_cooldown = randf_range(3.8, 5.0)
 		return
 	if not _active:
 		return
