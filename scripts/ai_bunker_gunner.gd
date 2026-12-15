@@ -96,6 +96,11 @@ func get_turret_yaw() -> float:
 func get_turret_pitch() -> float:
 	return _pitch_pivot.rotation.x if is_instance_valid(_pitch_pivot) else 0.0
 
+func _process(delta: float) -> void:
+	_recoil = move_toward(_recoil, 0.0, delta * 1.8)
+	if is_instance_valid(_weapon_root):
+		_weapon_root.position.z = _recoil
+
 func _physics_process(delta: float) -> void:
 	if not active_ai or not is_inside_tree():
 		return
