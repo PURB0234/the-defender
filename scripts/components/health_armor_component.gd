@@ -30,6 +30,8 @@ func apply_damage(raw_damage: float, armor_pen: float = 0.5) -> float:
 			damage_factor = 0.38 if penetration < 0.8 else lerpf(0.82, 0.95, clampf((penetration - 0.8) / 0.2, 0.0, 1.0))
 		"heavy_armor":
 			damage_factor = 0.20 if penetration < 0.8 else lerpf(0.82, 1.0, clampf((penetration - 0.8) / 0.2, 0.0, 1.0))
+		"aircraft_armor":
+			damage_factor = 0.18 if penetration >= 0.8 else 0.14
 
 	var applied := minf(current_hp, maxf(raw_damage * damage_factor, raw_damage * 0.05))
 	current_hp = maxf(0.0, current_hp - applied)
