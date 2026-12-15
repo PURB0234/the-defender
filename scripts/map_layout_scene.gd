@@ -3,6 +3,7 @@ extends Node3D
 class_name MapLayoutScene
 
 const EnvironmentBuilderScript = preload("res://scripts/environment_builder.gd")
+const DayNightManagerScript = preload("res://scripts/day_night_manager.gd")
 const WeaponDataScript = preload("res://scripts/weapon_data.gd")
 const WeaponMeshesScript = preload("res://scripts/weapon_meshes.gd")
 const AssetLoaderScript = preload("res://scripts/asset_loader.gd")
@@ -124,6 +125,11 @@ func _rebuild_preview() -> void:
 	builder.set("graphics_quality", "MEDIUM")
 	preview_root.add_child(builder)
 	builder.call("build_arena", map_preset_id, get_bunker_xz())
+	var day_manager := DayNightManagerScript.new() as Node
+	day_manager.name = "LayoutPreviewDayNight"
+	preview_root.add_child(day_manager)
+	var lighting_modes: Array[String] = ["DAY", "DUSK", "NIGHT"]
+	day_manager.call("setup", builder, lighting_modes[clampi(lighting_mode_index, 0, 2)])
 	_terrain = builder.get("terrain") as Node3D
 
 	if is_instance_valid(_terrain) and auto_snap_bunker_to_terrain:
