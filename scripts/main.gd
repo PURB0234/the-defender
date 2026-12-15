@@ -121,6 +121,7 @@ func _setup_scene() -> void:
 	day_night.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(day_night)
 	day_night.setup(env_builder, str(save_data.get("selected_time", "DAY")))
+	day_night.add_to_group("day_night_manager")
 	day_night.phase_changed.connect(hud_phase_changed)
 
 	player = PlayerBunkerScript.new()
@@ -128,6 +129,7 @@ func _setup_scene() -> void:
 	player.shell_pool = shell_pool
 	player.world_root = world_node
 	world_node.add_child(player)
+	player.add_to_group("player_bunker")
 	if str(save_data.get("selected_map", "AIRFIELD")) == "BEACHHEAD":
 		player.yaw_rad = PI
 		player.yaw_pivot.rotation.y = PI
