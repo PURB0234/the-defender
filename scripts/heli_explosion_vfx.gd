@@ -355,8 +355,8 @@ func _build_particles() -> void:
 		_smoke.append({"pos": dir * randf_range(0.4, 2.0 if inner else 4.2) * _scale_mult, "vel": dir * randf_range(10.0, 21.0) if inner else dir * randf_range(16.0, 32.0), "life": 0.0, "max": randf_range(2.6, 3.9) if inner else randf_range(1.8, 3.0), "size": base * _scale_mult, "roll": randf_range(-PI, PI), "spin": randf_range(-0.45, 0.45), "alpha": randf_range(0.82, 0.94), "variant": i % 4, "inner": inner, "heat": randf_range(0.0, 0.45)})
 	for i in range(46):
 		var dir := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)).normalized()
-		var delay: float = randf_range(0.20, 0.30) if i >= 38 else 0.0
-		_sparks.append({"pos": Vector3.ZERO, "vel": dir * randf_range(22.0, 68.0), "life": -delay, "max": randf_range(0.38, 1.25), "variant": i, "size": randf_range(0.7, 1.3)})
+		var spark_delay: float = randf_range(0.20, 0.30) if i >= 38 else 0.0
+		_sparks.append({"pos": Vector3.ZERO, "vel": dir * randf_range(22.0, 68.0), "life": -spark_delay, "max": randf_range(0.38, 1.25), "variant": i, "size": randf_range(0.7, 1.3)})
 	for i in range(8):
 		var dir := Vector3(randf_range(-1.0, 1.0), randf_range(-0.6, 1.0), randf_range(-1.0, 1.0)).normalized()
 		_embers.append({"pos": dir * randf_range(0.6, 1.8) * _scale_mult, "vel": dir * randf_range(18.0, 38.0), "life": 0.0, "max": 1.85, "spin": Vector3(randf_range(-12.0, 12.0), randf_range(-12.0, 12.0), randf_range(-12.0, 12.0)), "size": randf_range(0.16, 0.32) * _scale_mult, "trail_clock": 0.0})
@@ -499,7 +499,8 @@ func _update_particles(delta: float) -> void:
 		vel *= exp(-0.9 * delta)
 		vel.y -= 15.5 * delta
 		item["vel"] = vel
-		item["pos"] = (item["pos"] as Vector3) + vel * delta
+		var updated_pos: Vector3 = item["pos"]
+		item["pos"] = updated_pos + vel * delta
 		item["trail_clock"] = float(item["trail_clock"]) + delta
 		if float(item["trail_clock"]) >= 0.045 and float(item["life"]) < 1.1:
 			item["trail_clock"] = 0.0
@@ -509,7 +510,8 @@ func _update_particles(delta: float) -> void:
 		var vel: Vector3 = item["vel"]
 		vel.y -= 18.0 * delta
 		item["vel"] = vel
-		item["pos"] = (item["pos"] as Vector3) + vel * delta
+		var updated_pos: Vector3 = item["pos"]
+		item["pos"] = updated_pos + vel * delta
 		var rot: Vector3 = item["rot"]
 		var spin: Vector3 = item["spin"]
 		rot += spin * delta
