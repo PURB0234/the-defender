@@ -30,6 +30,7 @@ static var _tracer_mesh: CylinderMesh
 static var _tracer_mat: Dictionary = {}
 static var _heli_damage_mesh: SphereMesh
 static var _heli_smoke_material: StandardMaterial3D
+static var _heli_black_smoke_material: StandardMaterial3D
 static var _heli_fire_material: StandardMaterial3D
 static var _heli_smoke_nodes: Array[MeshInstance3D] = []
 static var _heli_fire_nodes: Array[MeshInstance3D] = []
@@ -147,6 +148,12 @@ static func _ensure_helicopter_damage_pool(parent: Node) -> void:
 		_heli_fire_material.emission_enabled = true
 		_heli_fire_material.emission = Color(1.0, 0.16, 0.015)
 		_heli_fire_material.emission_energy_multiplier = 2.8
+	if _heli_black_smoke_material == null:
+		_heli_black_smoke_material = StandardMaterial3D.new()
+		_heli_black_smoke_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_heli_black_smoke_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_heli_black_smoke_material.albedo_color = Color(0.025, 0.03, 0.035, 0.90)
+		_heli_black_smoke_material.roughness = 1.0
 	if _heli_debris_mesh == null:
 		_heli_debris_mesh = BoxMesh.new()
 		_heli_debris_mesh.size = Vector3(0.13, 0.10, 0.34)
@@ -196,33 +203,36 @@ static func spawn_helicopter_damage_puff(parent: Node, pos: Vector3, critical: b
 	if not is_instance_valid(parent) or not (parent is Node3D):
 		return
 	_ensure_helicopter_damage_pool(parent)
-	var slots: Array[MeshInstance3D] = _heli_fire_nodes if critical else _heli_smoke_nodes
+	if critical:
+		_emit_helicopter_puff(_heli_smoke_nodes, true, pos, _heli_black_smoke_material, randf_range(0.30, 0.42), randf_range(0.82, 1.05), 2.8, 1.45)
+		_emit_helicopter_puff(_heli_fire_nodes, false, pos, _heli_fire_material, randf_range(0.20, 0.34), randf_range(0.30, 0.46), 2.0, 0.75)
+	else:
+		_emit_helicopter_puff(_heli_smoke_nodes, true, pos, _heli_smoke_material, randf_range(0.25, 0.42), randf_range(0.72, 0.96), 2.8, 1.25)
+
+static func _emit_helicopter_puff(slots: Array[MeshInstance3D], smoke_pool: bool, pos: Vector3, material: Material, start_scale: float, life: float, scale_multiplier: float, rise: float) -> void:
 	if slots.is_empty():
 		return
-	var cursor := _heli_fire_cursor if critical else _heli_smoke_cursor
-	var index := cursor % slots.size()
-	if critical:
-		_heli_fire_cursor = (index + 1) % slots.size()
-	else:
+	var index := _heli_smoke_cursor % slots.size() if smoke_pool else _heli_fire_cursor % slots.size()
+	if smoke_pool:
 		_heli_smoke_cursor = (index + 1) % slots.size()
+	else:
+		_heli_fire_cursor = (index + 1) % slots.size()
 	var puff := slots[index]
 	if not is_instance_valid(puff):
 		return
 	var old_tween: Variant = puff.get_meta("heli_puff_tween", null)
 	if old_tween is Tween and (old_tween as Tween).is_running():
 		(old_tween as Tween).kill()
+	puff.material_override = material
 	puff.visible = true
 	puff.transparency = 0.0
 	puff.global_position = pos
-	var start_scale := randf_range(0.20, 0.34) if critical else randf_range(0.25, 0.42)
 	puff.scale = Vector3.ONE * start_scale
-	var life := randf_range(0.30, 0.46) if critical else randf_range(0.72, 0.96)
-	var target_scale := Vector3.ONE * (start_scale * (2.0 if critical else 2.8))
 	var tween := puff.create_tween()
 	tween.set_parallel(true)
 	tween.tween_property(puff, "transparency", 1.0, life)
-	tween.tween_property(puff, "scale", target_scale, life)
-	tween.tween_property(puff, "global_position:y", pos.y + (0.75 if critical else 1.25), life)
+	tween.tween_property(puff, "scale", Vector3.ONE * (start_scale * scale_multiplier), life)
+	tween.tween_property(puff, "global_position:y", pos.y + rise, life)
 	tween.chain().tween_callback(Callable(puff, "hide"))
 	puff.set_meta("heli_puff_tween", tween)
 
