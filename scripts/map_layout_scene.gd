@@ -4,6 +4,7 @@ class_name MapLayoutScene
 
 const EnvironmentBuilderScript = preload("res://scripts/environment_builder.gd")
 const DayNightManagerScript = preload("res://scripts/day_night_manager.gd")
+const GraphicsSettingsScript = preload("res://scripts/graphics_settings.gd")
 const WeaponDataScript = preload("res://scripts/weapon_data.gd")
 const WeaponMeshesScript = preload("res://scripts/weapon_meshes.gd")
 const AssetLoaderScript = preload("res://scripts/asset_loader.gd")
@@ -129,6 +130,7 @@ func _rebuild_preview() -> void:
 	builder.set("graphics_quality", "MEDIUM")
 	preview_root.add_child(builder)
 	builder.call("build_arena", map_preset_id, get_bunker_xz())
+	GraphicsSettingsScript.apply("MEDIUM", builder)
 	var day_manager := DayNightManagerScript.new() as Node
 	day_manager.name = "LayoutPreviewDayNight"
 	preview_root.add_child(day_manager)
