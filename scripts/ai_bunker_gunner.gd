@@ -20,6 +20,13 @@ var _weapon_root: Node3D
 var _muzzle_left: Marker3D
 var _muzzle_right: Marker3D
 var _muzzle_main: Marker3D
+var _dual_barrel_left: Node3D
+var _dual_barrel_right: Node3D
+var _dual_barrel_left_base: Vector3 = Vector3.ZERO
+var _dual_barrel_right_base: Vector3 = Vector3.ZERO
+var _dual_left_recoil: float = 0.0
+var _dual_right_recoil: float = 0.0
+var _minigun_barrel: Node3D
 var _target: Node3D
 var _target_lock_time: float = 0.0
 var _burst_left: float = 0.0
@@ -61,6 +68,13 @@ func _build_turret() -> void:
 	var weapon_id := "dual_autocannon" if role == "dual_aa" else "minigun"
 	var parts: Dictionary = WeaponMeshes.build_weapon(_weapon_root, weapon_id)
 	_base_weapon_position = parts.get("viewmodel_offset", Vector3.ZERO)
+	_dual_barrel_left = parts.get("dual_barrel_left") as Node3D
+	_dual_barrel_right = parts.get("dual_barrel_right") as Node3D
+	if is_instance_valid(_dual_barrel_left):
+		_dual_barrel_left_base = _dual_barrel_left.position
+	if is_instance_valid(_dual_barrel_right):
+		_dual_barrel_right_base = _dual_barrel_right.position
+	_minigun_barrel = parts.get("minigun_barrel") as Node3D
 	_weapon_root.position = Vector3.ZERO
 	var muzzle_pos: Vector3 = parts.get("muzzle_pos", Vector3(0.0, 0.04, -1.3))
 	_muzzle_main = Marker3D.new()
@@ -100,8 +114,16 @@ func get_turret_pitch() -> float:
 
 func _process(delta: float) -> void:
 	_recoil = move_toward(_recoil, 0.0, delta * 1.8)
+	_dual_left_recoil = move_toward(_dual_left_recoil, 0.0, delta * 2.4)
+	_dual_right_recoil = move_toward(_dual_right_recoil, 0.0, delta * 2.4)
 	if is_instance_valid(_weapon_root):
 		_weapon_root.position.z = _recoil
+	if is_instance_valid(_dual_barrel_left):
+		_dual_barrel_left.position = _dual_barrel_left_base + Vector3(0.0, 0.0, _dual_left_recoil)
+	if is_instance_valid(_dual_barrel_right):
+		_dual_barrel_right.position = _dual_barrel_right_base + Vector3(0.0, 0.0, _dual_right_recoil)
+	if active_ai and _burst_left > 0.0 and is_instance_valid(_minigun_barrel):
+		_minigun_barrel.rotation.z += delta * 24.0
 
 func _physics_process(delta: float) -> void:
 	if not active_ai or not is_inside_tree():
@@ -248,6 +270,10 @@ func _fire_round(aim_pos: Vector3) -> void:
 	var muzzle := _muzzle_main
 	if role == "dual_aa":
 		muzzle = _muzzle_left if _next_left else _muzzle_right
+		if _next_left:
+			_dual_left_recoil = 0.17
+		else:
+			_dual_right_recoil = 0.17
 		_next_left = not _next_left
 	var origin := muzzle.global_position
 	var direction := (aim_pos - origin).normalized()
@@ -275,7 +301,7 @@ func _fire_round(aim_pos: Vector3) -> void:
 	VFX.spawn_tracer(get_parent(), origin, aim_pos, Color(1.0, 0.78, 0.38) if role == "dual_aa" else Color(1.0, 0.58, 0.22))
 	VFX.spawn_enemy_muzzle(get_parent(), origin, Color(1.0, 0.52, 0.18) if role == "dual_aa" else Color(1.0, 0.32, 0.12))
 	VFX.spawn_muzzle_sparks(get_parent(), origin, direction, "dual_autocannon" if role == "dual_aa" else "minigun')
-	_recoil = 0.12
+	_recoil = 0.035 if role == "dual_aa" else 0.12
 	if is_instance_valid(sfx) and sfx.has_method("play_3d"):
 		sfx.call("play_3d", get_parent(), "autocannon" if role == "dual_aa" else "minigun", origin, -14.5, 0.035)
 
