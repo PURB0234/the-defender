@@ -668,6 +668,7 @@ static func _prepare_helicopter_rotor_rig(root: Node3D) -> void:
 		if mesh_name.contains("blur") or mesh_name.contains("disc"):
 			mesh_node.visible = false
 	var main_mesh := root.find_child("Object_10", true, false) as MeshInstance3D
+	var main_hub_mesh := root.find_child("Object_11", true, false) as MeshInstance3D
 	var tail_mesh := root.find_child("Object_13", true, false) as MeshInstance3D
 
 	# Exact GLB audit names first; geometry fallback keeps later asset revisions compatible.
@@ -677,7 +678,10 @@ static func _prepare_helicopter_rotor_rig(root: Node3D) -> void:
 		tail_mesh = _find_helicopter_rotor_mesh(root, false, main_mesh)
 
 	if main_mesh != null:
-		_reparent_mesh_to_rotor_pivot(main_mesh, "MainRotor_Pivot", root)
+		if main_hub_mesh != null and main_hub_mesh != main_mesh and main_hub_mesh.mesh != null:
+			_reparent_meshes_to_rotor_pivot(main_mesh, main_hub_mesh, "MainRotor_Pivot", root)
+		else:
+			_reparent_mesh_to_rotor_pivot(main_mesh, "MainRotor_Pivot", root)
 	else:
 		push_warning("[AssetLoader] Helicopter GLB: main rotor mesh was not identified.")
 
@@ -716,6 +720,35 @@ static func _find_helicopter_rotor_mesh(root: Node3D, find_main: bool, excluded:
 				best_score = score
 				best = mesh_instance
 	return best
+
+
+static func _reparent_meshes_to_rotor_pivot(
+	main_mesh: MeshInstance3D,
+	hub_mesh: MeshInstance3D,
+	pivot_name: String,
+	scene_root: Node3D
+) -> Node3D:
+	if main_mesh == null or hub_mesh == null or main_mesh.mesh == null or hub_mesh.mesh == null:
+		return null
+	var existing := main_mesh.get_parent().get_node_or_null(NodePath(pivot_name)) as Node3D
+	if existing != null:
+		return existing
+	var hub_world: Vector3 = hub_mesh.global_transform * hub_mesh.get_aabb().get_center()
+	var pivot := Node3D.new()
+	pivot.name = pivot_name
+	scene_root.add_child(pivot)
+	pivot.position = scene_root.to_local(hub_world)
+	pivot.basis = Basis.IDENTITY
+	pivot.owner = scene_root
+	var main_world: Transform3D = main_mesh.global_transform
+	var hub_transform: Transform3D = hub_mesh.global_transform
+	main_mesh.reparent(pivot, true)
+	hub_mesh.reparent(pivot, true)
+	main_mesh.global_transform = main_world
+	hub_mesh.global_transform = hub_transform
+	_set_helicopter_scene_owner(pivot, scene_root)
+	print("[AssetLoader] Helicopter main rotor and Object_11 hub share MainRotor_Pivot at %s." % pivot.position)
+	return pivot
 
 
 static func _reparent_mesh_to_rotor_pivot(mesh_instance: MeshInstance3D, pivot_name: String, scene_root: Node3D) -> Node3D:
