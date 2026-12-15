@@ -194,8 +194,7 @@ static func generate_path(owner: Node3D, bunker_pos: Vector3, terrain: Node3D, f
 		var base := current.lerp(selected_point, t)
 		var arc := lateral * side_sign * curve_strength * sin(PI * t) * _rng.randf_range(0.65, 1.25)
 		var intermediate := base + Vector3(arc.x, _rng.randf_range(-9.0, 14.0), arc.y)
-		intermediate.x = clampf(intermediate.x, -MAP_LIMIT, MAP_LIMIT)
-		intermediate.z = clampf(intermediate.z, -MAP_LIMIT, MAP_LIMIT)
+		intermediate = constrain_point(intermediate, bunker_pos, forward_flat)
 		var agl := maxf(_minimum_relocation_clearance(mode), intermediate.y - _ground_height(terrain, intermediate.x, intermediate.z))
 		intermediate.y = _ground_height(terrain, intermediate.x, intermediate.z) + agl
 		points.append(intermediate)
@@ -225,6 +224,18 @@ static func _sector_occupied(owner: Node3D, point: Vector3) -> bool:
 		if Vector2(other.global_position.x - point.x, other.global_position.z - point.z).length() < 58.0:
 			return true
 	return false
+
+static func constrain_point(point: Vector3, bunker_pos: Vector3, forward: Vector3) -> Vector3:
+	var forward_flat := _flat_forward(forward)
+	var forward_angle := atan2(forward_flat.x, forward_flat.z)
+	var offset := Vector2(point.x - bunker_pos.x, point.z - bunker_pos.z)
+	var radius := clampf(offset.length(), 45.0, VISIBLE_RANGE_LIMIT)
+	var angle := forward_angle
+	if offset.length_squared() > 0.001:
+		angle = atan2(offset.x, offset.y)
+	var relative_angle := clampf(wrapf(angle - forward_angle, -PI, PI), deg_to_rad(-AZIMUTH_LIMIT_DEG), deg_to_rad(AZIMUTH_LIMIT_DEG))
+	var constrained_angle := forward_angle + relative_angle
+	return Vector3(bunker_pos.x + sin(constrained_angle) * radius, point.y, bunker_pos.z + cos(constrained_angle) * radius)
 
 static func sample(lane: int, progress: float) -> Vector3:
 	var angle := TAU * float(posmod(lane, 8)) / 8.0 + progress * 0.001
