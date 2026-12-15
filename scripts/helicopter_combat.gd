@@ -88,7 +88,11 @@ func _build_hardpoints() -> void:
 		_lock_indicator.position = right_socket.position
 	_lock_indicator.visible = false
 	_model.add_child(_lock_indicator)
-	_chin_gun_pivot = _model.find_child("AH64_APACHE.001_0", true, false) as Node3D
+	var object_8 := _model.find_child("Object_8", true, false) as MeshInstance3D
+	if is_instance_valid(object_8):
+		_chin_gun_pivot = object_8.get_parent() as Node3D
+	if not is_instance_valid(_chin_gun_pivot):
+		_chin_gun_pivot = _model.find_child("AH64_APACHE_001_0", true, false) as Node3D
 	if is_instance_valid(_chin_gun_pivot):
 		_chin_gun_base_rotation = _chin_gun_pivot.rotation
 	else:
