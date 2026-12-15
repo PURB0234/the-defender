@@ -804,6 +804,8 @@ func update_weapon(w: Dictionary) -> void:
 	_mortar_mode = weapon_id == "mortar"
 	_dual_aa_ads_mode = weapon_id == "dual_autocannon"
 	_flak_38_ads_mode = weapon_id == "flakvierling_38"
+	if not _dual_aa_ads_mode:
+		_dual_aa_crosshair_alpha = 1.0
 	if weapon_id != "missile":
 		set_missile_clu_active(false)
 	_refresh_crosshair_alpha()
