@@ -17,6 +17,7 @@ var _gun_shots_left: int = 0
 var _gun_burst_cooldown: float = 0.0
 var _bursts_left: int = 0
 var _rocket_timer: float = 0.0
+var _rocket_cooldown: float = 0.0
 var _rockets_left: int = 0
 var _rocket_side: int = 0
 var _atgm_lock_timer: float = 0.0
@@ -106,7 +107,9 @@ func begin_attack(pattern: int) -> void:
 	_gun_burst_cooldown = 0.25
 	_bursts_left = 2 if pattern == 1 else 1
 	_rocket_timer = 0.45
-	_rockets_left = randi_range(2, 4) if pattern == 0 else 0
+	_rockets_left = randi_range(2, 4) if pattern == 0 and _rocket_cooldown <= 0.0 else 0
+	if _rockets_left > 0:
+		_rocket_cooldown = randf_range(8.0, 12.0)
 	_atgm_lock_timer = 1.4 if pattern == 1 and _atgm_cooldown <= 0.0 else 0.0
 	if _atgm_lock_timer > 0.0:
 		_play_sfx("lock_beep", -9.0, 0.05)
@@ -130,6 +133,8 @@ func cancel_atgm_lock() -> void:
 func update_combat(delta: float, firing_window: bool, target_pos: Vector3) -> void:
 	if _atgm_cooldown > 0.0:
 		_atgm_cooldown = maxf(0.0, _atgm_cooldown - delta)
+	if _rocket_cooldown > 0.0:
+		_rocket_cooldown = maxf(0.0, _rocket_cooldown - delta)
 	if not _active or not firing_window:
 		return
 	_attack_elapsed += delta
