@@ -4,6 +4,7 @@ class_name EditorMapPreview
 
 const EnvironmentBuilderScript = preload("res://scripts/environment_builder.gd")
 const DayNightManagerScript = preload("res://scripts/day_night_manager.gd")
+const GraphicsSettingsScript = preload("res://scripts/graphics_settings.gd")
 const MapPresetsScript = preload("res://scripts/map_presets.gd")
 
 const MAP_IDS: Array[String] = MapPresetsScript.MAP_ORDER
@@ -12,36 +13,60 @@ const PREVIEW_ROOT_NAME: StringName = &"_TransientPreviewRoot"
 
 @export var preview_enabled: bool = true:
 	set(value):
+		if preview_enabled == value:
+			return
 		preview_enabled = value
+		if not _is_ready or not Engine.is_editor_hint():
+			return
 		_schedule_rebuild()
 
 @export_enum("MAINLAND DEFENSE (Airfield)", "GURUN PERBATASAN (Desert)", "DATARAN TINGGI (Highland)", "BEACHHEAD ASSAULT (Coastal Landing)")
 var map_preset_index: int = 0:
 	set(value):
-		map_preset_index = clampi(value, 0, MAP_IDS.size() - 1)
+		var next_value := clampi(value, 0, MAP_IDS.size() - 1)
+		if map_preset_index == next_value:
+			return
+		map_preset_index = next_value
+		if not _is_ready or not Engine.is_editor_hint():
+			return
 		_schedule_rebuild()
 
 @export_enum("Day", "Dust / Dusk", "Night")
 var lighting_mode_index: int = 0:
 	set(value):
-		lighting_mode_index = clampi(value, 0, LIGHTING_MODES.size() - 1)
+		var next_value := clampi(value, 0, LIGHTING_MODES.size() - 1)
+		if lighting_mode_index == next_value:
+			return
+		lighting_mode_index = next_value
+		if not _is_ready or not Engine.is_editor_hint():
+			return
 		_schedule_rebuild()
 
 @export var show_bunker_marker: bool = true:
 	set(value):
+		if show_bunker_marker == value:
+			return
 		show_bunker_marker = value
+		if not _is_ready or not Engine.is_editor_hint():
+			return
 		_schedule_rebuild()
 
 @export var show_airspace_guides: bool = false:
 	set(value):
+		if show_airspace_guides == value:
+			return
 		show_airspace_guides = value
+		if not _is_ready or not Engine.is_editor_hint():
+			return
 		_schedule_rebuild()
 
 @export_tool_button("Rebuild Preview")
 var rebuild_preview_button: Callable = _rebuild_preview
 
 var _transient_root: Node3D
+var _is_ready: bool = false
 var _is_rebuilding: bool = false
+var _rebuild_queued: bool = false
 
 
 func _ready() -> void:
@@ -49,28 +74,28 @@ func _ready() -> void:
 		_clear_preview()
 		queue_free()
 		return
-	call_deferred("_rebuild_preview_after_frame")
+	_is_ready = true
+	call_deferred("_schedule_rebuild")
 
 
 func _exit_tree() -> void:
+	_is_ready = false
+	_rebuild_queued = false
 	_clear_preview()
 
 
-func _rebuild_preview_after_frame() -> void:
-	if not Engine.is_editor_hint() or not is_inside_tree():
-		return
-	await get_tree().process_frame
-	_rebuild_preview()
-
-
 func _schedule_rebuild() -> void:
-	if not Engine.is_editor_hint() or not is_inside_tree():
+	if not _is_ready or not Engine.is_editor_hint() or not is_inside_tree():
 		return
+	if _rebuild_queued or _is_rebuilding:
+		return
+	_rebuild_queued = true
 	call_deferred("_rebuild_preview")
 
 
 func _rebuild_preview() -> void:
-	if not Engine.is_editor_hint() or not is_inside_tree() or _is_rebuilding:
+	_rebuild_queued = false
+	if not _is_ready or not Engine.is_editor_hint() or not is_inside_tree() or _is_rebuilding:
 		return
 	_is_rebuilding = true
 	_clear_preview()
@@ -89,6 +114,8 @@ func _rebuild_preview() -> void:
 	builder.set("graphics_quality", "MEDIUM")
 	preview_root.add_child(builder)
 	builder.call("build_arena", _get_selected_map_id())
+	# Match main.gd: build the arena, apply quality, then configure lighting.
+	GraphicsSettingsScript.apply("MEDIUM", builder)
 
 	var day_manager := DayNightManagerScript.new() as Node
 	day_manager.name = "PreviewDayNightManager"
@@ -101,6 +128,7 @@ func _rebuild_preview() -> void:
 	if show_airspace_guides and is_instance_valid(terrain):
 		_build_airspace_guides(preview_root, terrain)
 
+	_set_preview_visibility(preview_root)
 	_clear_generated_owners(preview_root)
 	_is_rebuilding = false
 
@@ -223,6 +251,15 @@ func _add_airspace_ring(parent: Node3D, node_name: String, radius: float, tint: 
 	ring.material_override = material
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(ring)
+
+
+func _set_preview_visibility(root: Node) -> void:
+	if root is Node3D:
+		(root as Node3D).visible = true
+	if root is GeometryInstance3D:
+		(root as GeometryInstance3D).layers = 1
+	for child in root.get_children():
+		_set_preview_visibility(child)
 
 
 func _clear_generated_owners(root: Node) -> void:
