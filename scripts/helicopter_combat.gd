@@ -42,13 +42,14 @@ func _build_hardpoints() -> void:
 	# Object_5 is the audited fuselage/wing mesh. Coordinates are source-mesh units;
 	# convert through the live mesh transform so model calibration/scale stays exact.
 	var sockets: Dictionary = {
-		"Socket_ChinGun": Vector3(0.0, 350.0, 28.0),
-		"Socket_RocketPod_L": Vector3(-235.0, 95.0, 162.0),
-		"Socket_RocketPod_R": Vector3(235.0, 95.0, 162.0),
-		"Socket_ATGM_L": Vector3(-137.0, 175.0, 190.0),
-		"Socket_ATGM_R": Vector3(137.0, 175.0, 190.0),
-		"Socket_Exhaust_L": Vector3(-52.0, 75.0, 226.0),
-		"Socket_Exhaust_R": Vector3(52.0, 75.0, 226.0)
+		# Mesh-vertex anchors from Object_5; small forward offsets put flashes outside each muzzle.
+		"Socket_ChinGun": Vector3(0.05, 299.9, 64.02),
+		"Socket_RocketPod_L": Vector3(-229.64, 105.82, 167.21),
+		"Socket_RocketPod_R": Vector3(229.75, 105.82, 167.21),
+		"Socket_ATGM_L": Vector3(-133.15, 125.94, 188.07),
+		"Socket_ATGM_R": Vector3(133.25, 125.94, 188.07),
+		"Socket_Exhaust_L": Vector3(-67.29, 83.59, 195.59),
+		"Socket_Exhaust_R": Vector3(67.39, 83.59, 195.59)
 	}
 	var model_inverse := _model.global_transform.affine_inverse()
 	for socket_name in sockets:
