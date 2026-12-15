@@ -14,6 +14,7 @@ static var _fuselage_shape_cache: Dictionary = {}
 static var _chin_shape_cache: Dictionary = {}
 
 enum State {
+	INGRESS,
 	TRANSIT,
 	BRAKE_TO_HOVER,
 	ALIGN_TO_BUNKER,
@@ -25,6 +26,7 @@ enum State {
 }
 
 enum FlightPhase {
+	INGRESS,
 	TRANSIT,
 	BRAKE_TO_HOVER,
 	ALIGN_TO_BUNKER,
@@ -140,7 +142,7 @@ func setup(spawn_pos: Vector3) -> void:
 	_bunker_target_pos = Vector3(0.0, bunker_ground + 1.2, 0.0)
 	_flight.call("configure", self, _tilt_pivot, _main_rotor, _tail_rotor, terrain, spawn_pos)
 	_personality = _flight.call("get_personality_profile")
-	_flight.call("set_flight_phase", FlightPhase.TRANSIT)
+	_flight.call("set_flight_phase", FlightPhase.INGRESS)
 	_flight.connect("crash_impact", Callable(self, "_on_crash_impact"))
 
 	_combat = CombatScript.new()
@@ -155,7 +157,7 @@ func setup(spawn_pos: Vector3) -> void:
 	VFX.prepare_helicopter_damage_pool(get_parent())
 	_build_health_bar()
 	_start_rotor_audio()
-	state = State.TRANSIT
+	state = State.INGRESS
 
 func _stop_model_animations() -> void:
 	if not is_instance_valid(_visual_model):
@@ -342,6 +344,10 @@ func _physics_process(delta: float) -> void:
 		_begin_evade_break()
 	var damage_stage: int = int(_health.get("damage_stage"))
 	match state:
+		State.INGRESS:
+			if bool(_flight.call("update_transit", delta, damage_stage, false)):
+				state = State.BRAKE_TO_HOVER
+				_flight.call("set_flight_phase", FlightPhase.BRAKE_TO_HOVER)
 		State.TRANSIT:
 			if bool(_flight.call("update_transit", delta, damage_stage, false)):
 				state = State.BRAKE_TO_HOVER
