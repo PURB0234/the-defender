@@ -300,8 +300,8 @@ static func _segment_distance_to_origin(a: Vector2, b: Vector2) -> float:
 
 static func _segment_terrain_ceiling(terrain: Node3D, a: Vector3, b: Vector3, clearance: float) -> float:
 	var max_ground: float = -1000.0
-	for sample_index: int in range(9):
-		var t: float = float(sample_index) / 8.0
+	for sample_index: int in range(17):
+		var t: float = float(sample_index) / 16.0
 		var sample: Vector3 = a.lerp(b, t)
 		max_ground = maxf(max_ground, _ground_height(terrain, sample.x, sample.z))
 	return max_ground + clearance
