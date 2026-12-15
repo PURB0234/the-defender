@@ -579,8 +579,10 @@ func _write_mesh_batch(key: String, items: Array[Dictionary], count: int) -> voi
 			var item: Dictionary = items[i]
 			var t: float = clampf(float(item["life"]) / float(item["max"]), 0.0, 1.0)
 			var size: float = float(item["size"]) * (1.0 - t)
-			var basis := Basis.from_euler(item.get("rot", Vector3.ZERO)).scaled(Vector3.ONE * size)
-			mm.set_instance_transform(i, Transform3D(basis, item["pos"]))
+			var shard_rotation: Vector3 = item.get("rot", Vector3.ZERO)
+			var shard_position: Vector3 = item["pos"]
+			var basis: Basis = Basis.from_euler(shard_rotation).scaled(Vector3.ONE * size)
+			mm.set_instance_transform(i, Transform3D(basis, shard_position))
 			var fade: float = 1.0 - t
 			mm.set_instance_color(i, Color(fade, fade, fade, fade))
 		else:
