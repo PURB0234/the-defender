@@ -1,47 +1,69 @@
 extends RefCounted
 
-# Dynamic per-helicopter tactical airspace. Coordinates are kept inside the
-# terrain mesh while sectors remain in the bunker-facing hemisphere.
+# Full-battlefield tactical airspace, relative to the bunker forward axis.
 const DEBUG_LOGS: bool = false
-const MAP_LIMIT: float = 220.0
-const _RANGE_BANDS := {
-	0: Vector2(76.0, 142.0), # orbit / strafe
-	1: Vector2(42.0, 74.0),  # rocket attack run
-	2: Vector2(105.0, 178.0), # ATGM standoff
-	3: Vector2(148.0, 210.0), # break-away / ingress
-	4: Vector2(82.0, 158.0)  # defensive jink
-}
-const _ALTITUDE_BANDS := {
-	0: Vector2(24.0, 45.0),
-	1: Vector2(14.0, 24.0),
-	2: Vector2(30.0, 54.0),
-	3: Vector2(45.0, 68.0),
-	4: Vector2(24.0, 52.0)
-}
+const MAP_LIMIT: float = 218.0
+const MIN_RELOCATION_DISTANCE: float = 96.0
+const MIN_SECTOR_SEPARATION_DEG: float = 42.0
+const AZIMUTH_LIMIT_DEG: float = 75.0
+const VISIBLE_RANGE_LIMIT: float = 218.0
 
+const _SECTOR_NAMES: Array[String] = [
+	"FAR_LEFT", "MID_LEFT", "CENTER_CLOSE", "CENTER_HIGH",
+	"MID_RIGHT", "FAR_RIGHT", "DEEP_LEFT", "DEEP_RIGHT"
+]
+const _SECTOR_ANGLES: Array[float] = [-68.0, -43.0, -12.0, 8.0, 38.0, 66.0, -57.0, 57.0]
+const _SECTOR_RANGES: Array[Vector2] = [
+	Vector2(165.0, 210.0), Vector2(95.0, 155.0),
+	Vector2(48.0, 82.0), Vector2(115.0, 180.0),
+	Vector2(95.0, 155.0), Vector2(165.0, 210.0),
+	Vector2(175.0, 215.0), Vector2(175.0, 215.0)
+]
+const _SECTOR_ALTITUDES: Array[Vector2] = [
+	Vector2(14.0, 30.0), Vector2(22.0, 42.0),
+	Vector2(14.0, 24.0), Vector2(44.0, 68.0),
+	Vector2(22.0, 44.0), Vector2(14.0, 32.0),
+	Vector2(14.0, 26.0), Vector2(24.0, 48.0)
+]
+
+static var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+static var _rng_ready: bool = false
 static var _owners: Dictionary = {}
+static var _history: Dictionary = {}
 static var _orbit_directions: Dictionary = {}
+static var _last_spawn_angle: float = INF
 static var _next_slot: int = 0
 
+static func _ensure_rng() -> void:
+	if not _rng_ready:
+		_rng.randomize()
+		_rng_ready = true
+
 static func acquire(owner: Node3D, _bunker_pos: Vector3 = Vector3.ZERO) -> Dictionary:
+	_ensure_rng()
 	if not is_instance_valid(owner):
 		return {"lane": -1, "progress": 0.0}
 	var key := owner.get_instance_id()
 	if not _owners.has(key):
 		_owners[key] = weakref(owner)
-		_orbit_directions[key] = -1.0 if randf() < 0.5 else 1.0
+		_history[key] = []
+		_orbit_directions[key] = -1.0 if _rng.randf() < 0.5 else 1.0
 	var slot := _next_slot
 	_next_slot += 1
-	return {"lane": posmod(slot, 6), "progress": float(slot) * 0.5}
+	return {"lane": posmod(slot, 8), "progress": 0.0}
 
 static func release(owner: Node3D, _lane: int = -1) -> void:
 	if is_instance_valid(owner):
-		_owners.erase(owner.get_instance_id())
-		_orbit_directions.erase(owner.get_instance_id())
+		var key := owner.get_instance_id()
+		_owners.erase(key)
+		_history.erase(key)
+		_orbit_directions.erase(key)
 
 static func clear() -> void:
 	_owners.clear()
+	_history.clear()
 	_orbit_directions.clear()
+	_last_spawn_angle = INF
 	_next_slot = 0
 
 static func cleanup_all_lanes() -> void:
@@ -56,62 +78,159 @@ static func _prune_owners() -> void:
 		var reference: WeakRef = _owners[key]
 		if not is_instance_valid(reference.get_ref()):
 			_owners.erase(key)
+			_history.erase(key)
 			_orbit_directions.erase(key)
 
 static func generate_spawn(bunker_pos: Vector3, terrain: Node3D, forward: Vector3) -> Vector3:
+	_ensure_rng()
 	var direction := _flat_forward(forward)
-	var angle := atan2(direction.x, direction.z) + deg_to_rad(randf_range(-70.0, 70.0))
-	var radius := randf_range(166.0, 207.0)
-	var point := bunker_pos + Vector3(sin(angle) * radius, 0.0, cos(angle) * radius)
+	var forward_angle := atan2(direction.x, direction.z)
+	var chosen_angle := forward_angle
+	var best_separation := -1.0
+	for attempt in range(24):
+		var offset := deg_to_rad(_rng.randf_range(-AZIMUTH_LIMIT_DEG, AZIMUTH_LIMIT_DEG))
+		var candidate_angle := forward_angle + offset
+		var separation := absf(wrapf(candidate_angle - _last_spawn_angle, -PI, PI)) if is_finite(_last_spawn_angle) else PI
+		if separation >= deg_to_rad(MIN_SECTOR_SEPARATION_DEG):
+			chosen_angle = candidate_angle
+			best_separation = separation
+			break
+		if separation > best_separation:
+			best_separation = separation
+			chosen_angle = candidate_angle
+	if best_separation < deg_to_rad(MIN_SECTOR_SEPARATION_DEG) and is_finite(_last_spawn_angle):
+		chosen_angle = _last_spawn_angle + PI
+		var offset_from_forward := wrapf(chosen_angle - forward_angle, -PI, PI)
+		chosen_angle = forward_angle + clampf(offset_from_forward, deg_to_rad(-AZIMUTH_LIMIT_DEG), deg_to_rad(AZIMUTH_LIMIT_DEG))
+	_last_spawn_angle = chosen_angle
+
+	var radius := _rng.randf_range(190.0, 214.0)
+	var point := bunker_pos + Vector3(sin(chosen_angle) * radius, 0.0, cos(chosen_angle) * radius)
 	point.x = clampf(point.x, -MAP_LIMIT, MAP_LIMIT)
 	point.z = clampf(point.z, -MAP_LIMIT, MAP_LIMIT)
-	point.y = _ground_height(terrain, point.x, point.z) + randf_range(48.0, 66.0)
+	var agl := _rng.randf_range(16.0, 64.0)
+	point.y = _ground_height(terrain, point.x, point.z) + agl
 	return point
 
 static func generate_path(owner: Node3D, bunker_pos: Vector3, terrain: Node3D, forward: Vector3, mode: int = 0) -> Array[Vector3]:
+	_ensure_rng()
 	_prune_owners()
-	var safe_mode := clampi(mode, 0, 4)
-	var range_band: Vector2 = _RANGE_BANDS[safe_mode]
-	var altitude_band: Vector2 = _ALTITUDE_BANDS[safe_mode]
+	var owner_key := owner.get_instance_id() if is_instance_valid(owner) else -1
+	var history: Array = _history.get(owner_key, [])
+	var current := owner.global_position if is_instance_valid(owner) else bunker_pos + _flat_forward(forward) * 150.0
 	var forward_flat := _flat_forward(forward)
 	var forward_angle := atan2(forward_flat.x, forward_flat.z)
-	var side := float(_orbit_directions.get(owner.get_instance_id(), 1.0)) if is_instance_valid(owner) else 1.0
-	var sector_center := forward_angle + deg_to_rad(randf_range(-45.0, 45.0))
-	if safe_mode == 2 and is_instance_valid(owner):
-		var current_offset: Vector3 = owner.global_position - bunker_pos
-		current_offset.y = 0.0
-		if current_offset.length_squared() > 1.0:
-			sector_center = atan2(current_offset.x, current_offset.z) + deg_to_rad(randf_range(-8.0, 8.0))
-	var radius := randf_range(range_band.x, range_band.y)
-	var altitude := randf_range(altitude_band.x, altitude_band.y)
-	var orbit_direction := side
-	var points: Array[Vector3] = []
-	var angle_offsets := [-26.0, -9.0, 10.0, 27.0]
-	if safe_mode == 2:
-		angle_offsets = [-8.0, -3.0, 3.0, 8.0]
-	if safe_mode == 3:
-		angle_offsets = [-18.0, -4.0, 14.0, 30.0]
-	elif safe_mode == 4:
-		angle_offsets = [-32.0, -12.0, 13.0, 34.0]
-	for i in range(angle_offsets.size()):
-		var angle := sector_center + deg_to_rad(float(angle_offsets[i]) * orbit_direction)
-		var radial_variation := randf_range(-8.0, 8.0)
-		var lateral_variation := randf_range(-7.0, 7.0)
-		var r := clampf(radius + radial_variation + float(i) * (2.0 if safe_mode == 3 else -1.0), 40.0, 214.0)
-		var point := bunker_pos + Vector3(sin(angle) * r, 0.0, cos(angle) * r)
-		point += Vector3(cos(angle), 0.0, -sin(angle)) * lateral_variation
+	var candidates: Array[int] = []
+	for sector_index in range(_SECTOR_NAMES.size()):
+		if history.has(sector_index):
+			continue
+		candidates.append(sector_index)
+	if candidates.is_empty():
+		for sector_index in range(_SECTOR_NAMES.size()):
+			candidates.append(sector_index)
+
+	var selected_sector := candidates[_rng.randi_range(0, candidates.size() - 1)]
+	var selected_point := current
+	var best_distance := -1.0
+	var found_valid := false
+	for attempt in range(36):
+		var sector_index := candidates[_rng.randi_range(0, candidates.size() - 1)]
+		var angle := forward_angle + deg_to_rad(_SECTOR_ANGLES[sector_index] + _rng.randf_range(-9.0, 9.0))
+		var range_band: Vector2 = _SECTOR_RANGES[sector_index]
+		var radius := _rng.randf_range(range_band.x, range_band.y)
+		var point := bunker_pos + Vector3(sin(angle) * radius, 0.0, cos(angle) * radius)
 		point.x = clampf(point.x, -MAP_LIMIT, MAP_LIMIT)
 		point.z = clampf(point.z, -MAP_LIMIT, MAP_LIMIT)
-		var terrain_y := _ground_height(terrain, point.x, point.z)
-		var altitude_wave := sin(float(i) * 1.35 + randf_range(-0.3, 0.3)) * (3.0 if safe_mode != 2 else 4.5)
-		var clearance := clampf(altitude + altitude_wave, altitude_band.x, altitude_band.y)
-		point.y = terrain_y + clearance
-		points.append(point)
+		var horizontal_distance := Vector2(point.x - current.x, point.z - current.z).length()
+		if horizontal_distance > best_distance:
+			best_distance = horizontal_distance
+			selected_sector = sector_index
+			selected_point = point
+		if horizontal_distance >= MIN_RELOCATION_DISTANCE and not _sector_occupied(owner, point):
+			selected_sector = sector_index
+			selected_point = point
+			found_valid = true
+			break
+	if not found_valid and best_distance < 85.0:
+		# If map edges constrain the requested relocation, select the farthest legal candidate.
+		selected_point = _farthest_sector_point(candidates, current, bunker_pos, terrain, forward_angle, selected_sector)
+
+	var altitude_band: Vector2 = _SECTOR_ALTITUDES[selected_sector]
+	var mode_altitude := altitude_band
+	if mode == 1: # diagonal rocket dive leg
+		mode_altitude = Vector2(28.0, 54.0)
+	elif mode == 2: # relocate first, then standoff at the destination
+		mode_altitude = Vector2(30.0, 58.0)
+	elif mode == 3: # climbing break-away
+		mode_altitude = Vector2(42.0, 68.0)
+	elif mode == 4: # hard jink with terrain clearance
+		mode_altitude = Vector2(20.0, 48.0)
+	selected_point.y = _ground_height(terrain, selected_point.x, selected_point.z) + _rng.randf_range(mode_altitude.x, mode_altitude.y)
+
+	# Randomized 3–5 point one-shot leg. The intermediate points create a broad,
+	# asymmetric cross-map arc rather than a repeated local orbit.
+	var points: Array[Vector3] = [current]
+	var start_flat := Vector2(current.x - bunker_pos.x, current.z - bunker_pos.z)
+	var end_flat := Vector2(selected_point.x - bunker_pos.x, selected_point.z - bunker_pos.z)
+	var side_sign := -1.0 if _rng.randf() < 0.5 else 1.0
+	var lateral := Vector2(- (end_flat - start_flat).y, (end_flat - start_flat).x).normalized()
+	var curve_strength := _rng.randf_range(0.12, 0.34) * start_flat.distance_to(end_flat)
+	var point_count := _rng.randi_range(3, 5)
+	for i in range(1, point_count):
+		var t := float(i) / float(point_count)
+		var base := current.lerp(selected_point, t)
+		var arc := lateral * side_sign * curve_strength * sin(PI * t) * _rng.randf_range(0.65, 1.25)
+		var intermediate := base + Vector3(arc.x, _rng.randf_range(-9.0, 14.0), arc.y)
+		intermediate.x = clampf(intermediate.x, -MAP_LIMIT, MAP_LIMIT)
+		intermediate.z = clampf(intermediate.z, -MAP_LIMIT, MAP_LIMIT)
+		var agl := maxf(MIN_RELOCATION_CLEARANCE(mode), intermediate.y - _ground_height(terrain, intermediate.x, intermediate.z))
+		intermediate.y = _ground_height(terrain, intermediate.x, intermediate.z) + agl
+		points.append(intermediate)
+	points.append(selected_point)
+
+	if owner_key >= 0:
+		var updated_history: Array = history.duplicate()
+		updated_history.push_front(selected_sector)
+		while updated_history.size() > 2:
+			updated_history.pop_back()
+		_history[owner_key] = updated_history
+		_orbit_directions[owner_key] = side_sign
+	if DEBUG_LOGS:
+		print("[FlightLanes] %s -> %s | relocate %.1fm | mode=%d" % [_SECTOR_NAMES[selected_sector], str(selected_point), Vector2(selected_point.x - current.x, selected_point.z - current.z).length(), mode])
 	return points
 
+static func MIN_RELOCATION_CLEARANCE(mode: int) -> float:
+	return 14.0 if mode == 1 or mode == 4 else 18.0
+
+static func _farthest_sector_point(candidates: Array[int], current: Vector3, bunker_pos: Vector3, terrain: Node3D, forward_angle: float, fallback_sector: int) -> Vector3:
+	var best := bunker_pos + Vector3(sin(forward_angle) * 150.0, 0.0, cos(forward_angle) * 150.0)
+	var best_distance := -1.0
+	for sector_index in candidates:
+		var angle := forward_angle + deg_to_rad(_SECTOR_ANGLES[sector_index])
+		var radius := _SECTOR_RANGES[sector_index].y
+		var point := bunker_pos + Vector3(sin(angle) * radius, 0.0, cos(angle) * radius)
+		point.x = clampf(point.x, -MAP_LIMIT, MAP_LIMIT)
+		point.z = clampf(point.z, -MAP_LIMIT, MAP_LIMIT)
+		var distance := Vector2(point.x - current.x, point.z - current.z).length()
+		if distance > best_distance:
+			best_distance = distance
+			best = point
+	best.y = _ground_height(terrain, best.x, best.z) + _SECTOR_ALTITUDES[fallback_sector].y
+	return best
+
+static func _sector_occupied(owner: Node3D, point: Vector3) -> bool:
+	if not is_instance_valid(owner) or not owner.is_inside_tree():
+		return false
+	for candidate in owner.get_tree().get_nodes_in_group("helicopters"):
+		if candidate == owner or not is_instance_valid(candidate) or not (candidate is Node3D):
+			continue
+		var other := candidate as Node3D
+		if Vector2(other.global_position.x - point.x, other.global_position.z - point.z).length() < 58.0:
+			return true
+	return false
+
 static func sample(lane: int, progress: float) -> Vector3:
-	# Backward-compatible fallback for legacy callers; tactical flight uses generated paths.
-	var angle := TAU * float(posmod(lane, 6)) / 6.0 + progress * 0.001
+	var angle := TAU * float(posmod(lane, 8)) / 8.0 + progress * 0.001
 	return Vector3(sin(angle) * 110.0, 30.0, cos(angle) * 110.0)
 
 static func sample_ahead(lane: int, progress: float, distance: float = 6.0) -> Vector3:
