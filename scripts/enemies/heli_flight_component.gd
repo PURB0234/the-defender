@@ -256,7 +256,7 @@ func update_brake_to_hover(delta: float, damage_stage: int = 0) -> bool:
 	_last_speed = _forward_speed
 	_advance_position(delta)
 	_update_rotors(delta, 1.0)
-	if _forward_speed <= 0.35 and remaining <= 12.0:
+	if _forward_speed <= 0.35:
 		_hover_anchor = _root.global_position
 		_forward_speed = 0.0
 		_forward_accel = 0.0
