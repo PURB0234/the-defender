@@ -85,7 +85,6 @@ static func try_add_model(parent: Node3D, category: String, asset_id: String, mo
 			_packed_scene_cache[resolved_path] = rigged_scene
 		else:
 			push_warning("[AssetLoader] Helicopter rotor rig cache pack failed: %d" % rig_pack_error)
-			_helicopter_rigged_scene_cache[resolved_path] = false
 
 	instance.name = "ExternalModel_%s" % asset_id
 	parent.add_child(instance)
