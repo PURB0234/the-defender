@@ -233,6 +233,9 @@ func _get_base_terrain_height(x: float, z: float) -> float:
 	height = lerpf(height, 1.35, bunker_flat)
 	return clampf(height, -2.0, 70.0)
 
+func get_beachhead_shoreline_z(x: float) -> float:
+	return 42.0 + sin(x * 0.018) * 5.5 + cos(x * 0.043) * 2.2
+
 func get_terrain_normal(x: float, z: float) -> Vector3:
 	var sample := 1.5
 	var left := get_terrain_height(x - sample, z)
