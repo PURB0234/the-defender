@@ -101,13 +101,14 @@ static func _append_stadium_curve(
 	# The six anchors form two straight legs and four exact cubic quarter-circle turns.
 	var quarter_turn_handle := turn_radius * 0.55228475
 	var straight_handle := half_straight * 2.0 / 3.0
+	var altitude_offsets: Array[float] = [4.5, 0.0, -2.5, 0.0, 2.0, 4.5]
 	var local_points: Array[Vector3] = [
-		Vector3(-half_straight, 0.0, turn_radius),
-		Vector3(-half_straight - turn_radius, 0.0, 0.0),
-		Vector3(-half_straight, 0.0, -turn_radius),
-		Vector3(half_straight, 0.0, -turn_radius),
-		Vector3(half_straight + turn_radius, 0.0, 0.0),
-		Vector3(half_straight, 0.0, turn_radius)
+		Vector3(-half_straight, altitude_offsets[0], turn_radius),
+		Vector3(-half_straight - turn_radius, altitude_offsets[1], 0.0),
+		Vector3(-half_straight, altitude_offsets[2], -turn_radius),
+		Vector3(half_straight, altitude_offsets[3], -turn_radius),
+		Vector3(half_straight + turn_radius, altitude_offsets[4], 0.0),
+		Vector3(half_straight, altitude_offsets[5], turn_radius)
 	]
 	var in_handles: Array[Vector3] = [
 		Vector3(straight_handle, 0.0, 0.0),
@@ -130,13 +131,17 @@ static func _append_stadium_curve(
 		var local_point := local_points[point_index]
 		var point := Vector3(
 			bunker_pos.x + center_x + local_point.x * side,
-			bunker_pos.y + altitude,
+			bunker_pos.y + altitude + local_point.y,
 			bunker_pos.z + center_z + local_point.z
 		)
+		var previous_index := (point_index - 1 + local_points.size()) % local_points.size()
+		var next_index := (point_index + 1) % local_points.size()
 		var in_handle := in_handles[point_index]
 		var out_handle := out_handles[point_index]
 		in_handle.x *= side
 		out_handle.x *= side
+		in_handle.y = (local_points[previous_index].y - local_point.y) * 0.35
+		out_handle.y = (local_points[next_index].y - local_point.y) * 0.35
 		curve.add_point(point, in_handle, out_handle)
 
 
