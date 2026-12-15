@@ -447,6 +447,8 @@ func _on_health_damaged(current_hp: float, maximum_hp: float, amount: float) -> 
 	_update_health_bar()
 	_flinch_roll = deg_to_rad(randf_range(-2.0, 2.0))
 	_flinch_timer = 0.22
+	if is_instance_valid(_flight):
+		_flight.call("add_flinch_impulse", _flinch_roll)
 	if is_instance_valid(_tilt_pivot):
 		var hit_origin := _tilt_pivot.global_position + Vector3(randf_range(-2.0, 2.0), randf_range(-0.4, 0.8), randf_range(-2.8, 2.8))
 		VFX.spawn_muzzle_sparks(get_parent(), hit_origin, Vector3.UP, "minigun")
@@ -463,9 +465,8 @@ func _on_damage_stage_changed(stage: int) -> void:
 		_damage_fx_timer = 0.0
 
 func _update_damage_fx(delta: float) -> void:
-	if _flinch_timer > 0.0 and is_instance_valid(_tilt_pivot):
+	if _flinch_timer > 0.0:
 		_flinch_timer = maxf(0.0, _flinch_timer - delta)
-		_tilt_pivot.rotation.z += _flinch_roll * clampf(_flinch_timer / 0.22, 0.0, 1.0)
 	if int(_health.get("damage_stage")) <= 0:
 		return
 	_damage_fx_timer -= delta
