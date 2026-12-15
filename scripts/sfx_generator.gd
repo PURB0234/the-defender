@@ -94,28 +94,83 @@ static var _helicopter_loop_stream: AudioStreamWAV = null
 static func get_helicopter_loop_stream() -> AudioStreamWAV:
 	if _helicopter_loop_stream != null:
 		return _helicopter_loop_stream
-	var count := SAMPLE_RATE
+
+	const loop_seconds: float = 2.0
+	const blade_frequency: float = 12.0
+	const loop_count: int = 44100
+	const filter_passes: int = 5
 	var samples := PackedFloat32Array()
-	samples.resize(count)
-	for i in range(count):
-		var t := float(i) / float(SAMPLE_RATE)
-		var blade_phase := fposmod(t * 12.0, 1.0)
-		var phase_distance := minf(blade_phase, 1.0 - blade_phase)
-		var blade_envelope := exp(-pow(phase_distance / 0.075, 2.0))
-		var sub_bass := (sin(TAU * 58.0 * t) * 0.48 + sin(TAU * 76.0 * t + 0.3) * 0.20) * (0.42 + blade_envelope * 0.58)
-		var turbine_mod := 1.0 + 0.012 * sin(TAU * 3.0 * t) + 0.006 * sin(TAU * 7.0 * t)
-		var turbine := (sin(TAU * 720.0 * t) * 0.10 + sin(TAU * 887.0 * t + 0.7) * 0.065 + sin(TAU * 1130.0 * t + 1.1) * 0.035) * turbine_mod
-		var wash_noise := sin(TAU * 233.0 * t + 0.4) * 0.10 + sin(TAU * 311.0 * t + 1.7) * 0.075 + sin(TAU * 419.0 * t + 2.2) * 0.055 + sin(TAU * 557.0 * t + 0.9) * 0.035
-		var blade_slap := blade_envelope * (sin(TAU * 52.0 * t) * 0.22 + sin(TAU * 68.0 * t + 0.6) * 0.12)
-		samples[i] = tanh((sub_bass + turbine + wash_noise + blade_slap) * 1.22)
+	samples.resize(loop_count)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 0x48454C49
+
+	# Periodic noise is run through the filters repeatedly so their state settles
+	# to the same point at both ends of the loop.
+	var low_160 := 0.0
+	var low_380 := 0.0
+	var low_280 := 0.0
+	var low_750 := 0.0
+	var low_1100 := 0.0
+	var low_2200 := 0.0
+	var sub_phase := 0.0
+	var output_index := 0
+	var alpha_160 := 1.0 - exp(-TAU * 160.0 / float(SAMPLE_RATE))
+	var alpha_380 := 1.0 - exp(-TAU * 380.0 / float(SAMPLE_RATE))
+	var alpha_280 := 1.0 - exp(-TAU * 280.0 / float(SAMPLE_RATE))
+	var alpha_750 := 1.0 - exp(-TAU * 750.0 / float(SAMPLE_RATE))
+	var alpha_1100 := 1.0 - exp(-TAU * 1100.0 / float(SAMPLE_RATE))
+	var alpha_2200 := 1.0 - exp(-TAU * 2200.0 / float(SAMPLE_RATE))
+
+	for pass_index in range(filter_passes):
+		for i in range(loop_count):
+			var t := float(i) / float(SAMPLE_RATE)
+			var noise := rng.randf_range(-1.0, 1.0)
+			low_160 += (noise - low_160) * alpha_160
+			low_380 += (noise - low_380) * alpha_380
+			low_280 += (noise - low_280) * alpha_280
+			low_750 += (noise - low_750) * alpha_750
+			low_1100 += (noise - low_1100) * alpha_1100
+			low_2200 += (noise - low_2200) * alpha_2200
+
+			var blade_phase := fposmod(t * blade_frequency, 1.0)
+			var blade_envelope := 0.0
+			if blade_phase < 0.13:
+				blade_envelope = 1.0 - exp(-blade_phase * 42.0)
+			else:
+				blade_envelope = exp(-7.2 * (blade_phase - 0.13))
+			blade_envelope = clampf(blade_envelope, 0.0, 1.0)
+
+			var hit_phase := fposmod(blade_phase, 1.0 / blade_frequency)
+			var hit_progress := clampf(hit_phase / 0.0108, 0.0, 1.0)
+			var sub_frequency := lerpf(52.0, 44.0, hit_progress)
+			sub_phase += TAU * sub_frequency / float(SAMPLE_RATE)
+			if blade_phase < (1.0 / blade_frequency) * 0.001:
+				sub_phase = 0.0
+
+			var filtered_bvi_noise := (low_380 - low_160) * 1.25
+			var sub_thump := sin(sub_phase) * 0.30
+			var bvi_layer := (filtered_bvi_noise * 0.62 + sub_thump) * blade_envelope
+
+			var downwash_band := low_750 - low_280
+			var downwash_mod := 0.78 + 0.22 * (0.5 + 0.5 * sin(TAU * 48.0 * t))
+			var downwash_layer := downwash_band * 0.14 * downwash_mod
+
+			var turbine_air_band := low_2200 - low_1100
+			var turbine_layer := turbine_air_band * 0.06
+			var combined := tanh((bvi_layer + downwash_layer + turbine_layer) * 1.4)
+			if pass_index == filter_passes - 1:
+				samples[output_index] = combined
+				output_index += 1
+
 	var peak := 0.0
 	for sample in samples:
 		peak = maxf(peak, absf(sample))
 	var data := PackedByteArray()
-	data.resize(count * 2)
-	var gain := 0.76 / maxf(peak, 0.00001)
-	for i in range(count):
+	data.resize(loop_count * 2)
+	var gain := 0.85 / maxf(peak, 0.00001)
+	for i in range(loop_count):
 		data.encode_s16(i * 2, int(round(clampf(samples[i] * gain, -0.96, 0.96) * 32767.0)))
+
 	_helicopter_loop_stream = AudioStreamWAV.new()
 	_helicopter_loop_stream.format = AudioStreamWAV.FORMAT_16_BITS
 	_helicopter_loop_stream.mix_rate = SAMPLE_RATE
@@ -123,9 +178,8 @@ static func get_helicopter_loop_stream() -> AudioStreamWAV:
 	_helicopter_loop_stream.data = data
 	_helicopter_loop_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	_helicopter_loop_stream.loop_begin = 0
-	_helicopter_loop_stream.loop_end = count
+	_helicopter_loop_stream.loop_end = loop_count
 	return _helicopter_loop_stream
-
 
 func _ready() -> void:
 	_ensure_sfx_bus()
