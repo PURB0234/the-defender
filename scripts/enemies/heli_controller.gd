@@ -87,7 +87,6 @@ func setup(spawn_pos: Vector3) -> void:
 		_tail_rotor = _tilt_pivot.find_child("TailRotor_Pivot", true, false) as Node3D
 		if not is_instance_valid(_main_rotor):
 			_main_rotor = _tilt_pivot.find_child("rotor", true, false) as Node3D
-		_remove_rotor_blur_discs()
 		_fit_hitbox_to_fuselage()
 	else:
 		push_warning("[HeliController] helicopter.glb failed to load; visual fallback is unavailable.")
@@ -153,12 +152,6 @@ func _get_cached_convex_shape(source_mesh: Mesh, cache: Dictionary) -> Shape3D:
 	if generated != null:
 		cache[mesh_id] = generated
 	return generated
-
-func _remove_rotor_blur_discs() -> void:
-	for mesh_node in _tilt_pivot.find_children("*", "MeshInstance3D", true, false):
-		var mesh_name := str(mesh_node.name).to_lower()
-		if mesh_name.contains("blur") or (mesh_name.contains("rotor") and mesh_name.contains("disc")):
-			(mesh_node as MeshInstance3D).visible = false
 
 func set_terrain(value: Node3D) -> void:
 	terrain = value
