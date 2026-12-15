@@ -263,7 +263,10 @@ func _update_rotors(delta: float, ratio: float) -> void:
 
 func _ground_height(x: float, z: float) -> float:
 	if is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
-		return float(_terrain.call("get_terrain_height", x, z))
+		var ground := float(_terrain.call("get_terrain_height", x, z))
+		if bool(_terrain.get("_has_ocean")) and z > 38.0:
+			ground = maxf(ground, float(_terrain.get("_water_level")))
+		return ground
 	return 0.0
 
 func _exit_tree() -> void:
