@@ -76,6 +76,7 @@ var controls_enabled: bool = true:
 var _fire_cooldown: float = 0.0
 var _recoil_offset: float = 0.0
 var _shake_strength: float = 0.0
+var _external_shake_strength: float = 0.0
 var _muzzle_flash_timer: float = 0.0
 var _muzzle_flash_max_time: float = 0.055
 var _muzzle_flash_base_scale: Vector3 = Vector3.ONE
@@ -199,6 +200,9 @@ func _ready() -> void:
 		_mortar_targeting.call("set_targeting_enabled", false)
 
 	select_weapon(0)
+
+func add_external_shake(trauma: float) -> void:
+	_external_shake_strength = maxf(_external_shake_strength, clampf(trauma, 0.0, 0.18))
 
 func sync_aim_targets() -> void:
 	_aim_target_yaw = yaw_rad
@@ -467,18 +471,15 @@ func _physics_process(delta: float) -> void:
 	if is_instance_valid(_pda_sweep):
 		_pda_sweep.rotation.z -= delta * 2.6
 
-	# Dual AA tidak menggunakan camera/screen shake sama sekali.
+	# External blast trauma is independent from weapon recoil and does not alter aim pivots.
+	_external_shake_strength = lerpf(_external_shake_strength, 0.0, delta * 5.5)
 	if current_weapon_id in ["dual_autocannon", "flakvierling_38"]:
 		_shake_strength = 0.0
-		camera.h_offset = 0.0
-		camera.v_offset = 0.0
-	elif _shake_strength > 0.001:
-		camera.h_offset = randf_range(-_shake_strength, _shake_strength)
-		camera.v_offset = randf_range(-_shake_strength, _shake_strength)
-		_shake_strength = lerpf(_shake_strength, 0.0, delta * 10.0)
 	else:
-		camera.h_offset = 0.0
-		camera.v_offset = 0.0
+		_shake_strength = lerpf(_shake_strength, 0.0, delta * 10.0)
+	var combined_shake: float = maxf(_shake_strength, _external_shake_strength)
+	camera.h_offset = randf_range(-combined_shake, combined_shake) if combined_shake > 0.001 else 0.0
+	camera.v_offset = randf_range(-combined_shake, combined_shake) if combined_shake > 0.001 else 0.0
 
 	if _muzzle_flash_timer > 0.0:
 		_muzzle_flash_timer -= delta
