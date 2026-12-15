@@ -147,17 +147,15 @@ func _stop_model_animations() -> void:
 func _verify_nose_orientation() -> void:
 	if not is_instance_valid(_visual_model) or not is_instance_valid(_tilt_pivot):
 		return
-	var chin_gun := _visual_model.find_child("Object_6", true, false) as Node3D
-	if not is_instance_valid(chin_gun):
-		push_warning("[HeliController] Object_6 chin-gun orientation check unavailable.")
+	var chin_mesh := _visual_model.find_child("Object_8", true, false) as MeshInstance3D
+	if not is_instance_valid(chin_mesh) or chin_mesh.mesh == null:
+		push_warning("[HeliController] Object_8 chin-gun muzzle mesh unavailable for orientation check.")
 		return
-	var local_chin_z := _tilt_pivot.to_local(chin_gun.global_position).z
-	if local_chin_z > 0.0:
-		_visual_model.rotation.y = wrapf(_visual_model.rotation.y + PI, -PI, PI)
-		local_chin_z = _tilt_pivot.to_local(chin_gun.global_position).z
-	print("[HeliController] Chin-gun local Z=%.4f (nose forward is -Z)." % local_chin_z)
+	var chin_world: Vector3 = chin_mesh.global_transform * chin_mesh.get_aabb().get_center()
+	var local_chin_z := _tilt_pivot.to_local(chin_world).z
+	print("[HeliController] Object_8 chin-gun AABB center local Z=%.4f (nose forward is -Z)." % local_chin_z)
 	if local_chin_z >= 0.0:
-		push_warning("[HeliController] Chin-gun check did not resolve to negative Z; inspect GLB Object_6 origin.")
+		push_warning("[HeliController] Object_8 chin-gun AABB center is not forward on -Z; inspect GLB calibration.")
 
 func _log_calibrated_visual_bounds() -> void:
 	if not is_instance_valid(_visual_model):
@@ -180,7 +178,10 @@ func _log_calibrated_visual_bounds() -> void:
 func _create_rotor_axis_pivot(rotor_node: Node3D, pivot_name: String, mesh_name: String) -> Node3D:
 	if not is_instance_valid(rotor_node) or rotor_node == _tilt_pivot:
 		return null
-	var rotor_mesh := rotor_node.find_child(mesh_name, true, false) as MeshInstance3D
+	var preferred_hub_name := "Object_11" if pivot_name == "MainRotor_AxisPivot" else mesh_name
+	var rotor_mesh := rotor_node.find_child(preferred_hub_name, true, false) as MeshInstance3D
+	if not is_instance_valid(rotor_mesh):
+		rotor_mesh = rotor_node.find_child(mesh_name, true, false) as MeshInstance3D
 	var hub_world := rotor_node.global_position
 	if is_instance_valid(rotor_mesh) and rotor_mesh.mesh != null:
 		hub_world = rotor_mesh.global_transform * rotor_mesh.get_aabb().get_center()
@@ -210,8 +211,8 @@ func _fit_hitbox_to_fuselage() -> void:
 	_collider.shape = convex_shape
 	_collider.transform = global_transform.affine_inverse() * fuselage.global_transform
 
-	# Object_6 is the chin-gun assembly adjacent to the verified chin muzzle anchor.
-	var chin_mesh := _visual_model.find_child("Object_6", true, false) as MeshInstance3D
+	# Object_8 is the physical chin-gun barrel mesh used for the precise hitbox.
+	var chin_mesh := _visual_model.find_child("Object_8", true, false) as MeshInstance3D
 	if is_instance_valid(chin_mesh) and chin_mesh.mesh != null:
 		var chin_shape := _get_cached_convex_shape(chin_mesh.mesh, _chin_shape_cache)
 		if chin_shape != null:
