@@ -136,7 +136,8 @@ static func generate_path(owner: Node3D, bunker_pos: Vector3, terrain: Node3D, f
 	var found_valid := false
 	for attempt in range(36):
 		var sector_index := candidates[_rng.randi_range(0, candidates.size() - 1)]
-		var angle := forward_angle + deg_to_rad(_SECTOR_ANGLES[sector_index] + _rng.randf_range(-9.0, 9.0))
+		var sector_offset := clampf(_SECTOR_ANGLES[sector_index] + _rng.randf_range(-9.0, 9.0), -AZIMUTH_LIMIT_DEG, AZIMUTH_LIMIT_DEG)
+		var angle := forward_angle + deg_to_rad(sector_offset)
 		var range_band: Vector2 = _SECTOR_RANGES[sector_index]
 		var radius := _rng.randf_range(range_band.x, range_band.y)
 		var point := bunker_pos + Vector3(sin(angle) * radius, 0.0, cos(angle) * radius)
@@ -152,7 +153,7 @@ static func generate_path(owner: Node3D, bunker_pos: Vector3, terrain: Node3D, f
 			selected_point = point
 			found_valid = true
 			break
-	if not found_valid and best_distance < 85.0:
+	if not found_valid and best_distance < MIN_RELOCATION_DISTANCE:
 		# If map edges constrain the requested relocation, select the farthest legal candidate.
 		selected_point = _farthest_sector_point(candidates, current, bunker_pos, terrain, forward_angle, selected_sector)
 
