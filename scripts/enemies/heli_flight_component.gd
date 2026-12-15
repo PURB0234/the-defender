@@ -70,14 +70,14 @@ var _crash_elapsed: float = 0.0
 var _crash_impact_sent: bool = false
 var _random_phase: float = 0.0
 
-func configure(root: Node3D, tilt_pivot: Node3D, main_rotor: Node3D, tail_rotor: Node3D, terrain: Node3D, spawn_pos: Vector3) -> void:
+func configure(root: Node3D, tilt_pivot: Node3D, main_rotor: Node3D, tail_rotor: Node3D, terrain: Node3D, spawn_pos: Vector3, bunker_position: Vector3 = Vector3.ZERO) -> void:
 	_root = root
 	_tilt_pivot = tilt_pivot
 	_main_rotor = main_rotor
 	_tail_rotor = tail_rotor
 	_terrain = terrain
-	var bunker_ground: float = _ground_height(0.0, 0.0)
-	_bunker_pos = Vector3(0.0, bunker_ground + 1.85, 0.0)
+	var bunker_ground: float = _ground_height(bunker_position.x, bunker_position.z)
+	_bunker_pos = bunker_position if bunker_position != Vector3.ZERO else Vector3(0.0, bunker_ground + 1.85, 0.0)
 	_forward = Vector3(0.0, 0.0, 1.0) if is_instance_valid(_terrain) and bool(_terrain.get("_has_ocean")) else Vector3(0.0, 0.0, -1.0)
 	var booking: Dictionary = FlightLanes.acquire(root, _bunker_pos)
 	lane_index = int(booking.get("lane", -1))
