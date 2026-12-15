@@ -36,11 +36,11 @@ static func _ensure_built(bunker_pos: Vector3) -> void:
 			0, 1:
 				# Low gunrun racetrack: 27 m end turns and a diagonal forward attack leg.
 				center_x = -4.0 * side
-				center_z = 94.0
+				center_z = 82.0
 				half_straight = 36.0
 				turn_radius = 27.0
 				altitude = 24.0
-				attack_target = Vector2(-63.0 * side, 80.5)
+				attack_target = Vector2(-63.0 * side, 68.5)
 			2, 3:
 				# Mid-altitude racetrack, with the same smooth 27 m turn radius.
 				center_x = -6.0 * side
