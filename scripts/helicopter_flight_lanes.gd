@@ -32,10 +32,11 @@ static func _ensure_built(bunker_pos: Vector3) -> void:
 			0, 1:
 				# Wide sweeping gunrun: diagonal battlefield crossing followed by an ocean-side turn.
 				local_points = [
-					Vector3(side * 125.0, 30.0, 125.0),
+					Vector3(side * 135.0, 30.0, 125.0),
 					Vector3(side * 55.0, 21.0, 56.0),
+					Vector3(side * 8.0, 20.5, 52.0),
 					Vector3(-side * 45.0, 22.0, 62.0),
-					Vector3(-side * 130.0, 30.0, 118.0),
+					Vector3(-side * 135.0, 30.0, 118.0),
 					Vector3(-side * 42.0, 32.0, 145.0),
 					Vector3(side * 88.0, 32.0, 145.0)
 				]
