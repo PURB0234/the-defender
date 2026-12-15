@@ -702,6 +702,10 @@ func _write_mesh_batch(key: String, items: Array[Dictionary], count: int) -> voi
 			mm.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO))
 			mm.set_instance_color(i, Color(0.0, 0.0, 0.0, 0.0))
 
+func _process(delta: float) -> void:
+	_elapsed += delta
+	_update_particles(delta)
+	_update_batches()
 	if _camera_shake_timer >= 0.0:
 		_camera_shake_timer -= delta
 		if _camera_shake_timer <= 0.0:
@@ -710,9 +714,5 @@ func _write_mesh_batch(key: String, items: Array[Dictionary], count: int) -> voi
 				bunker.call("add_external_shake", _camera_shake_amount)
 			_camera_shake_timer = -1.0
 
-func _process(delta: float) -> void:
-	_elapsed += delta
-	_update_particles(delta)
-	_update_batches()
 	if _elapsed >= _max_life:
 		queue_free()
