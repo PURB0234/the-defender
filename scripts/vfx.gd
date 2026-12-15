@@ -441,7 +441,9 @@ class _HeliExplosion3D:
 		if _elapsed <= 0.20 and is_instance_valid(_flash):
 			var t: float = clampf(_elapsed / 0.20, 0.0, 1.0)
 			_flash.scale = Vector3.ONE * lerpf(0.6, 3.6, t) * _scale_mult
-			_flash_material.albedo_color.a = 0.95 * (1.0 - t)
+			var flash_color: Color = _flash_material.albedo_color
+			flash_color.a = 0.95 * (1.0 - t)
+			_flash_material.albedo_color = flash_color
 		elif is_instance_valid(_flash):
 			_flash.visible = false
 		if is_instance_valid(_light):
@@ -484,7 +486,8 @@ class _HeliExplosion3D:
 			velocity *= exp(-4.8 * delta)
 			item["velocity"] = velocity
 			node.position += (velocity + Vector3.UP * 1.15) * delta
-			node.scale = item["base_scale"] * (1.0 + 0.45 * t)
+			var base_scale: Vector3 = item["base_scale"]
+			node.scale = base_scale * (1.0 + 0.45 * t)
 			node.rotation += item["spin"] * delta
 			var fade: float = 1.0 - smoothstep(0.55, 1.0, t)
 			var color: Color = material.albedo_color
@@ -529,7 +532,8 @@ class _HeliExplosion3D:
 			item["velocity"] = velocity
 			node.position += velocity * delta
 			node.rotation += item["spin"] * delta
-			node.scale = item["base_scale"] * (1.0 - t)
+			var base_scale: Vector3 = item["base_scale"]
+			node.scale = base_scale * (1.0 - t)
 			node.visible = t < 1.0
 
 static func spawn_helicopter_explosion(parent: Node, world_pos: Vector3, scale_mult: float = 1.0, is_midair: bool = true) -> void:
@@ -538,8 +542,8 @@ static func spawn_helicopter_explosion(parent: Node, world_pos: Vector3, scale_m
 	var scale_factor: float = clampf(scale_mult, 0.45, 1.6)
 	var explosion := _HeliExplosion3D.new()
 	explosion.name = "HelicopterDetonation3D"
-	explosion.global_position = world_pos
 	(parent as Node3D).add_child(explosion)
+	explosion.global_position = world_pos
 	explosion.add_to_group("transient_vfx")
 	_track_limited_effect(explosion, _large_burst_nodes, 6)
 	var clouds: Array[ArrayMesh] = [_get_cloud_puff_mesh(0), _get_cloud_puff_mesh(1), _get_cloud_puff_mesh(2)]
