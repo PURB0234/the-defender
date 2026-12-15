@@ -4,16 +4,16 @@ const LANE_COUNT: int = 6
 const ATTACK_ZONE_HALF_LENGTH: float = 30.0
 
 static var _curves: Array[Curve3D] = []
-static var _owners: Array[Node3D] = []
+static var _lane_owner: Array[Node3D] = []
 static var _attack_centers: Array[float] = []
 
 static func _ensure_built() -> void:
 	if _curves.size() == LANE_COUNT:
 		return
 	_curves.clear()
-	_owners.clear()
+	_lane_owner.clear()
 	_attack_centers.clear()
-	_owners.resize(LANE_COUNT)
+	_lane_owner.resize(LANE_COUNT)
 	for lane in range(LANE_COUNT):
 		var rx: float = [39.0, 42.0, 52.0, 58.0, 66.0, 74.0][lane]
 		var rz: float = [34.0, 36.0, 44.0, 48.0, 56.0, 62.0][lane]
@@ -50,23 +50,23 @@ static func _ensure_built() -> void:
 static func acquire(owner: Node3D) -> Dictionary:
 	_ensure_built()
 	for lane in range(LANE_COUNT):
-		if not is_instance_valid(_owners[lane]):
-			_owners[lane] = owner
+		if not is_instance_valid(_lane_owner[lane]):
+			_lane_owner[lane] = owner
 			return {"lane": lane, "progress": _curves[lane].get_baked_length() * 0.5}
 	var overflow_lane := int(owner.get_instance_id() % LANE_COUNT)
 	var curve_length := _curves[overflow_lane].get_baked_length()
-	var existing_owner := _owners[overflow_lane]
+	var existing_owner := _lane_owner[overflow_lane]
 	var existing_progress := float(existing_owner.get("_heli_lane_progress")) if is_instance_valid(existing_owner) else 0.0
 	return {"lane": overflow_lane, "progress": fposmod(existing_progress + curve_length * 0.5, curve_length)}
 
 static func release(owner: Node3D, lane: int) -> void:
 	if _curves.is_empty():
 		return
-	if lane >= 0 and lane < _owners.size() and _owners[lane] == owner:
-		_owners[lane] = null
+	if lane >= 0 and lane < _lane_owner.size() and _lane_owner[lane] == owner:
+		_lane_owner[lane] = null
 
 static func clear() -> void:
-	_owners.clear()
+	_lane_owner.clear()
 	_curves.clear()
 	_attack_centers.clear()
 
