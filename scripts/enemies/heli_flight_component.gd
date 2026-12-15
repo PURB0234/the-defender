@@ -5,6 +5,13 @@ signal crash_impact(impact_pos: Vector3, hit_water: bool)
 const FlightLanes = preload("res://scripts/helicopter_flight_lanes.gd")
 const MIN_GROUND_CLEARANCE: float = 14.0
 const BRAKE_DECELERATION: float = 11.5
+const MAX_JERK: float = 13.0
+const MAX_FORWARD_ACCEL: float = 6.2
+const MAX_VERTICAL_ACCEL: float = 7.5
+const MAX_CLIMB_RATE: float = 8.5
+const MAX_DESCENT_RATE: float = 6.5
+const ATTITUDE_OMEGA: float = 5.5
+const ATTITUDE_DAMPING: float = 1.0
 
 enum FlightPhase { TRANSIT, BRAKE_TO_HOVER, ALIGN_TO_BUNKER, ATTACK_HOLD, DISENGAGE, EVADE_BREAK }
 
@@ -29,6 +36,16 @@ var _flight_curve: Curve3D
 var _curve_progress: float = 0.0
 var _curve_length: float = 0.0
 var _forward_speed: float = 0.0
+var _vertical_speed: float = 0.0
+var _pitch_rad: float = 0.0
+var _pitch_vel: float = 0.0
+var _roll_rad: float = 0.0
+var _roll_vel: float = 0.0
+var _forward_accel: float = 0.0
+var _lateral_slip: float = 0.0
+var _accel_ramp: float = 0.0
+var _flinch_impulse: float = 0.0
+var _separation_altitude: float = 0.0
 var _yaw_velocity: float = 0.0
 var _max_transit_yaw_speed: float = 0.9
 var _max_hover_yaw_speed: float = 0.82
@@ -72,6 +89,9 @@ func configure(root: Node3D, tilt_pivot: Node3D, main_rotor: Node3D, tail_rotor:
 	_acceleration = Vector3.ZERO
 	_forward_speed = 0.0
 	_random_phase = randf_range(0.0, TAU)
+	if is_instance_valid(_tilt_pivot):
+		_pitch_rad = _tilt_pivot.rotation.x
+		_roll_rad = _tilt_pivot.rotation.z
 	request_new_maneuver(0)
 	var initial_direction: Vector3 = _target_pos - _root.global_position
 	initial_direction.y = 0.0
@@ -151,62 +171,92 @@ func update_transit(delta: float, damage_stage: int = 0, evasive: bool = false) 
 	if desired_direction.length_squared() < 0.01:
 		desired_direction = _target_pos - _root.global_position
 		desired_direction.y = 0.0
-	if desired_direction.length_squared() > 0.001:
-		var direction: Vector3 = desired_direction.normalized()
-		var target_yaw: float = _yaw_for_direction(direction)
-		var yaw_error: float = wrapf(target_yaw - _root.rotation.y, -PI, PI)
-		_update_yaw(target_yaw, delta, _max_transit_yaw_speed)
-		var abs_heading_error: float = absf(yaw_error)
-		var forward: Vector3 = -_root.global_transform.basis.z
-		forward.y = 0.0
-		forward = forward.normalized()
-		var throttle_target: float = _cruise_speed * (1.08 if evasive else 1.0)
-		var acceleration_rate: float = 5.5 if abs_heading_error < deg_to_rad(15.0) else 3.8
-		_forward_speed = move_toward(_forward_speed, throttle_target, acceleration_rate * delta)
-		_velocity.x = forward.x * _forward_speed
-		_velocity.z = forward.z * _forward_speed
-		var desired_vertical_speed: float = clampf((target.y - _root.global_position.y) * 0.24, -5.5, 5.5)
-		_velocity.y = move_toward(_velocity.y, desired_vertical_speed, 2.8 * delta)
-		_acceleration = (_velocity - Vector3(_last_speed * forward.x, 0.0, _last_speed * forward.z)) / maxf(delta, 0.0001)
-		_apply_attitude(delta, damage_stage, false, evasive)
-		_last_speed = _forward_speed
-		_advance_position(delta)
-		_curve_progress = minf(_curve_length, _curve_progress + _forward_speed * delta)
-		var remaining: float = Vector2(_target_pos.x - _root.global_position.x, _target_pos.z - _root.global_position.z).length()
-		var dynamic_brake_distance: float = clampf((_forward_speed * _forward_speed) / (2.0 * BRAKE_DECELERATION) + 4.0, 22.0, 42.0)
-		progress += _forward_speed * delta
-		_root.set("_heli_lane_progress", progress)
-		_update_rotors(delta, 1.0)
-		return remaining <= dynamic_brake_distance
+	if desired_direction.length_squared() < 0.001:
+		return false
+
+	var direction: Vector3 = desired_direction.normalized()
+	var target_yaw: float = _yaw_for_direction(direction)
+	var yaw_error: float = wrapf(target_yaw - _root.rotation.y, -PI, PI)
+	var abs_heading_error: float = absf(yaw_error)
+	_update_yaw(target_yaw, delta, _max_transit_yaw_speed)
+
+	# Tight turns bleed cruise speed smoothly; the nose remains the primary
+	# propulsion axis, with only a small damped inertial sideslip.
+	var turn_ratio: float = clampf(abs_heading_error / deg_to_rad(85.0), 0.0, 1.0)
+	var turn_speed_factor: float = lerpf(1.0, 0.58, smoothstep(0.0, 1.0, turn_ratio))
+	var throttle_target: float = _cruise_speed * (1.08 if evasive else 1.0) * turn_speed_factor
+	_accel_ramp = move_toward(_accel_ramp, 1.0, delta / 0.52)
+	var speed_error: float = throttle_target - _forward_speed
+	var drag_accel: float = 0.00072 * _forward_speed * _forward_speed
+	var desired_accel: float = clampf(speed_error * 1.35, -4.5, MAX_FORWARD_ACCEL) * _accel_ramp - drag_accel
+	_forward_accel = move_toward(_forward_accel, desired_accel, MAX_JERK * delta)
+	_forward_speed = maxf(0.0, _forward_speed + _forward_accel * delta)
+
+	var forward: Vector3 = -_root.global_transform.basis.z
+	forward.y = 0.0
+	forward = forward.normalized()
+	var right: Vector3 = _root.global_transform.basis.x
+	right.y = 0.0
+	right = right.normalized()
+	_lateral_slip = move_toward(_lateral_slip, 0.0, (5.5 + _forward_speed * 0.08) * delta)
+	var yaw_slip: float = clampf(_yaw_velocity * _forward_speed * 0.035, -1.1, 1.1)
+	var horizontal_velocity: Vector3 = forward * _forward_speed + right * (_lateral_slip + yaw_slip)
+	var previous_velocity: Vector3 = _velocity
+	_velocity.x = horizontal_velocity.x
+	_velocity.z = horizontal_velocity.z
+
+	_update_separation_altitude(delta)
+	var desired_altitude: float = _safe_altitude(target.y + _separation_altitude)
+	_update_vertical_motion(delta, desired_altitude, false)
+	_acceleration = (_velocity - previous_velocity) / maxf(delta, 0.0001)
 	_apply_attitude(delta, damage_stage, false, evasive)
+	_last_speed = _forward_speed
 	_advance_position(delta)
+	_curve_progress = minf(_curve_length, _curve_progress + _forward_speed * delta)
+	var remaining: float = Vector2(_target_pos.x - _root.global_position.x, _target_pos.z - _root.global_position.z).length()
+	var stopping_dist: float = (_forward_speed * _forward_speed) / maxf(2.0 * BRAKE_DECELERATION, 0.1)
+	progress += _forward_speed * delta
+	_root.set("_heli_lane_progress", progress)
 	_update_rotors(delta, 1.0)
-	return false
+	var anti_orbit: bool = remaining <= 38.0 and abs_heading_error > deg_to_rad(70.0)
+	return remaining <= stopping_dist + 8.0 or anti_orbit
 
 func update_brake_to_hover(delta: float, damage_stage: int = 0) -> bool:
 	if is_crashing or not is_instance_valid(_root):
 		return false
 	_time += delta
+	var remaining: float = Vector2(_target_pos.x - _root.global_position.x, _target_pos.z - _root.global_position.z).length()
+	var desired_speed: float = sqrt(2.0 * BRAKE_DECELERATION * maxf(remaining - 1.5, 0.0))
+	desired_speed = minf(desired_speed, _forward_speed)
+	var desired_accel: float = clampf((desired_speed - _forward_speed) * 2.2, -BRAKE_DECELERATION, 0.0)
+	_forward_accel = move_toward(_forward_accel, desired_accel, MAX_JERK * delta)
 	var old_speed: float = _forward_speed
-	_forward_speed = move_toward(_forward_speed, 0.0, BRAKE_DECELERATION * delta)
+	_forward_speed = maxf(0.0, _forward_speed + _forward_accel * delta)
+	if _forward_speed < 0.08:
+		_forward_speed = 0.0
+		_forward_accel = 0.0
+
 	var forward: Vector3 = -_root.global_transform.basis.z
 	forward.y = 0.0
 	forward = forward.normalized()
-	_velocity.x = forward.x * _forward_speed
-	_velocity.z = forward.z * _forward_speed
-	_velocity.y = move_toward(_velocity.y, 0.0, 3.4 * delta)
-	var deceleration: float = maxf(0.0, old_speed - _forward_speed) / maxf(delta, 0.0001)
+	var right: Vector3 = _root.global_transform.basis.x
+	right.y = 0.0
+	right = right.normalized()
+	_lateral_slip = move_toward(_lateral_slip, 0.0, 7.0 * delta)
+	var previous_velocity: Vector3 = _velocity
+	_velocity.x = forward.x * _forward_speed + right.x * _lateral_slip
+	_velocity.z = forward.z * _forward_speed + right.z * _lateral_slip
 	_yaw_velocity = move_toward(_yaw_velocity, 0.0, _yaw_acceleration * delta)
 	_last_yaw_rate = _yaw_velocity
-	_acceleration = -forward * deceleration
-	_advance_position(delta)
-	if _forward_speed <= 4.5:
-		_hover_anchor = _root.global_position
-	var flare_ratio: float = clampf(deceleration / BRAKE_DECELERATION, 0.0, 1.0)
+	_update_vertical_motion(delta, _safe_altitude(_target_pos.y + _separation_altitude), false)
+	_acceleration = (_velocity - previous_velocity) / maxf(delta, 0.0001)
+	var local_forward_accel: float = _acceleration.dot(forward)
+	var flare_ratio: float = clampf(maxf(0.0, -local_forward_accel) / BRAKE_DECELERATION, 0.0, 1.0)
 	_apply_attitude(delta, damage_stage, true, false, flare_ratio)
 	_last_speed = _forward_speed
+	_advance_position(delta)
 	_update_rotors(delta, 1.0)
-	return _forward_speed <= 4.5
+	return _forward_speed <= 0.35 and remaining <= 4.0
 
 func update_align_to_bunker(delta: float, damage_stage: int = 0) -> void:
 	if is_crashing or not is_instance_valid(_root):
@@ -257,7 +307,7 @@ func get_yaw_velocity() -> float:
 func _current_path_target() -> Vector3:
 	if _flight_curve == null or _curve_length <= 0.1:
 		return _target_pos
-	var sample_distance: float = minf(_curve_length, _curve_progress + 12.0)
+	var sample_distance: float = minf(_curve_length, _curve_progress + clampf(25.0 + _forward_speed * 0.35, 25.0, 40.0))
 	return FlightLanes.constrain_point(_flight_curve.sample_baked(sample_distance), _bunker_pos, _forward)
 
 func _update_hover_position(delta: float, creep_speed: float) -> void:
@@ -266,62 +316,121 @@ func _update_hover_position(delta: float, creep_speed: float) -> void:
 	forward = forward.normalized()
 	var offset: Vector3 = _hover_anchor - _root.global_position
 	offset.y = 0.0
-	var correction: Vector3 = offset * 0.48
+	var correction: Vector3 = offset * 0.42
 	if creep_speed != 0.0:
 		correction += forward * creep_speed
 	var desired_horizontal_velocity: Vector3 = correction.limit_length(3.4)
+	var previous_velocity: Vector3 = _velocity
 	_velocity.x = move_toward(_velocity.x, desired_horizontal_velocity.x, 2.8 * delta)
 	_velocity.z = move_toward(_velocity.z, desired_horizontal_velocity.z, 2.8 * delta)
 	_forward_speed = Vector2(_velocity.x, _velocity.z).length()
-	_acceleration = Vector3.ZERO
-	var bob: float = sin(_time * 0.83 + _random_phase) * 0.10
+	_forward_accel = move_toward(_forward_accel, 0.0, MAX_JERK * delta)
+	var bob: float = sin(_time * 0.72 + _random_phase) * 0.42
 	var desired_y: float = _hover_anchor.y + bob
-	_velocity.y = move_toward(_velocity.y, clampf((desired_y - _root.global_position.y) * 0.8, -0.8, 0.8), 1.0 * delta)
+	_update_vertical_motion(delta, _safe_altitude(desired_y), true)
+	_acceleration = (_velocity - previous_velocity) / maxf(delta, 0.0001)
 	_advance_position(delta)
 
 func _update_yaw(target_yaw: float, delta: float, max_speed: float) -> void:
 	var current_yaw: float = _root.rotation.y
 	var yaw_error: float = wrapf(target_yaw - current_yaw, -PI, PI)
+	var abs_error: float = absf(yaw_error)
+	var deadband: float = deg_to_rad(10.0)
+	if abs_error < deadband:
+		yaw_error *= smoothstep(0.0, deadband, abs_error)
 	var stopping_speed: float = sqrt(maxf(0.0, 2.0 * 1.8 * absf(yaw_error)))
 	var desired_speed: float = signf(yaw_error) * minf(max_speed, stopping_speed)
+	var bank_establishment: float = clampf(absf(_roll_rad) / deg_to_rad(30.0), 0.0, 1.0)
+	var turn_authority: float = lerpf(0.82, 1.0, bank_establishment)
+	desired_speed *= turn_authority
 	_yaw_velocity = move_toward(_yaw_velocity, desired_speed, _yaw_acceleration * delta)
 	var previous_yaw: float = current_yaw
 	_root.rotation.y = wrapf(current_yaw + _yaw_velocity * delta, -PI, PI)
 	_last_yaw_rate = wrapf(_root.rotation.y - previous_yaw, -PI, PI) / maxf(delta, 0.0001)
 
+func _update_vertical_motion(delta: float, desired_altitude: float, hovering: bool) -> void:
+	var altitude_error: float = desired_altitude - _root.global_position.y
+	var desired_vertical_speed: float = clampf(altitude_error * 0.85, -MAX_DESCENT_RATE, MAX_CLIMB_RATE)
+	if hovering:
+		desired_vertical_speed = clampf(altitude_error * 0.95, -1.1, 1.1)
+	var desired_vertical_accel: float = clampf((desired_vertical_speed - _vertical_speed) * 2.0, -MAX_VERTICAL_ACCEL, MAX_VERTICAL_ACCEL)
+	_vertical_speed = move_toward(_vertical_speed, _vertical_speed + desired_vertical_accel * delta, MAX_VERTICAL_ACCEL * delta)
+	_vertical_speed = clampf(_vertical_speed, -MAX_DESCENT_RATE, MAX_CLIMB_RATE)
+	_velocity.y = _vertical_speed
+
+func _safe_altitude(base_altitude: float) -> float:
+	var current: Vector3 = _root.global_position
+	var ground_now: float = _ground_height(current.x, current.z)
+	var lookahead_x: float = current.x + _velocity.x * 1.5
+	var lookahead_z: float = current.z + _velocity.z * 1.5
+	var ground_ahead: float = _ground_height(lookahead_x, lookahead_z)
+	var clearance_altitude: float = maxf(ground_now, ground_ahead) + MIN_GROUND_CLEARANCE
+	return maxf(base_altitude, clearance_altitude)
+
+func _update_separation_altitude(delta: float) -> void:
+	var desired_offset: float = 0.0
+	if is_instance_valid(_root) and _root.is_inside_tree():
+		var nearest_distance: float = 44.0
+		for candidate in _root.get_tree().get_nodes_in_group("helicopters"):
+			if candidate == _root or not is_instance_valid(candidate) or not (candidate is Node3D):
+				continue
+			var other: Node3D = candidate as Node3D
+			var distance: float = Vector2(other.global_position.x - _root.global_position.x, other.global_position.z - _root.global_position.z).length()
+			if distance < nearest_distance:
+				nearest_distance = distance
+		if nearest_distance < 44.0:
+			var parity: int = int(_root.get_instance_id() % 2)
+			var separation_sign: float = 1.0 if parity == 0 else -1.0
+			desired_offset = separation_sign * lerpf(8.0, 14.0, 1.0 - nearest_distance / 44.0)
+	_separation_altitude = move_toward(_separation_altitude, desired_offset, 2.0 * delta)
+
+func add_flinch_impulse(amount: float) -> void:
+	_flinch_impulse = clampf(_flinch_impulse + amount, -deg_to_rad(3.0), deg_to_rad(3.0))
+
 func _apply_attitude(delta: float, damage_stage: int, braking: bool, evasive: bool, flare_ratio: float = 0.0) -> void:
 	if not is_instance_valid(_tilt_pivot):
 		return
-	var forward_accel: float = _acceleration.dot(-_root.global_transform.basis.z)
+	var forward: Vector3 = -_root.global_transform.basis.z
+	var forward_accel: float = _acceleration.dot(forward)
 	var pitch_target: float = clampf(-forward_accel * 0.010, deg_to_rad(-12.0), deg_to_rad(9.0))
 	if braking:
-		pitch_target = deg_to_rad(18.0) * flare_ratio
+		pitch_target = deg_to_rad(15.0) * clampf(flare_ratio, 0.0, 1.0)
 	elif _forward_speed > 4.0:
 		pitch_target -= clampf(_forward_speed / maxf(_cruise_speed, 1.0), 0.0, 1.0) * deg_to_rad(3.5)
-	var bank_factor: float = 0.08 if _flight_phase in [FlightPhase.ALIGN_TO_BUNKER, FlightPhase.ATTACK_HOLD] else 0.48
-	var bank_limit: float = deg_to_rad(5.0) if _flight_phase in [FlightPhase.ALIGN_TO_BUNKER, FlightPhase.ATTACK_HOLD] else deg_to_rad(28.0)
-	var bank_target: float = clampf(-_last_yaw_rate * bank_factor * _bank_aggressiveness, -bank_limit, bank_limit)
+
+	# Positive yaw is a left turn in this -Z-forward coordinate system.
+	# Positive TiltPivot Z lowers the left wing, so coordinated bank is positive.
+	var bank_limit: float = deg_to_rad(36.0)
+	var bank_target: float = atan2(_forward_speed * _last_yaw_rate, 9.81) * _bank_aggressiveness
+	var speed_blend: float = smoothstep(2.0, 12.0, _forward_speed)
+	bank_target = clampf(bank_target, -bank_limit, bank_limit) * speed_blend
+	if _flight_phase in [FlightPhase.ALIGN_TO_BUNKER, FlightPhase.ATTACK_HOLD]:
+		bank_target *= 0.12
 	if evasive:
-		bank_target = clampf(bank_target + signf(_yaw_velocity) * deg_to_rad(5.0), deg_to_rad(-32.0), deg_to_rad(32.0))
+		bank_target = clampf(bank_target + signf(_yaw_velocity) * deg_to_rad(4.0), -deg_to_rad(36.0), deg_to_rad(36.0))
 	if damage_stage >= 2 or _unstable_modifier:
-		pitch_target += sin(_time * 6.7) * deg_to_rad(1.1)
-		bank_target += sin(_time * 4.9) * deg_to_rad(1.5)
-	var spring: float = 1.0 - exp(-4.8 * delta)
-	var turbulence_pitch: float = sin(_time * 1.3 + _random_phase) * deg_to_rad(0.32)
-	var turbulence_roll: float = cos(_time * 1.1 + _random_phase) * deg_to_rad(0.38)
-	_tilt_pivot.rotation.x = lerpf(_tilt_pivot.rotation.x, pitch_target + turbulence_pitch, spring)
-	_tilt_pivot.rotation.z = lerpf(_tilt_pivot.rotation.z, bank_target + turbulence_roll, spring)
-	_tilt_pivot.rotation.y = lerpf(_tilt_pivot.rotation.y, 0.0, spring)
+		pitch_target += sin(_time * 6.7) * deg_to_rad(0.65)
+		bank_target += sin(_time * 4.9) * deg_to_rad(0.85)
+	_flinch_impulse = move_toward(_flinch_impulse, 0.0, deg_to_rad(10.0) * delta)
+	pitch_target += _flinch_impulse * 0.25
+	bank_target += _flinch_impulse
+
+	var omega: float = ATTITUDE_OMEGA
+	var pitch_accel: float = omega * omega * (pitch_target - _pitch_rad) - 2.0 * ATTITUDE_DAMPING * omega * _pitch_vel
+	var roll_accel: float = omega * omega * (bank_target - _roll_rad) - 2.0 * ATTITUDE_DAMPING * omega * _roll_vel
+	_pitch_vel += pitch_accel * delta
+	_roll_vel += roll_accel * delta
+	_pitch_rad += _pitch_vel * delta
+	_roll_rad += _roll_vel * delta
+	_tilt_pivot.rotation.x = _pitch_rad
+	_tilt_pivot.rotation.z = _roll_rad
+	_tilt_pivot.rotation.y = move_toward(_tilt_pivot.rotation.y, 0.0, omega * delta)
 
 func _advance_position(delta: float) -> void:
 	_root.global_position += _velocity * delta
 	var position_now: Vector3 = FlightLanes.constrain_point(_root.global_position, _bunker_pos, _forward)
-	var ground_now: float = _ground_height(position_now.x, position_now.z)
-	var lookahead: Vector3 = FlightLanes.constrain_point(position_now + _velocity * 1.0, _bunker_pos, _forward)
-	var required_height: float = maxf(ground_now, _ground_height(lookahead.x, lookahead.z)) + MIN_GROUND_CLEARANCE
-	if position_now.y < required_height:
-		position_now.y = required_height
-		_velocity.y = maxf(_velocity.y, 0.0)
+	# Terrain clearance is handled by the predictive collective controller.
+	# Do not hard-clamp Y here: that caused visible hill-following pops.
 	_root.global_position = position_now
 	if _root is CharacterBody3D:
 		(_root as CharacterBody3D).velocity = _velocity
