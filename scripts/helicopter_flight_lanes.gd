@@ -194,10 +194,11 @@ static func generate_path(owner: Node3D, bunker_pos: Vector3, terrain: Node3D, f
 		var flank_offset: Vector2 = perpendicular * 84.0
 		var flank_point: Vector3 = bunker_pos + Vector3(flank_offset.x, 0.0, flank_offset.y)
 		flank_point.y = lerpf(current.y, selected_point.y, 0.5)
-		flank_point.y = maxf(flank_point.y, _segment_terrain_ceiling(terrain, current, flank_point, 18.0))
 		if _segment_distance_to_origin(current_flat, flank_offset) < 45.0 or _segment_distance_to_origin(flank_offset, target_flat) < 45.0:
 			flank_offset = -flank_offset
-			flank_point = bunker_pos + Vector3(flank_offset.x, flank_point.y, flank_offset.y)
+			flank_point = bunker_pos + Vector3(flank_offset.x, 0.0, flank_offset.y)
+			flank_point.y = lerpf(current.y, selected_point.y, 0.5)
+		flank_point.y = maxf(flank_point.y, _segment_terrain_ceiling(terrain, current, flank_point, 18.0))
 		points.append(flank_point)
 	else:
 		var point_count: int = _rng.randi_range(3, 4)
