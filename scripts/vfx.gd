@@ -351,8 +351,9 @@ void fragment() {
 	vec2 rotated_uv = mat2(vec2(cs, -sn), vec2(sn, cs)) * centered_uv + vec2(0.5);
 	vec4 puff = texture(puff_texture, rotated_uv);
 	float radial_alpha = puff.a;
-	float noise_value = texture(puff_texture, rotated_uv * 2.7 + vec2(0.13, 0.07)).r;
-	float dissolve = smoothstep(erosion, erosion + 0.48, noise_value + radial_alpha * 0.42);
+	float noise_value = 1.0 - puff.r;
+	float erosion_edge = erosion + (1.0 - COLOR.a) * 0.22;
+	float dissolve = smoothstep(erosion_edge, erosion_edge + 0.24, noise_value + radial_alpha * 0.24);
 	float edge = smoothstep(0.015, 0.22, radial_alpha);
 	ALBEDO = COLOR.rgb * puff.rgb;
 	ALPHA = COLOR.a * radial_alpha * dissolve * edge;
