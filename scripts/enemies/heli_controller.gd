@@ -87,7 +87,6 @@ func setup(spawn_pos: Vector3) -> void:
 		_visual_model = _tilt_pivot.find_child("ExternalModel_helicopter", true, false) as Node3D
 		if is_instance_valid(_visual_model):
 			_visual_model.name = "VisualModel"
-			_visual_model.visible = true
 			_stop_model_animations()
 			_ensure_visual_meshes_visible()
 			_verify_nose_orientation()
