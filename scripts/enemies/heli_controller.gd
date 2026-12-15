@@ -1,5 +1,7 @@
 extends CharacterBody3D
 
+const DEBUG_LOGS: bool = false
+
 const AssetLoader = preload("res://scripts/asset_loader.gd")
 const EnemyRegistry = preload("res://scripts/enemy.gd")
 const CombatScript = preload("res://scripts/helicopter_combat.gd")
@@ -142,7 +144,8 @@ func _stop_model_animations() -> void:
 		var animation_player := item as AnimationPlayer
 		animation_player.stop()
 		stopped_count += 1
-	print("[HeliController] Stopped %d GLB AnimationPlayer(s); rotor motion is script-driven." % stopped_count)
+	if DEBUG_LOGS:
+		print("[HeliController] Stopped %d GLB AnimationPlayer(s); rotor motion is script-driven." % stopped_count)
 
 func _ensure_visual_meshes_visible() -> void:
 	if not is_instance_valid(_visual_model):
@@ -157,7 +160,8 @@ func _ensure_visual_meshes_visible() -> void:
 		push_error("[HeliController] CRITICAL: Object_5 fuselage MeshInstance3D is missing from helicopter.glb.")
 	else:
 		fuselage.visible = true
-		print("[HeliController] Object_5 fuselage found and visible=true; forced visible meshes=%d." % visible_count)
+		if DEBUG_LOGS:
+			print("[HeliController] Object_5 fuselage found and visible=true; forced visible meshes=%d." % visible_count)
 
 func _verify_nose_orientation() -> void:
 	if not is_instance_valid(_visual_model) or not is_instance_valid(_tilt_pivot):
@@ -172,7 +176,8 @@ func _verify_nose_orientation() -> void:
 		var center_world: Vector3 = mesh_node.global_transform * mesh_aabb.get_center()
 		var center_local: Vector3 = _tilt_pivot.to_local(center_world)
 		var world_bounds: AABB = mesh_node.global_transform * mesh_aabb
-		print("[HeliController] %s visible=%s under_TiltPivot=%s center_local=%s world_size=%s" % [node_name, str(mesh_node.visible), str(_tilt_pivot.is_ancestor_of(mesh_node)), center_local, world_bounds.size])
+		if DEBUG_LOGS:
+			print("[HeliController] %s visible=%s under_TiltPivot=%s center_local=%s world_size=%s" % [node_name, str(mesh_node.visible), str(_tilt_pivot.is_ancestor_of(mesh_node)), center_local, world_bounds.size])
 		if node_name == "Object_8" and center_local.z >= 0.0:
 			push_warning("[HeliController] Object_8 chin-gun center is not forward on -Z (local z=%.3f)." % center_local.z)
 
@@ -198,7 +203,8 @@ func _setup_rotor_axis_pivots() -> void:
 				main_hub.reparent(main_pivot, true)
 			_main_rotor_axis_pivot = main_pivot
 			_main_rotor = main_pivot
-			print("[HeliController] MainRotor_AxisPivot local=%s; Object_10=%s Object_11=%s." % [main_pivot.position, str(is_instance_valid(main_blades)), str(is_instance_valid(main_hub))])
+			if DEBUG_LOGS:
+				print("[HeliController] MainRotor_AxisPivot local=%s; Object_10=%s Object_11=%s." % [main_pivot.position, str(is_instance_valid(main_blades)), str(is_instance_valid(main_hub))])
 		else:
 			push_error("[HeliController] CRITICAL: Object_10/Object_11 rotor meshes have no usable mesh resource.")
 	else:
@@ -214,7 +220,8 @@ func _setup_rotor_axis_pivots() -> void:
 		tail_blades.reparent(tail_pivot, true)
 		_tail_rotor_axis_pivot = tail_pivot
 		_tail_rotor = tail_pivot
-		print("[HeliController] TailRotor_AxisPivot local=%s; Object_13 reparented once." % tail_pivot.position)
+		if DEBUG_LOGS:
+			print("[HeliController] TailRotor_AxisPivot local=%s; Object_13 reparented once." % tail_pivot.position)
 	else:
 		push_error("[HeliController] CRITICAL: Object_13 tail rotor blade mesh is missing.")
 
@@ -234,11 +241,14 @@ func _log_calibrated_visual_bounds() -> void:
 		else:
 			world_bounds = world_bounds.merge(mesh_bounds)
 	if has_bounds:
-		print("[HeliController] Final world AABB size=%s (target max extent 13.5 m)." % world_bounds.size)
+		if DEBUG_LOGS:
+			print("[HeliController] Final world AABB size=%s (target max extent 13.5 m)." % world_bounds.size)
 	if is_instance_valid(_main_rotor_axis_pivot):
-		print("[HeliController] MainRotor_AxisPivot verification local=%s (expected roof y>0)." % _main_rotor_axis_pivot.position)
+		if DEBUG_LOGS:
+			print("[HeliController] MainRotor_AxisPivot verification local=%s (expected roof y>0)." % _main_rotor_axis_pivot.position)
 	if is_instance_valid(_tail_rotor_axis_pivot):
-		print("[HeliController] TailRotor_AxisPivot verification local=%s (expected tail z>0)." % _tail_rotor_axis_pivot.position)
+		if DEBUG_LOGS:
+			print("[HeliController] TailRotor_AxisPivot verification local=%s (expected tail z>0)." % _tail_rotor_axis_pivot.position)
 func _fit_hitbox_to_fuselage() -> void:
 	if not is_instance_valid(_visual_model) or not is_instance_valid(_collider):
 		return
