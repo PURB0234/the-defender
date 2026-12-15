@@ -456,7 +456,7 @@ func _physics_process(delta: float) -> void:
 	if _is_dead:
 		return
 	_anim_time += delta
-	var far_visual_lod := Vector2(global_position.x, global_position.z).length_squared() > 3600.0
+	var far_visual_lod := Vector2(global_position.x - bunker_position.x, global_position.z - bunker_position.z).length_squared() > 3600.0
 	var visual_lod_tick := not far_visual_lod or Engine.get_physics_frames() % 3 == 0
 	if _visual_root != null and visual_lod_tick:
 		AssetLoader.rotate_model_components(_visual_root, delta * (3.0 if far_visual_lod else 1.0))
