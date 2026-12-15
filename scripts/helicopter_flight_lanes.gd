@@ -71,14 +71,20 @@ static func _ensure_built(bunker_pos: Vector3) -> void:
 		var best_distance: float = INF
 		var best_progress: float = 0.0
 		var samples: int = maxi(1, int(ceil(curve_length / 0.35)))
+		var lane_min := Vector3(INF, INF, INF)
+		var lane_max := Vector3(-INF, -INF, -INF)
 		for sample_index in range(samples):
 			var sample_progress: float = curve_length * float(sample_index) / float(samples)
 			var sample: Vector3 = curve.sample_baked(sample_progress)
-			var distance: float = Vector2(sample.x - bunker_pos.x, sample.z - bunker_pos.z).distance_to(attack_target)
+			var relative_sample: Vector3 = sample - bunker_pos
+			lane_min = Vector3(minf(lane_min.x, relative_sample.x), minf(lane_min.y, relative_sample.y), minf(lane_min.z, relative_sample.z))
+			lane_max = Vector3(maxf(lane_max.x, relative_sample.x), maxf(lane_max.y, relative_sample.y), maxf(lane_max.z, relative_sample.z))
+			var distance: float = Vector2(relative_sample.x, relative_sample.z).distance_to(attack_target)
 			if distance < best_distance:
 				best_distance = distance
 				best_progress = sample_progress
 		_attack_centers.append(best_progress)
+		print("[HeliLanes] Lane %d relative bounds X=%.1f..%.1f Y=%.1f..%.1f Z=%.1f..%.1f (length=%.1f m)." % [lane, lane_min.x, lane_max.x, lane_min.y, lane_max.y, lane_min.z, lane_max.z, curve_length])
 
 
 static func _append_smooth_combat_curve(curve: Curve3D, bunker_pos: Vector3, local_points: Array[Vector3]) -> void:
