@@ -37,6 +37,7 @@ var auto_snap_bunker_to_terrain: bool = true
 var has_dual_aa_bunker: bool = false
 var dual_aa_origin_xz: Vector2 = Vector2.ZERO
 var dual_aa_initial_yaw: float = 0.0
+var dual_aa_anchor_y: float = 0.0
 var dual_aa_ground_y: float = 0.0
 var ai_main_gunner: Node3D
 var ai_dual_gunner: Node3D
@@ -186,6 +187,7 @@ func _load_map_layout(map_id: String) -> void:
 	has_dual_aa_bunker = false
 	dual_aa_origin_xz = Vector2.ZERO
 	dual_aa_initial_yaw = 0.0
+	dual_aa_anchor_y = 0.0
 	dual_aa_ground_y = 0.0
 	auto_snap_bunker_to_terrain = true
 	var preset: Dictionary = MapPresetsScript.get_preset(normalized_map_id)
@@ -214,6 +216,8 @@ func _load_map_layout(map_id: String) -> void:
 	if has_dual_aa_bunker:
 		dual_aa_origin_xz = map_layout.call("get_dual_aa_bunker_xz")
 		dual_aa_initial_yaw = float(map_layout.call("get_dual_aa_bunker_initial_yaw"))
+		var dual_world_pos: Vector3 = map_layout.call("get_dual_aa_bunker_world_position", null)
+		dual_aa_anchor_y = dual_world_pos.y
 
 func _mount_layout_custom_props() -> void:
 	if not is_instance_valid(map_layout) or not is_instance_valid(env_builder):
@@ -251,7 +255,7 @@ func _configure_dual_bunker_system() -> void:
 		return
 	var terrain_ref := env_builder.get("terrain") as Node3D
 	if has_dual_aa_bunker and is_instance_valid(terrain_ref):
-		dual_aa_ground_y = float(terrain_ref.call("get_terrain_height", dual_aa_origin_xz.x, dual_aa_origin_xz.y))
+		dual_aa_ground_y = float(terrain_ref.call("get_terrain_height", dual_aa_origin_xz.x, dual_aa_origin_xz.y)) if auto_snap_bunker_to_terrain else dual_aa_anchor_y
 		player.call("configure_dual_aa_station", Vector3(dual_aa_origin_xz.x, dual_aa_ground_y + EnvironmentBuilder.DUAL_AA_WEAPON_MOUNT_Y, dual_aa_origin_xz.y), dual_aa_initial_yaw, true)
 	else:
 		player.call("configure_dual_aa_station", Vector3.ZERO, 0.0, false)
