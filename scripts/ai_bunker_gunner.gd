@@ -1,0 +1,266 @@
+extends Node3D
+class_name AIBunkerGunner
+
+const EnemyRegistry = preload("res://scripts/enemy.gd")
+const WeaponMeshes = preload("res://scripts/weapon_meshes.gd")
+const ProjectileScript = preload("res://scripts/projectile.gd")
+const VFX = preload("res://scripts/vfx.gd")
+
+@export_enum("main_bunker", "dual_aa") var role: String = "main_bunker"
+@export var initial_yaw: float = 0.0
+@export var projectile_speed: float = 375.0
+@export_range(0.1, 1.0, 0.05) var damage_scale: float = 0.5
+
+var active_ai: bool = false
+var turret_visible: bool = true
+var sfx: Node
+var _yaw_pivot: Node3D
+var _pitch_pivot: Node3D
+var _weapon_root: Node3D
+var _muzzle_left: Marker3D
+var _muzzle_right: Marker3D
+var _muzzle_main: Marker3D
+var _target: Node3D
+var _target_lock_time: float = 0.0
+var _burst_left: float = 0.0
+var _pause_left: float = 0.0
+var _fire_clock: float = 0.0
+var _next_left: bool = true
+var _scan_time: float = 0.0
+var _last_target_position: Vector3 = Vector3.ZERO
+var _estimated_velocity: Vector3 = Vector3.ZERO
+var _recoil: float = 0.0
+var _base_weapon_position: Vector3 = Vector3.ZERO
+var _shot_damage: float = 82.0
+
+func setup(p_role: String, p_yaw: float, p_sfx: Node = null) -> void:
+	role = p_role
+	initial_yaw = p_yaw
+	sfx = p_sfx
+	_build_turret()
+	set_process(true)
+	set_physics_process(true)
+
+func _ready() -> void:
+	if _weapon_root == null:
+		_build_turret()
+
+func _build_turret() -> void:
+	for child in get_children():
+		child.queue_free()
+	_yaw_pivot = Node3D.new()
+	_yaw_pivot.name = "TurretYaw"
+	_yaw_pivot.rotation.y = initial_yaw
+	add_child(_yaw_pivot)
+	_pitch_pivot = Node3D.new()
+	_pitch_pivot.name = "TurretPitch"
+	_yaw_pivot.add_child(_pitch_pivot)
+	_weapon_root = Node3D.new()
+	_weapon_root.name = "AIGunnerWeapon"
+	_pitch_pivot.add_child(_weapon_root)
+	var weapon_id := "dual_autocannon" if role == "dual_aa" else "minigun"
+	var parts: Dictionary = WeaponMeshes.build_weapon(_weapon_root, weapon_id)
+	_base_weapon_position = parts.get("viewmodel_offset", Vector3.ZERO)
+	_weapon_root.position = Vector3.ZERO
+	var muzzle_pos: Vector3 = parts.get("muzzle_pos", Vector3(0.0, 0.04, -1.3))
+	_muzzle_main = Marker3D.new()
+	_muzzle_main.name = "AIMuzzle"
+	_muzzle_main.position = muzzle_pos
+	_weapon_root.add_child(_muzzle_main)
+	_muzzle_left = Marker3D.new()
+	_muzzle_left.position = Vector3(-0.145, 0.03, -1.36)
+	_weapon_root.add_child(_muzzle_left)
+	_muzzle_right = Marker3D.new()
+	_muzzle_right.position = Vector3(0.145, 0.03, -1.36)
+	_weapon_root.visible = turret_visible
+
+func set_active_ai(enabled: bool, yaw: float, pitch: float) -> void:
+	active_ai = enabled
+	if is_instance_valid(_yaw_pivot):
+		_yaw_pivot.rotation.y = yaw
+	if is_instance_valid(_pitch_pivot):
+		_pitch_pivot.rotation.x = pitch
+	if enabled:
+		_burst_left = 0.0
+		_pause_left = randf_range(0.35, 0.9)
+		_target_lock_time = 0.0
+
+func set_turret_visible(visible: bool) -> void:
+	turret_visible = visible
+	if is_instance_valid(_weapon_root):
+		_weapon_root.visible = visible
+
+func get_turret_yaw() -> float:
+	return _yaw_pivot.rotation.y if is_instance_valid(_yaw_pivot) else initial_yaw
+
+func get_turret_pitch() -> float:
+	return _pitch_pivot.rotation.x if is_instance_valid(_pitch_pivot) else 0.0
+
+func _physics_process(delta: float) -> void:
+	if not active_ai or not is_inside_tree():
+		return
+	_update_target(delta)
+	_update_aim(delta)
+	_update_burst(delta)
+
+func _update_target(delta: float) -> void:
+	if is_instance_valid(_target) and _is_valid_target(_target):
+		_target_lock_time -= delta
+		if _target_lock_time > 0.0 and _target_in_role_range(_target):
+			return
+	_target = _choose_target()
+	if is_instance_valid(_target):
+		_target_lock_time = randf_range(1.5, 2.5)
+		_last_target_position = _target.global_position
+		_estimated_velocity = Vector3.ZERO
+
+func _choose_target() -> Node3D:
+	var air: Array[Node3D] = []
+	var ground: Array[Node3D] = []
+	for enemy in EnemyRegistry.get_active_enemies():
+		if not _is_valid_target(enemy):
+			continue
+		var d := global_position.distance_to(enemy.global_position)
+		var et: Variant = enemy.get("enemy_type")
+		var is_air := enemy.is_in_group("helicopters") or (et != null and int(et) == 6)
+		if role == "dual_aa":
+			if is_air and d >= 25.0 and d <= 360.0:
+				air.append(enemy)
+			elif not is_air and d >= 18.0 and d <= 220.0 and _within_safe_ground_depression(enemy):
+				ground.append(enemy)
+		else:
+			if not is_air and d >= 10.0 and d <= 220.0:
+				ground.append(enemy)
+			elif is_air and d >= 18.0 and d <= 220.0 and _within_main_air_arc(enemy):
+				air.append(enemy)
+	if role == "dual_aa":
+		return _closest(air) if not air.is_empty() else _closest(ground)
+	return _closest(ground) if not ground.is_empty() else _closest(air)
+
+func _closest(candidates: Array[Node3D>) -> Node3D:
+	var best: Node3D = null
+	var best_score := INF
+	for candidate in candidates:
+		var d := global_position.distance_to(candidate.global_position)
+		var score := d
+		if candidate.is_in_group("helicopters") and bool(candidate.get("_has_attack_token")):
+			score *= 0.82
+		if score < best_score:
+			best_score = score
+			best = candidate
+	return best
+
+func _is_valid_target(target: Node3D) -> bool:
+	if not is_instance_valid(target) or not target.is_inside_tree():
+		return false
+	if target.is_in_group("airdrops") or target.is_in_group("supply_airdrop"):
+		return false
+	if not target.is_in_group("enemies"):
+		return false
+	if bool(target.get("_is_dead")):
+		return false
+	var hp_value: Variant = target.get("hp")
+	return hp_value == null or float(hp_value) > 0.0
+
+func _target_in_role_range(target: Node3D) -> bool:
+	var d := global_position.distance_to(target.global_position)
+	if role == "dual_aa":
+		return d >= 18.0 and d <= 360.0
+	return d >= 10.0 and d <= 220.0
+
+func _within_safe_ground_depression(target: Node3D) -> bool:
+	var delta := target.global_position - global_position
+	var elevation := rad_to_deg(atan2(delta.y, Vector2(delta.x, delta.z).length()))
+	return elevation >= -14.0
+
+func _within_main_air_arc(target: Node3D) -> bool:
+	var delta := target.global_position - global_position
+	var elevation := rad_to_deg(atan2(delta.y, Vector2(delta.x, delta.z).length()))
+	return elevation <= 52.0
+
+func _update_aim(delta: float) -> void:
+	if not is_instance_valid(_target):
+		_scan_time += delta
+		if is_instance_valid(_yaw_pivot):
+			_yaw_pivot.rotation.y = initial_yaw + sin(_scan_time * 0.32) * deg_to_rad(24.0)
+		if is_instance_valid(_pitch_pivot):
+			_pitch_pivot.rotation.x = sin(_scan_time * 0.48) * deg_to_rad(4.0)
+		return
+	var target_pos := _target.global_position + Vector3(0.0, 0.8, 0.0)
+	var dist := global_position.distance_to(target_pos)
+	var velocity := Vector3.ZERO
+	var velocity_value: Variant = _target.get("velocity")
+	if velocity_value is Vector3:
+		velocity = velocity_value
+	else:
+		velocity = (target_pos - _last_target_position) / maxf(delta, 0.001)
+	_estimated_velocity = velocity
+	_last_target_position = target_pos
+	var aim_pos := target_pos + velocity * clampf(dist / projectile_speed, 0.0, 1.4)
+	var direction := aim_pos - global_position
+	var desired_yaw := atan2(-direction.x, -direction.z)
+	var desired_pitch := atan2(direction.y, Vector2(direction.x, direction.z).length())
+	var max_pitch := 78.0 if role == "dual_aa" else 52.0
+	var min_pitch := -14.0 if role == "dual_aa" else -10.0
+	desired_pitch = clampf(desired_pitch, deg_to_rad(min_pitch), deg_to_rad(max_pitch))
+	var turn_speed := 115.0 if role == "dual_aa" else 135.0
+	var yaw_step := deg_to_rad(turn_speed) * delta
+	_yaw_pivot.rotation.y = rotate_toward(_yaw_pivot.rotation.y, desired_yaw, yaw_step)
+	_pitch_pivot.rotation.x = move_toward(_pitch_pivot.rotation.x, desired_pitch, yaw_step)
+	_target.set_meta("ai_predicted_aim", aim_pos)
+
+func _update_burst(delta: float) -> void:
+	if _burst_left > 0.0:
+		_burst_left -= delta
+		_fire_clock -= delta
+		if _fire_clock <= 0.0 and is_instance_valid(_target):
+			var aim_pos: Vector3 = _target.get_meta("ai_predicted_aim", _target.global_position)
+			var forward := -_pitch_pivot.global_transform.basis.z
+			var desired := (aim_pos - _muzzle_main.global_position).normalized()
+			var error := rad_to_deg(acos(clampf(forward.normalized().dot(desired), -1.0, 1.0)))
+			if error <= 7.0:
+				_fire_round(aim_pos)
+			_fire_clock = 0.20 if role == "dual_aa" else 0.085
+		if _burst_left <= 0.0:
+			_pause_left = randf_range(0.6, 1.3) if role == "dual_aa" else randf_range(0.5, 1.1)
+	elif _pause_left > 0.0:
+		_pause_left -= delta
+	else:
+		_burst_left = randf_range(0.9, 1.8) if role == "dual_aa" else randf_range(1.0, 2.0)
+		_fire_clock = 0.0
+
+func _fire_round(aim_pos: Vector3) -> void:
+	if not is_instance_valid(_target) or not _is_valid_target(_target):
+		return
+	var muzzle := _muzzle_main
+	if role == "dual_aa":
+		muzzle = _muzzle_left if _next_left else _muzzle_right
+		_next_left = not _next_left
+	var origin := muzzle.global_position
+	var direction := (aim_pos - origin).normalized()
+	var spread := deg_to_rad(randf_range(1.8, 3.0))
+	direction = (direction + _yaw_pivot.global_transform.basis.x * randf_range(-spread, spread) + _pitch_pivot.global_transform.basis.y * randf_range(-spread, spread)).normalized()
+	var hit_target := _target
+	var raw_damage := 82.0 if role == "dual_aa" else 15.0
+	var damage_value := raw_damage * damage_scale
+	if role == "dual_aa":
+		var projectile := ProjectileScript.acquire(get_parent(), false, true)
+		if is_instance_valid(projectile):
+			projectile.call("setup", origin, direction, projectile_speed, damage_value, 0.0, 1.0, 0.0, null, Color(1.0, 0.78, 0.32), false, 0.0, true)
+	else:
+		var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 240.0, 2)
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty():
+			var collider: Object = hit.collider
+			var node := collider as Node
+			var depth := 0
+			while node != null and depth < 6 and not node.is_in_group("enemies"):
+				node = node.get_parent()
+				depth += 1
+			if is_instance_valid(node) and node.has_method("take_damage"):
+				node.call("take_damage", damage_value, 0.72, hit.position)
+	VFX.spawn_tracer(get_parent(), origin, aim_pos, Color(1.0, 0.78, 0.38) if role == "dual_aa" else Color(1.0, 0.58, 0.22))
+	VFX.spawn_muzzle_sparks(get_parent(), origin, direction, "dual_autocannon" if role == "dual_aa" else "minigun")
+	_recoil = 0.12
+	if is_instance_valid(sfx):
+		sfx.call("play", "autocannon" if role == "dual_aa" else "minigun", -15.0, 0.035)
