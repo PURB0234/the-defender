@@ -204,6 +204,9 @@ static func generate_path(owner: Node3D, bunker_pos: Vector3, terrain: Node3D, f
 			selected_point = best_any_point
 
 	var altitude_band: Vector2 = _choose_altitude_band(selected_sector, roaming_style, mode)
+	if roaming_style == 1 and mode != 0:
+		var current_agl: float = current.y - _ground_height(terrain, current.x, current.z)
+		altitude_band = Vector2(48.0, 74.0) if current_agl < 38.0 else Vector2(16.0, 28.0)
 	var altitude_agl: float = _rng.randf_range(altitude_band.x, altitude_band.y)
 	selected_point.y = _ground_height(terrain, selected_point.x, selected_point.z) + altitude_agl
 	selected_point.y = maxf(selected_point.y, _segment_terrain_ceiling(terrain, current, selected_point, 14.0))
