@@ -45,10 +45,10 @@ static func _ensure_built(bunker_pos: Vector3) -> void:
 				# Mid-altitude racetrack, with the same smooth 27 m turn radius.
 				center_x = -6.0 * side
 				center_z = 95.0
-				half_straight = 30.0
+				half_straight = 25.0
 				turn_radius = 27.0
 				altitude = 33.0
-				attack_target = Vector2(-59.0 * side, 81.5)
+				attack_target = Vector2(-54.0 * side, 81.5)
 			4, 5:
 				# High overwatch racetrack: 30 m end turns; it can decelerate into a hover.
 				center_x = -5.0 * side
