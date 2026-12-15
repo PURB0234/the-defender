@@ -86,8 +86,11 @@ var _yaw_pivot: Node3D
 var _pitch_pivot: Node3D
 var _terrain: Node3D
 var _last_anchor_transform: Transform3D
+var _last_dual_anchor_transform: Transform3D
 var _drag_pending: bool = false
+var _dual_drag_pending: bool = false
 var _drag_idle_time: float = 0.0
+var _dual_drag_idle_time: float = 0.0
 
 func _ready() -> void:
 	if not Engine.is_editor_hint():
@@ -126,6 +129,18 @@ func _process(delta: float) -> void:
 		call_deferred("_rebuild_preview")
 		return
 
+	var dual_anchor := get_node_or_null("DualAABunkerAnchor") as Marker3D
+	if is_instance_valid(dual_anchor):
+		if dual_anchor.transform != _last_dual_anchor_transform:
+			_last_dual_anchor_transform = dual_anchor.transform
+			_dual_drag_pending = true
+			_dual_drag_idle_time = 0.0
+			_update_dual_aa_preview_position()
+		elif _dual_drag_pending:
+			_dual_drag_idle_time += delta
+			if _dual_drag_idle_time >= 0.35:
+				_dual_drag_pending = false
+				_schedule_rebuild()
 	var anchor := get_node_or_null("BunkerAnchor") as Marker3D
 	if not is_instance_valid(anchor):
 		return
@@ -180,7 +195,10 @@ func _rebuild_preview() -> void:
 	if not builder.has_method("build_arena"):
 		_fail_preview_rebuild("environment build", "EnvironmentBuilder is missing build_arena(String, Vector2)")
 		return
-	builder.call("build_arena", preset_id, get_bunker_xz())
+	var extra_pads: Array[Vector2] = []
+	if has_dual_aa_bunker():
+		extra_pads.append(get_dual_aa_bunker_xz())
+	builder.call("build_arena", preset_id, get_bunker_xz(), extra_pads)
 	GraphicsSettingsScript.apply("MEDIUM", builder)
 
 	_terrain = builder.get("terrain") as Node3D
@@ -216,6 +234,10 @@ func _rebuild_preview() -> void:
 		var anchor := get_node_or_null("BunkerAnchor") as Marker3D
 		if is_instance_valid(anchor):
 			anchor.position.y = float(_terrain.call("get_terrain_height", anchor.global_position.x, anchor.global_position.z))
+		var dual_anchor := get_node_or_null("DualAABunkerAnchor") as Marker3D
+		if is_instance_valid(dual_anchor):
+			dual_anchor.position.y = float(_terrain.call("get_terrain_height", dual_anchor.global_position.x, dual_anchor.global_position.z))
+			_build_dual_aa_weapon_preview(preview_root)
 
 	if show_weapon_preview and not _build_weapon_preview(preview_root):
 		_fail_preview_rebuild("bunker/weapon preview", "preset '%s' could not create the selected weapon preview" % preset_id)
@@ -225,6 +247,9 @@ func _rebuild_preview() -> void:
 	var anchor_after := get_node_or_null("BunkerAnchor") as Marker3D
 	if is_instance_valid(anchor_after):
 		_last_anchor_transform = anchor_after.transform
+	var dual_anchor_after := get_node_or_null("DualAABunkerAnchor") as Marker3D
+	if is_instance_valid(dual_anchor_after):
+		_last_dual_anchor_transform = dual_anchor_after.transform
 
 	var geometry_counts := _count_preview_geometry(preview_root)
 	var mesh_count: int = int(geometry_counts[0])
@@ -378,6 +403,64 @@ func _clear_generated_owners(node: Node) -> void:
 	node.owner = null
 	for child in node.get_children():
 		_clear_generated_owners(child)
+
+
+func has_dual_aa_bunker() -> bool:
+	return is_instance_valid(get_node_or_null("DualAABunkerAnchor"))
+
+func get_dual_aa_bunker_xz() -> Vector2:
+	var anchor := get_node_or_null("DualAABunkerAnchor") as Marker3D
+	return Vector2(anchor.global_position.x, anchor.global_position.z) if is_instance_valid(anchor) else Vector2.ZERO
+
+func get_dual_aa_bunker_world_position(terrain_ref: Node) -> Vector3:
+	var anchor := get_node_or_null("DualAABunkerAnchor") as Marker3D
+	if not is_instance_valid(anchor):
+		return Vector3.ZERO
+	var result := anchor.global_position
+	if auto_snap_bunker_to_terrain and is_instance_valid(terrain_ref) and terrain_ref.has_method("get_terrain_height"):
+		result.y = float(terrain_ref.call("get_terrain_height", result.x, result.z))
+	return result
+
+func get_dual_aa_bunker_initial_yaw() -> float:
+	var anchor := get_node_or_null("DualAABunkerAnchor") as Marker3D
+	return anchor.global_rotation.y if is_instance_valid(anchor) else 0.0
+
+func _build_dual_aa_weapon_preview(parent: Node3D) -> void:
+	var anchor := get_node_or_null("DualAABunkerAnchor") as Marker3D
+	if not is_instance_valid(anchor):
+		return
+	var rig := Node3D.new()
+	rig.name = "DualAABunkerWeaponPreview"
+	rig.position = Vector3(anchor.global_position.x, anchor.global_position.y + 5.45, anchor.global_position.z)
+	rig.rotation.y = anchor.global_rotation.y
+	parent.add_child(rig)
+	var yaw := Node3D.new()
+	yaw.name = "TurretYawPivot"
+	rig.add_child(yaw)
+	var pitch := Node3D.new()
+	pitch.name = "TurretPitchPivot"
+	yaw.add_child(pitch)
+	var model := Node3D.new()
+	model.name = "DualAutocannonModel"
+	pitch.add_child(model)
+	if not AssetLoaderScript.try_add_model(model, "weapons", "dual_autocannon", 1.0):
+		WeaponMeshesScript.build_weapon(model, "dual_autocannon")
+	_clear_generated_owners(rig)
+
+func _update_dual_aa_preview_position() -> void:
+	var anchor := get_node_or_null("DualAABunkerAnchor") as Marker3D
+	if not is_instance_valid(anchor) or not is_instance_valid(_preview_root):
+		return
+	var tower := _preview_root.find_child("DualAABunkerTower", true, false) as Node3D
+	if is_instance_valid(tower):
+		var ground_y := anchor.global_position.y
+		if auto_snap_bunker_to_terrain and is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
+			ground_y = float(_terrain.call("get_terrain_height", anchor.global_position.x, anchor.global_position.z))
+		tower.global_position = Vector3(anchor.global_position.x, ground_y, anchor.global_position.z)
+	var weapon := _preview_root.find_child("DualAABunkerWeaponPreview", true, false) as Node3D
+	if is_instance_valid(weapon):
+		weapon.global_position = Vector3(anchor.global_position.x, anchor.global_position.y + 5.45, anchor.global_position.z)
+		weapon.global_rotation.y = anchor.global_rotation.y
 
 func get_bunker_xz() -> Vector2:
 	var anchor := get_node_or_null("BunkerAnchor") as Marker3D
