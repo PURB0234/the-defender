@@ -469,11 +469,10 @@ func _physics_process(delta: float) -> void:
 
 	if enemy_type != EnemyType.INFANTRY and enemy_type != EnemyType.SCOUT and hp < max_hp * 0.45:
 		# Asap kendaraan darat dipertahankan pada ambang lama.
-		if enemy_type != EnemyType.INFANTRY and enemy_type != EnemyType.SCOUT and hp < max_hp * 0.45:
-			_damage_fx_timer -= delta
-			if _damage_fx_timer <= 0.0:
-				_damage_fx_timer = 0.28
-				VFX.spawn_smoke_puff(get_parent(), global_position + Vector3(0.0, 1.8, 0.0))
+		_damage_fx_timer -= delta
+		if _damage_fx_timer <= 0.0:
+			_damage_fx_timer = 0.28
+			VFX.spawn_smoke_puff(get_parent(), global_position + Vector3(0.0, 1.8, 0.0))
 
 	var to_bunker := Vector3(-global_position.x, 0.0, -global_position.z)
 	var flat_dist := to_bunker.length()
