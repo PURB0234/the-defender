@@ -376,16 +376,17 @@ func _update_separation_altitude(delta: float) -> void:
 	var desired_offset: float = 0.0
 	if is_instance_valid(_root) and _root.is_inside_tree():
 		var nearest_distance: float = 44.0
-		for candidate in _root.get_tree().get_nodes_in_group("helicopters"):
+		var nearest_instance_id: int = -1
+		for candidate: Node in _root.get_tree().get_nodes_in_group("helicopters"):
 			if candidate == _root or not is_instance_valid(candidate) or not (candidate is Node3D):
 				continue
 			var other: Node3D = candidate as Node3D
 			var distance: float = Vector2(other.global_position.x - _root.global_position.x, other.global_position.z - _root.global_position.z).length()
 			if distance < nearest_distance:
 				nearest_distance = distance
-		if nearest_distance < 44.0:
-			var parity: int = int(_root.get_instance_id() % 2)
-			var separation_sign: float = 1.0 if parity == 0 else -1.0
+				nearest_instance_id = other.get_instance_id()
+		if nearest_distance < 44.0 and nearest_instance_id >= 0:
+			var separation_sign: float = 1.0 if _root.get_instance_id() < nearest_instance_id else -1.0
 			desired_offset = separation_sign * lerpf(8.0, 14.0, 1.0 - nearest_distance / 44.0)
 	_separation_altitude = move_toward(_separation_altitude, desired_offset, 2.0 * delta)
 
