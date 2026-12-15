@@ -216,6 +216,10 @@ func get_terrain_height(x: float, z: float) -> float:
 	height += (foothill_height + mountain_height) * smoothstep(0.0, 1.0, mountain_t) * _mountain_height_mult
 	if dist < 50.0:
 		height = minf(height, 1.8)
+	# Keep macro noise and landmarks world-anchored, but carve the bunker pad around its layout anchor.
+	var bunker_distance := Vector2(x, z).distance_to(bunker_origin_xz)
+	var bunker_flat := 1.0 - smoothstep(11.5, 16.0, bunker_distance)
+	height = lerpf(height, 1.35, bunker_flat)
 	return clampf(height, -2.0, 70.0)
 
 func get_terrain_normal(x: float, z: float) -> Vector3:
