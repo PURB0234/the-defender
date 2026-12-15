@@ -1039,7 +1039,7 @@ func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_u
 		var converged_dir := (aim_point - launch_pos).normalized()
 		var right_axis := camera.global_transform.basis.x.normalized()
 		var up_axis := camera.global_transform.basis.y.normalized()
-		var dispersion_deg := randf_range(0.45, 0.55) if is_zoomed else randf_range(0.72, 0.84)
+		var dispersion_deg := randf_range(0.60, 0.68) if is_zoomed else randf_range(0.72, 0.84)
 		var dispersion := tan(deg_to_rad(dispersion_deg)) * sqrt(randf())
 		var dispersion_angle := randf_range(0.0, TAU)
 		forward = (converged_dir + right_axis * cos(dispersion_angle) * dispersion + up_axis * sin(dispersion_angle) * dispersion).normalized()
