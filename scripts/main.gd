@@ -7,6 +7,7 @@ extends Node3D
 const EnvironmentBuilder = preload("res://scripts/environment_builder.gd")
 const PlayerBunkerScript = preload("res://scripts/player_bunker.gd")
 const EnemyScript = preload("res://scripts/enemy.gd")
+const HelicopterControllerScript = preload("res://scripts/enemies/heli_controller.gd")
 const SupplyAirdropScript = preload("res://scripts/supply_airdrop.gd")
 const HUDScript = preload("res://scripts/hud.gd")
 const SFXScript = preload("res://scripts/sfx_generator.gd")
@@ -425,22 +426,31 @@ func _get_enemy_spawn_position(e_type: int) -> Vector3:
 
 
 func _spawn_enemy_at(e_type: int, spawn_pos: Vector3, landing_craft: PhysicsBody3D = null) -> void:
-	var enemy := EnemyScript.new()
+	var enemy: Node3D
+	if e_type == EnemyScript.EnemyType.HELICOPTER:
+		enemy = HelicopterControllerScript.new()
+	else:
+		enemy = EnemyScript.new()
 	world_node.add_child(enemy)
-	enemy.sfx = sfx
-	enemy.set_terrain(env_builder.get("terrain") as Node3D)
-	enemy.setup(e_type, spawn_pos)
+	enemy.set("sfx", sfx)
+	if enemy.has_method("set_terrain"):
+		enemy.call("set_terrain", env_builder.get("terrain") as Node3D)
+	if e_type == EnemyScript.EnemyType.HELICOPTER:
+		enemy.call("setup", spawn_pos)
+	else:
+		enemy.call("setup", e_type, spawn_pos)
 	_register_director_enemy(enemy)
 	if is_instance_valid(landing_craft) and enemy is PhysicsBody3D:
 		(enemy as PhysicsBody3D).add_collision_exception_with(landing_craft)
 		landing_craft.add_collision_exception_with(enemy as PhysicsBody3D)
-	enemy.died.connect(_on_enemy_died)
-	enemy.attacked_bunker.connect(_on_bunker_damaged)
-	enemy.landing_deploy_requested.connect(_on_landing_deploy_requested)
+	enemy.connect("died", Callable(self, "_on_enemy_died"))
+	enemy.connect("attacked_bunker", Callable(self, "_on_bunker_damaged"))
+	if enemy.has_signal("landing_deploy_requested"):
+		enemy.connect("landing_deploy_requested", Callable(self, "_on_landing_deploy_requested"))
 
-	if enemy.is_boss():
+	if enemy.has_method("is_boss") and bool(enemy.call("is_boss")):
 		active_boss = enemy
-		hud.update_boss_bar(true, enemy.get_display_name(), enemy.hp, enemy.max_hp)
+		hud.update_boss_bar(true, str(enemy.call("get_display_name")), float(enemy.get("hp")), float(enemy.get("max_hp")))
 
 	active_enemies += 1
 	hud.update_wave(current_wave, enemies_to_spawn.size() + active_enemies)
