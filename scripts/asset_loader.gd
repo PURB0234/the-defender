@@ -72,7 +72,8 @@ static func try_add_model(parent: Node3D, category: String, asset_id: String, mo
 		load_reason = "Model resource does not exist: %s" % resolved_path
 
 	if instance == null:
-		push_warning("[AssetLoader] File model ditemukan tetapi gagal dimuat: %s (%s)" % [resolved_path, load_reason if not load_reason.is_empty() else "unknown load error"])
+		if not Engine.is_editor_hint():
+			push_warning("[AssetLoader] File model ditemukan tetapi gagal dimuat: %s (%s)" % [resolved_path, load_reason if not load_reason.is_empty() else "unknown load error"])
 		return false
 
 	instance.name = "ExternalModel_%s" % asset_id
