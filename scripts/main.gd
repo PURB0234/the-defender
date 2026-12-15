@@ -252,7 +252,7 @@ func _configure_dual_bunker_system() -> void:
 	var terrain_ref := env_builder.get("terrain") as Node3D
 	if has_dual_aa_bunker and is_instance_valid(terrain_ref):
 		dual_aa_ground_y = float(terrain_ref.call("get_terrain_height", dual_aa_origin_xz.x, dual_aa_origin_xz.y))
-		player.call("configure_dual_aa_station", Vector3(dual_aa_origin_xz.x, dual_aa_ground_y + 5.45, dual_aa_origin_xz.y), dual_aa_initial_yaw, true)
+		player.call("configure_dual_aa_station", Vector3(dual_aa_origin_xz.x, dual_aa_ground_y + EnvironmentBuilder.DUAL_AA_WEAPON_MOUNT_Y, dual_aa_origin_xz.y), dual_aa_initial_yaw, true)
 	else:
 		player.call("configure_dual_aa_station", Vector3.ZERO, 0.0, false)
 	_remove_ai_gunners()
@@ -261,13 +261,13 @@ func _configure_dual_bunker_system() -> void:
 	ai_main_gunner = AIBunkerGunnerScript.new()
 	ai_main_gunner.name = "AIMainBunkerGunner"
 	ai_main_gunner.position = player.global_position
-	world_node.add_child(ai_main_gunner)
 	ai_main_gunner.call("setup", "main_bunker", bunker_initial_yaw, sfx)
+	world_node.add_child(ai_main_gunner)
 	ai_dual_gunner = AIBunkerGunnerScript.new()
 	ai_dual_gunner.name = "AIDualAABunkerGunner"
-	ai_dual_gunner.position = Vector3(dual_aa_origin_xz.x, dual_aa_ground_y + 5.45, dual_aa_origin_xz.y)
-	world_node.add_child(ai_dual_gunner)
+	ai_dual_gunner.position = Vector3(dual_aa_origin_xz.x, dual_aa_ground_y + EnvironmentBuilder.DUAL_AA_WEAPON_MOUNT_Y, dual_aa_origin_xz.y)
 	ai_dual_gunner.call("setup", "dual_aa", dual_aa_initial_yaw, sfx)
+	world_node.add_child(ai_dual_gunner)
 	_on_player_station_changed(false, false)
 
 func _remove_ai_gunners() -> void:
@@ -885,7 +885,8 @@ func _on_map_selected(map_id: String) -> void:
 	save_data["selected_map"] = map_id
 	SaveManager.save_data(save_data)
 	_load_map_layout(map_id)
-	env_builder.build_arena(map_id, bunker_origin_xz)
+	var extra_pads: Array[Vector2] = [dual_aa_origin_xz] if has_dual_aa_bunker else []
+	env_builder.build_arena(map_id, bunker_origin_xz, extra_pads)
 	_mount_layout_custom_props()
 	if is_instance_valid(player):
 		player.call("set_bunker_anchor", bunker_origin_xz, bunker_initial_yaw, bunker_anchor_y, auto_snap_bunker_to_terrain)
