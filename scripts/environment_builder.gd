@@ -11,7 +11,10 @@ const AssetLoader = preload("res://scripts/asset_loader.gd")
 const TerrainSystemScript = preload("res://scripts/terrain_system.gd")
 const MapPresets = preload("res://scripts/map_presets.gd")
 const DUAL_AA_DECK_HEIGHT: float = 5.0
-const DUAL_AA_WEAPON_MOUNT_Y: float = 5.45
+const DUAL_AA_PARAPET_HEIGHT: float = 0.36
+const DUAL_AA_PEDESTAL_TOP_Y: float = 5.75
+const DUAL_AA_WEAPON_MOUNT_Y: float = DUAL_AA_PEDESTAL_TOP_Y
+const DUAL_AA_PLAYER_CAMERA_Y: float = 6.45
 
 var graphics_quality: String = "MEDIUM"
 var current_map_id: String = "AIRFIELD"
@@ -593,13 +596,14 @@ func build_dual_aa_bunker_tower(with_collision: bool = true) -> Dictionary:
 			var buttress := _add_box(root, Vector3(0.72, 5.0, 0.72), Vector3(sx * 2.72, 2.48, sz * 2.72), dark_concrete)
 			buttress.rotation.y = deg_to_rad(45.0)
 	_add_box(root, Vector3(6.8, 0.34, 6.8), Vector3(0.0, DUAL_AA_DECK_HEIGHT - 0.17, 0.0), concrete)
-	# Waist-high protective parapet: four low sides leave broad firing lanes.
+	# Open coastal AA deck: low perimeter curb leaves the full turret silhouette exposed.
+	var curb_center_y := DUAL_AA_DECK_HEIGHT + DUAL_AA_PARAPET_HEIGHT * 0.5
 	for side in [-1.0, 1.0]:
-		_add_box(root, Vector3(6.8, 0.95, 0.38), Vector3(0.0, 5.0 + 0.475, side * 3.22), concrete)
-		_add_box(root, Vector3(0.38, 0.95, 6.8), Vector3(side * 3.22, 5.0 + 0.475, 0.0), concrete)
+		_add_box(root, Vector3(6.8, DUAL_AA_PARAPET_HEIGHT, 0.38), Vector3(0.0, curb_center_y, side * 3.22), concrete)
+		_add_box(root, Vector3(0.38, DUAL_AA_PARAPET_HEIGHT, 6.8), Vector3(side * 3.22, curb_center_y, 0.0), concrete)
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
-			var corner := _add_box(root, Vector3(1.35, 0.95, 0.38), Vector3(sx * 2.76, 5.0 + 0.475, sz * 2.76), concrete)
+			var corner := _add_box(root, Vector3(1.35, DUAL_AA_PARAPET_HEIGHT, 0.38), Vector3(sx * 2.76, curb_center_y, sz * 2.76), concrete)
 			corner.rotation.y = deg_to_rad(45.0 * sx * sz)
 	# Rear armored door and narrow slit embrasure.
 	_add_box(root, Vector3(1.45, 2.35, 0.12), Vector3(0.0, 1.18, 3.13), steel)
@@ -610,7 +614,30 @@ func build_dual_aa_bunker_tower(with_collision: bool = true) -> Dictionary:
 		_add_box(root, Vector3(0.08, 0.08, 0.12), Vector3(0.68, 0.30 + float(rung) * 0.38, 3.20), steel)
 	for rail_x in [0.56, 0.80]:
 		_add_box(root, Vector3(0.07, 5.0, 0.07), Vector3(rail_x, 2.48, 3.20), steel)
-	# Central bolted steel traverse ring.
+	# Stepped concrete pedestal rises from the 5.0 m deck to an exact 5.75 m top.
+	var lower_pedestal := MeshInstance3D.new()
+	var lower_mesh := CylinderMesh.new()
+	lower_mesh.top_radius = 0.86
+	lower_mesh.bottom_radius = 0.98
+	lower_mesh.height = 0.36
+	lower_mesh.radial_segments = 24
+	lower_pedestal.mesh = lower_mesh
+	lower_pedestal.position.y = DUAL_AA_DECK_HEIGHT + 0.18
+	lower_pedestal.material_override = dark_concrete
+	root.add_child(lower_pedestal)
+
+	var pedestal := MeshInstance3D.new()
+	var pedestal_mesh := CylinderMesh.new()
+	pedestal_mesh.top_radius = 0.70
+	pedestal_mesh.bottom_radius = 0.82
+	pedestal_mesh.height = DUAL_AA_PEDESTAL_TOP_Y - (DUAL_AA_DECK_HEIGHT + 0.36)
+	pedestal_mesh.radial_segments = 24
+	pedestal.mesh = pedestal_mesh
+	pedestal.position.y = (DUAL_AA_DECK_HEIGHT + 0.36 + DUAL_AA_PEDESTAL_TOP_Y) * 0.5
+	pedestal.material_override = concrete
+	root.add_child(pedestal)
+
+	# Central bolted steel traverse ring sits on the raised pedestal.
 	var ring := MeshInstance3D.new()
 	var ring_mesh := TorusMesh.new()
 	ring_mesh.inner_radius = 0.72
@@ -618,19 +645,9 @@ func build_dual_aa_bunker_tower(with_collision: bool = true) -> Dictionary:
 	ring_mesh.rings = 12
 	ring_mesh.ring_segments = 32
 	ring.mesh = ring_mesh
-	ring.position.y = DUAL_AA_WEAPON_MOUNT_Y - 0.12
+	ring.position.y = DUAL_AA_PEDESTAL_TOP_Y - 0.045
 	ring.material_override = steel
 	root.add_child(ring)
-	var pedestal := MeshInstance3D.new()
-	var pedestal_mesh := CylinderMesh.new()
-	pedestal_mesh.top_radius = 0.72
-	pedestal_mesh.bottom_radius = 0.82
-	pedestal_mesh.height = 0.34
-	pedestal_mesh.radial_segments = 16
-	pedestal.mesh = pedestal_mesh
-	pedestal.position.y = 5.17
-	pedestal.material_override = dark_concrete
-	root.add_child(pedestal)
 	for i in range(12):
 		var angle := TAU * float(i) / 12.0
 		var bolt := MeshInstance3D.new()
@@ -639,14 +656,14 @@ func build_dual_aa_bunker_tower(with_collision: bool = true) -> Dictionary:
 		bolt_mesh.bottom_radius = 0.055
 		bolt_mesh.height = 0.08
 		bolt.mesh = bolt_mesh
-		bolt.position = Vector3(cos(angle) * 0.82, DUAL_AA_WEAPON_MOUNT_Y - 0.08, sin(angle) * 0.82)
+		bolt.position = Vector3(cos(angle) * 0.82, DUAL_AA_PEDESTAL_TOP_Y - 0.04, sin(angle) * 0.82)
 		bolt.material_override = steel
 		root.add_child(bolt)
 	for bag_pos in [Vector3(-2.35, 5.20, 0.0), Vector3(2.35, 5.20, 0.0), Vector3(0.0, 5.20, -2.35), Vector3(0.0, 5.20, 2.35)]:
 		_add_box(root, Vector3(1.05, 0.22, 0.42), bag_pos, sandbag)
-	for crate_pos in [Vector3(-2.15, 5.48, -1.95), Vector3(2.10, 5.48, -1.95), Vector3(0.0, 5.48, 2.15)]:
-		_add_box(root, Vector3(0.78, 0.72, 0.68), crate_pos, crate_mat)
-		_add_box(root, Vector3(0.82, 0.08, 0.72), crate_pos + Vector3(0.0, 0.22, 0.0), steel)
+	for crate_pos in [Vector3(-2.15, 5.24, -1.95), Vector3(2.10, 5.24, -1.95), Vector3(0.0, 5.24, 2.15)]:
+		_add_box(root, Vector3(0.78, 0.48, 0.68), crate_pos, crate_mat)
+		_add_box(root, Vector3(0.82, 0.06, 0.72), crate_pos + Vector3(0.0, 0.24, 0.0), steel)
 	if with_collision:
 		var body := StaticBody3D.new()
 		body.name = "TowerCollision"
