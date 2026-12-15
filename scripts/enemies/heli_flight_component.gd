@@ -31,13 +31,14 @@ func configure(root: Node3D, tilt_pivot: Node3D, main_rotor: Node3D, tail_rotor:
 	_main_rotor = main_rotor
 	_tail_rotor = tail_rotor
 	_terrain = terrain
-	var booking := FlightLanes.acquire(root)
+	var bunker_pos := Vector3(0.0, _ground_height(0.0, 0.0), 0.0)
+	var booking := FlightLanes.acquire(root, bunker_pos)
 	lane_index = int(booking.get("lane", -1))
 	progress = float(booking.get("progress", 0.0))
 	_root.set("_heli_lane_progress", progress)
 	if lane_index >= 0:
 		var lane_point := FlightLanes.sample(lane_index, progress)
-		_root.global_position = Vector3(lane_point.x, _ground_height(lane_point.x, lane_point.z) + lane_point.y, lane_point.z)
+		_root.global_position = Vector3(lane_point.x, lane_point.y, lane_point.z)
 		var ahead := FlightLanes.sample_ahead(lane_index, progress, 6.0)
 		_root.rotation.y = atan2(-(ahead.x - lane_point.x), -(ahead.z - lane_point.z))
 	_previous_position = _root.global_position
