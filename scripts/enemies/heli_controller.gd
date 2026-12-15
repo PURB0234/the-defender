@@ -85,6 +85,7 @@ func setup(spawn_pos: Vector3) -> void:
 		if not is_instance_valid(_main_rotor):
 			_main_rotor = _tilt_pivot.find_child("rotor", true, false) as Node3D
 		_remove_rotor_blur_discs()
+		_fit_hitbox_to_fuselage()
 	else:
 		push_warning("[HeliController] helicopter.glb failed to load; visual fallback is unavailable.")
 
@@ -114,6 +115,20 @@ func setup(spawn_pos: Vector3) -> void:
 	_build_health_bar()
 	_start_rotor_audio()
 	state = State.ORBIT_CRUISE
+
+func _fit_hitbox_to_fuselage() -> void:
+	if not is_instance_valid(_visual_model) or not is_instance_valid(_collider):
+		return
+	var fuselage := _visual_model.find_child("Object_5", true, false) as MeshInstance3D
+	if not is_instance_valid(fuselage) or fuselage.mesh == null:
+		push_warning("[HeliController] Fuselage mesh Object_5 unavailable; keeping fallback body hitbox.")
+		return
+	var convex_shape := fuselage.mesh.create_convex_shape()
+	if convex_shape == null:
+		push_warning("[HeliController] Could not create fuselage collision hull; keeping fallback body hitbox.")
+		return
+	_collider.shape = convex_shape
+	_collider.transform = global_transform.affine_inverse() * fuselage.global_transform
 
 func _remove_rotor_blur_discs() -> void:
 	for mesh_node in _tilt_pivot.find_children("*", "MeshInstance3D", true, false):
