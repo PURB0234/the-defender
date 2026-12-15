@@ -16,7 +16,6 @@ var flight_mode: int = 0
 var is_crashing: bool = false
 var _joining_lane: bool = false
 var _entry_position: Vector3 = Vector3.ZERO
-var _bunker_target: Vector3 = Vector3.ZERO
 var _root: Node3D
 var _tilt_pivot: Node3D
 var _main_rotor: Node3D
@@ -39,7 +38,6 @@ func configure(root: Node3D, tilt_pivot: Node3D, main_rotor: Node3D, tail_rotor:
 
 	var bunker_ground := _ground_height(0.0, 0.0)
 	var bunker_pos := Vector3(0.0, bunker_ground + 1.85, 0.0)
-	_bunker_target = Vector3(0.0, bunker_ground + 1.2, 0.0)
 
 	var booking := FlightLanes.acquire(root, bunker_pos)
 	lane_index = int(booking.get("lane", -1))
@@ -159,7 +157,7 @@ func _update_heading_and_attitude(delta: float, movement_direction: Vector3, pit
 		return
 
 	var desired_yaw := atan2(-flat_direction.x, -flat_direction.z)
-	if is_finite(forced_yaw):
+	if forced_yaw != INF:
 		desired_yaw = forced_yaw
 
 	var previous_yaw := _root.rotation.y
