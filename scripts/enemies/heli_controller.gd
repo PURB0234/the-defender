@@ -349,12 +349,13 @@ func _physics_process(delta: float) -> void:
 			if _state_timer <= 0.0:
 				_begin_breakaway()
 		State.STANDOFF_HOVER:
-			_flight.call("set_flight_mode", 2, 7.0)
+			_flight.call("set_flight_mode", 2, 17.0)
 			_flight.call("update_flight", delta, damage_stage, _bunker_target_pos)
 			_combat.call("update_combat", delta, true, _bunker_target_pos)
-			_state_timer -= delta
-			if _state_timer <= 0.0:
-				_begin_breakaway()
+			if bool(_flight.call("has_reached_maneuver_target")):
+				_state_timer -= delta
+				if _state_timer <= 0.0:
+					_begin_breakaway()
 		State.BREAK_AWAY:
 			_flight.call("set_flight_mode", 3, 34.0)
 			_flight.call("update_flight", delta, damage_stage)
@@ -386,7 +387,7 @@ func _begin_attack() -> void:
 		return
 	if randf() < 0.42:
 		state = State.STANDOFF_HOVER
-		_state_timer = randf_range(5.5, 6.3)
+		_state_timer = randf_range(3.5, 5.5)
 		_flight.call("request_new_maneuver", 2)
 		_combat.call("begin_attack", 1)
 	else:
@@ -396,8 +397,9 @@ func _begin_attack() -> void:
 		_combat.call("begin_attack", 0)
 
 func _on_attack_salvo_finished() -> void:
-	if state in [State.ROCKET_ATTACK_RUN, State.STANDOFF_HOVER]:
+	if state == State.ROCKET_ATTACK_RUN:
 		_begin_breakaway()
+	# Standoff remains on station for its full arrival + hover window.
 
 func _begin_breakaway() -> void:
 	if state == State.BREAK_AWAY or state in [State.CRASHING, State.DESTROYED]:
