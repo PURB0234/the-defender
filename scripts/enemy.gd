@@ -429,7 +429,7 @@ func _setup_helicopter_combat() -> void:
 	_heli_combat.name = "ApacheCombatSystem"
 	add_child(_heli_combat)
 	var model := _visual_root.find_child("ExternalModel_helicopter", true, false) as Node3D
-	_heli_combat.call("setup", self, _visual_root, model, _variant_name)
+	_heli_combat.call("setup", self, _visual_root, model, sfx)
 
 
 func _start_helicopter_rotor_audio() -> void:
@@ -701,7 +701,8 @@ func _physics_process(delta: float) -> void:
 		_attack_timer -= delta
 		if _attack_timer <= 0.0:
 			_attack_timer = attack_interval
-			_fire_at_bunker()
+			if enemy_type != EnemyType.HELICOPTER:
+				_fire_at_bunker()
 
 func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3) -> void:
 	# Re-evaluate tactics at a staggered 0.20-0.30 s cadence; integrate motion every physics tick.
@@ -1008,7 +1009,7 @@ func _update_helicopter(delta: float, _flat_dist: float, _dir_to_bunker: Vector3
 			global_position.x += push_dir.x * correction
 			global_position.z += push_dir.z * correction
 			var vertical_sign := 1.0 if get_instance_id() > other.get_instance_id() else -1.0
-			global_position.y = maxf(ground_y + 14.5, other.global_position.y + vertical_sign * 5.0)
+			global_position.y = maxf(ground_y + 24.0, other.global_position.y + vertical_sign * 5.0)
 	velocity.y = _heli_vertical_velocity
 
 	var speed := Vector2(velocity.x, velocity.z).length()
