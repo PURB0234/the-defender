@@ -9,6 +9,7 @@ const VFX = preload("res://scripts/vfx.gd")
 const ATGMScript = preload("res://scripts/helicopter_atgm.gd")
 
 var _heli: Node3D = null
+var _flight_component: Node = null
 var _model: Node3D = null
 var _sfx: Node = null
 var _hardpoints: Dictionary = {}
@@ -40,6 +41,12 @@ func setup(heli: Node3D, _pivot_node: Node3D, model: Node3D, sfx_node: Node = nu
 	_model = model
 	_sfx = sfx_node
 	_build_hardpoints()
+
+func set_flight_component(component: Node) -> void:
+	_flight_component = component
+
+func _flight_authorizes_fire() -> bool:
+	return is_instance_valid(_flight_component) and bool(_flight_component.call("is_combat_firing_allowed"))
 
 func _build_hardpoints() -> void:
 	if not is_instance_valid(_model):
@@ -122,6 +129,8 @@ func get_damage_origin(critical: bool) -> Vector3:
 	return left.lerp(right, 0.5)
 
 func begin_attack(pattern: int) -> void:
+	if not _flight_authorizes_fire():
+		return
 	_active = true
 	_salvo_finished_emitted = false
 	_attack_elapsed = 0.0
@@ -164,7 +173,7 @@ func update_combat(delta: float, firing_window: bool, target_pos: Vector3, tacti
 		_atgm_cooldown = maxf(0.0, _atgm_cooldown - delta)
 	if _rocket_cooldown > 0.0:
 		_rocket_cooldown = maxf(0.0, _rocket_cooldown - delta)
-	if not firing_window or not is_instance_valid(_heli):
+	if not firing_window or not is_instance_valid(_heli) or not _flight_authorizes_fire():
 		return
 	var forward := -_heli.global_transform.basis.z
 	forward.y = 0.0
@@ -175,20 +184,6 @@ func update_combat(delta: float, firing_window: bool, target_pos: Vector3, tacti
 	var nose_dot := forward.dot(to_target)
 	var chin_aligned := nose_dot >= cos(deg_to_rad(85.0))
 	var wing_aligned := nose_dot >= cos(deg_to_rad(52.0))
-	if tactical_profile == 0:
-		if chin_aligned:
-			_update_chin_gun(target_pos, delta)
-			_patrol_burst_cooldown = maxf(0.0, _patrol_burst_cooldown - delta)
-			if _patrol_shots_left > 0:
-				_patrol_shot_timer -= delta
-				if _patrol_shot_timer <= 0.0:
-					_fire_chin_round(target_pos)
-					_patrol_shots_left -= 1
-					_patrol_shot_timer = 0.14
-			elif _patrol_burst_cooldown <= 0.0:
-				_patrol_shots_left = randi_range(2, 3)
-				_patrol_burst_cooldown = randf_range(3.8, 5.0)
-		return
 	if not _active:
 		return
 	_attack_elapsed += delta
