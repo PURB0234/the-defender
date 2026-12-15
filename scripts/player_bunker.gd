@@ -38,6 +38,8 @@ var _weapons_warmed_up: bool = false
 var sfx: Node = null
 var shell_pool: Node = null
 var world_root: Node3D = null
+var bunker_origin_xz: Vector2 = Vector2.ZERO
+var bunker_initial_yaw: float = 0.0
 
 var yaw_rad: float = 0.0
 var pitch_rad: float = 0.0
@@ -156,15 +158,24 @@ func _notification(what: int) -> void:
 			sfx.call("stop_weapon_audio")
 
 
+func set_bunker_anchor(origin_xz: Vector2, initial_yaw: float) -> void:
+	bunker_origin_xz = origin_xz
+	bunker_initial_yaw = initial_yaw
+	yaw_rad = initial_yaw
+
+func get_bunker_position() -> Vector3:
+	return global_position
+
 func _ready() -> void:
 	var terrain_node := world_root.find_child("TerrainSystem", true, false) if is_instance_valid(world_root) else null
 	var ground_height := 0.0
 	if is_instance_valid(terrain_node) and terrain_node.has_method("get_terrain_height"):
-		ground_height = float(terrain_node.call("get_terrain_height", 0.0, 0.0))
-	position = Vector3(0.0, ground_height + 1.85, 0.0)
+		ground_height = float(terrain_node.call("get_terrain_height", bunker_origin_xz.x, bunker_origin_xz.y))
+	position = Vector3(bunker_origin_xz.x, ground_height + 1.85, bunker_origin_xz.y)
 	weapons = WeaponData.get_weapons()
 
 	yaw_pivot = Node3D.new()
+	yaw_pivot.rotation.y = bunker_initial_yaw
 	add_child(yaw_pivot)
 
 	pitch_pivot = Node3D.new()
@@ -214,8 +225,11 @@ func sync_ground_height() -> void:
 	var terrain_node := world_root.find_child("TerrainSystem", true, false) if is_instance_valid(world_root) else null
 	var ground_height := 0.0
 	if is_instance_valid(terrain_node) and terrain_node.has_method("get_terrain_height"):
-		ground_height = float(terrain_node.call("get_terrain_height", 0.0, 0.0))
-	global_position = Vector3(0.0, ground_height + 1.85, 0.0)
+		ground_height = float(terrain_node.call("get_terrain_height", bunker_origin_xz.x, bunker_origin_xz.y))
+	global_position = Vector3(bunker_origin_xz.x, ground_height + 1.85, bunker_origin_xz.y)
+	yaw_rad = bunker_initial_yaw
+	if is_instance_valid(yaw_pivot):
+		yaw_pivot.rotation.y = bunker_initial_yaw
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not controls_enabled:
@@ -1467,8 +1481,8 @@ func _update_mortar_targeting(delta: float) -> void:
 	if not is_instance_valid(_terrain_system):
 		_terrain_system = world_root.find_child("TerrainSystem", true, false) if is_instance_valid(world_root) else null
 	var flat_fwd := Vector3(-sin(yaw_rad), 0.0, -cos(yaw_rad)).normalized()
-	var tx := flat_fwd.x * _mortar_range
-	var tz := flat_fwd.z * _mortar_range
+	var tx := bunker_origin_xz.x + flat_fwd.x * _mortar_range
+	var tz := bunker_origin_xz.y + flat_fwd.z * _mortar_range
 	var ty := 0.0
 	var ground_normal := Vector3.UP
 	if is_instance_valid(_terrain_system):
