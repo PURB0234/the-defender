@@ -157,11 +157,18 @@ func set_terrain(value: Node3D) -> void:
 	terrain = value
 
 func set_attack_token(allowed: bool) -> void:
-	if _is_dead:
+	if _is_dead or state in [State.BREAKAWAY, State.CRASHING, State.DESTROYED]:
+		_has_attack_token = false
 		return
 	_has_attack_token = allowed
 	if not allowed and state in [State.ATTACK_GUNRUN, State.ATTACK_OVERWATCH]:
 		_begin_breakaway()
+
+func is_in_attack_state() -> bool:
+	return state in [State.ATTACK_GUNRUN, State.ATTACK_OVERWATCH]
+
+func can_receive_attack_token() -> bool:
+	return not _is_dead and state == State.ORBIT_CRUISE
 
 func _physics_process(delta: float) -> void:
 	if state == State.DESTROYED:
