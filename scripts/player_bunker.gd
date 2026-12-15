@@ -20,6 +20,7 @@ signal hit_confirmed(is_kill: bool)
 signal zoom_changed(is_zoomed: bool)
 signal ads_blend_changed(blend: float)
 signal airstrike_requested(target_pos: Vector3, weapon: Dictionary)
+signal station_changed(is_dual_station: bool, transitioning: bool)
 
 var camera: Camera3D
 var yaw_pivot: Node3D
@@ -42,6 +43,13 @@ var bunker_origin_xz: Vector2 = Vector2.ZERO
 var bunker_initial_yaw: float = 0.0
 var bunker_anchor_y: float = 0.0
 var auto_snap_bunker_to_terrain: bool = true
+var dual_aa_station_position: Vector3 = Vector3.ZERO
+var dual_aa_station_yaw: float = 0.0
+var has_dual_aa_station: bool = false
+var _station_is_dual: bool = false
+var _station_target_dual: bool = false
+var _station_transition_tween: Tween
+var _station_transitioning: bool = false
 
 var yaw_rad: float = 0.0
 var pitch_rad: float = 0.0
@@ -171,6 +179,50 @@ func set_bunker_anchor(origin_xz: Vector2, initial_yaw: float, anchor_y: float =
 
 func get_bunker_position() -> Vector3:
 	return global_position
+
+func configure_dual_aa_station(world_position: Vector3, initial_yaw: float, enabled: bool = true) -> void:
+	has_dual_aa_station = enabled
+	dual_aa_station_position = world_position
+	dual_aa_station_yaw = initial_yaw
+	_station_is_dual = false
+	_station_target_dual = false
+	station_changed.emit(false, false)
+
+func _start_station_glide(to_dual: bool) -> void:
+	if not has_dual_aa_station:
+		return
+	if _station_transitioning and _station_target_dual == to_dual:
+		return
+	if not _station_transitioning and _station_is_dual == to_dual:
+		return
+	if is_instance_valid(_station_transition_tween):
+		_station_transition_tween.kill()
+	_station_target_dual = to_dual
+	_station_transitioning = true
+	_fire_cooldown = maxf(_fire_cooldown, 0.12)
+	station_changed.emit(_station_is_dual, true)
+	var start_position := global_position
+	var destination := Vector3(bunker_origin_xz.x, bunker_anchor_y + 1.85, bunker_origin_xz.y)
+	if auto_snap_bunker_to_terrain and is_instance_valid(_terrain_system) and _terrain_system.has_method("get_terrain_height"):
+		destination.y = float(_terrain_system.call("get_terrain_height", destination.x, destination.z)) + 1.85
+	if to_dual:
+		destination = dual_aa_station_position
+	var distance := start_position.distance_to(destination)
+	var arc_lift := 1.8 + clampf(distance * 0.025, 0.0, 0.9)
+	_station_transition_tween = create_tween()
+	_station_transition_tween.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	_station_transition_tween.tween_method(Callable(self, "_apply_station_glide").bind(start_position, destination, arc_lift), 0.0, 1.0, 0.42)
+	_station_transition_tween.tween_callback(func() -> void:
+		_station_is_dual = to_dual
+		_station_transitioning = false
+		_station_transition_tween = null
+		station_changed.emit(_station_is_dual, false)
+	)
+
+func _apply_station_glide(t: float, start_position: Vector3, destination: Vector3, arc_lift: float) -> void:
+	var eased := t * t * (3.0 - 2.0 * t)
+	global_position = start_position.lerp(destination, eased)
+	global_position.y += sin(t * PI) * arc_lift
 
 func _ready() -> void:
 	var terrain_node := world_root.find_child("TerrainSystem", true, false) if is_instance_valid(world_root) else null
@@ -652,6 +704,9 @@ func select_weapon(index: int) -> void:
 		camera.fov = 72.0
 	var was_mortar := is_mortar_active()
 	current_index = index
+	var selected_id := str(weapons[current_index].get("id", ""))
+	if has_dual_aa_station:
+		_start_station_glide(selected_id == "dual_autocannon")
 	_aim_target_yaw = yaw_rad
 	_aim_target_pitch = pitch_rad
 	_aim_yaw_velocity = 0.0
@@ -742,6 +797,8 @@ func add_ammo(index: int, amount: int) -> void:
 		ammo_changed.emit(weapon)
 
 func _try_fire() -> void:
+	if _station_transitioning:
+		return
 	var w: Dictionary = weapons[current_index]
 	if int(w["ammo"]) == 0:
 		_fire_cooldown = 0.25
