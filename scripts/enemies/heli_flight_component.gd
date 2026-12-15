@@ -320,7 +320,7 @@ func is_combat_firing_allowed() -> bool:
 var _flight_phase: int = FlightPhase.TRANSIT
 
 func set_flight_phase(phase: int) -> void:
-	_flight_phase = clampi(phase, FlightPhase.TRANSIT, FlightPhase.EVADE_BREAK)
+	_flight_phase = clampi(phase, FlightPhase.INGRESS, FlightPhase.EVADE_BREAK)
 
 func get_forward_speed() -> float:
 	return _forward_speed
