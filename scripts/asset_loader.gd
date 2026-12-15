@@ -2,6 +2,7 @@ extends RefCounted
 
 const Calibration = preload("res://scripts/model_calibration.gd")
 
+static var _packed_scene_cache: Dictionary = {}
 static var _weapon_mesh_cache: Dictionary = {}
 static var _dual_autocannon_mesh_cache: Dictionary = {}
 static var _enhanced_material_cache: Dictionary = {}
@@ -10,6 +11,7 @@ static var _dual_sight_material: StandardMaterial3D
 static var _dual_sight_texture: Texture2D
 
 static func clear_runtime_caches() -> void:
+	_packed_scene_cache.clear()
 	_weapon_mesh_cache.clear()
 	_dual_autocannon_mesh_cache.clear()
 	_enhanced_material_cache.clear()
@@ -34,28 +36,13 @@ static func try_add_model(parent: Node3D, category: String, asset_id: String, mo
 
 	var instance: Node3D = null
 	var load_reason := ""
-	if ResourceLoader.exists(resolved_path):
-		var loaded_resource: Resource = load(resolved_path)
-		var packed := loaded_resource as PackedScene
-		if packed != null:
-			instance = packed.instantiate() as Node3D
-			if instance == null:
-				load_reason = "PackedScene root is not Node3D"
-		else:
-			load_reason = "ResourceLoader.load() did not return a PackedScene"
-
-	# GLTFDocument can import a source file directly before the editor creates its .import cache.
-	if instance == null and FileAccess.file_exists(resolved_path):
-		var doc := GLTFDocument.new()
-		var state := GLTFState.new()
-		var abs_path := ProjectSettings.globalize_path(resolved_path)
-		var gltf_error: Error = doc.append_from_file(abs_path, state)
-		if gltf_error == OK:
-			instance = doc.generate_scene(state) as Node3D
-			if instance == null:
-				load_reason = "GLTFDocument.generate_scene() returned no Node3D root"
-		else:
-			load_reason = "GLTFDocument.append_from_file() failed with Error %d" % gltf_error
+	var packed_scene := _get_cached_packed_scene(resolved_path)
+	if packed_scene != null:
+		instance = packed_scene.instantiate() as Node3D
+		if instance == null:
+			load_reason = "Cached PackedScene root is not Node3D"
+	else:
+		load_reason = "ResourceLoader.load() did not return a PackedScene"
 
 	if instance == null:
 		push_warning("[AssetLoader] File model ditemukan tetapi gagal dimuat: %s (%s)" % [resolved_path, load_reason if not load_reason.is_empty() else "unknown load error"])
@@ -100,6 +87,18 @@ static func try_add_model(parent: Node3D, category: String, asset_id: String, mo
 
 	print("[AssetLoader] Loaded %s/%s from %s (bounds=%s)" % [category, asset_id, resolved_path, bounds.size])
 	return true
+
+
+static func _get_cached_packed_scene(path: String) -> PackedScene:
+	if _packed_scene_cache.has(path):
+		return _packed_scene_cache[path] as PackedScene
+	if not ResourceLoader.exists(path):
+		return null
+	var loaded_resource: Resource = load(path)
+	var packed := loaded_resource as PackedScene
+	if packed != null:
+		_packed_scene_cache[path] = packed
+	return packed
 
 
 static func _resolve_model_path(category: String, asset_id: String) -> String:
