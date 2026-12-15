@@ -364,7 +364,7 @@ func _update_aim(delta: float) -> void:
 	else:
 		velocity = (target_pos - _last_target_position) / maxf(delta, 0.001)
 	_last_target_position = target_pos
-	var effective_projectile_speed := projectile_speed if role == "dual_aa" else 310.0
+	var effective_projectile_speed := projectile_speed if role == "dual_aa" else float(_weapon_config.get("projectile_speed", 310.0))
 	var aim_pos := target_pos + velocity * clampf(dist / maxf(effective_projectile_speed, 1.0), 0.0, 1.4)
 	var direction := aim_pos - global_position
 	var horizontal_distance := Vector2(direction.x, direction.z).length()
