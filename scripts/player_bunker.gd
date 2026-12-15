@@ -180,6 +180,9 @@ func set_bunker_anchor(origin_xz: Vector2, initial_yaw: float, anchor_y: float =
 func get_bunker_position() -> Vector3:
 	return global_position
 
+func is_dual_station_active() -> bool:
+	return _station_is_dual
+
 func configure_dual_aa_station(world_position: Vector3, initial_yaw: float, enabled: bool = true) -> void:
 	has_dual_aa_station = enabled
 	dual_aa_station_position = world_position
