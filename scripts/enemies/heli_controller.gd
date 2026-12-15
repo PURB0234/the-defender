@@ -336,6 +336,8 @@ func _physics_process(delta: float) -> void:
 	if _damage_window_timer <= 0.0:
 		_damage_window_amount = 0.0
 	_flight.call("set_unstable_modifier", hp / maxf(max_hp, 1.0) < 0.35)
+	if _combat_ready:
+		_combat.call("update_cooldowns", delta)
 	if _evade_pending and _evade_cooldown <= 0.0 and state in [State.ALIGN_TO_BUNKER, State.ATTACK_HOLD]:
 		_begin_evade_break()
 	var damage_stage: int = int(_health.get("damage_stage"))
