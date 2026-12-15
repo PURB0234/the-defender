@@ -32,7 +32,7 @@ const CONFIG := {
 		"paratrooper": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 2.0},
 		"jeep": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 4.5, "run_anim": "idle"},
 		"tank": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 5.8, "turret_node_hint": "turret", "run_anim": "idle"},
-		"helicopter": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 7.0, "rotor_node_hint": "rotor", "run_anim": "fly"},
+		"helicopter": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 10.5, "rotor_node_hint": "rotor", "run_anim": "fly"},
 		"boss_jet": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 9.0, "run_anim": "fly"},
 		"boss_tank": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 8.0, "turret_node_hint": "turret", "run_anim": "idle"}
 	},
@@ -97,6 +97,9 @@ static func calibrate_instance(instance: Node3D, category: String, asset_id: Str
 	if category == "weapons":
 		var rotated_center: Vector3 = Basis.from_euler(instance.rotation) * (bounds.get_center() * fit_scale)
 		instance.position = -rotated_center + position_offset
+	elif category == "enemies" and asset_id == "helicopter":
+		# Center the measured fuselage bounds around the flight pivot (CoG).
+		instance.position = -bounds.get_center() * fit_scale + position_offset
 	else:
 		instance.position = position_offset
 		instance.position.y += -bounds.position.y * fit_scale
