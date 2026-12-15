@@ -130,6 +130,17 @@ func _fit_hitbox_to_fuselage() -> void:
 	_collider.shape = convex_shape
 	_collider.transform = global_transform.affine_inverse() * fuselage.global_transform
 
+	# Object_6 is the chin-gun assembly adjacent to the verified chin muzzle anchor.
+	var chin_mesh := _visual_model.find_child("Object_6", true, false) as MeshInstance3D
+	if is_instance_valid(chin_mesh) and chin_mesh.mesh != null:
+		var chin_shape := chin_mesh.mesh.create_convex_shape()
+		if chin_shape != null:
+			var chin_hitbox := CollisionShape3D.new()
+			chin_hitbox.name = "ChinGunHitbox"
+			chin_hitbox.shape = chin_shape
+			chin_hitbox.transform = global_transform.affine_inverse() * chin_mesh.global_transform
+			add_child(chin_hitbox)
+
 func _remove_rotor_blur_discs() -> void:
 	for mesh_node in _tilt_pivot.find_children("*", "MeshInstance3D", true, false):
 		var mesh_name := str(mesh_node.name).to_lower()
