@@ -880,6 +880,8 @@ func _update_helicopter(delta: float, _flat_dist: float, _dir_to_bunker: Vector3
 
 	if is_instance_valid(_heli_combat):
 		_heli_combat.call("update_combat", delta, _heli_flight_phase == HelicopterFlightPhase.ATTACK_HOLD and _heli_attack_brake_timer <= 0.0, Vector3(0.0, 1.2, 0.0))
+		if _heli_flight_phase == HelicopterFlightPhase.ATTACK_HOLD and bool(_heli_combat.call("is_attack_complete")):
+			_begin_helicopter_breakaway()
 
 
 func _begin_helicopter_attack_hold() -> void:
