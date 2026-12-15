@@ -300,7 +300,7 @@ func _fire_round(aim_pos: Vector3) -> void:
 			while node != null and depth < 6 and not node.is_in_group("enemies"):
 				node = node.get_parent()
 				depth += 1
-			if is_instance_valid(node) and node.has_method("take_damage"):
+			if is_instance_valid(node) and node.is_in_group("enemies") and node.has_method("take_damage"):
 				node.call("take_damage", damage_value, 0.72, hit.position)
 	VFX.spawn_tracer(get_parent(), origin, tracer_end, Color(1.0, 0.78, 0.38) if role == "dual_aa" else Color(1.0, 0.58, 0.22))
 	VFX.spawn_enemy_muzzle(get_parent(), origin, Color(1.0, 0.52, 0.18) if role == "dual_aa" else Color(1.0, 0.32, 0.12))
