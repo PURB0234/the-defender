@@ -75,8 +75,9 @@ func set_unstable_modifier(enabled: bool) -> void:
 func update_approach(delta: float, damage_stage: int = 0) -> bool:
 	if is_crashing or not is_instance_valid(_root):
 		return false
+	var approach_distance := _root.global_position.distance_to(_current_target())
 	_integrate_flight(delta, damage_stage, Vector3.ZERO, true)
-	return _root.global_position.distance_to(_current_target()) < 13.0
+	return approach_distance < 18.0
 
 func update_flight(delta: float, damage_stage: int = 0, target_pos: Vector3 = Vector3.ZERO) -> void:
 	if is_crashing or not is_instance_valid(_root):
