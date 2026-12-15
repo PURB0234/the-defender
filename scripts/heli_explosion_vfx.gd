@@ -382,10 +382,10 @@ static func spawn(parent: Node, world_pos: Vector3, scale_mult: float = 1.0, is_
 	effect._max_life = 5.4 if is_midair else 5.0
 	effect._initial_velocity = initial_velocity * 0.45
 	effect._wind = Vector3(randf_range(-2.2, 2.2), 0.0, randf_range(-2.2, 2.2))
-	var day_manager: Node = effect.get_tree().get_first_node_in_group("day_night_manager")
+	var day_manager: Node = parent.get_tree().get_first_node_in_group("day_night_manager")
 	if is_instance_valid(day_manager) and day_manager.has_method("get_phase_name"):
 		effect._lighting_mode = str(day_manager.call("get_phase_name"))
-	var camera: Camera3D = effect.get_viewport().get_camera_3d()
+	var camera: Camera3D = parent.get_viewport().get_camera_3d()
 	if is_instance_valid(camera):
 		var distance: float = camera.global_position.distance_to(world_pos)
 		effect._camera_shake_timer = clampf(distance / 343.0, 0.04, 0.45)
