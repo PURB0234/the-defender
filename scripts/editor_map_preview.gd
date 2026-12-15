@@ -131,6 +131,9 @@ var _preview_bunker_xz: Vector2 = Vector2.ZERO
 var _preview_bunker_yaw: float = 0.0
 var _preview_bunker_base_y: float = 0.0
 var _preview_auto_snap_bunker: bool = true
+var _preview_dual_xz: Vector2 = Vector2.ZERO
+var _preview_dual_yaw: float = 0.0
+var _preview_has_dual: bool = false
 
 
 func _ready() -> void:
@@ -178,12 +181,18 @@ func _rebuild_preview() -> void:
 	_preview_bunker_yaw = float(layout_data.get("bunker_yaw", PI if _get_selected_map_id() == "BEACHHEAD" else 0.0))
 	_preview_bunker_base_y = float(layout_data.get("bunker_y", 0.0))
 	_preview_auto_snap_bunker = bool(layout_data.get("auto_snap", true))
+	_preview_has_dual = bool(layout_data.get("has_dual", false))
+	_preview_dual_xz = layout_data.get("dual_xz", Vector2.ZERO)
+	_preview_dual_yaw = float(layout_data.get("dual_yaw", _preview_bunker_yaw))
 
 	var builder := EnvironmentBuilderScript.new() as Node3D
 	builder.name = "PreviewEnvironment"
 	builder.set("graphics_quality", "MEDIUM")
 	preview_root.add_child(builder)
-	builder.call("build_arena", _get_selected_map_id(), _preview_bunker_xz)
+	var extra_pads: Array[Vector2] = []
+	if _preview_has_dual:
+		extra_pads.append(_preview_dual_xz)
+	builder.call("build_arena", _get_selected_map_id(), _preview_bunker_xz, extra_pads)
 	var custom_props := layout_data.get("custom_props") as Node3D
 	if is_instance_valid(custom_props):
 		builder.add_child(custom_props)
@@ -199,6 +208,8 @@ func _rebuild_preview() -> void:
 	var terrain := builder.get("terrain") as Node3D
 	if is_instance_valid(terrain):
 		_rebuild_weapon_preview()
+		if _preview_has_dual:
+			_build_dual_aa_preview(_transient_root, terrain)
 	if show_airspace_guides and is_instance_valid(terrain):
 		_build_airspace_guides(preview_root, terrain)
 
@@ -213,7 +224,10 @@ func _load_layout_preview_data(map_id: String) -> Dictionary:
 		"bunker_yaw": PI if map_id == "BEACHHEAD" else 0.0,
 		"bunker_y": 0.0,
 		"auto_snap": true,
-		"custom_props": null
+		"custom_props": null,
+		"has_dual": false,
+		"dual_xz": Vector2.ZERO,
+		"dual_yaw": PI if map_id == "BEACHHEAD" else 0.0
 	}
 	var preset: Dictionary = MapPresetsScript.get_preset(map_id)
 	var layout_path := str(preset.get("layout_scene", ""))
@@ -226,6 +240,11 @@ func _load_layout_preview_data(map_id: String) -> Dictionary:
 	if not is_instance_valid(layout_root):
 		return result
 	var anchor := layout_root.get_node_or_null("BunkerAnchor") as Marker3D
+	var dual_anchor := layout_root.get_node_or_null("DualAABunkerAnchor") as Marker3D
+	if is_instance_valid(dual_anchor):
+		result["has_dual"] = true
+		result["dual_xz"] = Vector2(dual_anchor.position.x, dual_anchor.position.z)
+		result["dual_yaw"] = dual_anchor.rotation.y
 	if layout_root.has_method("get_bunker_xz"):
 		var layout_xz: Vector2 = layout_root.call("get_bunker_xz")
 		result["bunker_xz"] = layout_xz
@@ -415,6 +434,30 @@ func _get_selected_map_id() -> String:
 func _get_selected_lighting_mode() -> String:
 	return LIGHTING_MODES[clampi(lighting_mode_index, 0, LIGHTING_MODES.size() - 1)]
 
+
+
+func _build_dual_aa_preview(parent: Node3D, terrain: Node3D) -> void:
+	var builder := parent.get_node_or_null("PreviewEnvironment")
+	if not is_instance_valid(builder):
+		return
+	var ground_y := float(terrain.call("get_terrain_height", _preview_dual_xz.x, _preview_dual_xz.y))
+	var tower := builder.find_child("DualAABunkerTower", true, false) as Node3D
+	if is_instance_valid(tower):
+		tower.position = Vector3(_preview_dual_xz.x, ground_y, _preview_dual_xz.y)
+	var rig := Node3D.new()
+	rig.name = "DualAABunkerWeaponPreview"
+	rig.position = Vector3(_preview_dual_xz.x, ground_y + 5.45, _preview_dual_xz.y)
+	rig.rotation.y = _preview_dual_yaw
+	parent.add_child(rig)
+	var yaw := Node3D.new()
+	rig.add_child(yaw)
+	var pitch := Node3D.new()
+	yaw.add_child(pitch)
+	var model := Node3D.new()
+	pitch.add_child(model)
+	if not AssetLoaderScript.try_add_model(model, "weapons", "dual_autocannon", 1.0):
+		WeaponMeshesScript.build_weapon(model, "dual_autocannon")
+	_clear_generated_owners(rig)
 
 func _build_bunker_marker(parent: Node3D, terrain: Node3D, map_id: String) -> void:
 	var ground_y: float = 0.0
