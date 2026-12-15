@@ -351,8 +351,12 @@ func _build_natural_terrain_dressing() -> void:
 func _is_on_main_road(x: float, z: float) -> bool:
 	return absf(x + 28.0) < 11.0 or absf(z + 48.0) < 11.0
 
+func _is_inside_bunker_exclusion(world_xz: Vector2, extra_radius: float = 0.0) -> bool:
+	return world_xz.distance_to(bunker_origin_xz) < 15.0 + maxf(extra_radius, 0.0)
+
+
 func _is_near_structure(x: float, z: float) -> bool:
-	if Vector2(x - bunker_origin_xz.x, z - bunker_origin_xz.y).length() < 15.0:
+	if _is_inside_bunker_exclusion(Vector2(x, z)):
 		return true
 	var structure_points: Array[Vector2] = [Vector2(-42.0, -56.0), Vector2(-64.0, -20.0), Vector2(54.0, -34.0), Vector2(-56.0, 42.0), Vector2(34.0, -76.0), Vector2(-44.0, -43.0), Vector2(44.0, -43.0)]
 	if current_map_id == "BEACHHEAD":
@@ -543,7 +547,7 @@ func _build_beachhead_hedgehogs() -> void:
 	for i in range(positions.size()):
 		var x: float = float(positions[i])
 		var z: float = 25.0 + float(i % 3) * 4.2
-		if Vector2(x - bunker_origin_xz.x, z - bunker_origin_xz.y).length() < 15.0:
+		if _is_inside_bunker_exclusion(Vector2(x, z), 2.0):
 			continue
 		var hedge := Node3D.new()
 		hedge.name = "CzechHedgehog_%02d" % i
@@ -659,6 +663,8 @@ func _build_military_base_props() -> void:
 	rng.seed = 4040
 	for crate_index in range(crate_positions.size()):
 		var pos := crate_positions[crate_index]
+		if _is_inside_bunker_exclusion(Vector2(pos.x, pos.z), 2.0):
+			continue
 		pos.y = _get_ground_height(pos.x, pos.z)
 		var yaw := rng.randf_range(0.0, TAU)
 		var crate_asset := "supply_crate" if crate_index % 2 == 1 else "crate"
@@ -681,6 +687,8 @@ func _build_military_base_props() -> void:
 	barrel_mat.albedo_texture = _load_tex("res://assets/textures/terrain/barrel_hazard_red.png")
 	barrel_mat.roughness = 0.78
 	for barrel_pos in barrel_positions:
+		if _is_inside_bunker_exclusion(Vector2(barrel_pos.x, barrel_pos.z), 1.0):
+			continue
 		var grounded_pos := Vector3(barrel_pos.x, _get_ground_height(barrel_pos.x, barrel_pos.z), barrel_pos.z)
 		if _try_add_prop("explosive_barrel", grounded_pos, rng.randf_range(0.0, TAU), 1.0):
 			continue
@@ -708,6 +716,8 @@ func _create_concrete_barriers() -> void:
 	for item in spots:
 		var p: Vector3 = item[0]
 		var y_rot: float = item[1]
+		if _is_inside_bunker_exclusion(Vector2(p.x, p.z), 3.0):
+			continue
 		p.y = _get_ground_height(p.x, p.z) - 0.05
 		var node := Node3D.new()
 		node.position = p
@@ -718,6 +728,8 @@ func _create_concrete_barriers() -> void:
 		_add_box(node, Vector3(5.5, 0.85, 0.58), Vector3(0.0, 0.92, 0.0), barrier_mat)
 
 func _create_white_barracks(pos: Vector3, yaw: float, with_striped_tarp: bool = true) -> void:
+	if _is_inside_bunker_exclusion(Vector2(pos.x, pos.z), 12.0):
+		return
 	pos.y = _get_ground_height(pos.x, pos.z) - 0.15
 	var bldg := Node3D.new()
 	bldg.name = "MilitaryBarracks"
@@ -784,6 +796,8 @@ func _create_white_barracks(pos: Vector3, yaw: float, with_striped_tarp: bool = 
 			bldg.add_child(pole)
 
 func _create_watchtower(pos: Vector3) -> void:
+	if _is_inside_bunker_exclusion(Vector2(pos.x, pos.z), 5.0):
+		return
 	pos.y = _get_ground_height(pos.x, pos.z) - 0.15
 	if _try_add_prop("watchtower", pos, 0.0, 1.0):
 		return
@@ -833,6 +847,8 @@ func _create_watchtower(pos: Vector3) -> void:
 	_searchlight_pivots.append(search_pivot)
 
 func _create_hangar(pos: Vector3, yaw: float) -> void:
+	if _is_inside_bunker_exclusion(Vector2(pos.x, pos.z), 13.0):
+		return
 	pos.y = _get_ground_height(pos.x, pos.z) - 0.15
 	if _try_add_prop("hangar", pos, yaw, 1.0):
 		return
@@ -928,6 +944,8 @@ func _create_hangar_roof_mesh() -> ArrayMesh:
 	return surface.commit()
 
 func _create_fuel_silos(pos: Vector3) -> void:
+	if _is_inside_bunker_exclusion(Vector2(pos.x, pos.z), 8.0):
+		return
 	pos.y = _get_ground_height(pos.x, pos.z) - 0.2
 	var group := Node3D.new()
 	group.name = "FuelSilos"
@@ -973,6 +991,8 @@ func _create_fuel_silos(pos: Vector3) -> void:
 		group.add_child(dome)
 
 func _create_radar_dish() -> void:
+	if _is_inside_bunker_exclusion(Vector2(-16.0, -48.0), 2.0):
+		return
 	var base := Node3D.new()
 	base.name = "RadarAntenna"
 	base.position = Vector3(-16.0, _get_ground_height(-16.0, -48.0), -48.0)
