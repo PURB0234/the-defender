@@ -323,7 +323,7 @@ func _update_burst(delta: float) -> void:
 			var error := rad_to_deg(acos(clampf(forward.normalized().dot(desired), -1.0, 1.0)))
 			if error <= 7.0:
 				_fire_round(aim_pos)
-			_fire_clock = 0.25 if role == "dual_aa" else 0.105
+			_fire_clock = 0.21 if role == "dual_aa" else 0.105
 		if _burst_left <= 0.0:
 			_pause_left = randf_range(0.6, 1.3) if role == "dual_aa" else randf_range(0.5, 1.1)
 	elif _pause_left > 0.0:
