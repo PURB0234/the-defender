@@ -24,10 +24,10 @@ var _velocity: Vector3 = Vector3.ZERO
 var _acceleration: Vector3 = Vector3.ZERO
 var _desired_velocity: Vector3 = Vector3.ZERO
 var _target_speed: float = 24.0
-var _path_points: Array[Vector3] = []
-var _path_index: int = 0
+var _flight_curve: Curve3D
+var _curve_progress: float = 0.0
+var _curve_length: float = 0.0
 var _path_mode: int = -1
-var _path_timer: float = 0.0
 var _unstable_modifier: bool = false
 var _time: float = 0.0
 var _crash_velocity: Vector3 = Vector3.ZERO
@@ -54,10 +54,17 @@ func configure(root: Node3D, tilt_pivot: Node3D, main_rotor: Node3D, tail_rotor:
 	_previous_target(0)
 
 func _previous_target(mode: int) -> void:
-	_path_points = FlightLanes.generate_path(_root, _bunker_pos, _terrain, _forward, mode)
-	_path_index = 0
+	var points := FlightLanes.generate_path(_root, _bunker_pos, _terrain, _forward, mode)
+	_flight_curve = Curve3D.new()
+	_flight_curve.bake_interval = 0.55
+	for i in range(points.size()):
+		var previous := points[maxi(0, i - 1)]
+		var next := points[mini(points.size() - 1, i + 1)]
+		var tangent := (next - previous) * 0.16
+		_flight_curve.add_point(points[i], -tangent, tangent)
+	_curve_progress = 0.0
+	_curve_length = _flight_curve.get_baked_length()
 	_path_mode = mode
-	_path_timer = 0.0
 
 func request_new_maneuver(mode: int) -> void:
 	if is_crashing or not is_instance_valid(_root):
@@ -85,20 +92,12 @@ func update_flight(delta: float, damage_stage: int = 0, target_pos: Vector3 = Ve
 	_integrate_flight(delta, damage_stage, target_pos, false)
 
 func _integrate_flight(delta: float, damage_stage: int, target_pos: Vector3, approaching: bool) -> void:
-	if _path_points.is_empty():
+	if _flight_curve == null or _curve_length <= 0.1:
 		_previous_target(0)
 	_time += delta
-	_path_timer += delta
 	var target := _current_target()
 	var to_waypoint := target - _root.global_position
 	var distance := to_waypoint.length()
-	if distance < (13.0 if approaching else 10.0):
-		_path_index += 1
-		if _path_index >= _path_points.size():
-			_previous_target(0 if flight_mode == 0 else flight_mode)
-		target = _current_target()
-		to_waypoint = target - _root.global_position
-		distance = to_waypoint.length()
 
 	var direction := to_waypoint.normalized() if distance > 0.01 else Vector3.ZERO
 	var speed_limit := approach_speed if approaching else _target_speed
@@ -138,6 +137,10 @@ func _integrate_flight(delta: float, damage_stage: int, target_pos: Vector3, app
 	_root.global_position = pos
 	if _root is CharacterBody3D:
 		(_root as CharacterBody3D).velocity = _velocity
+	if not approaching:
+		_curve_progress = minf(_curve_length, _curve_progress + maxf(4.0, _velocity.length()) * delta)
+		if _curve_progress >= _curve_length - 8.0:
+			_previous_target(0 if flight_mode == 0 else flight_mode)
 	progress += _velocity.length() * delta
 	_root.set("_heli_lane_progress", progress)
 
@@ -145,9 +148,13 @@ func _integrate_flight(delta: float, damage_stage: int, target_pos: Vector3, app
 	_update_rotors(delta, 1.0)
 
 func _current_target() -> Vector3:
-	if _path_points.is_empty():
+	if _flight_curve == null or _curve_length <= 0.1:
 		return _bunker_pos + _forward * 110.0 + Vector3.UP * 32.0
-	return _path_points[clampi(_path_index, 0, _path_points.size() - 1)]
+	var sample_distance := minf(_curve_length, _curve_progress + 8.0)
+	var target := _flight_curve.sample_baked(sample_distance)
+	target.x = clampf(target.x, -MAP_LIMIT, MAP_LIMIT)
+	target.z = clampf(target.z, -MAP_LIMIT, MAP_LIMIT)
+	return target
 
 func _separation_steering() -> Vector3:
 	var steering := Vector3.ZERO
