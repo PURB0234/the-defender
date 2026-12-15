@@ -101,7 +101,7 @@ static func _append_stadium_curve(
 	# The six anchors form two straight legs and four exact cubic quarter-circle turns.
 	var quarter_turn_handle := turn_radius * 0.55228475
 	var straight_handle := half_straight * 2.0 / 3.0
-	var altitude_offsets: Array[float] = [4.5, 0.0, -2.5, 0.0, 2.0, 4.5]
+	var altitude_offsets: Array[float] = [4.5, -2.5, -2.5, -2.5, 2.0, 4.5]
 	var local_points: Array[Vector3] = [
 		Vector3(-half_straight, altitude_offsets[0], turn_radius),
 		Vector3(-half_straight - turn_radius, altitude_offsets[1], 0.0),
