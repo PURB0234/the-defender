@@ -7,7 +7,7 @@ const MIN_RELOCATION_DISTANCE: float = 95.0
 const MIN_SPAWN_SEPARATION_DEG: float = 50.0
 const INNER_EXCLUSION_RADIUS: float = 48.0
 const SPAWN_RADIUS_MIN: float = 310.0
-const SPAWN_RADIUS_MAX: float = 340.0
+const SPAWN_RADIUS_MAX: float = 690.0
 const TERRAIN_HALF_SIZE: float = 235.0
 
 const _SECTOR_NAMES: Array[String] = [
@@ -101,7 +101,10 @@ static func generate_spawn(bunker_pos: Vector3, terrain: Node3D, _forward: Vecto
 		chosen_angle = wrapf(_last_spawn_angle + deg_to_rad(MIN_SPAWN_SEPARATION_DEG + _rng.randf_range(0.0, 35.0)), 0.0, TAU)
 	_last_spawn_angle = chosen_angle
 
-	var radius: float = _rng.randf_range(SPAWN_RADIUS_MIN, SPAWN_RADIUS_MAX)
+	var active_fog_end: float = _get_active_fog_end(terrain)
+	var spawn_radius_min: float = maxf(SPAWN_RADIUS_MIN, active_fog_end + 35.0)
+	var spawn_radius_max: float = maxf(spawn_radius_min + 20.0, minf(SPAWN_RADIUS_MAX, active_fog_end + 85.0))
+	var radius: float = _rng.randf_range(spawn_radius_min, spawn_radius_max)
 	var point: Vector3 = bunker_pos + Vector3(sin(chosen_angle) * radius, 0.0, cos(chosen_angle) * radius)
 	var edge_x: float = clampf(point.x, -TERRAIN_HALF_SIZE, TERRAIN_HALF_SIZE)
 	var edge_z: float = clampf(point.z, -TERRAIN_HALF_SIZE, TERRAIN_HALF_SIZE)
@@ -109,6 +112,13 @@ static func generate_spawn(bunker_pos: Vector3, terrain: Node3D, _forward: Vecto
 	var spawn_agl: float = _rng.randf_range(28.0, 85.0)
 	point.y = boundary_ground + spawn_agl
 	return point
+
+static func _get_active_fog_end(terrain: Node3D) -> float:
+	if is_instance_valid(terrain) and terrain.get_parent() is Node:
+		var environment_node: WorldEnvironment = terrain.get_parent().get_node_or_null("WorldEnvironment") as WorldEnvironment
+		if is_instance_valid(environment_node) and is_instance_valid(environment_node.environment) and environment_node.environment.fog_enabled:
+			return environment_node.environment.fog_depth_end
+	return 265.0
 
 static func generate_path(owner: Node3D, bunker_pos: Vector3, terrain: Node3D, forward: Vector3, mode: int = 0) -> Array[Vector3]:
 	_ensure_rng()
