@@ -5,6 +5,7 @@ extends Node3D
 const VFX = preload("res://scripts/vfx.gd")
 const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
 const EnemyScript = preload("res://scripts/enemy.gd")
+const HelicopterControllerScript = preload("res://scripts/enemies/heli_controller.gd")
 
 static var _heavy_aa_tracer_mesh: CylinderMesh
 static var _heavy_aa_tracer_material: StandardMaterial3D
@@ -21,6 +22,7 @@ var armor_pen: float = 1.0
 var is_flak_shell: bool = false
 var is_flak_round: bool = false
 var is_heavy_aa_kinetic: bool = false
+var is_flakvierling_round: bool = false
 var is_chain_gun: bool = false
 var ignore_supply_drops: bool = false
 var _heavy_aa_tracer: MeshInstance3D = null
@@ -62,7 +64,8 @@ func setup(
 	p_airburst_radius: float = 4.5,
 	p_heavy_aa_kinetic: bool = false,
 	p_is_chain_gun: bool = false,
-	p_ignore_supply_drops: bool = false
+	p_ignore_supply_drops: bool = false,
+	p_is_flakvierling_round: bool = false
 ) -> void:
 	if is_in_group("projectile_pool"):
 		remove_from_group("projectile_pool")
@@ -80,6 +83,7 @@ func setup(
 	splash_radius = p_splash
 	armor_pen = p_armor_pen
 	is_heavy_aa_kinetic = p_heavy_aa_kinetic
+	is_flakvierling_round = p_is_flakvierling_round and p_heavy_aa_kinetic
 	is_chain_gun = p_is_chain_gun
 	ignore_supply_drops = p_ignore_supply_drops
 	is_flak_shell = p_is_flak and not is_heavy_aa_kinetic
@@ -171,6 +175,7 @@ func _return_to_pool() -> void:
 	owner_exclude = RID()
 	ray_collision_mask = 3
 	ignore_supply_drops = false
+	is_flakvierling_round = false
 	homing_target = null
 	set_physics_process(false)
 	visible = false
@@ -584,17 +589,17 @@ func _is_air_enemy(enemy: Object) -> bool:
 func _build_heavy_aa_kinetic_visual() -> void:
 	if _heavy_aa_tracer_mesh == null:
 		_heavy_aa_tracer_mesh = CylinderMesh.new()
-		_heavy_aa_tracer_mesh.top_radius = 0.009
-		_heavy_aa_tracer_mesh.bottom_radius = 0.009
-		_heavy_aa_tracer_mesh.height = 2.2
+		_heavy_aa_tracer_mesh.top_radius = 0.012
+		_heavy_aa_tracer_mesh.bottom_radius = 0.012
+		_heavy_aa_tracer_mesh.height = 2.8
 		_heavy_aa_tracer_mesh.radial_segments = 6
 	if _heavy_aa_tracer_material == null:
 		_heavy_aa_tracer_material = StandardMaterial3D.new()
 		_heavy_aa_tracer_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_heavy_aa_tracer_material.albedo_color = Color(1.0, 0.88, 0.55, 0.96)
+		_heavy_aa_tracer_material.albedo_color = Color(1.0, 0.92, 0.68, 0.99)
 		_heavy_aa_tracer_material.emission_enabled = true
 		_heavy_aa_tracer_material.emission = Color(1.0, 0.68, 0.24)
-		_heavy_aa_tracer_material.emission_energy_multiplier = 3.8
+		_heavy_aa_tracer_material.emission_energy_multiplier = 4.6
 		_heavy_aa_tracer_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_heavy_aa_tracer = MeshInstance3D.new()
 	_heavy_aa_tracer.name = "HeavyAAKineticTracer"
@@ -623,6 +628,26 @@ func _physics_process_heavy_kinetic(delta: float) -> void:
 	velocity.y -= _heavy_aa_gravity * delta
 	var previous_position := global_position
 	var next_position := previous_position + velocity * delta
+
+	# Flakvierling gets a helicopter-only swept proximity envelope, checked every physics tick.
+	if is_flakvierling_round:
+		var segment := next_position - previous_position
+		var segment_length_sq := segment.length_squared()
+		for enemy_variant in EnemyScript.get_active_enemies():
+			if not _is_valid_flak_heli_target(enemy_variant):
+				continue
+			var heli := enemy_variant as Node3D
+			var collider_node := heli.get("_collider") as CollisionShape3D
+			var target_center := collider_node.global_position if is_instance_valid(collider_node) else heli.global_position
+			var t := 0.0 if segment_length_sq <= 0.000001 else clampf((target_center - previous_position).dot(segment) / segment_length_sq, 0.0, 1.0)
+			var closest_point := previous_position + segment * t
+			if closest_point.distance_squared_to(target_center) <= 2.5 * 2.5:
+				VFX.spawn_flak_heli_hit_puff(get_parent(), closest_point)
+				_exploded = true
+				exploded.emit(closest_point, 0.0, damage, armor_pen, false, heli, true)
+				_return_to_pool()
+				return
+
 	var query := PhysicsRayQueryParameters3D.create(previous_position, next_position, 0xFFFFFFFF)
 	query.collide_with_areas = true
 	query.collide_with_bodies = true
@@ -639,11 +664,15 @@ func _physics_process_heavy_kinetic(delta: float) -> void:
 		if is_instance_valid(enemy):
 			var enemy_type_value: Variant = enemy.get("enemy_type")
 			armored_hit = enemy_type_value != null and int(enemy_type_value) not in [0, 4]
+		var is_flak_heli_hit := is_flakvierling_round and _is_valid_flak_heli_target(enemy)
 		var is_water := false
 		var terrain := get_parent().find_child("TerrainSystem", true, false) if is_instance_valid(get_parent()) else null
 		if is_instance_valid(terrain):
 			is_water = bool(terrain.get("_has_ocean")) and hit_position.z > 44.0 and hit_position.y <= 1.5
-		VFX.spawn_kinetic_impact(get_parent(), hit_position, hit_normal, armored_hit, is_water)
+		if is_flak_heli_hit:
+			VFX.spawn_flak_heli_hit_puff(get_parent(), hit_position)
+		else:
+			VFX.spawn_kinetic_impact(get_parent(), hit_position, hit_normal, armored_hit, is_water)
 		_exploded = true
 		exploded.emit(hit_position, 0.0, damage, armor_pen, false, enemy, false)
 		_return_to_pool()
@@ -659,6 +688,25 @@ func _physics_process_heavy_kinetic(delta: float) -> void:
 		return
 	global_position = next_position
 	_update_heavy_aa_tracer_orientation()
+
+
+func _is_valid_flak_heli_target(candidate: Variant) -> bool:
+	if not is_flakvierling_round or not is_instance_valid(candidate) or not candidate is Node3D:
+		return false
+	var heli := candidate as Node3D
+	if not heli.is_inside_tree() or heli.is_queued_for_deletion():
+		return false
+	if heli.get_script() != HelicopterControllerScript:
+		return false
+	if not heli.is_in_group("enemies") or not heli.is_in_group("helicopters"):
+		return false
+	var enemy_type_value: Variant = heli.get("enemy_type")
+	if enemy_type_value == null or int(enemy_type_value) != 3:
+		return false
+	if bool(heli.get("_is_dead")):
+		return false
+	var hp_value: Variant = heli.get("hp")
+	return hp_value != null and float(hp_value) > 0.0
 
 func _detonate(pos: Vector3, airburst: bool = false, direct_target: Node = null, proximity_trigger: bool = false) -> void:
 	if _exploded:
