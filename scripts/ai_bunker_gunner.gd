@@ -2,6 +2,7 @@ extends Node3D
 class_name AIBunkerGunner
 
 const EnemyRegistry = preload("res://scripts/enemy.gd")
+const HelicopterControllerScript = preload("res://scripts/enemies/heli_controller.gd")
 const WeaponMeshes = preload("res://scripts/weapon_meshes.gd")
 const AssetLoader = preload("res://scripts/asset_loader.gd")
 const ModelCalibration = preload("res://scripts/model_calibration.gd")
@@ -10,6 +11,7 @@ const VFX = preload("res://scripts/vfx.gd")
 
 @export_enum("main_bunker", "dual_aa") var role: String = "main_bunker"
 @export var initial_yaw: float = 0.0
+var _idle_scan_center_yaw: float = 0.0
 @export var projectile_speed: float = 375.0
 @export_range(0.1, 1.0, 0.05) var damage_scale: float = 0.5
 
@@ -50,6 +52,7 @@ var _predicted_aim: Vector3 = Vector3.ZERO
 func setup(p_role: String, p_yaw: float, p_sfx: Node = null) -> void:
 	role = p_role
 	initial_yaw = p_yaw
+	_idle_scan_center_yaw = p_yaw
 	sfx = p_sfx
 	_build_turret()
 	set_process(true)
@@ -142,6 +145,7 @@ func _build_turret() -> void:
 
 func set_active_ai(enabled: bool, yaw: float, pitch: float) -> void:
 	active_ai = enabled
+	_idle_scan_center_yaw = yaw
 	if is_instance_valid(_yaw_pivot):
 		_yaw_pivot.rotation.y = yaw
 	if is_instance_valid(_pitch_pivot):
@@ -202,6 +206,23 @@ func _physics_process(delta: float) -> void:
 	_update_burst(delta)
 
 func _update_target(delta: float) -> void:
+	if role == "dual_aa":
+		if _is_valid_dual_aa_ai_target(_target) and _target_in_role_range(_target) and _target_in_role_arc(_target):
+			_target_lock_time -= delta
+			if _target_lock_time > 0.0:
+				return
+		_target = _choose_target()
+		if is_instance_valid(_target):
+			_target_lock_time = randf_range(1.5, 2.5)
+			_last_target_position = _target.global_position
+		else:
+			# No hostile helicopter: cancel any pending burst so the turret never fires at the ground.
+			_target_lock_time = 0.0
+			_burst_left = 0.0
+			_pause_left = 0.0
+			_fire_clock = 0.0
+		return
+
 	if is_instance_valid(_target) and _is_valid_target(_target):
 		_target_lock_time -= delta
 		if _target_lock_time > 0.0 and _target_in_role_range(_target) and _target_in_role_arc(_target):
@@ -215,24 +236,22 @@ func _choose_target() -> Node3D:
 	var air: Array[Node3D] = []
 	var ground: Array[Node3D] = []
 	for enemy in EnemyRegistry.get_active_enemies():
+		if role == "dual_aa":
+			if not _is_valid_dual_aa_ai_target(enemy):
+				continue
+			if _target_in_role_range(enemy) and _target_in_role_arc(enemy):
+				air.append(enemy)
+			continue
 		if not _is_valid_target(enemy):
 			continue
 		var d := global_position.distance_to(enemy.global_position)
 		var et: Variant = enemy.get("enemy_type")
 		var is_air := enemy.is_in_group("helicopters") or (et != null and int(et) == 6)
-		if role == "dual_aa":
-			if is_air and d >= 25.0 and d <= 360.0:
-				air.append(enemy)
-			elif not is_air and d >= 18.0 and d <= 220.0 and _within_safe_ground_depression(enemy):
-				ground.append(enemy)
-		else:
-			if not is_air and d >= 10.0 and d <= 220.0:
-				ground.append(enemy)
-			elif is_air and d >= 18.0 and d <= 220.0 and _within_main_air_arc(enemy):
-				air.append(enemy)
-	if role == "dual_aa":
-		return _closest(air) if not air.is_empty() else _closest(ground)
-	return _closest(ground) if not ground.is_empty() else _closest(air)
+		if not is_air and d >= 10.0 and d <= 220.0:
+			ground.append(enemy)
+		elif is_air and d >= 18.0 and d <= 220.0 and _within_main_air_arc(enemy):
+			air.append(enemy)
+	return _closest(air) if role == "dual_aa" else (_closest(ground) if not ground.is_empty() else _closest(air))
 
 func _closest(candidates: Array[Node3D]) -> Node3D:
 	var best: Node3D = null
@@ -259,17 +278,39 @@ func _is_valid_target(target: Node3D) -> bool:
 	var hp_value: Variant = target.get("hp")
 	return hp_value == null or float(hp_value) > 0.0
 
+func _is_valid_dual_aa_ai_target(candidate: Node3D) -> bool:
+	if not is_instance_valid(candidate) or not candidate.is_inside_tree() or candidate.is_queued_for_deletion():
+		return false
+	# The helicopter controller is the only accepted runtime class; group and enum checks
+	# provide an explicit hostile-aircraft contract and reject jets/ground Enemy nodes.
+	if candidate.get_script() != HelicopterControllerScript:
+		return false
+	if not candidate.is_in_group("enemies") or not candidate.is_in_group("helicopters"):
+		return false
+	var enemy_type_value: Variant = candidate.get("enemy_type")
+	if enemy_type_value == null or int(enemy_type_value) != 3:
+		return false
+	if bool(candidate.get("_is_dead")):
+		return false
+	var hp_value: Variant = candidate.get("hp")
+	return hp_value != null and float(hp_value) > 0.0
+
 func _target_in_role_arc(target: Node3D) -> bool:
 	if role == "dual_aa":
-		return _within_safe_ground_depression(target) if not target.is_in_group("helicopters") and int(target.get("enemy_type")) != 6 else true
+		return _is_valid_dual_aa_ai_target(target) and _within_dual_aa_helicopter_arc(target)
 	return _within_main_air_arc(target) if target.is_in_group("helicopters") or int(target.get("enemy_type")) == 6 else true
 
 func _target_in_role_range(target: Node3D) -> bool:
 	var d := global_position.distance_to(target.global_position)
 	var is_air := target.is_in_group("helicopters") or int(target.get("enemy_type")) == 6
 	if role == "dual_aa":
-		return d >= (25.0 if is_air else 18.0) and d <= 360.0
+		return _is_valid_dual_aa_ai_target(target) and d >= 25.0 and d <= 360.0
 	return d >= (18.0 if is_air else 10.0) and d <= 220.0
+
+func _within_dual_aa_helicopter_arc(target: Node3D) -> bool:
+	var delta := target.global_position - global_position
+	var elevation := rad_to_deg(atan2(delta.y, Vector2(delta.x, delta.z).length()))
+	return elevation >= -14.0 and elevation <= 78.0
 
 func _within_safe_ground_depression(target: Node3D) -> bool:
 	var delta := target.global_position - global_position
@@ -284,10 +325,18 @@ func _within_main_air_arc(target: Node3D) -> bool:
 func _update_aim(delta: float) -> void:
 	if not is_instance_valid(_target):
 		_scan_time += delta
-		if is_instance_valid(_yaw_pivot):
-			_yaw_pivot.rotation.y = initial_yaw + sin(_scan_time * 0.32) * deg_to_rad(24.0)
-		if is_instance_valid(_pitch_pivot):
-			_pitch_pivot.rotation.x = sin(_scan_time * 0.48) * deg_to_rad(4.0)
+		if role == "dual_aa":
+			if is_instance_valid(_yaw_pivot):
+				var idle_yaw := _idle_scan_center_yaw + sin(_scan_time * 0.32) * deg_to_rad(24.0)
+				_yaw_pivot.rotation.y = rotate_toward(_yaw_pivot.rotation.y, idle_yaw, deg_to_rad(115.0) * delta)
+			if is_instance_valid(_pitch_pivot):
+				var sky_watch_pitch := deg_to_rad(15.0 + sin(_scan_time * 0.48) * 3.0)
+				_pitch_pivot.rotation.x = move_toward(_pitch_pivot.rotation.x, sky_watch_pitch, deg_to_rad(115.0) * delta)
+		else:
+			if is_instance_valid(_yaw_pivot):
+				_yaw_pivot.rotation.y = initial_yaw + sin(_scan_time * 0.32) * deg_to_rad(24.0)
+			if is_instance_valid(_pitch_pivot):
+				_pitch_pivot.rotation.x = sin(_scan_time * 0.48) * deg_to_rad(4.0)
 		return
 	var target_pos := _target.global_position + Vector3(0.0, 0.8, 0.0)
 	var dist := global_position.distance_to(target_pos)
@@ -333,7 +382,12 @@ func _update_burst(delta: float) -> void:
 		_fire_clock = 0.0
 
 func _fire_round(aim_pos: Vector3) -> void:
-	if not is_instance_valid(_target) or not _is_valid_target(_target):
+	if not is_instance_valid(_target):
+		return
+	if role == "dual_aa":
+		if not _is_valid_dual_aa_ai_target(_target) or not _target_in_role_range(_target) or not _target_in_role_arc(_target):
+			return
+	elif not _is_valid_target(_target):
 		return
 	var muzzle: Node3D = _muzzle_main
 	if role == "dual_aa":
