@@ -1,5 +1,4 @@
 extends RefCounted
-class_name HelicopterFlightLanes
 
 const LANE_COUNT: int = 6
 const ATTACK_ZONE_HALF_LENGTH: float = 30.0
