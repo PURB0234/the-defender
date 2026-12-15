@@ -166,6 +166,8 @@ func set_bunker_anchor(origin_xz: Vector2, initial_yaw: float, anchor_y: float =
 	bunker_anchor_y = anchor_y
 	auto_snap_bunker_to_terrain = auto_snap
 	yaw_rad = initial_yaw
+	var initial_forward := Vector3(-sin(initial_yaw), 0.0, -cos(initial_yaw))
+	_mortar_target_pos = Vector3(origin_xz.x, 0.0, origin_xz.y) + initial_forward * _mortar_range
 
 func get_bunker_position() -> Vector3:
 	return global_position
