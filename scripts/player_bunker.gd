@@ -1357,11 +1357,9 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 		ammo_belt = vm_root.find_child("AmmoBelt", true, false) as Node3D
 		dual_barrel_left = vm_root.find_child("DualBarrelLeft", true, false) as Node3D
 		dual_barrel_right = vm_root.find_child("DualBarrelRight", true, false) as Node3D
-		if wid == "flakvierling_38":
-			# Blender empty nodes import as Node3D, not necessarily Marker3D.
-			dual_aa_sight_marker = vm_root.find_child("AASightPoint", true, false) as Node3D
-		else:
-			dual_aa_sight_marker = AssetLoader.find_named_marker(vm_root, "AASightPoint")
+		# Imported GLB empties may be plain Node3D rather than Marker3D.
+		# Resolve the authored optical marker generically for both AA weapons.
+		dual_aa_sight_marker = vm_root.find_child("AASightPoint", true, false) as Node3D
 
 	var flak_barrels: Array[Node3D] = []
 	var flak_muzzles: Array[Node3D] = []
