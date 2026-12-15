@@ -73,6 +73,7 @@ const DEFAULT_PITCH_VARIATION: Dictionary = {
 var _variants: Dictionary = {}
 var _last_variant_idx: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
+var _pool_active_sounds: Dictionary = {}
 var _pool_index: int = 0
 var _motor_player: AudioStreamPlayer
 var _weapon_one_shot_pools: Dictionary = {}
@@ -451,6 +452,8 @@ func play(sound_name: String, volume_db: float = -6.0, pitch_jitter: float = 0.0
 
 	if not is_instance_valid(player):
 		return
+	if not is_weapon_one_shot:
+		_pool_active_sounds[player.get_instance_id()] = sound_name
 
 	player.stream = streams[variant_index] as AudioStream
 
@@ -531,8 +534,12 @@ func set_weapon_fire_loop(sound_name: String, active: bool, immediate_stop: bool
 func stop_weapon_audio() -> void:
 	_one_shot_envelopes.clear()
 	for player in _pool:
-		if is_instance_valid(player):
+		if not is_instance_valid(player):
+			continue
+		var pooled_sound := str(_pool_active_sounds.get(player.get_instance_id(), ""))
+		if pooled_sound in ["switch", "empty", "lock_beep"]:
 			player.stop()
+			_pool_active_sounds.erase(player.get_instance_id())
 	for ai_audio in get_tree().get_nodes_in_group("ai_gunner_audio"):
 		if is_instance_valid(ai_audio) and ai_audio is AudioStreamPlayer3D:
 			(ai_audio as AudioStreamPlayer3D).stop()
