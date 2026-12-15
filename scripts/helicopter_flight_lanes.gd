@@ -14,7 +14,7 @@ const _RANGE_BANDS := {
 }
 const _ALTITUDE_BANDS := {
 	0: Vector2(24.0, 45.0),
-	1: Vector2(14.0, 30.0),
+	1: Vector2(14.0, 24.0),
 	2: Vector2(30.0, 54.0),
 	3: Vector2(45.0, 68.0),
 	4: Vector2(24.0, 52.0)
@@ -76,8 +76,6 @@ static func generate_path(owner: Node3D, bunker_pos: Vector3, terrain: Node3D, f
 	var radius := randf_range(range_band.x, range_band.y)
 	var altitude := randf_range(altitude_band.x, altitude_band.y)
 	var orbit_direction := side
-	if is_instance_valid(owner):
-		owner.set_meta("heli_orbit_direction", orbit_direction)
 	var points: Array[Vector3] = []
 	var angle_offsets := [-26.0, -9.0, 10.0, 27.0]
 	if safe_mode == 3:
