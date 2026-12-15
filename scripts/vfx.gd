@@ -266,16 +266,236 @@ static func _spawn_helicopter_debris(pos: Vector3) -> void:
 	tween.tween_callback(Callable(debris, "hide"))
 	debris.set_meta("heli_debris_tween", tween)
 
+
+static var _heli_explosion_smoke_tex: Texture2D
+static var _heli_explosion_spark_tex: Texture2D
+static var _heli_explosion_halo_tex: Texture2D
+static var _heli_explosion_smoke_material: ShaderMaterial
+static var _heli_explosion_spark_material: StandardMaterial3D
+static var _heli_explosion_fire_material: StandardMaterial3D
+static var _heli_explosion_shrapnel_mesh: BoxMesh
+
+static func _ensure_helicopter_explosion_assets() -> void:
+	if _heli_explosion_smoke_tex != null:
+		return
+	var smoke_image := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	var smoke_noise := FastNoiseLite.new()
+	smoke_noise.seed = 48127
+	smoke_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	smoke_noise.frequency = 0.038
+	smoke_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	smoke_noise.fractal_octaves = 4
+	smoke_noise.fractal_lacunarity = 2.05
+	smoke_noise.fractal_gain = 0.54
+	var detail_noise := FastNoiseLite.new()
+	detail_noise.seed = 9173
+	detail_noise.frequency = 0.105
+	detail_noise.fractal_octaves = 2
+	for y in range(128):
+		for x in range(128):
+			var uv := Vector2((float(x) + 0.5) / 128.0, (float(y) + 0.5) / 128.0)
+			var centered := (uv - Vector2(0.5, 0.5)) * 2.0
+			var radial := clampf(1.0 - centered.length() * 0.92, 0.0, 1.0)
+			var broad := smoke_noise.get_noise_2d(float(x), float(y)) * 0.5 + 0.5
+			var detail := detail_noise.get_noise_2d(float(x) + 31.0, float(y) - 17.0) * 0.5 + 0.5
+			var ragged := clampf((broad * 0.72 + detail * 0.28 - 0.22) * 1.48, 0.0, 1.0)
+			var alpha := pow(radial, 0.72) * ragged
+			var shade := 0.72 + broad * 0.18 + detail * 0.10
+			smoke_image.set_pixel(x, y, Color(shade, shade * 0.96, shade * 0.91, alpha))
+	_heli_explosion_smoke_tex = ImageTexture.create_from_image(smoke_image)
+
+	var spark_image := Image.create(128, 32, false, Image.FORMAT_RGBA8)
+	for y in range(32):
+		for x in range(128):
+			var u := float(x) / 127.0
+			var vcoord := absf((float(y) + 0.5) / 32.0 - 0.5) * 2.0
+			var taper := pow(maxf(0.0, 1.0 - u), 0.72)
+			var width_mask := pow(maxf(0.0, 1.0 - vcoord), 2.2)
+			var head := exp(-pow((u - 0.10) / 0.13, 2.0))
+			var alpha := clampf((taper * width_mask * 0.82) + (head * width_mask * 0.45), 0.0, 1.0)
+			var hot := clampf(1.0 - u * 0.88, 0.0, 1.0)
+			spark_image.set_pixel(x, y, Color(1.0, 0.72 + hot * 0.25, 0.34 + hot * 0.58, alpha))
+	_heli_explosion_spark_tex = ImageTexture.create_from_image(spark_image)
+
+	var halo_image := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	for y in range(128):
+		for x in range(128):
+			var d := (Vector2(float(x) + 0.5, float(y) + 0.5) / 128.0 - Vector2(0.5, 0.5)).length() * 2.0
+			var glow := exp(-d * d * 7.5) * clampf(1.0 - d, 0.0, 1.0)
+			halo_image.set_pixel(x, y, Color(1.0, 0.72, 0.42, glow))
+	_heli_explosion_halo_tex = ImageTexture.create_from_image(halo_image)
+
+	var smoke_shader := Shader.new()
+	smoke_shader.code = """
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
+uniform sampler2D puff_texture : source_color;
+uniform float erosion = 0.28;
+void fragment() {
+	vec4 puff = texture(puff_texture, UV);
+	float radial_alpha = puff.a;
+	float noise_value = texture(puff_texture, UV * 2.7 + vec2(0.13, 0.07)).r;
+	float dissolve = smoothstep(erosion, erosion + 0.48, noise_value + radial_alpha * 0.42);
+	float edge = smoothstep(0.015, 0.22, radial_alpha);
+	ALBEDO = COLOR.rgb * puff.rgb;
+	ALPHA = COLOR.a * radial_alpha * dissolve * edge;
+}
+"""
+	_heli_explosion_smoke_material = ShaderMaterial.new()
+	_heli_explosion_smoke_material.shader = smoke_shader
+	_heli_explosion_smoke_material.set_shader_parameter("puff_texture", _heli_explosion_smoke_tex)
+	_heli_explosion_spark_material = _make_additive_flash_mat(_heli_explosion_spark_tex, Color(1.0, 0.88, 0.66, 0.98), true)
+	_heli_explosion_fire_material = _make_additive_flash_mat(_heli_explosion_halo_tex, Color(1.0, 0.34, 0.075, 0.92), true)
+	_heli_explosion_shrapnel_mesh = BoxMesh.new()
+	_heli_explosion_shrapnel_mesh.size = Vector3(0.32, 0.18, 0.58)
+	_heli_explosion_shrapnel_mesh.material = _make_additive_flash_mat(null, Color(0.19, 0.14, 0.10, 1.0), false)
+	(_heli_explosion_shrapnel_mesh.material as StandardMaterial3D).blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+	(_heli_explosion_shrapnel_mesh.material as StandardMaterial3D).emission_enabled = false
+
+static func _make_heli_explosion_particles(root: Node3D, label: String, count: int, lifetime: float, mesh: Mesh, process: ParticleProcessMaterial, draw_order: int = GPUParticles3D.DRAW_ORDER_LIFETIME) -> GPUParticles3D:
+	var particles := GPUParticles3D.new()
+	particles.name = label
+	particles.amount = GraphicsSettings.scale_particle_count(count)
+	particles.set_meta("base_amount", count)
+	particles.add_to_group("performance_particles")
+	particles.add_to_group("transient_vfx")
+	particles.one_shot = true
+	particles.explosiveness = 0.96
+	particles.lifetime = lifetime
+	particles.draw_order = draw_order
+	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	particles.process_material = process
+	particles.draw_pass_1 = mesh
+	root.add_child(particles)
+	particles.emitting = true
+	return particles
+
+static func _heli_explosion_process(direction: Vector3, spread: float, velocity_min: float, velocity_max: float, gravity: Vector3, scale_min: float, scale_max: float, damping_min: float = 0.0, damping_max: float = 0.0) -> ParticleProcessMaterial:
+	var process := ParticleProcessMaterial.new()
+	process.direction = direction
+	process.spread = spread
+	process.initial_velocity_min = velocity_min
+	process.initial_velocity_max = velocity_max
+	process.gravity = gravity
+	process.scale_min = scale_min
+	process.scale_max = scale_max
+	process.damping_min = damping_min
+	process.damping_max = damping_max
+	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	process.emission_sphere_radius = 0.42
+	return process
+
+static func spawn_helicopter_explosion(parent: Node, world_pos: Vector3, scale_mult: float = 1.0, is_midair: bool = true) -> void:
+	if not is_instance_valid(parent) or not (parent is Node3D):
+		return
+	_ensure_helicopter_explosion_assets()
+	var scale_factor := clampf(scale_mult, 0.45, 1.6)
+	var root := Node3D.new()
+	root.name = "HelicopterDetonation"
+	root.global_position = world_pos
+	parent.add_child(root)
+	root.add_to_group("transient_vfx")
+	_track_limited_effect(root, _large_burst_nodes, 6)
+
+	# Layer 1: sub-0.3 s core flash, soft halo and a short-lived practical light.
+	var flash := MeshInstance3D.new()
+	var flash_mesh := QuadMesh.new()
+	flash_mesh.size = Vector2(4.2, 4.2) * scale_factor
+	flash.mesh = flash_mesh
+	flash.material_override = _make_additive_flash_mat(_heli_explosion_halo_tex, Color(3.2, 2.2, 1.1, 0.96), true)
+	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(flash)
+	var halo := MeshInstance3D.new()
+	var halo_mesh := QuadMesh.new()
+	halo_mesh.size = Vector2(13.0, 13.0) * scale_factor
+	halo.mesh = halo_mesh
+	var halo_mat := _make_additive_flash_mat(_heli_explosion_halo_tex, Color(1.0, 0.40, 0.12, 0.42), true)
+	halo.material_override = halo_mat
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(halo)
+	var flash_light := OmniLight3D.new()
+	flash_light.light_color = Color(1.0, 0.42, 0.13)
+	flash_light.light_energy = 5.0 * scale_factor
+	flash_light.omni_range = 28.0 * scale_factor
+	flash_light.shadow_enabled = false
+	root.add_child(flash_light)
+	var flash_tween := root.create_tween()
+	flash_tween.set_parallel(true)
+	flash_tween.tween_property(flash, "scale", Vector3.ONE * 0.48, 0.24)
+	flash_tween.tween_property(flash.material_override, "albedo_color:a", 0.0, 0.24)
+	flash_tween.tween_property(halo_mat, "albedo_color:a", 0.0, 0.30)
+	flash_tween.tween_property(flash_light, "light_energy", 0.0, 0.28)
+
+	# Layer 2: compact hot fuel pockets that cool into embers.
+	var fire_process := _heli_explosion_process(Vector3.UP, 180.0, 3.0, 12.0, Vector3(0.0, -5.0, 0.0), 0.48, 1.15, 8.0, 14.0)
+	var fire_gradient := Gradient.new()
+	fire_gradient.set_color(0, Color(2.6, 1.05, 0.22, 0.98))
+	fire_gradient.set_color(0.42, Color(1.15, 0.22, 0.035, 0.82))
+	fire_gradient.set_color(1, Color(0.12, 0.045, 0.025, 0.0))
+	var fire_ramp := GradientTexture1D.new()
+	fire_ramp.gradient = fire_gradient
+	fire_process.color_ramp = fire_ramp
+	fire_process.color = Color.WHITE
+	var fire_quad := QuadMesh.new()
+	fire_quad.size = Vector2(2.8, 2.8) * scale_factor
+	fire_quad.material = _heli_explosion_fire_material
+	_make_heli_explosion_particles(root, "FuelFirePockets", 10, 0.65, fire_quad, fire_process)
+
+	# Layer 3: dense irregular smoke puffs, expanding quickly then hanging in the air.
+	var smoke_process := _heli_explosion_process(Vector3.UP, 180.0, 10.0, 22.0, Vector3(0.0, 0.65, 0.0), 1.0, 2.2, 24.0, 34.0)
+	smoke_process.color = Color(0.18, 0.15, 0.13, 0.92)
+	var smoke_gradient := Gradient.new()
+	smoke_gradient.set_color(0, Color(0.92, 0.52, 0.22, 0.88))
+	smoke_gradient.set_color(0.22, Color(0.20, 0.16, 0.13, 0.96))
+	smoke_gradient.set_color(0.58, Color(0.13, 0.11, 0.10, 0.82))
+	smoke_gradient.set_color(1, Color(0.10, 0.09, 0.085, 0.0))
+	var smoke_ramp := GradientTexture1D.new()
+	smoke_ramp.gradient = smoke_gradient
+	smoke_process.color_ramp = smoke_ramp
+	var smoke_quad := QuadMesh.new()
+	smoke_quad.size = Vector2(5.8, 5.8) * scale_factor
+	smoke_quad.material = _heli_explosion_smoke_material
+	_make_heli_explosion_particles(root, "RaggedFlakSmoke", 18, 3.2, smoke_quad, smoke_process)
+
+	# Layer 4: high-speed incandescent streaks, aligned to their velocity.
+	var spark_process := _heli_explosion_process(Vector3.UP, 180.0, 22.0, 58.0, Vector3(0.0, -14.0, 0.0), 0.55, 1.25, 2.2, 4.5)
+	spark_process.set_particle_flag(ParticleProcessMaterial.PARTICLE_FLAG_ALIGN_Y_TO_VELOCITY, true)
+	var spark_gradient := Gradient.new()
+	spark_gradient.set_color(0, Color(3.5, 2.4, 1.1, 1.0))
+	spark_gradient.set_color(0.38, Color(2.2, 0.75, 0.15, 0.92))
+	spark_gradient.set_color(1, Color(0.8, 0.16, 0.025, 0.0))
+	var spark_ramp := GradientTexture1D.new()
+	spark_ramp.gradient = spark_gradient
+	spark_process.color_ramp = spark_ramp
+	var spark_quad := QuadMesh.new()
+	spark_quad.size = Vector2(0.13, 1.9) * scale_factor
+	spark_quad.material = _heli_explosion_spark_material
+	_make_heli_explosion_particles(root, "IncandescentSparkStreaks", 26, 0.95, spark_quad, spark_process)
+
+	# Layer 5: dark metal fragments, with randomized tumbling and ballistic falloff.
+	var debris_process := _heli_explosion_process(Vector3.UP, 180.0, 18.0, 45.0, Vector3(0.0, -18.0, 0.0), 0.62, 1.28, 0.15, 0.8)
+	debris_process.angular_velocity_min = -14.0
+	debris_process.angular_velocity_max = 14.0
+	debris_process.set_particle_flag(ParticleProcessMaterial.PARTICLE_FLAG_DISABLE_Z, false)
+	var debris_mesh := _heli_explosion_shrapnel_mesh.duplicate() as BoxMesh
+	debris_mesh.size *= scale_factor
+	var debris_mat := StandardMaterial3D.new()
+	debris_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	debris_mat.albedo_color = Color(0.12, 0.105, 0.09, 1.0)
+	debris_mat.metallic = 0.62
+	debris_mat.roughness = 0.72
+	debris_mesh.material = debris_mat
+	_make_heli_explosion_particles(root, "TumblingAirframeShrapnel", 18, 2.4, debris_mesh, debris_process)
+
+	_free_after(root, 3.35 if is_midair else 3.6)
+
 static func spawn_helicopter_crash(parent: Node, pos: Vector3, radius: float = 10.5) -> void:
 	if not is_instance_valid(parent):
 		return
-	# Reuse layered explosion, shockwave, water-splash detection and the 3-5 s scorch lifecycle.
-	spawn_explosion(parent, pos, radius)
+	spawn_helicopter_explosion(parent, pos, clampf(radius / 10.5, 0.85, 1.45), false)
 	spawn_burning_wreck(parent, pos)
-	for i in range(6):
-		var offset := Vector3(randf_range(-1.6, 1.6), randf_range(0.8, 2.6), randf_range(-1.6, 1.6))
-		spawn_helicopter_damage_puff(parent, pos + offset, true)
-		_spawn_helicopter_debris(pos + offset)
+	if _is_valid_scorch_impact(parent, pos):
+		_add_scorch_decal(parent, pos, minf(radius, 10.0))
 
 static func spawn_flak_burst(parent: Node, pos: Vector3, radius: float = 6.0) -> void:
 	if not is_instance_valid(parent):
