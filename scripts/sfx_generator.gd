@@ -103,7 +103,8 @@ static func get_helicopter_loop_stream() -> AudioStream:
 				var wav_loop := (external_stream as AudioStreamWAV).duplicate() as AudioStreamWAV
 				wav_loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
 				wav_loop.loop_begin = 0
-				wav_loop.loop_end = 0
+				var channel_count := 2 if wav_loop.stereo else 1
+				wav_loop.loop_end = int(wav_loop.data.size() / (2 * channel_count))
 				_helicopter_loop_stream = wav_loop
 				return _helicopter_loop_stream
 			elif external_stream is AudioStreamOggVorbis:
@@ -153,8 +154,8 @@ static func get_helicopter_loop_stream() -> AudioStream:
 			blade_envelope = clampf(blade_envelope, 0.0, 1.0)
 
 			var hit_time := blade_phase / blade_frequency
-			var hit_progress := clampf(hit_time / 0.0108, 0.0, 1.0)
-			var sub_cycles := 52.0 * hit_time - (4.0 / 0.0108) * hit_time * hit_time
+			var sub_time := minf(hit_time, 0.0108)
+			var sub_cycles := 52.0 * sub_time - (4.0 / 0.0108) * sub_time * sub_time
 			var sub_thump := sin(TAU * sub_cycles) * 0.30
 			var bvi_band := (low_380 - low_160) * 1.25
 			var bvi_layer := (bvi_band * 0.62 + sub_thump) * blade_envelope
