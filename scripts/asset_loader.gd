@@ -755,7 +755,7 @@ static func _ensure_helicopter_blur_resources() -> void:
 	_helicopter_blur_mesh = CylinderMesh.new()
 	_helicopter_blur_mesh.top_radius = 0.49 * 1465.35
 	_helicopter_blur_mesh.bottom_radius = 0.49 * 1465.35
-	_helicopter_blur_mesh.height = 0.012 * 1465.35
+	_helicopter_blur_mesh.height = 0.002 * 1465.35
 	_helicopter_blur_mesh.radial_segments = 48
 	_helicopter_blur_mesh.rings = 1
 	_helicopter_blur_material = StandardMaterial3D.new()
