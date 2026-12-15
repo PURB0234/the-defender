@@ -27,6 +27,8 @@ var _target_speed: float = 24.0
 var _flight_curve: Curve3D
 var _curve_progress: float = 0.0
 var _curve_length: float = 0.0
+var _hover_anchor: Vector3 = Vector3.ZERO
+var _hover_anchor_set: bool = false
 var _unstable_modifier: bool = false
 var _time: float = 0.0
 var _crash_velocity: Vector3 = Vector3.ZERO
@@ -83,7 +85,7 @@ func set_unstable_modifier(enabled: bool) -> void:
 func update_approach(delta: float, damage_stage: int = 0) -> bool:
 	if is_crashing or not is_instance_valid(_root):
 		return false
-	var approach_distance := _root.global_position.distance_to(_current_target())
+	var approach_distance: float = _root.global_position.distance_to(_current_target())
 	_integrate_flight(delta, damage_stage, Vector3.ZERO, true)
 	return approach_distance < 18.0
 
@@ -96,11 +98,11 @@ func _integrate_flight(delta: float, damage_stage: int, target_pos: Vector3, app
 	if _flight_curve == null or _curve_length <= 0.1:
 		_previous_target(0)
 	_time += delta
-	var target := _hover_anchor if flight_mode == 2 and _hover_anchor_set and not approaching else _current_target()
-	var to_waypoint := target - _root.global_position
-	var distance := to_waypoint.length()
+	var target: Vector3 = _hover_anchor if flight_mode == 2 and _hover_anchor_set and not approaching else _current_target()
+	var to_waypoint: Vector3 = target - _root.global_position
+	var distance: float = to_waypoint.length()
 
-	var direction := to_waypoint.normalized() if distance > 0.01 else Vector3.ZERO
+	var direction: Vector3 = to_waypoint.normalized() if distance > 0.01 else Vector3.ZERO
 	var speed_limit := approach_speed if approaching else _target_speed
 	if flight_mode == 2 and not approaching:
 		speed_limit = 17.0 if distance > 22.0 else 4.0
