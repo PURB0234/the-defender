@@ -196,6 +196,8 @@ func update_brake_to_hover(delta: float, damage_stage: int = 0) -> bool:
 	_velocity.z = forward.z * _forward_speed
 	_velocity.y = move_toward(_velocity.y, 0.0, 3.4 * delta)
 	var deceleration: float = maxf(0.0, old_speed - _forward_speed) / maxf(delta, 0.0001)
+	_yaw_velocity = move_toward(_yaw_velocity, 0.0, _yaw_acceleration * delta)
+	_last_yaw_rate = _yaw_velocity
 	_acceleration = -forward * deceleration
 	_advance_position(delta)
 	if _forward_speed <= 4.5:
