@@ -22,6 +22,7 @@ const ShellPoolScript = preload("res://scripts/shell_pool.gd")
 const ProjectileScript = preload("res://scripts/projectile.gd")
 const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
 const MainMenuScript = preload("res://scripts/main_menu.gd")
+const AIBunkerGunnerScript = preload("res://scripts/ai_bunker_gunner.gd")
 
 const MAX_ACTIVE_ENEMIES := 48
 const REPAIR_COST := 250
@@ -33,6 +34,12 @@ var bunker_origin_xz: Vector2 = Vector2.ZERO
 var bunker_initial_yaw: float = 0.0
 var bunker_anchor_y: float = 0.0
 var auto_snap_bunker_to_terrain: bool = true
+var has_dual_aa_bunker: bool = false
+var dual_aa_origin_xz: Vector2 = Vector2.ZERO
+var dual_aa_initial_yaw: float = 0.0
+var dual_aa_ground_y: float = 0.0
+var ai_main_gunner: Node3D
+var ai_dual_gunner: Node3D
 var player: Node3D
 var hud: CanvasLayer
 var main_menu: CanvasLayer
@@ -119,7 +126,8 @@ func _setup_scene() -> void:
 	_load_map_layout(selected_map_id)
 	env_builder = EnvironmentBuilder.new()
 	world_node.add_child(env_builder)
-	env_builder.build_arena(selected_map_id, bunker_origin_xz)
+	var extra_pads: Array[Vector2] = [dual_aa_origin_xz] if has_dual_aa_bunker else []
+	env_builder.build_arena(selected_map_id, bunker_origin_xz, extra_pads)
 	_mount_layout_custom_props()
 	GraphicsSettings.apply(str(save_data.get("graphics_quality", "MEDIUM")), env_builder)
 
@@ -135,6 +143,7 @@ func _setup_scene() -> void:
 
 	player = PlayerBunkerScript.new()
 	player.call("set_bunker_anchor", bunker_origin_xz, bunker_initial_yaw, bunker_anchor_y, auto_snap_bunker_to_terrain)
+	_configure_dual_bunker_system()
 	player.sfx = sfx
 	player.shell_pool = shell_pool
 	player.world_root = world_node
@@ -153,6 +162,7 @@ func _setup_scene() -> void:
 	player.ads_blend_changed.connect(hud.set_dual_aa_ads_blend)
 	player.zoom_changed.connect(hud.set_zoomed)
 	player.airstrike_requested.connect(_on_airstrike_requested)
+	player.station_changed.connect(_on_player_station_changed)
 
 	hud.weapon_button_selected.connect(_on_menu_weapon_selected)
 	hud.buy_ammo_requested.connect(_on_buy_ammo)
@@ -173,6 +183,10 @@ func _load_map_layout(map_id: String) -> void:
 	bunker_origin_xz = Vector2.ZERO
 	bunker_initial_yaw = PI if normalized_map_id == "BEACHHEAD" else 0.0
 	bunker_anchor_y = 0.0
+	has_dual_aa_bunker = false
+	dual_aa_origin_xz = Vector2.ZERO
+	dual_aa_initial_yaw = 0.0
+	dual_aa_ground_y = 0.0
 	auto_snap_bunker_to_terrain = true
 	var preset: Dictionary = MapPresetsScript.get_preset(normalized_map_id)
 	var layout_path := str(preset.get("layout_scene", ""))
@@ -195,6 +209,11 @@ func _load_map_layout(map_id: String) -> void:
 		bunker_origin_xz = layout_origin
 	if map_layout.has_method("get_bunker_initial_yaw"):
 		bunker_initial_yaw = float(map_layout.call("get_bunker_initial_yaw"))
+	if map_layout.has_method("has_dual_aa_bunker"):
+		has_dual_aa_bunker = bool(map_layout.call("has_dual_aa_bunker"))
+	if has_dual_aa_bunker:
+		dual_aa_origin_xz = map_layout.call("get_dual_aa_bunker_xz")
+		dual_aa_initial_yaw = float(map_layout.call("get_dual_aa_bunker_initial_yaw"))
 
 func _mount_layout_custom_props() -> void:
 	if not is_instance_valid(map_layout) or not is_instance_valid(env_builder):
@@ -225,6 +244,56 @@ func get_bunker_position() -> Vector3:
 	if is_instance_valid(terrain_ref) and terrain_ref.has_method("get_terrain_height"):
 		ground_y = float(terrain_ref.call("get_terrain_height", bunker_origin_xz.x, bunker_origin_xz.y))
 	return Vector3(bunker_origin_xz.x, ground_y + 1.85, bunker_origin_xz.y)
+
+
+func _configure_dual_bunker_system() -> void:
+	if not is_instance_valid(player) or not is_instance_valid(env_builder):
+		return
+	var terrain_ref := env_builder.get("terrain") as Node3D
+	if has_dual_aa_bunker and is_instance_valid(terrain_ref):
+		dual_aa_ground_y = float(terrain_ref.call("get_terrain_height", dual_aa_origin_xz.x, dual_aa_origin_xz.y))
+		player.call("configure_dual_aa_station", Vector3(dual_aa_origin_xz.x, dual_aa_ground_y + 5.45, dual_aa_origin_xz.y), dual_aa_initial_yaw, true)
+	else:
+		player.call("configure_dual_aa_station", Vector3.ZERO, 0.0, false)
+	_remove_ai_gunners()
+	if not has_dual_aa_bunker:
+		return
+	ai_main_gunner = AIBunkerGunnerScript.new()
+	ai_main_gunner.name = "AIMainBunkerGunner"
+	ai_main_gunner.position = player.global_position
+	world_node.add_child(ai_main_gunner)
+	ai_main_gunner.call("setup", "main_bunker", bunker_initial_yaw, sfx)
+	ai_dual_gunner = AIBunkerGunnerScript.new()
+	ai_dual_gunner.name = "AIDualAABunkerGunner"
+	ai_dual_gunner.position = Vector3(dual_aa_origin_xz.x, dual_aa_ground_y + 5.45, dual_aa_origin_xz.y)
+	world_node.add_child(ai_dual_gunner)
+	ai_dual_gunner.call("setup", "dual_aa", dual_aa_initial_yaw, sfx)
+	_on_player_station_changed(false, false)
+
+func _remove_ai_gunners() -> void:
+	for gunner in [ai_main_gunner, ai_dual_gunner]:
+		if is_instance_valid(gunner):
+			gunner.queue_free()
+	ai_main_gunner = null
+	ai_dual_gunner = null
+
+func _on_player_station_changed(is_dual_station: bool, transitioning: bool) -> void:
+	if not has_dual_aa_bunker:
+		return
+	var yaw := float(player.get("yaw_rad")) if is_instance_valid(player) else 0.0
+	var pitch := float(player.get("pitch_rad")) if is_instance_valid(player) else 0.0
+	if is_instance_valid(ai_main_gunner):
+		ai_main_gunner.call("set_active_ai", not transitioning and is_dual_station, yaw, pitch)
+		ai_main_gunner.call("set_turret_visible", transitioning or is_dual_station)
+	if is_instance_valid(ai_dual_gunner):
+		ai_dual_gunner.call("set_active_ai", not transitioning and not is_dual_station, yaw, pitch)
+		ai_dual_gunner.call("set_turret_visible", transitioning or not is_dual_station)
+
+func _set_ai_gunners_enabled(enabled: bool) -> void:
+	for gunner in [ai_main_gunner, ai_dual_gunner]:
+		if is_instance_valid(gunner):
+			gunner.call("set_active_ai", enabled and bool(gunner.get("role")) != ("dual_aa" if player.get("current_index") != 6 else "main_bunker"), float(player.get("yaw_rad")), float(player.get("pitch_rad")))
+			gunner.call("set_turret_visible", enabled)
 
 func _setup_main_menu() -> void:
 	main_menu = MainMenuScript.new()
@@ -299,6 +368,7 @@ func _start_new_game() -> void:
 	is_game_over = false
 	is_paused = false
 	player.controls_enabled = true
+	_on_player_station_changed(false, false)
 	is_weapon_menu_open = false
 	get_tree().paused = false
 
@@ -817,6 +887,7 @@ func _on_map_selected(map_id: String) -> void:
 	if is_instance_valid(player):
 		player.call("set_bunker_anchor", bunker_origin_xz, bunker_initial_yaw, bunker_anchor_y, auto_snap_bunker_to_terrain)
 		player.sync_ground_height()
+		_configure_dual_bunker_system()
 		hud.radar.set("bunker_position", player.call("get_bunker_position"))
 	GraphicsSettings.apply(str(save_data.get("graphics_quality", "MEDIUM")), env_builder)
 	day_night.setup(env_builder, str(save_data.get("selected_time", "DAY")))
@@ -934,6 +1005,7 @@ func _show_main_menu_after_game_over() -> void:
 
 func cleanup_session() -> void:
 	# Called only at lifecycle boundaries, never from a per-frame callback.
+	_set_ai_gunners_enabled(false)
 	for group_name in ["enemies", "airdrops", "projectiles"]:
 		for node in get_tree().get_nodes_in_group(group_name):
 			if is_instance_valid(node):
