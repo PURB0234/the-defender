@@ -130,9 +130,9 @@ func _integrate_flight(delta: float, damage_stage: int, target_pos: Vector3, app
 	lookahead.x = clampf(lookahead.x, -MAP_LIMIT, MAP_LIMIT)
 	lookahead.z = clampf(lookahead.z, -MAP_LIMIT, MAP_LIMIT)
 	var lookahead_floor := _ground_height(lookahead.x, lookahead.z) + clearance
-	var required_y := maxf(ground_now + clearance, lookahead_floor - maxf(0.0, _velocity.y) * 0.45)
+	var required_y := maxf(ground_now + clearance, lookahead_floor)
 	if pos.y < required_y:
-		pos.y = move_toward(pos.y, required_y, 26.0 * delta)
+		pos.y = required_y
 		_velocity.y = maxf(_velocity.y, 0.0)
 	_root.global_position = pos
 	if _root is CharacterBody3D:
