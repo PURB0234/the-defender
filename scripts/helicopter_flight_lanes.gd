@@ -55,8 +55,9 @@ static func acquire(owner: Node3D) -> Dictionary:
 
 	for lane in range(LANE_COUNT):
 		_prune_lane(lane)
-		if (_lane_owners[lane] as Array).is_empty():
-			(_lane_owners[lane] as Array).append(owner)
+		var lane_owners: Array = _lane_owners[lane]
+		if lane_owners.is_empty():
+			lane_owners.append(owner)
 			return {"lane": lane, "progress": _curves[lane].get_baked_length() * 0.5}
 
 	var overflow_lane := int(owner.get_instance_id() % LANE_COUNT)
