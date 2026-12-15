@@ -143,13 +143,14 @@ func _setup_scene() -> void:
 
 	player = PlayerBunkerScript.new()
 	player.call("set_bunker_anchor", bunker_origin_xz, bunker_initial_yaw, bunker_anchor_y, auto_snap_bunker_to_terrain)
-	_configure_dual_bunker_system()
 	player.sfx = sfx
 	player.shell_pool = shell_pool
 	player.world_root = world_node
 	world_node.add_child(player)
 	player.add_to_group("player_bunker")
 	player.sync_aim_targets()
+	player.station_changed.connect(_on_player_station_changed)
+	_configure_dual_bunker_system()
 
 	hud = HUDScript.new()
 	hud.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -162,7 +163,6 @@ func _setup_scene() -> void:
 	player.ads_blend_changed.connect(hud.set_dual_aa_ads_blend)
 	player.zoom_changed.connect(hud.set_zoomed)
 	player.airstrike_requested.connect(_on_airstrike_requested)
-	player.station_changed.connect(_on_player_station_changed)
 
 	hud.weapon_button_selected.connect(_on_menu_weapon_selected)
 	hud.buy_ammo_requested.connect(_on_buy_ammo)
@@ -290,10 +290,13 @@ func _on_player_station_changed(is_dual_station: bool, transitioning: bool) -> v
 		ai_dual_gunner.call("set_turret_visible", transitioning or not is_dual_station)
 
 func _set_ai_gunners_enabled(enabled: bool) -> void:
+	if enabled:
+		_on_player_station_changed(bool(player.get("current_index") == 6), false)
+		return
 	for gunner in [ai_main_gunner, ai_dual_gunner]:
 		if is_instance_valid(gunner):
-			gunner.call("set_active_ai", enabled and bool(gunner.get("role")) != ("dual_aa" if player.get("current_index") != 6 else "main_bunker"), float(player.get("yaw_rad")), float(player.get("pitch_rad")))
-			gunner.call("set_turret_visible", enabled)
+			gunner.call("set_active_ai", false, float(player.get("yaw_rad")), float(player.get("pitch_rad")))
+			gunner.call("set_turret_visible", false)
 
 func _setup_main_menu() -> void:
 	main_menu = MainMenuScript.new()
