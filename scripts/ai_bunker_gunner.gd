@@ -31,7 +31,7 @@ var _last_target_position: Vector3 = Vector3.ZERO
 var _estimated_velocity: Vector3 = Vector3.ZERO
 var _recoil: float = 0.0
 var _base_weapon_position: Vector3 = Vector3.ZERO
-var _shot_damage: float = 82.0
+var _predicted_aim: Vector3 = Vector3.ZERO
 
 func setup(p_role: String, p_yaw: float, p_sfx: Node = null) -> void:
 	role = p_role
@@ -111,7 +111,7 @@ func _physics_process(delta: float) -> void:
 func _update_target(delta: float) -> void:
 	if is_instance_valid(_target) and _is_valid_target(_target):
 		_target_lock_time -= delta
-		if _target_lock_time > 0.0 and _target_in_role_range(_target):
+		if _target_lock_time > 0.0 and _target_in_role_range(_target) and _target_in_role_arc(_target):
 			return
 	_target = _choose_target()
 	if is_instance_valid(_target):
@@ -167,6 +167,11 @@ func _is_valid_target(target: Node3D) -> bool:
 	var hp_value: Variant = target.get("hp")
 	return hp_value == null or float(hp_value) > 0.0
 
+func _target_in_role_arc(target: Node3D) -> bool:
+	if role == "dual_aa":
+		return _within_safe_ground_depression(target) if not target.is_in_group("helicopters") and int(target.get("enemy_type")) != 6 else true
+	return _within_main_air_arc(target) if target.is_in_group("helicopters") or int(target.get("enemy_type")) == 6 else true
+
 func _target_in_role_range(target: Node3D) -> bool:
 	var d := global_position.distance_to(target.global_position)
 	if role == "dual_aa":
@@ -212,14 +217,14 @@ func _update_aim(delta: float) -> void:
 	var yaw_step := deg_to_rad(turn_speed) * delta
 	_yaw_pivot.rotation.y = rotate_toward(_yaw_pivot.rotation.y, desired_yaw, yaw_step)
 	_pitch_pivot.rotation.x = move_toward(_pitch_pivot.rotation.x, desired_pitch, yaw_step)
-	_target.set_meta("ai_predicted_aim", aim_pos)
+	_predicted_aim = aim_pos
 
 func _update_burst(delta: float) -> void:
 	if _burst_left > 0.0:
 		_burst_left -= delta
 		_fire_clock -= delta
 		if _fire_clock <= 0.0 and is_instance_valid(_target):
-			var aim_pos: Vector3 = _target.get_meta("ai_predicted_aim", _target.global_position)
+			var aim_pos: Vector3 = _predicted_aim if _predicted_aim != Vector3.ZERO else _target.global_position
 			var forward := -_pitch_pivot.global_transform.basis.z
 			var desired := (aim_pos - _muzzle_main.global_position).normalized()
 			var error := rad_to_deg(acos(clampf(forward.normalized().dot(desired), -1.0, 1.0)))
@@ -245,7 +250,6 @@ func _fire_round(aim_pos: Vector3) -> void:
 	var direction := (aim_pos - origin).normalized()
 	var spread := deg_to_rad(randf_range(1.8, 3.0))
 	direction = (direction + _yaw_pivot.global_transform.basis.x * randf_range(-spread, spread) + _pitch_pivot.global_transform.basis.y * randf_range(-spread, spread)).normalized()
-	var hit_target := _target
 	var raw_damage := 150.0 if role == "dual_aa" else 30.0
 	var damage_value := raw_damage * damage_scale
 	if role == "dual_aa":
