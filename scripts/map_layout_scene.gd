@@ -141,7 +141,7 @@ func _process(delta: float) -> void:
 			if _dual_drag_idle_time >= 0.35:
 				_dual_drag_pending = false
 				_schedule_rebuild()
-	var anchor := get_node_or_null("BunkerAnchor") as Marker3D
+	var anchor := _get_flak_anchor()
 	if not is_instance_valid(anchor):
 		return
 	if anchor.transform != _last_anchor_transform:
@@ -235,7 +235,7 @@ func _rebuild_preview() -> void:
 	day_manager.call("setup", builder, ["DAY", "DUSK", "NIGHT"][clampi(lighting_mode_index, 0, 2)])
 
 	if auto_snap_bunker_to_terrain:
-		var anchor := get_node_or_null("BunkerAnchor") as Marker3D
+		var anchor := _get_flak_anchor()
 		if is_instance_valid(anchor):
 			anchor.position.y = float(_terrain.call("get_terrain_height", anchor.global_position.x, anchor.global_position.z))
 		var dual_anchor := get_node_or_null("DualAABunkerAnchor") as Marker3D
@@ -249,7 +249,7 @@ func _rebuild_preview() -> void:
 		return
 
 	_clear_generated_owners(preview_root)
-	var anchor_after := get_node_or_null("BunkerAnchor") as Marker3D
+	var anchor_after := _get_flak_anchor()
 	if is_instance_valid(anchor_after):
 		_last_anchor_transform = anchor_after.transform
 	var dual_anchor_after := get_node_or_null("DualAABunkerAnchor") as Marker3D
@@ -304,7 +304,7 @@ func _count_preview_geometry(node: Node) -> Array[int]:
 
 
 func _build_weapon_preview(parent: Node3D) -> bool:
-	var anchor := get_node_or_null("BunkerAnchor") as Marker3D
+	var anchor := _get_flak_anchor()
 	if not is_instance_valid(anchor) or not is_instance_valid(_terrain):
 		return false
 	var xz := get_bunker_xz()
@@ -376,7 +376,7 @@ func _update_weapon_angles() -> void:
 func _update_preview_anchor_position() -> void:
 	if not is_instance_valid(_preview_weapon_root):
 		return
-	var anchor := get_node_or_null("BunkerAnchor") as Marker3D
+	var anchor := _get_flak_anchor()
 	if not is_instance_valid(anchor):
 		return
 	var ground_y := anchor.global_position.y
@@ -471,13 +471,13 @@ func _update_dual_aa_preview_position() -> void:
 		weapon.global_rotation.y = anchor.global_rotation.y
 
 func get_bunker_xz() -> Vector2:
-	var anchor := get_node_or_null("BunkerAnchor") as Marker3D
+	var anchor := _get_flak_anchor()
 	if not is_instance_valid(anchor):
 		return Vector2.ZERO
 	return Vector2(anchor.global_position.x, anchor.global_position.z)
 
 func get_bunker_world_position(terrain_ref: Node) -> Vector3:
-	var anchor := get_node_or_null("BunkerAnchor") as Marker3D
+	var anchor := _get_flak_anchor()
 	if not is_instance_valid(anchor):
 		return Vector3.ZERO
 	var result := anchor.global_position
@@ -486,8 +486,15 @@ func get_bunker_world_position(terrain_ref: Node) -> Vector3:
 	return result
 
 func get_bunker_initial_yaw() -> float:
-	var anchor := get_node_or_null("BunkerAnchor") as Marker3D
+	var anchor := _get_flak_anchor()
 	return anchor.global_rotation.y if is_instance_valid(anchor) else 0.0
+
+func _get_flak_anchor() -> Marker3D:
+	var anchor := get_node_or_null("FlakBunkerAnchor") as Marker3D
+	if not is_instance_valid(anchor):
+		anchor = get_node_or_null("BunkerAnchor") as Marker3D
+	return anchor
+
 
 func get_custom_props_container() -> Node3D:
 	return get_node_or_null("CustomProps") as Node3D
