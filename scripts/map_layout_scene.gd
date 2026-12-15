@@ -237,7 +237,8 @@ func _rebuild_preview() -> void:
 		var dual_anchor := get_node_or_null("DualAABunkerAnchor") as Marker3D
 		if is_instance_valid(dual_anchor):
 			dual_anchor.position.y = float(_terrain.call("get_terrain_height", dual_anchor.global_position.x, dual_anchor.global_position.z))
-			_build_dual_aa_weapon_preview(preview_root)
+	if has_dual_aa_bunker():
+		_build_dual_aa_weapon_preview(preview_root)
 
 	if show_weapon_preview and not _build_weapon_preview(preview_root):
 		_fail_preview_rebuild("bunker/weapon preview", "preset '%s' could not create the selected weapon preview" % preset_id)
