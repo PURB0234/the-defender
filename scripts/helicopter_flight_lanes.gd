@@ -120,8 +120,11 @@ static func generate_spawn(bunker_pos: Vector3, terrain: Node3D, forward: Vector
 			chosen_angle = candidate_angle
 	if best_separation < deg_to_rad(MIN_SECTOR_SEPARATION_DEG) and is_finite(_last_spawn_angle):
 		# Preserve separation if a profile band is unusually constrained.
-		var fallback_offset := clampf(rad_to_deg(wrapf(_last_spawn_angle - forward_angle, -PI, PI)) + 180.0, -AZIMUTH_LIMIT_DEG, AZIMUTH_LIMIT_DEG)
-		chosen_angle = forward_angle + deg_to_rad(fallback_offset)
+		var left_candidate := forward_angle + deg_to_rad(-AZIMUTH_LIMIT_DEG)
+		var right_candidate := forward_angle + deg_to_rad(AZIMUTH_LIMIT_DEG)
+		var left_separation := absf(wrapf(left_candidate - _last_spawn_angle, -PI, PI))
+		var right_separation := absf(wrapf(right_candidate - _last_spawn_angle, -PI, PI))
+		chosen_angle = left_candidate if left_separation >= right_separation else right_candidate
 	_last_spawn_angle = chosen_angle
 
 	var radius := _rng.randf_range(190.0, 214.0)
