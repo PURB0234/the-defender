@@ -18,6 +18,7 @@ static var _variant_marker_small_mesh: SphereMesh
 static var _variant_marker_large_mesh: SphereMesh
 static var _variant_marker_materials: Dictionary = {}
 static var _active_enemy_refs: Array[WeakRef] = []
+static var _active_helis: Array[WeakRef] = []
 static var _hp_bar_mesh_normal: BoxMesh
 static var _hp_bar_mesh_boss: BoxMesh
 static var _hp_bar_material: StandardMaterial3D
@@ -46,9 +47,48 @@ static func unregister_active_enemy(enemy: Node) -> void:
 		var enemy_obj: Object = _active_enemy_refs[i].get_ref()
 		if enemy_obj == null or enemy_obj == enemy:
 			_active_enemy_refs.remove_at(i)
+	unregister_active_helicopter(enemy)
+
+static func unregister_active_helicopter(enemy: Node) -> void:
+	for i in range(_active_helis.size() - 1, -1, -1):
+		var heli_obj: Object = _active_helis[i].get_ref()
+		if heli_obj == null or heli_obj == enemy:
+			_active_helis.remove_at(i)
 
 static func clear_active_enemy_registry() -> void:
 	_active_enemy_refs.clear()
+	_active_helis.clear()
+
+static func _register_active_helicopter(heli: Node3D) -> void:
+	unregister_active_helicopter(heli)
+	_active_helis.append(weakref(heli))
+
+static func _choose_helicopter_airspace(heli: Node3D) -> Dictionary:
+	const ALTITUDE_LANES: Array[float] = [16.0, 21.5, 27.0, 32.5, 38.0]
+	var lane_counts: Array[int] = [0, 0, 0, 0, 0]
+	var live_helis: Array[Node3D] = []
+	for i in range(_active_helis.size() - 1, -1, -1):
+		var candidate_obj: Object = _active_helis[i].get_ref()
+		if not is_instance_valid(candidate_obj) or not (candidate_obj is Node3D):
+			_active_helis.remove_at(i)
+			continue
+		var candidate := candidate_obj as Node3D
+		if candidate == heli or bool(candidate.get("_heli_crashing")):
+			continue
+		live_helis.append(candidate)
+		var lane_index := clampi(int(round((float(candidate.get("_heli_altitude")) - 16.0) / 5.5)), 0, ALTITUDE_LANES.size() - 1)
+		lane_counts[lane_index] += 1
+	var selected_lane := 0
+	for lane_index in range(1, ALTITUDE_LANES.size()):
+		if lane_counts[lane_index] < lane_counts[selected_lane]:
+			selected_lane = lane_index
+	var slot_index := live_helis.size()
+	var angle_offset := TAU * float(slot_index) / float(maxi(1, live_helis.size() + 1))
+	return {
+		"altitude": ALTITUDE_LANES[selected_lane],
+		"radius": clampf(30.0 + float((slot_index * 7) % 23), 30.0, 52.0),
+		"angle_offset": angle_offset
+	}
 
 enum EnemyType { INFANTRY, JEEP, TANK, HELICOPTER, SCOUT, BOSS, BOSS_JET, LANDING_CRAFT }
 enum HelicopterFlightPhase { APPROACH, ORBIT_CRUISE, ATTACK_HOLD, BREAKAWAY }
@@ -95,7 +135,7 @@ var _heli_attack_brake_timer: float = 0.0
 var _heli_attack_burst_timer: float = 0.0
 var _heli_attack_anchor: Vector3 = Vector3.ZERO
 var _heli_main_rotor_axis_z: bool = false
-var _heli_blur_disc: MeshInstance3D = null
+var _heli_separation_velocity: Vector3 = Vector3.ZERO
 var _landing_curve_phase: float = 0.0
 var _landing_curve_side: float = 1.0
 var _jet_orbit_angle: float = 0.0
@@ -282,11 +322,12 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 			reward_coins = 300 if gunship_variant else 260
 			score_value = 680 if gunship_variant else 600
 			_heli_orbit_dir = -1.0 if randf() < 0.5 else 1.0
-			_heli_altitude = randf_range(16.0, 25.0)
 			_heli_base_pitch = 0.93 if gunship_variant else 1.03
-			_heli_orbit_radius = randf_range(36.0, 40.0)
 			_heli_cruise_speed = randf_range(18.0, 22.0)
-			_heli_orbit_angle = atan2(spawn_pos.z, spawn_pos.x)
+			var airspace := _choose_helicopter_airspace(self)
+			_heli_altitude = float(airspace.get("altitude", 16.0))
+			_heli_orbit_radius = float(airspace.get("radius", 36.0))
+			_heli_orbit_angle = atan2(spawn_pos.z, spawn_pos.x) + float(airspace.get("angle_offset", 0.0))
 			var spawn_radius := Vector2(spawn_pos.x, spawn_pos.z).length()
 			if spawn_radius > _heli_orbit_radius + 1.0:
 				var tangent_offset := acos(clampf(_heli_orbit_radius / spawn_radius, 0.0, 1.0))
@@ -344,6 +385,7 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 	global_position = spawn_pos
 	if enemy_type == EnemyType.HELICOPTER:
 		rotation = Vector3.ZERO
+		_register_active_helicopter(self)
 		global_position.y = _terrain_height_at(global_position.x, global_position.z) + _heli_altitude
 	elif enemy_type == EnemyType.BOSS_JET:
 		global_position.y = _terrain_height_at(global_position.x, global_position.z) + _jet_altitude
@@ -393,6 +435,7 @@ func stop_audio() -> void:
 
 func _exit_tree() -> void:
 	_stop_helicopter_rotor_audio()
+	unregister_active_enemy(self)
 
 func _build_mesh_and_collider() -> void:
 	_visual_root = Node3D.new()
@@ -453,7 +496,6 @@ func _build_mesh_and_collider() -> void:
 			if AssetLoader.try_add_model(_visual_root, "enemies", "helicopter", 3.0):
 				_rotor_node = _visual_root.find_child("MainRotor_Pivot", true, false) as Node3D
 				_tail_rotor_node = _visual_root.find_child("TailRotor_Pivot", true, false) as Node3D
-				_heli_blur_disc = _visual_root.find_child("MainRotor_BlurDisc", true, false) as MeshInstance3D
 				_heli_main_rotor_axis_z = is_instance_valid(_rotor_node)
 			else:
 				var parts := EnemyMeshes.build_helicopter(_visual_root)
@@ -846,8 +888,38 @@ func _update_helicopter(delta: float, _flat_dist: float, _dir_to_bunker: Vector3
 				if hold_vector.length() < 0.65:
 					desired_horizontal = Vector3.ZERO
 
+	# Lightweight 3D separation: only the small helicopter registry is visited.
+	var separation_horizontal := Vector3.ZERO
+	var separation_vertical := 0.0
+	for heli_ref in _active_helis:
+		var other_obj: Object = heli_ref.get_ref()
+		if not is_instance_valid(other_obj) or other_obj == self or not (other_obj is Node3D):
+			continue
+		var other := other_obj as Node3D
+		if bool(other.get("_heli_crashing")) or bool(other.get("_is_dead")):
+			continue
+		var diff := global_position - other.global_position
+		var horizontal_diff := Vector2(diff.x, diff.z)
+		var horiz_dist := horizontal_diff.length()
+		var vert_dist := absf(diff.y)
+		if horiz_dist < 18.0 and vert_dist < 7.0:
+			var horiz_dir := Vector3(diff.x, 0.0, diff.z).normalized()
+			if horiz_dir.length_squared() < 0.001:
+				horiz_dir = Vector3.RIGHT if get_instance_id() > other.get_instance_id() else Vector3.LEFT
+			var urgency := 1.0 - clampf(horiz_dist / 18.0, 0.0, 1.0)
+			separation_horizontal += horiz_dir * (7.5 * urgency)
+			separation_vertical += 1.8 if get_instance_id() > other.get_instance_id() else -1.2
+		if horiz_dist < 13.0 and vert_dist < 4.5:
+			var push_dir := Vector3(diff.x, 0.0, diff.z).normalized()
+			if push_dir.length_squared() < 0.001:
+				push_dir = Vector3.RIGHT if get_instance_id() > other.get_instance_id() else Vector3.LEFT
+			var required_push := 13.5 - horiz_dist
+			separation_horizontal += push_dir * minf(required_push * 2.4, 9.0)
+			separation_vertical += 1.8 if get_instance_id() > other.get_instance_id() else -1.2
 	var previous_velocity := velocity
 	var desired_velocity := Vector3(desired_horizontal.x, 0.0, desired_horizontal.z)
+	desired_velocity += separation_horizontal
+	_heli_separation_velocity = _heli_separation_velocity.lerp(separation_horizontal, 1.0 - exp(-5.0 * delta))
 	velocity = velocity.lerp(desired_velocity, 1.0 - exp(-2.8 * delta))
 	global_position.x += velocity.x * delta
 	global_position.z += velocity.z * delta
@@ -868,7 +940,9 @@ func _update_helicopter(delta: float, _flat_dist: float, _dir_to_bunker: Vector3
 
 	# Altitude hold uses terrain clearance plus only a 35 cm slow variation.
 	var ground_y := _terrain_height_at(global_position.x, global_position.z)
-	var target_y := ground_y + clampf(_heli_altitude, 16.0, 25.0) + sin(_anim_time * 0.9) * 0.35
+	var separation_target_y := clampf(global_position.y + separation_vertical * delta, ground_y + 14.5, ground_y + 40.0)
+	var target_y := ground_y + clampf(_heli_altitude, 16.0, 38.0) + sin(_anim_time * 0.9) * 0.35
+	target_y = lerpf(target_y, separation_target_y, 0.72)
 	var vertical_accel := (target_y - global_position.y) * 4.2 - _heli_vertical_velocity * 3.6
 	_heli_vertical_velocity += vertical_accel * delta
 	global_position.y += _heli_vertical_velocity * delta
@@ -934,8 +1008,6 @@ func _update_helicopter_rotors(delta: float, speed_ratio: float) -> void:
 			_rotor_node.rotate_y(26.0 * delta * spin_ratio)
 	if is_instance_valid(_tail_rotor_node):
 		_tail_rotor_node.rotate_x(54.0 * delta * spin_ratio)
-	if is_instance_valid(_heli_blur_disc):
-		_heli_blur_disc.visible = spin_ratio > 0.2 and not _heli_crashing
 
 func _update_boss_jet(delta: float) -> void:
 	# Orbit serang elips berkecepatan tinggi dengan banking miring sinematik!
@@ -956,6 +1028,10 @@ func _update_boss_jet(delta: float) -> void:
 
 func _fire_at_bunker() -> void:
 	var muzzle := global_position + Vector3(0.0, 1.5, 0.0)
+	if enemy_type == EnemyType.HELICOPTER:
+		var nose_forward := -global_transform.basis.z
+		nose_forward.y = 0.0
+		muzzle = global_position + nose_forward.normalized() * 3.6 + Vector3(0.0, -0.45, 0.0)
 	if enemy_type == EnemyType.LANDING_CRAFT:
 		muzzle = global_position + Vector3(0.0, 3.6, -1.2)
 	var bunker_pos := Vector3(randf_range(-1.8, 1.8), randf_range(0.8, 1.6), randf_range(-1.8, 1.8))
@@ -1081,6 +1157,7 @@ func _begin_helicopter_crash() -> void:
 		return
 	_is_dead = true
 	_heli_crashing = true
+	unregister_active_helicopter(self)
 	_heli_crash_timer = 0.0
 	_heli_crash_fx_timer = 0.0
 	_heli_crash_velocity = _heli_previous_velocity if _heli_previous_velocity.length_squared() > 0.1 else velocity
@@ -1110,8 +1187,6 @@ func _update_helicopter_crash(delta: float) -> void:
 	_heli_crash_velocity.x = move_toward(_heli_crash_velocity.x, 0.0, 1.2 * delta)
 	_heli_crash_velocity.z = move_toward(_heli_crash_velocity.z, 0.0, 1.2 * delta)
 	var rotor_spin_ratio := lerpf(1.0, 0.15, clampf(_heli_crash_timer / 1.6, 0.0, 1.0))
-	if is_instance_valid(_heli_blur_disc):
-		_heli_blur_disc.visible = false
 	if is_instance_valid(_heli_rotor_audio):
 		_heli_rotor_audio.pitch_scale = lerpf(_heli_rotor_audio.pitch_scale, 0.45, 1.0 - exp(-2.4 * delta))
 		_heli_rotor_audio.volume_db = lerpf(_heli_rotor_audio.volume_db, -18.0, 1.0 - exp(-1.8 * delta))
