@@ -44,6 +44,12 @@ var _breakaway_timer: float = 0.0
 var _overwatch_flare_timer: float = 0.0
 var _overwatch_attack_timer: float = 0.0
 var _damage_fx_timer: float = 0.0
+var _attack_damage_taken: float = 0.0
+var _flinch_roll: float = 0.0
+var _flinch_timer: float = 0.0
+var _navigation_strobe_timer: float = 0.0
+var _navigation_lights: Array[MeshInstance3D] = []
+var _navigation_strobe_material: StandardMaterial3D
 var _health: Node
 var _flight: Node
 var _combat: Node
@@ -91,6 +97,7 @@ func setup(spawn_pos: Vector3) -> void:
 			_ensure_visual_meshes_visible()
 			_verify_nose_orientation()
 			_setup_rotor_axis_pivots()
+			_setup_navigation_lights()
 			_fit_hitbox_to_fuselage()
 			_log_calibrated_visual_bounds()
 	else:
@@ -287,6 +294,7 @@ func can_receive_attack_token() -> bool:
 func _physics_process(delta: float) -> void:
 	if state == State.DESTROYED:
 		return
+	_update_navigation_strobe(delta)
 	if state == State.CRASHING:
 		_flight.call("update_crash", delta)
 		_update_damage_fx(delta)
@@ -349,6 +357,7 @@ func _begin_attack() -> void:
 	var lane_index := int(_flight.get("lane_index"))
 	var overwatch := lane_index >= 4
 	state = State.ATTACK_OVERWATCH if overwatch else State.ATTACK_GUNRUN
+	_attack_damage_taken = 0.0
 	_overwatch_flare_timer = 0.65 if overwatch else 0.0
 	_overwatch_attack_timer = 3.8 if overwatch else 0.0
 	_combat.call("begin_attack", 1 if overwatch else 0)
@@ -375,18 +384,28 @@ func take_damage(raw_damage: float, armor_pen: float = 0.5, _hit_position: Vecto
 	hp = float(_health.get("current_hp"))
 	return hp <= 0.0
 
-func _on_health_damaged(current_hp: float, maximum_hp: float, _amount: float) -> void:
+func _on_health_damaged(current_hp: float, maximum_hp: float, amount: float) -> void:
 	hp = current_hp
 	max_hp = maximum_hp
 	_update_health_bar()
-	if state in [State.ATTACK_GUNRUN, State.ATTACK_OVERWATCH] and _amount >= 32.0:
-		_begin_breakaway()
+	_flinch_roll = deg_to_rad(randf_range(-2.0, 2.0))
+	_flinch_timer = 0.22
+	if is_instance_valid(_tilt_pivot):
+		var hit_origin := _tilt_pivot.global_position + Vector3(randf_range(-2.0, 2.0), randf_range(-0.4, 0.8), randf_range(-2.8, 2.8))
+		VFX.spawn_muzzle_sparks(get_parent(), hit_origin, Vector3.UP, "minigun")
+	if state in [State.ATTACK_GUNRUN, State.ATTACK_OVERWATCH]:
+		_attack_damage_taken += amount
+		if _attack_damage_taken >= 260.0:
+			_begin_breakaway()
 
 func _on_damage_stage_changed(stage: int) -> void:
 	if stage == 0:
 		_damage_fx_timer = 0.0
 
 func _update_damage_fx(delta: float) -> void:
+	if _flinch_timer > 0.0 and is_instance_valid(_tilt_pivot):
+		_flinch_timer = maxf(0.0, _flinch_timer - delta)
+		_tilt_pivot.rotation.z += _flinch_roll * clampf(_flinch_timer / 0.22, 0.0, 1.0)
 	if int(_health.get("damage_stage")) <= 0:
 		return
 	_damage_fx_timer -= delta
@@ -427,6 +446,45 @@ func _on_crash_impact(impact_pos: Vector3, _hit_water: bool) -> void:
 	_stop_audio()
 	VFX.spawn_helicopter_crash(get_parent(), impact_pos, 10.5)
 	queue_free()
+
+func _setup_navigation_lights() -> void:
+	if not is_instance_valid(_tilt_pivot):
+		return
+	_navigation_lights.clear()
+	var light_specs: Array[Dictionary] = [
+		{"name": "NavLight_Left_Red", "position": Vector3(-5.25, 0.72, -0.15), "color": Color(1.0, 0.12, 0.08)},
+		{"name": "NavLight_Right_Green", "position": Vector3(5.25, 0.72, -0.15), "color": Color(0.12, 1.0, 0.25)},
+		{"name": "NavLight_Tail_Strobe", "position": Vector3(0.0, 1.72, 5.55), "color": Color(1.0, 0.12, 0.08)}
+	]
+	for spec in light_specs:
+		var lamp := MeshInstance3D.new()
+		lamp.name = str(spec["name"])
+		var sphere := SphereMesh.new()
+		sphere.radius = 0.11
+		sphere.height = 0.22
+		lamp.mesh = sphere
+		lamp.position = spec["position"]
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_color = spec["color"]
+		material.emission_enabled = true
+		material.emission = spec["color"]
+		material.emission_energy_multiplier = 2.4
+		lamp.material_override = material
+		_tilt_pivot.add_child(lamp)
+		_navigation_lights.append(lamp)
+		if spec["name"] == "NavLight_Tail_Strobe":
+			_navigation_strobe_material = material
+
+func _update_navigation_strobe(delta: float) -> void:
+	if not is_instance_valid(_navigation_strobe_material):
+		return
+	_navigation_strobe_timer = fposmod(_navigation_strobe_timer + delta, 1.4)
+	var phase := _navigation_strobe_timer
+	var flash_on := phase < 0.10 or (phase >= 0.19 and phase < 0.29)
+	var strobe_color := Color(1.0, 0.96, 0.82) if flash_on else Color(1.0, 0.08, 0.035)
+	_navigation_strobe_material.albedo_color = strobe_color
+	_navigation_strobe_material.emission = strobe_color
 
 func _build_health_bar() -> void:
 	var bar_mesh := BoxMesh.new()
