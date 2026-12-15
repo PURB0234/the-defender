@@ -223,9 +223,7 @@ func _fire_chin_round(target_pos: Vector3) -> void:
 	projectile.set("suppress_explosion_shake", true)
 	projectile.set("ray_collision_mask", 1)
 	projectile.set("owner_exclude", _heli.get_rid())
-	var explosion_callback := Callable(self, "_on_projectile_exploded")
-	if not projectile.is_connected("exploded", explosion_callback):
-		projectile.connect("exploded", explosion_callback)
+	_connect_owned_signal(projectile, "exploded", "_on_projectile_exploded")
 	VFX.spawn_muzzle_sparks(_heli.get_parent(), muzzle, direction, "cannon")
 	_play_sfx("cannon", -13.0, 0.10)
 
@@ -264,11 +262,19 @@ func _fire_atgm(target_pos: Vector3) -> void:
 		_atgm_active = false
 		return
 	missile.call("setup", get_hardpoint_position(side_name), target_pos, 35.0, 56.0, 7.0)
-	var detonation_callback := Callable(self, "_on_atgm_detonated")
-	if not missile.is_connected("detonated", detonation_callback):
-		missile.connect("detonated", detonation_callback)
+	_connect_owned_signal(missile, "detonated", "_on_atgm_detonated")
 	VFX.spawn_muzzle_sparks(_heli.get_parent(), get_hardpoint_position(side_name), (target_pos - get_hardpoint_position(side_name)).normalized(), "missile")
 	_play_sfx("missile", -8.0, 0.12)
+
+func _connect_owned_signal(source: Object, signal_name: String, method_name: String) -> void:
+	var old_connections := source.get_signal_connection_list(signal_name)
+	for connection in old_connections:
+		var old_callback: Callable = connection.get("callable")
+		if old_callback.get_method() == StringName(method_name):
+			source.disconnect(signal_name, old_callback)
+	var callback := Callable(self, method_name)
+	if not source.is_connected(signal_name, callback):
+		source.connect(signal_name, callback)
 
 func _on_projectile_exploded(pos: Vector3, radius: float, damage_value: float, _armor_pen_value: float, _airburst: bool, _direct_target: Node, _proximity_trigger: bool) -> void:
 	if not is_instance_valid(_heli):
