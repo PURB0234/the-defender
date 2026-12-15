@@ -3,183 +3,199 @@ extends Node
 signal crash_impact(impact_pos: Vector3, hit_water: bool)
 
 const FlightLanes = preload("res://scripts/helicopter_flight_lanes.gd")
-const MAX_YAW_RATE: float = deg_to_rad(55.0)
-const GUNRUN_HEADING_LIMIT: float = deg_to_rad(42.0)
-const TILT_SMOOTHING: float = 4.5
+const MAX_YAW_RATE: float = deg_to_rad(52.0)
+const MAP_LIMIT: float = 220.0
+const MIN_GROUND_CLEARANCE: float = 14.0
 
 var lane_index: int = -1
 var progress: float = 0.0
 var flight_speed: float = 24.0
-var approach_speed: float = 24.0
-var _target_speed: float = 20.0
+var approach_speed: float = 30.0
 var flight_mode: int = 0
 var is_crashing: bool = false
-var _joining_lane: bool = false
-var _entry_position: Vector3 = Vector3.ZERO
 var _root: Node3D
 var _tilt_pivot: Node3D
 var _main_rotor: Node3D
 var _tail_rotor: Node3D
 var _terrain: Node3D
-var _previous_position: Vector3 = Vector3.ZERO
-var _last_velocity: Vector3 = Vector3.ZERO
+var _bunker_pos: Vector3 = Vector3.ZERO
+var _forward: Vector3 = Vector3(0.0, 0.0, -1.0)
+var _velocity: Vector3 = Vector3.ZERO
+var _acceleration: Vector3 = Vector3.ZERO
+var _desired_velocity: Vector3 = Vector3.ZERO
+var _target_speed: float = 24.0
+var _path_points: Array[Vector3] = []
+var _path_index: int = 0
+var _path_mode: int = -1
+var _path_timer: float = 0.0
+var _unstable_modifier: bool = false
+var _time: float = 0.0
 var _crash_velocity: Vector3 = Vector3.ZERO
 var _crash_elapsed: float = 0.0
 var _crash_impact_sent: bool = false
 var _last_yaw_rate: float = 0.0
 
-
-func configure(root: Node3D, tilt_pivot: Node3D, main_rotor: Node3D, tail_rotor: Node3D, terrain: Node3D, spawn_pos: Vector3) -> void:
+func configure(root: Node3D, tilt_pivot: Node3D, main_rotor: Node3D, tail_rotor: Node3D, terrain: Node3D, _spawn_pos: Vector3) -> void:
 	_root = root
 	_tilt_pivot = tilt_pivot
 	_main_rotor = main_rotor
 	_tail_rotor = tail_rotor
 	_terrain = terrain
-
 	var bunker_ground := _ground_height(0.0, 0.0)
-	var bunker_pos := Vector3(0.0, bunker_ground + 1.85, 0.0)
-
-	var booking := FlightLanes.acquire(root, bunker_pos)
+	_bunker_pos = Vector3(0.0, bunker_ground + 1.85, 0.0)
+	_forward = Vector3(0.0, 0.0, 1.0) if is_instance_valid(_terrain) and bool(_terrain.get("_has_ocean")) else Vector3(0.0, 0.0, -1.0)
+	var booking := FlightLanes.acquire(root, _bunker_pos)
 	lane_index = int(booking.get("lane", -1))
 	progress = float(booking.get("progress", 0.0))
 	_root.set("_heli_lane_progress", progress)
+	_root.global_position = FlightLanes.generate_spawn(_bunker_pos, _terrain, _forward)
+	_velocity = Vector3.ZERO
+	_acceleration = Vector3.ZERO
+	_previous_target(0)
 
-	if lane_index >= 0:
-		_entry_position = FlightLanes.sample(lane_index, progress)
-		var approach_start := Vector3(
-			spawn_pos.x,
-			maxf(spawn_pos.y, _entry_position.y + 4.0),
-			spawn_pos.z
-		)
-		_root.global_position = approach_start
-		var initial_direction := _entry_position - approach_start
-		if initial_direction.length_squared() > 0.001:
-			_root.rotation.y = atan2(-initial_direction.normalized().x, -initial_direction.normalized().z)
-	else:
-		_root.global_position = spawn_pos
+func _previous_target(mode: int) -> void:
+	_path_points = FlightLanes.generate_path(_root, _bunker_pos, _terrain, _forward, mode)
+	_path_index = 0
+	_path_mode = mode
+	_path_timer = 0.0
 
-	_previous_position = _root.global_position
-	_last_velocity = Vector3.ZERO
-
+func request_new_maneuver(mode: int) -> void:
+	if is_crashing or not is_instance_valid(_root):
+		return
+	_previous_target(mode)
 
 func set_flight_mode(mode: int, target_speed: float) -> void:
-	flight_mode = mode
+	flight_mode = clampi(mode, 0, 4)
 	_target_speed = maxf(0.0, target_speed)
+	flight_speed = _target_speed
 
+func set_unstable_modifier(enabled: bool) -> void:
+	_unstable_modifier = enabled
 
 func update_approach(delta: float, damage_stage: int = 0) -> bool:
-	if is_crashing or lane_index < 0 or not is_instance_valid(_root):
+	if is_crashing or not is_instance_valid(_root):
 		return false
-
-	var to_entry := _entry_position - _root.global_position
-	var distance_to_entry := to_entry.length()
-	if distance_to_entry < 8.0:
-		_joining_lane = true
-		return true
-
-	var direction := to_entry / maxf(distance_to_entry, 0.001)
-	_previous_position = _root.global_position
-	var step := minf(approach_speed * delta, distance_to_entry)
-	_root.global_position += direction * step
-	_last_velocity = (_root.global_position - _previous_position) / maxf(delta, 0.0001)
-	_update_heading_and_attitude(delta, direction, -8.0, damage_stage, approach_speed)
-	_update_rotors(delta, 1.0)
-	return false
-
+	_integrate_flight(delta, damage_stage, Vector3.ZERO, true)
+	return _root.global_position.distance_to(_current_target()) < 13.0
 
 func update_flight(delta: float, damage_stage: int = 0, target_pos: Vector3 = Vector3.ZERO) -> void:
-	if is_crashing or lane_index < 0 or not is_instance_valid(_root):
+	if is_crashing or not is_instance_valid(_root):
 		return
+	_integrate_flight(delta, damage_stage, target_pos, false)
 
-	if _joining_lane:
-		var join_offset := _entry_position - _root.global_position
-		var join_distance := join_offset.length()
-		if join_distance > 0.35:
-			var join_direction := join_offset / maxf(join_distance, 0.001)
-			_previous_position = _root.global_position
-			_root.global_position += join_direction * minf(approach_speed * delta, join_distance)
-			_last_velocity = (_root.global_position - _previous_position) / maxf(delta, 0.0001)
-			_update_heading_and_attitude(delta, join_direction, -8.0, damage_stage, approach_speed)
-			_update_rotors(delta, 1.0)
-			return
-		_root.global_position = _entry_position
-		_joining_lane = false
+func _integrate_flight(delta: float, damage_stage: int, target_pos: Vector3, approaching: bool) -> void:
+	if _path_points.is_empty():
+		_previous_target(0)
+	_time += delta
+	_path_timer += delta
+	var target := _current_target()
+	var to_waypoint := target - _root.global_position
+	var distance := to_waypoint.length()
+	if distance < (13.0 if approaching else 10.0):
+		_path_index += 1
+		if _path_index >= _path_points.size():
+			_previous_target(0 if flight_mode == 0 else flight_mode)
+		target = _current_target()
+		to_waypoint = target - _root.global_position
+		distance = to_waypoint.length()
 
-	flight_speed = lerpf(flight_speed, _target_speed, 1.0 - exp(-3.0 * delta))
-	var curve_length := FlightLanes.length(lane_index)
-	progress = fposmod(progress + flight_speed * delta, curve_length)
+	var direction := to_waypoint.normalized() if distance > 0.01 else Vector3.ZERO
+	var speed_limit := approach_speed if approaching else _target_speed
+	var braking_speed := sqrt(maxf(0.0, 2.0 * 7.0 * distance))
+	var desired_speed := minf(speed_limit, braking_speed)
+	_desired_velocity = direction * desired_speed
+	_desired_velocity.y = clampf(_desired_velocity.y, -7.0, 7.0)
+
+	# Soft 3D separation against all other active helicopters.
+	_desired_velocity += _separation_steering() * 0.72
+	var horizontal_accel := Vector3(_desired_velocity.x - _velocity.x, 0.0, _desired_velocity.z - _velocity.z) * 1.75
+	var vertical_accel := (_desired_velocity.y - _velocity.y) * 1.55
+	horizontal_accel = horizontal_accel.limit_length(15.0)
+	vertical_accel = clampf(vertical_accel, -8.5, 8.5)
+	_acceleration = horizontal_accel + Vector3.UP * vertical_accel
+	_acceleration -= _velocity * 0.10
+	_velocity += _acceleration * delta
+	_velocity.x = clampf(_velocity.x, -42.0, 42.0)
+	_velocity.z = clampf(_velocity.z, -42.0, 42.0)
+	_velocity.y = clampf(_velocity.y, -12.0, 12.0)
+	_root.global_position += _velocity * delta
+
+	# Keep both the aircraft and its near-future trajectory clear of terrain.
+	var pos := _root.global_position
+	pos.x = clampf(pos.x, -MAP_LIMIT, MAP_LIMIT)
+	pos.z = clampf(pos.z, -MAP_LIMIT, MAP_LIMIT)
+	var clearance := MIN_GROUND_CLEARANCE
+	var ground_now := _ground_height(pos.x, pos.z)
+	var lookahead := pos + _velocity * 1.25
+	lookahead.x = clampf(lookahead.x, -MAP_LIMIT, MAP_LIMIT)
+	lookahead.z = clampf(lookahead.z, -MAP_LIMIT, MAP_LIMIT)
+	var lookahead_floor := _ground_height(lookahead.x, lookahead.z) + clearance
+	var required_y := maxf(ground_now + clearance, lookahead_floor - maxf(0.0, _velocity.y) * 0.45)
+	if pos.y < required_y:
+		pos.y = move_toward(pos.y, required_y, 26.0 * delta)
+		_velocity.y = maxf(_velocity.y, 0.0)
+	_root.global_position = pos
+	if _root is CharacterBody3D:
+		(_root as CharacterBody3D).velocity = _velocity
+	progress += _velocity.length() * delta
 	_root.set("_heli_lane_progress", progress)
 
-	var lane_point := FlightLanes.sample(lane_index, progress)
-	var min_safe_y := maxf(0.0, _ground_height(lane_point.x, lane_point.z)) + 16.0
-	var target_position := Vector3(lane_point.x, maxf(lane_point.y, min_safe_y), lane_point.z)
-
-	_previous_position = _root.global_position
-	_last_velocity = (target_position - _previous_position) / maxf(delta, 0.0001)
-	_root.global_position = target_position
-
-	var ahead := FlightLanes.sample_ahead(lane_index, progress, 6.0)
-	var tangent := Vector3(ahead.x - lane_point.x, 0.0, ahead.z - lane_point.z).normalized()
-	var desired_yaw := atan2(-tangent.x, -tangent.z)
-
-	if target_pos != Vector3.ZERO:
-		var to_target := target_pos - _root.global_position
-		to_target.y = 0.0
-		if to_target.length_squared() > 0.01:
-			var target_yaw := atan2(-to_target.normalized().x, -to_target.normalized().z)
-			if flight_mode == 1:
-				var heading_error := wrapf(target_yaw - desired_yaw, -PI, PI)
-				desired_yaw += clampf(heading_error, -GUNRUN_HEADING_LIMIT, GUNRUN_HEADING_LIMIT)
-			elif flight_mode in [2, 4]:
-				desired_yaw = target_yaw
-
-	var pitch_degrees := -12.0
-	match flight_mode:
-		1:
-			pitch_degrees = -8.0
-		2:
-			pitch_degrees = 7.0
-		3:
-			pitch_degrees = -12.0
-		4:
-			pitch_degrees = -2.0
-		_:
-			if flight_speed < 4.0:
-				pitch_degrees = -2.0
-
-	_update_heading_and_attitude(delta, tangent, pitch_degrees, damage_stage, flight_speed, desired_yaw)
+	_update_heading_and_attitude(delta, target_pos, damage_stage)
 	_update_rotors(delta, 1.0)
 
+func _current_target() -> Vector3:
+	if _path_points.is_empty():
+		return _bunker_pos + _forward * 110.0 + Vector3.UP * 32.0
+	return _path_points[clampi(_path_index, 0, _path_points.size() - 1)]
 
-func _update_heading_and_attitude(delta: float, movement_direction: Vector3, pitch_degrees: float, damage_stage: int, speed_for_bank: float, forced_yaw: float = INF) -> void:
-	var flat_direction := Vector3(movement_direction.x, 0.0, movement_direction.z).normalized()
-	if flat_direction.length_squared() < 0.001:
-		return
+func _separation_steering() -> Vector3:
+	var steering := Vector3.ZERO
+	if not is_inside_tree():
+		return steering
+	for candidate in get_tree().get_nodes_in_group("helicopters"):
+		if candidate == _root or not is_instance_valid(candidate) or not (candidate is Node3D):
+			continue
+		var offset: Vector3 = _root.global_position - (candidate as Node3D).global_position
+		var distance := offset.length()
+		if distance > 0.01 and distance < 24.0:
+			var weight := (24.0 - distance) / 24.0
+			steering += offset.normalized() * weight * 11.0
+	return steering.limit_length(12.0)
 
-	var desired_yaw := atan2(-flat_direction.x, -flat_direction.z)
-	if forced_yaw != INF:
-		desired_yaw = forced_yaw
-
-	var previous_yaw := _root.rotation.y
-	_root.rotation.y = rotate_toward(previous_yaw, desired_yaw, MAX_YAW_RATE * delta)
-	_root.rotation.x = 0.0
-	_root.rotation.z = 0.0
-	_last_yaw_rate = wrapf(_root.rotation.y - previous_yaw, -PI, PI) / maxf(delta, 0.0001)
+func _update_heading_and_attitude(delta: float, target_pos: Vector3, damage_stage: int) -> void:
+	var heading_direction := _velocity
+	if flight_mode in [0, 1, 2] and target_pos != Vector3.ZERO:
+		heading_direction = target_pos - _root.global_position
+	elif heading_direction.length_squared() < 0.25:
+		heading_direction = _current_target() - _root.global_position
+	heading_direction.y = 0.0
+	if heading_direction.length_squared() > 0.001:
+		var desired_yaw := atan2(-heading_direction.normalized().x, -heading_direction.normalized().z)
+		var previous_yaw := _root.rotation.y
+		var yaw_rate := MAX_YAW_RATE * (0.78 if _unstable_modifier else 1.0)
+		_root.rotation.y = rotate_toward(previous_yaw, desired_yaw, yaw_rate * delta)
+		_last_yaw_rate = wrapf(_root.rotation.y - previous_yaw, -PI, PI) / maxf(delta, 0.0001)
 
 	if not is_instance_valid(_tilt_pivot):
 		return
-
-	var pitch_target := deg_to_rad(pitch_degrees)
-	var bank_target := clampf(-_last_yaw_rate * (speed_for_bank / 18.0) * 0.45, deg_to_rad(-30.0), deg_to_rad(30.0))
-	if damage_stage >= 2:
-		pitch_target += sin(Time.get_ticks_msec() * 0.004) * deg_to_rad(1.1)
-		bank_target += sin(Time.get_ticks_msec() * 0.003) * deg_to_rad(1.4)
-
-	var blend := 1.0 - exp(-TILT_SMOOTHING * delta)
-	_tilt_pivot.rotation.x = lerpf(_tilt_pivot.rotation.x, pitch_target, blend)
-	_tilt_pivot.rotation.y = 0.0
-	_tilt_pivot.rotation.z = lerpf(_tilt_pivot.rotation.z, bank_target, blend)
-
+	var local_accel := _root.global_transform.basis.inverse() * _acceleration
+	var pitch_target := clampf(local_accel.z * 0.030, deg_to_rad(-28.0), deg_to_rad(21.0))
+	var bank_target := clampf(-local_accel.x * 0.044 - _last_yaw_rate * 0.18, deg_to_rad(-42.0), deg_to_rad(42.0))
+	if flight_mode == 1:
+		pitch_target -= deg_to_rad(5.0)
+	elif flight_mode == 2 and _velocity.length() < 9.0:
+		pitch_target = maxf(pitch_target, deg_to_rad(8.0))
+	elif flight_mode in [3, 4]:
+		bank_target = clampf(bank_target + signf(_last_yaw_rate if absf(_last_yaw_rate) > 0.05 else 1.0) * deg_to_rad(9.0), deg_to_rad(-42.0), deg_to_rad(42.0))
+	if _unstable_modifier or damage_stage >= 2:
+		pitch_target += sin(_time * 7.1) * deg_to_rad(1.6)
+		bank_target += sin(_time * 5.3) * deg_to_rad(2.2)
+	var turbulence_pitch := sin(_time * 1.7) * deg_to_rad(0.65) + sin(_time * 4.3) * deg_to_rad(0.22)
+	var turbulence_roll := cos(_time * 1.35) * deg_to_rad(0.55) + sin(_time * 3.8) * deg_to_rad(0.20)
+	var spring := 1.0 - exp(- (4.2 if _unstable_modifier else 5.6) * delta)
+	_tilt_pivot.rotation.x = lerpf(_tilt_pivot.rotation.x, pitch_target + turbulence_pitch, spring)
+	_tilt_pivot.rotation.y = sin(_time * 0.72) * deg_to_rad(0.22)
+	_tilt_pivot.rotation.z = lerpf(_tilt_pivot.rotation.z, bank_target + turbulence_roll, spring)
 
 func begin_crash() -> void:
 	if is_crashing or _crash_impact_sent:
@@ -187,37 +203,31 @@ func begin_crash() -> void:
 	is_crashing = true
 	release_lane()
 	_crash_elapsed = 0.0
-	_crash_velocity = _last_velocity
+	_crash_velocity = _velocity
 	_crash_velocity.y = minf(_crash_velocity.y, -1.5)
 	if is_instance_valid(_tilt_pivot):
 		_tilt_pivot.rotation.x = deg_to_rad(-34.0)
 		_tilt_pivot.rotation.z = deg_to_rad(28.0)
 
-
 func update_crash(delta: float) -> void:
 	if not is_crashing or _crash_impact_sent or not is_instance_valid(_root):
 		return
-
 	_crash_elapsed += delta
 	_crash_velocity.y -= 9.8 * delta
 	_crash_velocity.x = move_toward(_crash_velocity.x, 0.0, 1.2 * delta)
 	_crash_velocity.z = move_toward(_crash_velocity.z, 0.0, 1.2 * delta)
 	_root.global_position += _crash_velocity * delta
 	_root.rotation.y += 3.8 * delta
-
 	if is_instance_valid(_tilt_pivot):
 		var crash_blend := 1.0 - exp(-2.2 * delta)
 		_tilt_pivot.rotation.x = lerpf(_tilt_pivot.rotation.x, deg_to_rad(-34.0), crash_blend)
 		_tilt_pivot.rotation.z = lerpf(_tilt_pivot.rotation.z, deg_to_rad(28.0), crash_blend)
-
 	_update_rotors(delta, lerpf(1.0, 0.12, clampf(_crash_elapsed / 4.5, 0.0, 1.0)))
-
 	var surface_y := _ground_height(_root.global_position.x, _root.global_position.z)
 	var hit_water := false
 	if is_instance_valid(_terrain) and bool(_terrain.get("_has_ocean")) and _root.global_position.z > 44.0:
 		surface_y = float(_terrain.get("_water_level"))
 		hit_water = true
-
 	var touched_surface := _root.global_position.y <= surface_y + 1.0
 	var outside_map_timeout := _crash_elapsed >= 4.5
 	if touched_surface or outside_map_timeout:
@@ -226,12 +236,10 @@ func update_crash(delta: float) -> void:
 			_root.global_position.y = surface_y + 0.2
 		crash_impact.emit(_root.global_position, hit_water)
 
-
 func release_lane() -> void:
 	if lane_index >= 0 and is_instance_valid(_root):
 		FlightLanes.release(_root, lane_index)
 	lane_index = -1
-
 
 func _update_rotors(delta: float, ratio: float) -> void:
 	if is_instance_valid(_main_rotor):
@@ -239,12 +247,10 @@ func _update_rotors(delta: float, ratio: float) -> void:
 	if is_instance_valid(_tail_rotor):
 		_tail_rotor.rotate_x(54.0 * delta * ratio)
 
-
 func _ground_height(x: float, z: float) -> float:
 	if is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
 		return float(_terrain.call("get_terrain_height", x, z))
 	return 0.0
-
 
 func _exit_tree() -> void:
 	release_lane()
