@@ -31,6 +31,9 @@ var _lock_indicator: MeshInstance3D = null
 var _chin_gun_pivot: Node3D = null
 var _chin_gun_base_rotation: Vector3 = Vector3.ZERO
 var _salvo_finished_emitted: bool = true
+var _patrol_shots_left: int = 0
+var _patrol_shot_timer: float = 0.0
+var _patrol_burst_cooldown: float = 0.0
 
 func setup(heli: Node3D, _pivot_node: Node3D, model: Node3D, sfx_node: Node = null) -> void:
 	_heli = heli
@@ -156,14 +159,13 @@ func cancel_atgm_lock() -> void:
 func is_attack_complete() -> bool:
 	return not _active or (_gun_shots_left <= 0 and _bursts_left <= 0 and _rockets_left <= 0 and _atgm_lock_timer <= 0.0)
 
-func update_combat(delta: float, firing_window: bool, target_pos: Vector3) -> void:
+func update_combat(delta: float, firing_window: bool, target_pos: Vector3, tactical_profile: int = -1) -> void:
 	if _atgm_cooldown > 0.0:
 		_atgm_cooldown = maxf(0.0, _atgm_cooldown - delta)
 	if _rocket_cooldown > 0.0:
 		_rocket_cooldown = maxf(0.0, _rocket_cooldown - delta)
-	if not _active or not firing_window or not is_instance_valid(_heli):
+	if not firing_window or not is_instance_valid(_heli):
 		return
-	_attack_elapsed += delta
 	var forward := -_heli.global_transform.basis.z
 	forward.y = 0.0
 	forward = forward.normalized()
@@ -173,6 +175,23 @@ func update_combat(delta: float, firing_window: bool, target_pos: Vector3) -> vo
 	var nose_dot := forward.dot(to_target)
 	var chin_aligned := nose_dot >= cos(deg_to_rad(85.0))
 	var wing_aligned := nose_dot >= cos(deg_to_rad(52.0))
+	if tactical_profile == 0:
+		if chin_aligned:
+			_update_chin_gun(target_pos, delta)
+			_patrol_burst_cooldown = maxf(0.0, _patrol_burst_cooldown - delta)
+			if _patrol_shots_left > 0:
+				_patrol_shot_timer -= delta
+				if _patrol_shot_timer <= 0.0:
+					_fire_chin_round(target_pos)
+					_patrol_shots_left -= 1
+					_patrol_shot_timer = 0.14
+			elif _patrol_burst_cooldown <= 0.0:
+				_patrol_shots_left = randi_range(3, 5)
+				_patrol_burst_cooldown = randf_range(2.0, 3.2)
+		return
+	if not _active:
+		return
+	_attack_elapsed += delta
 	if chin_aligned:
 		_update_chin_gun(target_pos, delta)
 	if is_instance_valid(_lock_indicator):
