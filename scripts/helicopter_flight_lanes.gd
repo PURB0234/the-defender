@@ -104,8 +104,8 @@ static func generate_path(owner: Node3D, bunker_pos: Vector3, terrain: Node3D, f
 		point.z = clampf(point.z, -MAP_LIMIT, MAP_LIMIT)
 		var terrain_y := _ground_height(terrain, point.x, point.z)
 		var altitude_wave := sin(float(i) * 1.35 + randf_range(-0.3, 0.3)) * (3.0 if safe_mode != 2 else 4.5)
-		var clearance := altitude + altitude_wave
-		point.y = terrain_y + maxf(14.0, clearance)
+		var clearance := clampf(altitude + altitude_wave, altitude_band.x, altitude_band.y)
+		point.y = terrain_y + clearance
 		points.append(point)
 	return points
 
