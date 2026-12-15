@@ -292,7 +292,6 @@ func _rebuild_weapon_preview() -> void:
 	rig_root.name = "LiveBunkerWeaponPreview"
 	var bunker_base_y := ground_y if _preview_auto_snap_bunker else _preview_bunker_base_y
 	rig_root.position = Vector3(_preview_bunker_xz.x, bunker_base_y + 1.85, _preview_bunker_xz.y)
-	rig_root.rotation.y = _preview_bunker_yaw
 	_transient_root.add_child(rig_root)
 	_weapon_preview_root = rig_root
 
