@@ -31,6 +31,8 @@ var env_builder: Node3D
 var map_layout: Node3D
 var bunker_origin_xz: Vector2 = Vector2.ZERO
 var bunker_initial_yaw: float = 0.0
+var bunker_anchor_y: float = 0.0
+var auto_snap_bunker_to_terrain: bool = true
 var player: Node3D
 var hud: CanvasLayer
 var main_menu: CanvasLayer
@@ -132,7 +134,7 @@ func _setup_scene() -> void:
 	day_night.phase_changed.connect(hud_phase_changed)
 
 	player = PlayerBunkerScript.new()
-	player.call("set_bunker_anchor", bunker_origin_xz, bunker_initial_yaw)
+	player.call("set_bunker_anchor", bunker_origin_xz, bunker_initial_yaw, bunker_anchor_y, auto_snap_bunker_to_terrain)
 	player.sfx = sfx
 	player.shell_pool = shell_pool
 	player.world_root = world_node
@@ -170,6 +172,8 @@ func _load_map_layout(map_id: String) -> void:
 	var normalized_map_id := MapPresetsScript.normalize_id(map_id)
 	bunker_origin_xz = Vector2.ZERO
 	bunker_initial_yaw = PI if normalized_map_id == "BEACHHEAD" else 0.0
+	bunker_anchor_y = 0.0
+	auto_snap_bunker_to_terrain = true
 	var preset: Dictionary = MapPresetsScript.get_preset(normalized_map_id)
 	var layout_path := str(preset.get("layout_scene", ""))
 	if layout_path.is_empty() or not ResourceLoader.exists(layout_path):
@@ -182,6 +186,10 @@ func _load_map_layout(map_id: String) -> void:
 	if not is_instance_valid(map_layout):
 		return
 	world_node.add_child(map_layout)
+	var layout_anchor := map_layout.get_node_or_null("BunkerAnchor") as Marker3D
+	if is_instance_valid(layout_anchor):
+		bunker_anchor_y = layout_anchor.position.y
+	auto_snap_bunker_to_terrain = bool(map_layout.get("auto_snap_bunker_to_terrain"))
 	if map_layout.has_method("get_bunker_xz"):
 		var layout_origin: Vector2 = map_layout.call("get_bunker_xz")
 		bunker_origin_xz = layout_origin
@@ -801,7 +809,7 @@ func _on_map_selected(map_id: String) -> void:
 	env_builder.build_arena(map_id, bunker_origin_xz)
 	_mount_layout_custom_props()
 	if is_instance_valid(player):
-		player.call("set_bunker_anchor", bunker_origin_xz, bunker_initial_yaw)
+		player.call("set_bunker_anchor", bunker_origin_xz, bunker_initial_yaw, bunker_anchor_y, auto_snap_bunker_to_terrain)
 		player.sync_ground_height()
 		hud.radar.set("bunker_position", player.call("get_bunker_position"))
 	GraphicsSettings.apply(str(save_data.get("graphics_quality", "MEDIUM")), env_builder)
