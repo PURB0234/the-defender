@@ -167,9 +167,10 @@ func _load_map_layout(map_id: String) -> void:
 	if is_instance_valid(map_layout):
 		map_layout.queue_free()
 	map_layout = null
+	var normalized_map_id := MapPresetsScript.normalize_id(map_id)
 	bunker_origin_xz = Vector2.ZERO
-	bunker_initial_yaw = PI if map_id.to_upper() == "BEACHHEAD" else 0.0
-	var preset: Dictionary = MapPresetsScript.get_preset(map_id)
+	bunker_initial_yaw = PI if normalized_map_id == "BEACHHEAD" else 0.0
+	var preset: Dictionary = MapPresetsScript.get_preset(normalized_map_id)
 	var layout_path := str(preset.get("layout_scene", ""))
 	if layout_path.is_empty() or not ResourceLoader.exists(layout_path):
 		return
