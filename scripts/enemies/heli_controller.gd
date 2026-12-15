@@ -14,14 +14,23 @@ static var _fuselage_shape_cache: Dictionary = {}
 static var _chin_shape_cache: Dictionary = {}
 
 enum State {
-	INGRESS,
-	ORBIT_STRAFE,
-	ROCKET_ATTACK_RUN,
-	STANDOFF_HOVER,
-	BREAK_AWAY,
-	EVADE_JINK,
+	TRANSIT,
+	BRAKE_TO_HOVER,
+	ALIGN_TO_BUNKER,
+	ATTACK_HOLD,
+	DISENGAGE,
+	EVADE_BREAK,
 	CRASHING,
 	DESTROYED
+}
+
+enum FlightPhase {
+	TRANSIT,
+	BRAKE_TO_HOVER,
+	ALIGN_TO_BUNKER,
+	ATTACK_HOLD,
+	DISENGAGE,
+	EVADE_BREAK
 }
 
 signal died(enemy: Node3D, reward_coins: int, score_value: int)
@@ -36,7 +45,7 @@ var reward_coins: int = 300
 var score_value: int = 680
 var sfx: Node
 var terrain: Node3D
-var state: State = State.INGRESS
+var state: State = State.TRANSIT
 var _is_dead: bool = false
 var _heli_lane_progress: float = 0.0
 var _has_attack_token: bool = false
@@ -45,6 +54,12 @@ var _combat_ready: bool = false
 var _state_timer: float = 0.0
 var _orbit_timer: float = 0.0
 var _evade_cooldown: float = 0.0
+var _personality: Dictionary = {}
+var _attack_timer: float = 0.0
+var _aim_confirm_timer: float = 0.0
+var _followthrough_timer: float = -1.0
+var _salvo_completed: bool = false
+var _attack_weapon_style: int = 0
 var _damage_window_timer: float = 0.0
 var _damage_window_amount: float = 0.0
 var _evade_pending: bool = false
@@ -124,6 +139,8 @@ func setup(spawn_pos: Vector3) -> void:
 		bunker_ground = float(terrain.call("get_terrain_height", 0.0, 0.0))
 	_bunker_target_pos = Vector3(0.0, bunker_ground + 1.2, 0.0)
 	_flight.call("configure", self, _tilt_pivot, _main_rotor, _tail_rotor, terrain, spawn_pos)
+	_personality = _flight.call("get_personality_profile")
+	_flight.call("set_flight_phase", FlightPhase.TRANSIT)
 	_flight.connect("crash_impact", Callable(self, "_on_crash_impact"))
 
 	_combat = CombatScript.new()
@@ -131,14 +148,14 @@ func setup(spawn_pos: Vector3) -> void:
 	add_child(_combat)
 	if is_instance_valid(_visual_model):
 		_combat.call("setup", self, _tilt_pivot, _visual_model, sfx)
+		_combat.call("set_flight_component", _flight)
 		_combat.connect("attack_salvo_finished", Callable(self, "_on_attack_salvo_finished"))
 		_combat_ready = true
 
 	VFX.prepare_helicopter_damage_pool(get_parent())
 	_build_health_bar()
 	_start_rotor_audio()
-	state = State.INGRESS
-	_orbit_timer = randf_range(4.0, 7.5)
+	state = State.TRANSIT
 
 func _stop_model_animations() -> void:
 	if not is_instance_valid(_visual_model):
@@ -292,23 +309,18 @@ func set_terrain(value: Node3D) -> void:
 	terrain = value
 
 func set_attack_token(allowed: bool) -> void:
-	if _is_dead or state in [State.BREAK_AWAY, State.EVADE_JINK, State.CRASHING, State.DESTROYED]:
+	if _is_dead or state in [State.DISENGAGE, State.EVADE_BREAK, State.CRASHING, State.DESTROYED]:
 		_has_attack_token = false
 		return
-	if state in [State.ROCKET_ATTACK_RUN, State.STANDOFF_HOVER]:
-		if not allowed:
-			_begin_breakaway()
+	if state == State.ATTACK_HOLD:
 		return
-	if state != State.ORBIT_STRAFE:
-		_has_attack_token = false
-		return
-	_has_attack_token = allowed
+	_has_attack_token = allowed and can_receive_attack_token()
 
 func is_in_attack_state() -> bool:
-	return state in [State.ROCKET_ATTACK_RUN, State.STANDOFF_HOVER]
+	return state == State.ATTACK_HOLD
 
 func can_receive_attack_token() -> bool:
-	return not _is_dead and state == State.ORBIT_STRAFE
+	return not _is_dead and state == State.ALIGN_TO_BUNKER and bool(_flight.call("is_aim_ready"))
 
 func _physics_process(delta: float) -> void:
 	if state == State.DESTROYED:
@@ -324,101 +336,95 @@ func _physics_process(delta: float) -> void:
 	if _damage_window_timer <= 0.0:
 		_damage_window_amount = 0.0
 	_flight.call("set_unstable_modifier", hp / maxf(max_hp, 1.0) < 0.35)
-	if _evade_pending and _evade_cooldown <= 0.0:
-		_begin_evade_jink()
-	var damage_stage := int(_health.get("damage_stage"))
+	if _evade_pending and _evade_cooldown <= 0.0 and state in [State.ALIGN_TO_BUNKER, State.ATTACK_HOLD]:
+		_begin_evade_break()
+	var damage_stage: int = int(_health.get("damage_stage"))
 	match state:
-		State.INGRESS:
-			_flight.call("set_flight_mode", 0, 30.0)
-			if bool(_flight.call("update_approach", delta, damage_stage)):
-				state = State.ORBIT_STRAFE
-				_orbit_timer = randf_range(3.5, 7.0)
-		State.ORBIT_STRAFE:
-			_flight.call("set_flight_mode", 0, 23.0)
-			_flight.call("update_flight", delta, damage_stage, _bunker_target_pos)
-			if _combat_ready:
-				_combat.call("update_combat", delta, true, _bunker_target_pos, 0)
-			_orbit_timer -= delta
-			if _has_attack_token and _orbit_timer <= 0.0:
-				_begin_attack()
-		State.ROCKET_ATTACK_RUN:
-			_flight.call("set_flight_mode", 1, 31.0)
-			_flight.call("update_flight", delta, damage_stage, _bunker_target_pos)
-			_combat.call("update_combat", delta, true, _bunker_target_pos)
+		State.TRANSIT:
+			if bool(_flight.call("update_transit", delta, damage_stage, false)):
+				state = State.BRAKE_TO_HOVER
+				_flight.call("set_flight_phase", FlightPhase.BRAKE_TO_HOVER)
+		State.BRAKE_TO_HOVER:
+			if bool(_flight.call("update_brake_to_hover", delta, damage_stage)):
+				state = State.ALIGN_TO_BUNKER
+				_aim_confirm_timer = randf_range(0.25, 0.65)
+				_has_attack_token = false
+				_flight.call("set_flight_phase", FlightPhase.ALIGN_TO_BUNKER)
+		State.ALIGN_TO_BUNKER:
+			_flight.call("update_align_to_bunker", delta, damage_stage)
+			if bool(_flight.call("is_aim_ready")):
+				_aim_confirm_timer = maxf(0.0, _aim_confirm_timer - delta)
+				if _aim_confirm_timer <= 0.0 and _has_attack_token:
+					_begin_attack()
+			else:
+				_aim_confirm_timer = randf_range(0.25, 0.65)
+		State.ATTACK_HOLD:
+			_flight.call("update_attack_hold", delta, damage_stage)
+			_combat.call("update_combat", delta, bool(_flight.call("is_combat_firing_allowed")), _bunker_target_pos)
+			if _salvo_completed:
+				if _followthrough_timer < 0.0:
+					_followthrough_timer = randf_range(0.35, 0.8)
+				else:
+					_followthrough_timer -= delta
+					if _followthrough_timer <= 0.0:
+						_begin_disengage()
+			else:
+				_attack_timer -= delta
+				if _attack_timer <= 0.0:
+					_begin_disengage()
+		State.DISENGAGE:
+			_flight.call("update_transit", delta, damage_stage, false)
 			_state_timer -= delta
 			if _state_timer <= 0.0:
-				_begin_breakaway()
-		State.STANDOFF_HOVER:
-			_flight.call("set_flight_mode", 2, 23.0)
-			_flight.call("update_flight", delta, damage_stage, _bunker_target_pos)
-			var standoff_arrived := bool(_flight.call("has_reached_maneuver_target"))
-			_combat.call("update_combat", delta, standoff_arrived, _bunker_target_pos)
-			if standoff_arrived:
-				_state_timer -= delta
-				if _state_timer <= 0.0:
-					_begin_breakaway()
-		State.BREAK_AWAY:
-			_flight.call("set_flight_mode", 3, 34.0)
-			_flight.call("update_flight", delta, damage_stage)
-			_combat.call("update_combat", delta, false, _bunker_target_pos)
+				state = State.TRANSIT
+				_flight.call("set_flight_phase", FlightPhase.TRANSIT)
+		State.EVADE_BREAK:
+			_flight.call("update_transit", delta, damage_stage, true)
 			_state_timer -= delta
 			if _state_timer <= 0.0:
-				state = State.ORBIT_STRAFE
-				_orbit_timer = randf_range(4.0, 8.0)
-				_flight.call("request_new_maneuver", 0)
-		State.EVADE_JINK:
-			_flight.call("set_flight_mode", 4, 39.0)
-			_flight.call("update_flight", delta, damage_stage)
-			_combat.call("update_combat", delta, false, _bunker_target_pos)
-			_state_timer -= delta
-			if _state_timer <= 0.0:
-				state = State.ORBIT_STRAFE
-				_orbit_timer = randf_range(3.0, 6.0)
-				_flight.call("request_new_maneuver", 0)
+				state = State.TRANSIT
+				_flight.call("set_flight_phase", FlightPhase.TRANSIT)
 	_update_damage_fx(delta)
 	_update_health_bar()
 	_update_rotor_audio(delta, false)
 
 func _begin_attack() -> void:
-	if not _has_attack_token or _is_dead:
+	if not _has_attack_token or _is_dead or not _combat_ready or not bool(_flight.call("is_aim_ready")):
 		return
 	_has_attack_token = false
-	if not _combat_ready:
-		_orbit_timer = randf_range(4.0, 7.0)
-		return
-	if randf() < 0.42:
-		state = State.STANDOFF_HOVER
-		_state_timer = randf_range(3.5, 5.5)
-		_flight.call("request_new_maneuver", 2)
-		_combat.call("begin_attack", 1)
-	else:
-		state = State.ROCKET_ATTACK_RUN
-		_state_timer = randf_range(5.0, 6.5)
-		_flight.call("request_new_maneuver", 1)
-		_combat.call("begin_attack", 0)
+	state = State.ATTACK_HOLD
+	_flight.call("set_flight_phase", FlightPhase.ATTACK_HOLD)
+	_attack_timer = randf_range(float(_personality.get("attack_dwell_min", 2.8)), float(_personality.get("attack_dwell_max", 5.0)))
+	_followthrough_timer = -1.0
+	_salvo_completed = false
+	var distance_to_bunker: float = Vector2(global_position.x - _bunker_target_pos.x, global_position.z - _bunker_target_pos.z).length()
+	var preferred_style: int = int(_personality.get("preferred_weapon_style", 0))
+	_attack_weapon_style = 0 if distance_to_bunker < 90.0 else (1 if distance_to_bunker > 135.0 else preferred_style)
+	_combat.call("begin_attack", _attack_weapon_style)
 
 func _on_attack_salvo_finished() -> void:
-	if state == State.ROCKET_ATTACK_RUN:
-		_begin_breakaway()
-	# Standoff remains on station for its full arrival + hover window.
+	if state == State.ATTACK_HOLD:
+		_salvo_completed = true
 
-func _begin_breakaway() -> void:
-	if state == State.BREAK_AWAY or state in [State.CRASHING, State.DESTROYED]:
+func _begin_disengage() -> void:
+	if state == State.DISENGAGE or state in [State.CRASHING, State.DESTROYED]:
 		return
-	state = State.BREAK_AWAY
-	_state_timer = randf_range(3.6, 5.2)
+	state = State.DISENGAGE
+	_state_timer = randf_range(0.65, 1.05)
 	_has_attack_token = false
+	_flight.call("set_flight_phase", FlightPhase.DISENGAGE)
 	if is_instance_valid(_combat):
 		_combat.call("end_attack")
 	if is_instance_valid(_flight):
 		_flight.call("request_new_maneuver", 3)
 
-func _begin_evade_jink() -> void:
+func _begin_evade_break() -> void:
 	_evade_pending = false
-	_evade_cooldown = randf_range(7.0, 8.8)
-	_state_timer = randf_range(1.7, 2.3)
-	state = State.EVADE_JINK
+	_evade_cooldown = randf_range(7.0, 11.0)
+	_state_timer = randf_range(2.0, 2.8)
+	state = State.EVADE_BREAK
 	_has_attack_token = false
+	_flight.call("set_flight_phase", FlightPhase.EVADE_BREAK)
 	if is_instance_valid(_combat):
 		_combat.call("end_attack")
 	if is_instance_valid(_flight):
@@ -447,7 +453,7 @@ func _on_health_damaged(current_hp: float, maximum_hp: float, amount: float) -> 
 	_damage_window_timer = 0.58
 	_damage_window_amount += amount
 	var burst_threshold := maxf(72.0, maximum_hp * 0.085)
-	if _damage_window_amount >= burst_threshold and _evade_cooldown <= 0.0 and state not in [State.BREAK_AWAY, State.EVADE_JINK]:
+	if _damage_window_amount >= burst_threshold and _evade_cooldown <= 0.0 and state in [State.ALIGN_TO_BUNKER, State.ATTACK_HOLD]:
 		_evade_pending = true
 
 func _on_damage_stage_changed(stage: int) -> void:
