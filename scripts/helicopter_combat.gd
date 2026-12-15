@@ -116,7 +116,7 @@ func begin_attack(pattern: int) -> void:
 	_rockets_left = randi_range(2, 4) if pattern == 0 and _rocket_cooldown <= 0.0 else 0
 	if _rockets_left > 0:
 		_rocket_cooldown = randf_range(8.0, 12.0)
-	_atgm_lock_timer = 1.4 if pattern == 1 and _atgm_cooldown <= 0.0 else 0.0
+	_atgm_lock_timer = 1.3 if pattern == 1 and _atgm_cooldown <= 0.0 else 0.0
 	if _atgm_lock_timer > 0.0:
 		_play_sfx("lock_beep", -9.0, 0.05)
 
