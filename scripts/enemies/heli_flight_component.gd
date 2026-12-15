@@ -182,9 +182,7 @@ func _current_target() -> Vector3:
 		return _bunker_pos + _forward * 110.0 + Vector3.UP * 32.0
 	var sample_distance := minf(_curve_length, _curve_progress + 8.0)
 	var target := _flight_curve.sample_baked(sample_distance)
-	target.x = clampf(target.x, -MAP_LIMIT, MAP_LIMIT)
-	target.z = clampf(target.z, -MAP_LIMIT, MAP_LIMIT)
-	return target
+	return FlightLanes.constrain_point(target, _bunker_pos, _forward)
 
 func _separation_steering() -> Vector3:
 	var steering := Vector3.ZERO
