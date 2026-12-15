@@ -119,7 +119,7 @@ func _integrate_flight(delta: float, damage_stage: int, target_pos: Vector3, app
 	var speed_limit := approach_speed if approaching else _target_speed
 	if flight_mode == 2 and not approaching:
 		speed_limit = 17.0 if remaining_leg_distance > 22.0 else 4.0
-	var braking_distance := remaining_leg_distance if flight_mode == 2 and not approaching else distance
+	var braking_distance := remaining_leg_distance
 	var braking_speed := sqrt(maxf(0.0, 2.0 * 7.0 * braking_distance))
 	var desired_speed := minf(speed_limit, braking_speed)
 	_desired_velocity = direction * desired_speed
