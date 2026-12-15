@@ -358,6 +358,7 @@ func _physics_process(delta: float) -> void:
 		State.BREAK_AWAY:
 			_flight.call("set_flight_mode", 3, 34.0)
 			_flight.call("update_flight", delta, damage_stage)
+			_combat.call("update_combat", delta, false, _bunker_target_pos)
 			_state_timer -= delta
 			if _state_timer <= 0.0:
 				state = State.ORBIT_STRAFE
@@ -366,6 +367,7 @@ func _physics_process(delta: float) -> void:
 		State.EVADE_JINK:
 			_flight.call("set_flight_mode", 4, 39.0)
 			_flight.call("update_flight", delta, damage_stage)
+			_combat.call("update_combat", delta, false, _bunker_target_pos)
 			_state_timer -= delta
 			if _state_timer <= 0.0:
 				state = State.ORBIT_STRAFE
@@ -384,7 +386,7 @@ func _begin_attack() -> void:
 		return
 	if randf() < 0.42:
 		state = State.STANDOFF_HOVER
-		_state_timer = randf_range(4.2, 5.4)
+		_state_timer = randf_range(5.5, 6.3)
 		_flight.call("request_new_maneuver", 2)
 		_combat.call("begin_attack", 1)
 	else:
