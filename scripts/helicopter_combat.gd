@@ -53,7 +53,8 @@ func _build_hardpoints() -> void:
 	for point_name in points:
 		var marker := Marker3D.new()
 		marker.name = str(point_name)
-		marker.position = _model.transform * (points[point_name] as Vector3)
+		var local_position: Vector3 = points[point_name]
+		marker.position = _model.transform * local_position
 		_pivot.add_child(marker)
 		_hardpoints[point_name] = marker
 
@@ -119,7 +120,7 @@ func update_combat(delta: float, firing_window: bool, target_pos: Vector3) -> vo
 			_bursts_left -= 1
 			_gun_timer = 0.0
 			_gun_burst_cooldown = randf_range(1.2, 1.8)
-	if _rockets_left > 0:
+	if _rockets_left > 0 and _gun_shots_left <= 0 and _bursts_left <= 0:
 		_rocket_timer -= delta
 		if _rocket_timer <= 0.0:
 			_fire_hydra_rocket(target_pos)
