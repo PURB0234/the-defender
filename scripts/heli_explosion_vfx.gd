@@ -24,6 +24,7 @@ var _elapsed: float = 0.0
 var _scale_mult: float = 1.0
 var _max_life: float = 3.9
 var _light: OmniLight3D
+var _active_camera: Camera3D
 var _batches: Dictionary = {}
 var _fire: Array[Dictionary] = []
 var _smoke: Array[Dictionary] = []
@@ -377,7 +378,7 @@ func _build_particles() -> void:
 		_trails.append({"pos": Vector3.ZERO, "life": 99.0, "max": 0.85, "size": 0.45, "roll": randf_range(-PI, PI), "variant": 0})
 
 func _camera_facing_basis(position_world: Vector3, roll: float = 0.0) -> Basis:
-	var cam: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
+	var cam: Camera3D = _active_camera
 	if not is_instance_valid(cam):
 		return Basis.IDENTITY
 	var to_camera: Vector3 = (cam.global_position - position_world).normalized()
@@ -540,8 +541,8 @@ func _spawn_trail(position_local: Vector3) -> void:
 			return
 
 func _update_batches() -> void:
-	var cam: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
-	var camera_pos: Vector3 = cam.global_position if is_instance_valid(cam) else global_position + Vector3(0.0, 0.0, 40.0)
+	_active_camera = get_viewport().get_camera_3d() if is_inside_tree() else null
+	var camera_pos: Vector3 = _active_camera.global_position if is_instance_valid(_active_camera) else global_position + Vector3(0.0, 0.0, 40.0)
 	var core_t: float = clampf(_elapsed / 0.22, 0.0, 1.0)
 	var core_fade: float = 1.0 - core_t
 	_write_single("core_flash", Vector3.ZERO, Vector2.ONE * lerpf(2.5, 11.5, core_t) * _scale_mult, Color(3.4 * core_fade, 2.3 * core_fade, 1.2 * core_fade, core_fade), 0.0)
