@@ -222,8 +222,8 @@ static func _emit_helicopter_puff(slots: Array[MeshInstance3D], smoke_pool: bool
 	if not is_instance_valid(puff):
 		return
 	var old_tween: Variant = puff.get_meta("heli_puff_tween", null)
-	if old_tween is Tween and (old_tween as Tween).is_running():
-		(old_tween as Tween).kill()
+	if old_tween is Tween and old_tween.is_valid():
+		old_tween.kill()
 	puff.material_override = material
 	puff.visible = true
 	puff.transparency = 0.0
@@ -246,8 +246,8 @@ static func _spawn_helicopter_debris(pos: Vector3) -> void:
 	if not is_instance_valid(debris):
 		return
 	var old_tween: Variant = debris.get_meta("heli_debris_tween", null)
-	if old_tween is Tween and (old_tween as Tween).is_running():
-		(old_tween as Tween).kill()
+	if old_tween is Tween and old_tween.is_valid():
+		old_tween.kill()
 	debris.visible = true
 	debris.transparency = 0.0
 	debris.global_position = pos
@@ -1088,7 +1088,8 @@ static func clear_transient_effects(parent: Node) -> void:
 	_heli_debris_cursor = 0
 	_heli_fire_cursor = 0
 	if parent.has_meta(MUZZLE_POOL_META):
-		parent.remove_meta(MUZZLE_POOL_META)
+		if parent.has_meta(MUZZLE_POOL_META):
+			parent.remove_meta(MUZZLE_POOL_META)
 	var tree := parent.get_tree()
 	if tree == null:
 		return
