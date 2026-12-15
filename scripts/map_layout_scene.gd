@@ -168,6 +168,10 @@ func _rebuild_preview() -> void:
 	_is_ready = true
 	_preview_rebuild_failed = false
 	_is_rebuilding = true
+	_drag_pending = false
+	_dual_drag_pending = false
+	_drag_idle_time = 0.0
+	_dual_drag_idle_time = 0.0
 	_clear_preview()
 
 	var preset_id := map_preset_id.strip_edges().to_upper()
