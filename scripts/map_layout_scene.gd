@@ -151,9 +151,10 @@ func _build_weapon_preview(parent: Node3D) -> void:
 		return
 	var xz := get_bunker_xz()
 	var ground_y := float(_terrain.call("get_terrain_height", xz.x, xz.y))
+	var bunker_base_y := ground_y if auto_snap_bunker_to_terrain else anchor.global_position.y
 	var rig := Node3D.new()
 	rig.name = "LiveBunkerWeaponPreview"
-	rig.position = Vector3(xz.x, ground_y + 1.85, xz.y)
+	rig.position = Vector3(xz.x, bunker_base_y + 1.85, xz.y)
 	rig.rotation.y = anchor.global_rotation.y
 	parent.add_child(rig)
 	_preview_weapon_root = rig
@@ -220,7 +221,7 @@ func _update_preview_anchor_position() -> void:
 	if not is_instance_valid(anchor):
 		return
 	var ground_y := anchor.global_position.y
-	if is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
+	if auto_snap_bunker_to_terrain and is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
 		ground_y = float(_terrain.call("get_terrain_height", anchor.global_position.x, anchor.global_position.z))
 	_preview_weapon_root.global_position = Vector3(anchor.global_position.x, ground_y + 1.85, anchor.global_position.z)
 	_preview_weapon_root.rotation.y = anchor.global_rotation.y
