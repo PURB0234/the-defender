@@ -765,6 +765,89 @@ static func build_heavy_aa_muzzle_flash(parent: Node3D) -> Node3D:
 	rig.add_child(blast_ring)
 	return rig
 
+static var _flak_heli_puff_nodes: Array[WeakRef] = []
+static var _flak_heli_puff_mesh: SphereMesh
+static var _flak_heli_flash_mesh: SphereMesh
+const FLAK_HELI_PUFF_MAX_ACTIVE: int = 20
+
+static func spawn_flak_heli_hit_puff(parent: Node, pos: Vector3) -> void:
+	if not is_instance_valid(parent) or not (parent is Node3D):
+		return
+	for i in range(_flak_heli_puff_nodes.size() - 1, -1, -1):
+		if _flak_heli_puff_nodes[i].get_ref() == null:
+			_flak_heli_puff_nodes.remove_at(i)
+	while _flak_heli_puff_nodes.size() >= FLAK_HELI_PUFF_MAX_ACTIVE:
+		var oldest_ref: WeakRef = _flak_heli_puff_nodes.pop_front()
+		var oldest_obj: Object = oldest_ref.get_ref()
+		if is_instance_valid(oldest_obj) and oldest_obj is Node:
+			(oldest_obj as Node).queue_free()
+
+	if _flak_heli_puff_mesh == null:
+		_flak_heli_puff_mesh = SphereMesh.new()
+		_flak_heli_puff_mesh.radius = 0.72
+		_flak_heli_puff_mesh.height = 1.44
+		_flak_heli_puff_mesh.radial_segments = 8
+		_flak_heli_puff_mesh.rings = 5
+	if _flak_heli_flash_mesh == null:
+		_flak_heli_flash_mesh = SphereMesh.new()
+		_flak_heli_flash_mesh.radius = 0.55
+		_flak_heli_flash_mesh.height = 1.10
+		_flak_heli_flash_mesh.radial_segments = 8
+		_flak_heli_flash_mesh.rings = 5
+
+	var root := Node3D.new()
+	root.name = "FlakHelicopterHitPuff"
+	parent.add_child(root)
+	root.add_to_group("transient_vfx")
+	root.global_position = pos
+	_flak_heli_puff_nodes.append(weakref(root))
+
+	var flash := MeshInstance3D.new()
+	flash.name = "AmberHitFlash"
+	flash.mesh = _flak_heli_flash_mesh
+	var flash_mat := StandardMaterial3D.new()
+	flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	flash_mat.albedo_color = Color(1.0, 0.43, 0.08, 0.98)
+	flash_mat.emission_enabled = true
+	flash_mat.emission = Color(1.0, 0.27, 0.025)
+	flash_mat.emission_energy_multiplier = 4.2
+	flash.material_override = flash_mat
+	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(flash)
+
+	var puff_specs: Array[Dictionary] = [
+		{"offset": Vector3(-0.42, 0.08, 0.05), "scale": Vector3(0.92, 0.78, 0.82), "color": Color(0.08, 0.08, 0.09, 0.94)},
+		{"offset": Vector3(0.38, -0.04, 0.12), "scale": Vector3(0.82, 0.92, 0.78), "color": Color(0.11, 0.11, 0.12, 0.92)},
+		{"offset": Vector3(0.02, 0.34, -0.20), "scale": Vector3(0.78, 0.86, 0.82), "color": Color(0.15, 0.14, 0.13, 0.88)},
+		{"offset": Vector3(0.02, -0.30, 0.28), "scale": Vector3(0.72, 0.76, 0.72), "color": Color(0.09, 0.09, 0.10, 0.92)}
+	]
+	for spec in puff_specs:
+		var puff := MeshInstance3D.new()
+		puff.mesh = _flak_heli_puff_mesh
+		puff.position = spec["offset"]
+		puff.scale = Vector3.ONE * 0.48
+		var puff_mat := StandardMaterial3D.new()
+		puff_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		puff_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		puff_mat.albedo_color = spec["color"]
+		puff_mat.roughness = 1.0
+		puff.material_override = puff_mat
+		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(puff)
+		var puff_tween := root.create_tween()
+		puff_tween.set_parallel(true)
+		puff_tween.tween_property(puff, "scale", spec["scale"], 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		puff_tween.tween_property(puff, "position", spec["offset"] + Vector3(randf_range(-0.22, 0.22), randf_range(0.12, 0.42), randf_range(-0.18, 0.18)), 0.95)
+		puff_tween.tween_property(puff_mat, "albedo_color:a", 0.0, 0.88).set_delay(0.16)
+
+	var flash_tween := root.create_tween()
+	flash_tween.set_parallel(true)
+	flash_tween.tween_property(flash, "scale", Vector3.ONE * 1.1, 0.10)
+	flash_tween.tween_property(flash_mat, "albedo_color:a", 0.0, 0.12)
+	_free_after(root, 1.08)
+
+
 static func spawn_kinetic_impact(parent: Node, pos: Vector3, normal: Vector3, armored: bool = false, water: bool = false) -> void:
 	if not is_instance_valid(parent) or not (parent is Node3D):
 		return
