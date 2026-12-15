@@ -671,7 +671,7 @@ func _fire_at_bunker() -> void:
 	var muzzle := global_position + Vector3(0.0, 1.5, 0.0)
 	if enemy_type == EnemyType.LANDING_CRAFT:
 		muzzle = global_position + Vector3(0.0, 3.6, -1.2)
-	var bunker_pos := bunker_position + Vector3(randf_range(-1.8, 1.8), randf_range(0.15, 0.95), randf_range(-1.8, 1.8))
+	var bunker_pos := bunker_position + Vector3(randf_range(-1.8, 1.8), randf_range(-1.05, -0.25), randf_range(-1.8, 1.8))
 	if (enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT) and _arm_l and _arm_r:
 		var arm_tween := create_tween()
 		arm_tween.tween_property(_arm_l, "rotation:x", -0.14, 0.06)
