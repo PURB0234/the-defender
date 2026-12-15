@@ -42,19 +42,17 @@ func _build_hardpoints() -> void:
 	if not is_instance_valid(fuselage) or fuselage.mesh == null:
 		push_warning("[ApacheCombat] Fuselage mesh Object_5 not found; weapon sockets were not guessed from rotor bounds.")
 		return
-	# GLB vertex/triangle audit: chin anchor is 4.22 source units from Object_6;
-	# Hydra/ATGM anchors are ~6.00 units outside Object_5; both exhaust anchors sit
-	# within 0.006 units of the Object_5 surface. These are intentional muzzle/port offsets.
+	# Verified GLB vertex anchors after the VisualModel 180-degree Y calibration.
+	# Pilot-left remains -X and pilot-right remains +X in the calibrated model space.
 	# Convert through the live mesh transform so model calibration/scale stays exact.
 	var sockets: Dictionary = {
-		# Mesh-vertex anchors from Object_5; small forward offsets put flashes outside each muzzle.
-		"Socket_ChinGun": Vector3(5.48, 376.0, 259.56),
-		"Socket_RocketPod_L": Vector3(-229.64, 105.82, 167.21),
-		"Socket_RocketPod_R": Vector3(229.75, 105.82, 167.21),
-		"Socket_ATGM_L": Vector3(-133.15, 125.94, 188.07),
-		"Socket_ATGM_R": Vector3(133.25, 125.94, 188.07),
-		"Socket_Exhaust_L": Vector3(-65.0, -222.0, 63.5),
-		"Socket_Exhaust_R": Vector3(65.0, -222.0, 63.5)
+		"Socket_ChinGun": Vector3(5.48, 378.72, 265.89),
+		"Socket_RocketPod_L": Vector3(229.73, 105.22, 191.45),
+		"Socket_RocketPod_R": Vector3(-229.63, 105.22, 191.45),
+		"Socket_ATGM_L": Vector3(140.32, 125.53, 204.44),
+		"Socket_ATGM_R": Vector3(-136.51, 125.54, 203.98),
+		"Socket_Exhaust_L": Vector3(78.35, -216.86, 62.22),
+		"Socket_Exhaust_R": Vector3(-75.22, -217.59, 60.73)
 	}
 	var model_inverse := _model.global_transform.affine_inverse()
 	var socket_report: Array[String] = []
