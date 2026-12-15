@@ -8,6 +8,10 @@ const ProjectileScript = preload("res://scripts/projectile.gd")
 const EnemyScript = preload("res://scripts/enemy.gd")
 const VFX = preload("res://scripts/vfx.gd")
 const DUAL_AA_ARMOR_PEN: float = 1.25
+const DUAL_AA_HIPFIRE_MOUNT_OFFSET: Vector3 = Vector3(0.0, -0.52, -1.28)
+const DUAL_AA_ADS_MOUNT_OFFSET: Vector3 = Vector3(0.0, -0.62, -1.48)
+const DUAL_AA_CAMERA_CLEARANCE_Z: float = -0.35
+const DUAL_AA_RETICLE_CLEARANCE_Y: float = -0.14
 const FLAK38_HIP_SIGHT_TARGET: Vector3 = Vector3(0.0, -0.15, -0.48)
 const FLAK38_ADS_SIGHT_TARGET: Vector3 = Vector3(0.0, 0.0, -0.38)
 const AssetLoader = preload("res://scripts/asset_loader.gd")
@@ -120,6 +124,7 @@ var _dual_external_recoil: float = 0.0
 var _dual_aa_ads_blend: float = 0.0
 var _dual_aa_sight_point: Node3D = null
 var _dual_aa_sight_local_pos: Vector3 = Vector3.ZERO
+var _dual_aa_mount_correction: Vector3 = Vector3.ZERO
 var _muzzle_left_pos: Vector3 = Vector3(-0.145, 0.03, -1.60)
 var _muzzle_right_pos: Vector3 = Vector3(0.145, 0.03, -1.60)
 var _dual_barrel_left: Node3D = null
@@ -253,7 +258,7 @@ func _ready() -> void:
 
 	camera = Camera3D.new()
 	camera.fov = 72.0
-	camera.near = 0.1
+	camera.near = 0.18
 	camera.far = 800.0
 	pitch_pivot.add_child(camera)
 
@@ -453,7 +458,8 @@ func _physics_process(delta: float) -> void:
 		pitch_pivot.rotation.x = pitch_rad + _cannon_camera_kick
 
 	# CLU mode hides only the first-person launcher model; world/camera stay unobstructed.
-	weapon_mount.visible = not is_missile_clu_active()
+	var dual_aa_scoped := current_weapon_id == "dual_autocannon" and is_zoomed and _dual_aa_ads_blend >= 0.65
+	weapon_mount.visible = not is_missile_clu_active() and not dual_aa_scoped
 
 	# Weapon sway elastis, breathing idle, dan recovery crosshair
 	_breathing_time += delta
@@ -467,8 +473,11 @@ func _physics_process(delta: float) -> void:
 	_minigun_vibration_time += delta * 52.0
 	var turret_x := sin(_minigun_vibration_time * 1.17) * _minigun_vibration * 0.0025 if current_weapon_id == "minigun" else 0.0
 	var turret_y := cos(_minigun_vibration_time * 0.93) * _minigun_vibration * 0.0020 if current_weapon_id == "minigun" else 0.0
-	if is_aa_sight_weapon:
-		# Keep the complete AA sight assembly centered; recoil stays on individual barrels.
+	if current_weapon_id == "dual_autocannon":
+		var dual_ads_mount := DUAL_AA_ADS_MOUNT_OFFSET + _dual_aa_mount_correction
+		weapon_mount.position = _base_mount_pos.lerp(dual_ads_mount, dual_ads_curve)
+	elif is_aa_sight_weapon:
+		# Keep the Flak sight assembly centered; recoil stays on individual barrels.
 		weapon_mount.position.x = _base_mount_pos.x + mount_zoom_offset.x
 		var ads_arc_y := sin(dual_ads_curve * PI) * -0.015
 		weapon_mount.position.y = _base_mount_pos.y + mount_zoom_offset.y + ads_arc_y
@@ -486,7 +495,8 @@ func _physics_process(delta: float) -> void:
 	var ads_recoil_scale := lerpf(1.0, 0.45, dual_ads_curve) if current_weapon_id == "dual_autocannon" else 1.0
 	var generic_recoil_scale := 0.0 if current_weapon_id == "mortar" else (1.25 if current_weapon_id == "minigun" else 2.8)
 	var whole_mount_recoil: float = 0.0 if is_aa_sight_weapon else _recoil_offset * generic_recoil_scale * ads_recoil_scale
-	weapon_mount.position.z = _base_mount_pos.z + mount_zoom_offset.z + whole_mount_recoil
+	if current_weapon_id != "dual_autocannon":
+		weapon_mount.position.z = _base_mount_pos.z + mount_zoom_offset.z + whole_mount_recoil
 	var generic_tilt_scale := 0.0 if current_weapon_id == "mortar" else (0.22 if current_weapon_id == "minigun" else 1.35)
 	weapon_mount.rotation.x = _visual_lag_pitch if current_weapon_id == "flakvierling_38" else (0.0 if is_aa_sight_weapon else _recoil_offset * generic_tilt_scale * ads_recoil_scale)
 	weapon_mount.rotation.y = _visual_lag_yaw if current_weapon_id == "flakvierling_38" else 0.0
@@ -1238,7 +1248,7 @@ func _get_weapon_base_mount_pos(weapon_id: String) -> Vector3:
 	if weapon_id == "mortar":
 		return Vector3(0.42, -0.40, -0.74)
 	if weapon_id == "dual_autocannon":
-		return Vector3(0.0, -0.40, -0.74)
+		return DUAL_AA_HIPFIRE_MOUNT_OFFSET
 	if weapon_id == "flakvierling_38":
 		return Vector3(0.0, -0.43, -0.84)
 	if weapon_id == "minigun":
@@ -1246,6 +1256,30 @@ func _get_weapon_base_mount_pos(weapon_id: String) -> Vector3:
 	if weapon_id == "cannon":
 		return Vector3(0.0, -0.46, -0.80)
 	return Vector3(0.40, -0.33, -0.66)
+
+
+func _measure_dual_aa_camera_clearance(model_root: Node3D) -> Vector3:
+	var combined_bounds := AABB()
+	var has_bounds := false
+	for mesh_variant in model_root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_node := mesh_variant as MeshInstance3D
+		if not is_instance_valid(mesh_node) or mesh_node.mesh == null:
+			continue
+		var local_transform := _get_local_transform_relative_to(model_root, mesh_node)
+		var mesh_bounds: AABB = mesh_node.get_aabb() * local_transform
+		combined_bounds = mesh_bounds if not has_bounds else combined_bounds.merge(mesh_bounds)
+		has_bounds = true
+	_dual_aa_mount_correction = Vector3.ZERO
+	if not has_bounds:
+		return DUAL_AA_HIPFIRE_MOUNT_OFFSET
+	var camera_bounds := combined_bounds
+	camera_bounds.position += DUAL_AA_HIPFIRE_MOUNT_OFFSET
+	if camera_bounds.end.z > DUAL_AA_CAMERA_CLEARANCE_Z:
+		_dual_aa_mount_correction.z = DUAL_AA_CAMERA_CLEARANCE_Z - camera_bounds.end.z - 0.02
+	camera_bounds.position.z += _dual_aa_mount_correction.z
+	if camera_bounds.end.y > DUAL_AA_RETICLE_CLEARANCE_Y:
+		_dual_aa_mount_correction.y = DUAL_AA_RETICLE_CLEARANCE_Y - camera_bounds.end.y - 0.02
+	return DUAL_AA_HIPFIRE_MOUNT_OFFSET + _dual_aa_mount_correction
 
 
 func _get_local_transform_relative_to(root: Node3D, node: Node3D) -> Transform3D:
@@ -1357,6 +1391,8 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 		if flak_barrels.size() != 4 or flak_muzzles.size() != 4:
 			push_warning("[Flakvierling38] Expected four separate barrel and muzzle markers; found %d/%d." % [flak_barrels.size(), flak_muzzles.size()])
 
+	if wid == "dual_autocannon":
+		base_mount_pos = _measure_dual_aa_camera_clearance(vm_root)
 	var dual_left_base := dual_barrel_left.position if is_instance_valid(dual_barrel_left) else Vector3.ZERO
 	var dual_right_base := dual_barrel_right.position if is_instance_valid(dual_barrel_right) else Vector3.ZERO
 	var dual_recoil_axis := Vector3(1.0, 0.0, 0.0) if external_model and wid == "dual_autocannon" else Vector3(0.0, 0.0, 1.0)
