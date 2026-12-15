@@ -36,6 +36,7 @@ var _heli_lane_progress: float = 0.0
 var _has_attack_token: bool = false
 var _death_emitted: bool = false
 var _breakaway_timer: float = 0.0
+var _overwatch_flare_timer: float = 0.0
 var _damage_fx_timer: float = 0.0
 var _health: Node
 var _flight: Node
@@ -140,7 +141,8 @@ func _physics_process(delta: float) -> void:
 		_update_rotor_audio(delta, false)
 		return
 	elif state == State.ATTACK_OVERWATCH:
-		_flight.call("set_flight_mode", 2, 2.2)
+		_overwatch_flare_timer = maxf(0.0, _overwatch_flare_timer - delta)
+		_flight.call("set_flight_mode", 2 if _overwatch_flare_timer > 0.0 else 4, 2.2)
 		_flight.call("update_flight", delta, int(_health.get("damage_stage")), Vector3(0.0, 1.2, 0.0))
 		_combat.call("update_combat", delta, true, Vector3(0.0, 1.2, 0.0))
 		_update_damage_fx(delta)
@@ -164,6 +166,7 @@ func _begin_attack() -> void:
 	var lane_index := int(_flight.get("lane_index"))
 	var overwatch := lane_index >= 4
 	state = State.ATTACK_OVERWATCH if overwatch else State.ATTACK_GUNRUN
+	_overwatch_flare_timer = 0.65 if overwatch else 0.0
 	_combat.call("begin_attack", 1 if overwatch else 0)
 
 func _on_attack_salvo_finished() -> void:
