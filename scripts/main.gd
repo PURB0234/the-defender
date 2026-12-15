@@ -8,6 +8,7 @@ const EnvironmentBuilder = preload("res://scripts/environment_builder.gd")
 const PlayerBunkerScript = preload("res://scripts/player_bunker.gd")
 const EnemyScript = preload("res://scripts/enemy.gd")
 const HelicopterControllerScript = preload("res://scripts/enemies/heli_controller.gd")
+const HelicopterFlightLanes = preload("res://scripts/helicopter_flight_lanes.gd")
 const SupplyAirdropScript = preload("res://scripts/supply_airdrop.gd")
 const HUDScript = preload("res://scripts/hud.gd")
 const SFXScript = preload("res://scripts/sfx_generator.gd")
@@ -396,6 +397,11 @@ func _spawn_enemy(e_type: int) -> void:
 	_spawn_enemy_at(e_type, pos)
 
 func _get_enemy_spawn_position(e_type: int) -> Vector3:
+	if e_type == EnemyScript.EnemyType.HELICOPTER:
+		var heli_terrain := env_builder.get("terrain") as Node3D
+		var bunker_ground := float(heli_terrain.call("get_terrain_height", 0.0, 0.0)) if is_instance_valid(heli_terrain) and heli_terrain.has_method("get_terrain_height") else 0.0
+		var heli_forward := Vector3(0.0, 0.0, 1.0) if str(env_builder.get("current_map_id")) == "BEACHHEAD" else Vector3(0.0, 0.0, -1.0)
+		return HelicopterFlightLanes.generate_spawn(Vector3(0.0, bunker_ground + 1.85, 0.0), heli_terrain, heli_forward)
 	if str(env_builder.get("current_map_id")) == "BEACHHEAD":
 		var terrain_ref := env_builder.get("terrain") as Node3D
 		var x := randf_range(-78.0, 78.0)
