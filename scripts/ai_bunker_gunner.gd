@@ -354,19 +354,35 @@ func _fire_round(aim_pos: Vector3) -> void:
 	direction = (direction + _yaw_pivot.global_transform.basis.x * randf_range(-spread, spread) + _pitch_pivot.global_transform.basis.y * randf_range(-spread, spread)).normalized()
 	var is_dual := role == "dual_aa"
 	var damage_value := (165.0 if is_dual else 260.0) * damage_scale
-	var armor_pen := 1.25 if is_dual else 2.0
-	var splash_radius := 12.0 if is_dual else 4.5
-	var airburst_radius := 5.5 if is_dual else 3.8
 	var projectile_origin := muzzle_origin + direction * 0.85
-	var projectile := ProjectileScript.acquire(get_parent(), true, false)
+	var projectile: Node3D
+	if is_dual:
+		# Match Player dual_autocannon: 375 m/s flak shell, 5.5 m fuse,
+		# 12 m splash, and the same projectile-owned tracer/airburst VFX.
+		projectile = ProjectileScript.acquire(get_parent(), true, false)
+		if is_instance_valid(projectile):
+			projectile.call(
+				"setup", projectile_origin, direction, projectile_speed,
+				damage_value, 12.0, 1.25, 0.0, null,
+				Color(0.30, 0.36, 0.34), true, 5.5, false, false, true
+			)
+	else:
+		# Match Player flakvierling_38: heavy 20 mm kinetic shot, not a flak shell.
+		# Player uses acquire(false, true), p_is_flak=false, fuse=0 and heavy=true.
+		projectile = ProjectileScript.acquire(get_parent(), false, true)
+		if is_instance_valid(projectile):
+			projectile.call(
+				"setup", projectile_origin, direction, 245.0,
+				damage_value, 0.0, 2.0, 0.0, null,
+				Color(0.34, 0.39, 0.32), false, 0.0, true, false, true
+			)
 	if is_instance_valid(projectile):
-		projectile.call("setup", projectile_origin, direction, projectile_speed if is_dual else 245.0, damage_value, splash_radius, armor_pen, 0.0, null, Color(1.0, 0.78, 0.32) if is_dual else Color(1.0, 0.88, 0.58), true, airburst_radius, false, false, true)
-		if is_dual:
-			var tower_collision := get_parent().find_child("TowerCollision", true, false) as StaticBody3D
-			if is_instance_valid(tower_collision):
-				projectile.set("owner_exclude", tower_collision.get_rid())
+		# Both stations exclude their own tower collider and retain the normal
+		# enemy damage/death/wave callback; supply drops are ignored by setup.
+		var tower_collision := get_parent().find_child("TowerCollision", true, false) as StaticBody3D
+		if is_instance_valid(tower_collision):
+			projectile.set("owner_exclude", tower_collision.get_rid())
 		projectile.connect("exploded", Callable(self, "_on_ai_projectile_exploded"))
-	VFX.spawn_tracer(get_parent(), muzzle_origin, aim_pos, Color(1.0, 0.78, 0.38) if is_dual else Color(1.0, 0.88, 0.58))
 	VFX.spawn_enemy_muzzle(get_parent(), muzzle_origin, Color(1.0, 0.52, 0.18) if is_dual else Color(1.0, 0.62, 0.24))
 	VFX.spawn_muzzle_sparks(get_parent(), muzzle_origin, direction, "dual_autocannon" if is_dual else "flakvierling_38")
 	_recoil = 0.035 if is_dual else 0.06
