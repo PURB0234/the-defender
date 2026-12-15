@@ -500,13 +500,11 @@ func _physics_process(delta: float) -> void:
 	var generic_tilt_scale := 0.0 if current_weapon_id == "mortar" else (0.22 if current_weapon_id == "minigun" else 1.35)
 	weapon_mount.rotation.x = _visual_lag_pitch if current_weapon_id == "flakvierling_38" else (0.0 if is_aa_sight_weapon else _recoil_offset * generic_tilt_scale * ads_recoil_scale)
 	weapon_mount.rotation.y = _visual_lag_yaw if current_weapon_id == "flakvierling_38" else 0.0
-	if is_aa_sight_weapon and is_instance_valid(_dual_aa_sight_point):
-		if current_weapon_id == "dual_autocannon":
-			_dual_aa_sight_local_pos = weapon_mount.to_local(_dual_aa_sight_point.global_position)
-		var sight_target: Vector3 = FLAK38_ADS_SIGHT_TARGET if current_weapon_id == "flakvierling_38" else Vector3(0.0, 0.0, -0.56)
-		var desired_sight_mount_pos: Vector3 = sight_target - _dual_aa_sight_local_pos
-		var normal_mount_pos: Vector3 = _base_mount_pos if current_weapon_id == "flakvierling_38" else weapon_mount.position
-		weapon_mount.position = normal_mount_pos.lerp(desired_sight_mount_pos, dual_ads_curve)
+	if current_weapon_id == "flakvierling_38" and is_instance_valid(_dual_aa_sight_point):
+		# Flak retains its authored sight alignment; Dual AA uses the dedicated forward-safe offsets above.
+		_dual_aa_sight_local_pos = weapon_mount.to_local(_dual_aa_sight_point.global_position)
+		var desired_sight_mount_pos: Vector3 = FLAK38_ADS_SIGHT_TARGET - _dual_aa_sight_local_pos
+		weapon_mount.position = _base_mount_pos.lerp(desired_sight_mount_pos, dual_ads_curve)
 
 	if current_weapon_id == "flakvierling_38":
 		# The receiver, cradle and sight stay rigid; only the four barrel groups recoil.
