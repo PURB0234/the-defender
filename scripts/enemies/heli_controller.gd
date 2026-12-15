@@ -113,7 +113,7 @@ func _remove_rotor_blur_discs() -> void:
 	for mesh_node in _tilt_pivot.find_children("*", "MeshInstance3D", true, false):
 		var mesh_name := str(mesh_node.name).to_lower()
 		if mesh_name.contains("blur_disc") or mesh_name.contains("rotor_blur") or mesh_name.contains("rotordisc"):
-			mesh_node.visible = false
+			(mesh_node as MeshInstance3D).visible = false
 
 func set_terrain(value: Node3D) -> void:
 	terrain = value
