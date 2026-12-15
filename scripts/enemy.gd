@@ -135,8 +135,6 @@ var _target_ground_roll: float = 0.0
 var _heli_vertical_velocity: float = 0.0
 var _heli_previous_velocity: Vector3 = Vector3.ZERO
 var _heli_smooth_accel: Vector3 = Vector3.ZERO
-var _heli_base_pitch: float = 1.0
-var _heli_turbulence_phase: float = 0.0
 var _heli_rotor_audio: AudioStreamPlayer3D = null
 var _heli_crashing: bool = false
 var _heli_crash_timer: float = 0.0
@@ -284,7 +282,7 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 			score_value = 680 if gunship_variant else 600
 			_heli_orbit_dir = -1.0 if randf() < 0.5 else 1.0
 			_heli_altitude = randf_range(16.0, 25.0)
-			_heli_orbit_radius = randf_range(36.0, 48.0)
+			_heli_orbit_radius = randf_range(36.0, 42.0)
 			_heli_cruise_speed = randf_range(18.0, 22.0)
 			_heli_orbit_angle = atan2(spawn_pos.z, spawn_pos.x)
 			var spawn_radius := Vector2(spawn_pos.x, spawn_pos.z).length()
