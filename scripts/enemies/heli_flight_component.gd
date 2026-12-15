@@ -165,7 +165,7 @@ func update_transit(delta: float, damage_stage: int = 0, evasive: bool = false) 
 		_forward_speed = move_toward(_forward_speed, throttle_target, acceleration_rate * delta)
 		_velocity.x = forward.x * _forward_speed
 		_velocity.z = forward.z * _forward_speed
-		var desired_vertical_speed: float = clampf((_target_pos.y - _root.global_position.y) * 0.24, -5.5, 5.5)
+		var desired_vertical_speed: float = clampf((target.y - _root.global_position.y) * 0.24, -5.5, 5.5)
 		_velocity.y = move_toward(_velocity.y, desired_vertical_speed, 2.8 * delta)
 		_acceleration = (_velocity - Vector3(_last_speed * forward.x, 0.0, _last_speed * forward.z)) / maxf(delta, 0.0001)
 		_apply_attitude(delta, damage_stage, false, evasive)
