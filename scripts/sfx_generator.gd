@@ -189,6 +189,27 @@ static func get_helicopter_loop_stream() -> AudioStream:
 	_helicopter_loop_stream = generated_loop
 	return _helicopter_loop_stream
 
+
+func play_3d(parent: Node, sound_name: String, world_position: Vector3, volume_db: float = -15.0, pitch_jitter: float = 0.04) -> void:
+	if not is_instance_valid(parent) or not parent is Node3D or not _variants.has(sound_name):
+		return
+	var streams: Array = _variants[sound_name]
+	if streams.is_empty():
+		return
+	var player := AudioStreamPlayer3D.new()
+	player.name = "AIGunnerGunfire3D"
+	player.stream = streams[randi_range(0, streams.size() - 1)] as AudioStream
+	player.bus = "CombatSFX"
+	player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	player.unit_size = 18.0
+	player.max_distance = 155.0
+	player.volume_db = clampf(volume_db + float(SOUND_GAIN_DB.get(sound_name, -4.0)), -36.0, 0.0)
+	player.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter)
+	(parent as Node3D).add_child(player)
+	player.global_position = world_position
+	player.finished.connect(player.queue_free)
+	player.play()
+
 func _ready() -> void:
 	_ensure_sfx_bus()
 	for i in range(POOL_SIZE):
