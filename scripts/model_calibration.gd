@@ -65,7 +65,7 @@ static func measure_bounds(root: Node3D) -> AABB:
 		if mesh_instance.mesh == null:
 			continue
 		var relative_transform: Transform3D = root.global_transform.affine_inverse() * mesh_instance.global_transform
-		var transformed := mesh_instance.get_aabb() * relative_transform
+		var transformed: AABB = relative_transform * mesh_instance.get_aabb()
 		if not has_bounds:
 			result = transformed
 			has_bounds = true
