@@ -143,7 +143,7 @@ func _setup_scene() -> void:
 	hud = HUDScript.new()
 	hud.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(hud)
-	hud.radar.bunker_position = player.get_bunker_position()
+	hud.radar.set("bunker_position", player.call("get_bunker_position"))
 
 	player.weapon_changed.connect(_on_weapon_changed)
 	player.ammo_changed.connect(_on_ammo_changed)
@@ -794,7 +794,7 @@ func _on_map_selected(map_id: String) -> void:
 	if is_instance_valid(player):
 		player.call("set_bunker_anchor", bunker_origin_xz, bunker_initial_yaw)
 		player.sync_ground_height()
-		hud.radar.bunker_position = player.get_bunker_position()
+		hud.radar.set("bunker_position", player.call("get_bunker_position"))
 	GraphicsSettings.apply(str(save_data.get("graphics_quality", "MEDIUM")), env_builder)
 	day_night.setup(env_builder, str(save_data.get("selected_time", "DAY")))
 
