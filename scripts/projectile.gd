@@ -564,7 +564,7 @@ static func resolve_supply_node(collider: Object) -> Node:
 	var cur := collider as Node
 	var depth := 0
 	while cur != null and depth < 6:
-		if cur.is_in_group("airdrops"):
+		if cur.is_in_group("airdrops") or cur.is_in_group("supply_airdrop"):
 			return cur
 		cur = cur.get_parent()
 		depth += 1
