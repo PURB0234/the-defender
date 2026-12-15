@@ -134,6 +134,7 @@ func request_new_maneuver(mode: int = 0) -> void:
 	var points: Array[Vector3] = FlightLanes.generate_path(_root, _bunker_pos, _terrain, _forward, flight_mode)
 	if points.size() < 2:
 		return
+	_accel_ramp = 0.0
 	_flight_curve = Curve3D.new()
 	_flight_curve.bake_interval = 0.65
 	for i: int in range(points.size()):
@@ -226,7 +227,7 @@ func update_brake_to_hover(delta: float, damage_stage: int = 0) -> bool:
 		return false
 	_time += delta
 	var remaining: float = Vector2(_target_pos.x - _root.global_position.x, _target_pos.z - _root.global_position.z).length()
-	var desired_speed: float = sqrt(2.0 * BRAKE_DECELERATION * maxf(remaining - 1.5, 0.0))
+	var desired_speed: float = sqrt(2.0 * BRAKE_DECELERATION * maxf(remaining - 10.0, 0.0))
 	desired_speed = minf(desired_speed, _forward_speed)
 	var desired_accel: float = clampf((desired_speed - _forward_speed) * 2.2, -BRAKE_DECELERATION, 0.0)
 	_forward_accel = move_toward(_forward_accel, desired_accel, MAX_JERK * delta)
@@ -256,7 +257,12 @@ func update_brake_to_hover(delta: float, damage_stage: int = 0) -> bool:
 	_last_speed = _forward_speed
 	_advance_position(delta)
 	_update_rotors(delta, 1.0)
-	return _forward_speed <= 0.35 and remaining <= 4.0
+	if _forward_speed <= 0.35 and remaining <= 12.0:
+		_hover_anchor = _root.global_position
+		_forward_speed = 0.0
+		_forward_accel = 0.0
+		return true
+	return false
 
 func update_align_to_bunker(delta: float, damage_stage: int = 0) -> void:
 	if is_crashing or not is_instance_valid(_root):
@@ -395,6 +401,9 @@ func _apply_attitude(delta: float, damage_stage: int, braking: bool, evasive: bo
 	var pitch_target: float = clampf(-forward_accel * 0.010, deg_to_rad(-12.0), deg_to_rad(9.0))
 	if braking:
 		pitch_target = deg_to_rad(15.0) * clampf(flare_ratio, 0.0, 1.0)
+	elif _forward_speed < 10.0 and _flight_phase in [FlightPhase.TRANSIT, FlightPhase.DISENGAGE, FlightPhase.EVADE_BREAK]:
+		var pitch_lead: float = deg_to_rad(7.0) * (1.0 - _accel_ramp)
+		pitch_target = minf(pitch_target, -pitch_lead)
 	elif _forward_speed > 4.0:
 		pitch_target -= clampf(_forward_speed / maxf(_cruise_speed, 1.0), 0.0, 1.0) * deg_to_rad(3.5)
 
