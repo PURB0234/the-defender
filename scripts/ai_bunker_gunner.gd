@@ -362,6 +362,11 @@ func _update_aim(delta: float) -> void:
 	_predicted_aim = aim_pos
 
 func _update_burst(delta: float) -> void:
+	if role == "dual_aa" and not _is_valid_dual_aa_ai_target(_target):
+		_burst_left = 0.0
+		_pause_left = 0.0
+		_fire_clock = 0.0
+		return
 	if _burst_left > 0.0:
 		_burst_left -= delta
 		_fire_clock -= delta
