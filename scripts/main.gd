@@ -204,7 +204,9 @@ func _load_map_layout(map_id: String) -> void:
 	if not is_instance_valid(map_layout):
 		return
 	world_node.add_child(map_layout)
-	var layout_anchor := map_layout.get_node_or_null("BunkerAnchor") as Marker3D
+	var layout_anchor := map_layout.get_node_or_null("FlakBunkerAnchor") as Marker3D
+	if not is_instance_valid(layout_anchor):
+		layout_anchor = map_layout.get_node_or_null("BunkerAnchor") as Marker3D
 	if is_instance_valid(layout_anchor):
 		bunker_anchor_y = layout_anchor.position.y
 	auto_snap_bunker_to_terrain = bool(map_layout.get("auto_snap_bunker_to_terrain"))
