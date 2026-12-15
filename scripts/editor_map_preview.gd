@@ -6,13 +6,7 @@ const EnvironmentBuilderScript = preload("res://scripts/environment_builder.gd")
 const DayNightManagerScript = preload("res://scripts/day_night_manager.gd")
 const MapPresetsScript = preload("res://scripts/map_presets.gd")
 
-const MAP_IDS: Array[String] = ["AIRFIELD", "DESERT", "HIGHLAND", "BEACHHEAD"]
-const MAP_LABELS: Array[String] = [
-	"MAINLAND DEFENSE (Airfield)",
-	"GURUN PERBATASAN (Desert)",
-	"DATARAN TINGGI (Highland)",
-	"BEACHHEAD ASSAULT (Coastal Landing)"
-]
+const MAP_IDS: Array[String] = MapPresetsScript.MAP_ORDER
 const LIGHTING_MODES: Array[String] = ["DAY", "DUSK", "NIGHT"]
 const PREVIEW_ROOT_NAME: StringName = &"_TransientPreviewRoot"
 
