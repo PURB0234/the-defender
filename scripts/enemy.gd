@@ -44,6 +44,17 @@ static func get_active_enemies() -> Array[Node3D]:
 			result.append(enemy_obj as Node3D)
 	return result
 
+static func register_external_active_enemy(enemy: Node3D) -> void:
+	if not is_instance_valid(enemy):
+		return
+	for enemy_ref in _active_enemy_refs:
+		var current: Object = enemy_ref.get_ref()
+		if current == enemy:
+			return
+	_active_enemy_refs.append(weakref(enemy))
+	if enemy.get("enemy_type") == EnemyType.HELICOPTER:
+		_register_active_helicopter(enemy)
+
 static func unregister_active_enemy(enemy: Node) -> void:
 	for i in range(_active_enemy_refs.size() - 1, -1, -1):
 		var enemy_obj: Object = _active_enemy_refs[i].get_ref()
