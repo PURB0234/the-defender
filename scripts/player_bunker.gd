@@ -1039,7 +1039,7 @@ func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_u
 		var converged_dir := (aim_point - launch_pos).normalized()
 		var right_axis := camera.global_transform.basis.x.normalized()
 		var up_axis := camera.global_transform.basis.y.normalized()
-		var dispersion_deg := randf_range(0.25, 0.45) if is_zoomed else randf_range(0.75, 1.15)
+		var dispersion_deg := randf_range(0.45, 0.55) if is_zoomed else randf_range(0.72, 0.84)
 		var dispersion := tan(deg_to_rad(dispersion_deg)) * sqrt(randf())
 		var dispersion_angle := randf_range(0.0, TAU)
 		forward = (converged_dir + right_axis * cos(dispersion_angle) * dispersion + up_axis * sin(dispersion_angle) * dispersion).normalized()
@@ -1083,7 +1083,8 @@ func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_u
 		w.get("color", Color(1.0, 0.65, 0.15)),
 		is_flak,
 		p_flak_radius if is_flak else 0.0,
-		is_heavy_kinetic
+		is_heavy_kinetic,
+		str(w.get("id", "")) == "flakvierling_38"
 	)
 	var suppress_shake := bool(proj.get("suppress_explosion_shake"))
 	proj.connect("exploded", _on_projectile_exploded.bind(suppress_shake, str(w["id"]) == "dual_autocannon"))
