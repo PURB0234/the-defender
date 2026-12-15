@@ -1037,11 +1037,11 @@ func _update_helicopter(delta: float, _flat_dist: float, _dir_to_bunker: Vector3
 				pitch_target = deg_to_rad(-10.0)
 				bank_target = -_heli_orbit_dir * deg_to_rad(20.0)
 			HelicopterFlightPhase.ATTACK_HOLD:
-				pitch_target = deg_to_rad(7.0) if _heli_attack_brake_timer > 0.0 else deg_to_rad(-3.0)
+				pitch_target = deg_to_rad(7.0) if _heli_attack_brake_timer > 0.0 else (deg_to_rad(-8.0) if _heli_attack_pattern == 0 else deg_to_rad(1.0))
 				bank_target = 0.0
 			HelicopterFlightPhase.BREAKAWAY:
-				pitch_target = deg_to_rad(-14.0)
-				bank_target = -_heli_orbit_dir * deg_to_rad(26.0)
+				pitch_target = deg_to_rad(10.0)
+				bank_target = -_heli_orbit_dir * deg_to_rad(28.0)
 		_visual_root.rotation.x = lerp_angle(_visual_root.rotation.x, pitch_target, 1.0 - exp(-3.8 * delta))
 		_visual_root.rotation.y = 0.0
 		if _heli_flight_phase == HelicopterFlightPhase.BREAKAWAY:
