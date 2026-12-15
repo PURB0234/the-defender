@@ -63,6 +63,9 @@ func _previous_target(mode: int) -> void:
 		_flight_curve.add_point(points[i], -tangent, tangent)
 	_curve_progress = 0.0
 	_curve_length = _flight_curve.get_baked_length()
+	_hover_anchor_set = mode == 2 and not points.is_empty()
+	if _hover_anchor_set:
+		_hover_anchor = points[0]
 
 func request_new_maneuver(mode: int) -> void:
 	if is_crashing or not is_instance_valid(_root):
@@ -93,15 +96,19 @@ func _integrate_flight(delta: float, damage_stage: int, target_pos: Vector3, app
 	if _flight_curve == null or _curve_length <= 0.1:
 		_previous_target(0)
 	_time += delta
-	var target := _current_target()
+	var target := _hover_anchor if flight_mode == 2 and _hover_anchor_set and not approaching else _current_target()
 	var to_waypoint := target - _root.global_position
 	var distance := to_waypoint.length()
 
 	var direction := to_waypoint.normalized() if distance > 0.01 else Vector3.ZERO
 	var speed_limit := approach_speed if approaching else _target_speed
+	if flight_mode == 2 and not approaching:
+		speed_limit = 17.0 if distance > 22.0 else 4.0
 	var braking_speed := sqrt(maxf(0.0, 2.0 * 7.0 * distance))
 	var desired_speed := minf(speed_limit, braking_speed)
 	_desired_velocity = direction * desired_speed
+	if flight_mode == 2 and not approaching and distance < 20.0:
+		_desired_velocity += Vector3(sin(_time * 0.72) * 0.38, sin(_time * 1.18) * 0.16, cos(_time * 0.63) * 0.34)
 	_desired_velocity.y = clampf(_desired_velocity.y, -7.0, 7.0)
 
 	# Soft 3D separation against all other active helicopters.
@@ -135,7 +142,7 @@ func _integrate_flight(delta: float, damage_stage: int, target_pos: Vector3, app
 	_root.global_position = pos
 	if _root is CharacterBody3D:
 		(_root as CharacterBody3D).velocity = _velocity
-	if not approaching:
+	if not approaching and flight_mode != 2:
 		_curve_progress = minf(_curve_length, _curve_progress + maxf(4.0, _velocity.length()) * delta)
 		if _curve_progress >= _curve_length - 8.0:
 			_previous_target(0 if flight_mode == 0 else flight_mode)
