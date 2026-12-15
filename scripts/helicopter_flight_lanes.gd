@@ -134,7 +134,7 @@ static func generate_path(owner: Node3D, bunker_pos: Vector3, terrain: Node3D, f
 	var found_valid: bool = false
 	for attempt: int in range(72):
 		var sector_index: int = candidates[_rng.randi_range(0, candidates.size() - 1)]
-		var sector_offset: float = _SECTOR_ANGLES[sector_index] + _rng.randf_range(-19.0, 19.0)
+		var sector_offset: float = _SECTOR_ANGLES[sector_index] + _rng.randf_range(-22.5, 22.5)
 		if roaming_style == 1:
 			var current_angle: float = atan2(current.x - bunker_pos.x, current.z - bunker_pos.z)
 			var candidate_angle: float = forward_angle + deg_to_rad(sector_offset)
@@ -166,16 +166,32 @@ static func generate_path(owner: Node3D, bunker_pos: Vector3, terrain: Node3D, f
 			break
 
 	if not found_valid:
+		var best_unoccupied_distance: float = -1.0
+		var best_unoccupied_sector: int = selected_sector
+		var best_unoccupied_point: Vector3 = selected_point
+		var best_any_distance: float = -1.0
+		var best_any_sector: int = selected_sector
+		var best_any_point: Vector3 = selected_point
 		for sector_index: int in candidates:
 			var angle: float = forward_angle + deg_to_rad(_SECTOR_ANGLES[sector_index])
 			var fallback_band: Vector2 = Vector2(85.0, 185.0) if mode == 0 else _choose_radius_band(roaming_style)
 			var fallback_radius: float = fallback_band.y
 			var fallback_point: Vector3 = bunker_pos + Vector3(sin(angle) * fallback_radius, 0.0, cos(angle) * fallback_radius)
 			var fallback_distance: float = Vector2(fallback_point.x - current.x, fallback_point.z - current.z).length()
-			if fallback_distance > best_distance and not _sector_occupied(owner, fallback_point):
-				best_distance = fallback_distance
-				selected_sector = sector_index
-				selected_point = fallback_point
+			if fallback_distance > best_any_distance:
+				best_any_distance = fallback_distance
+				best_any_sector = sector_index
+				best_any_point = fallback_point
+			if not _sector_occupied(owner, fallback_point) and fallback_distance > best_unoccupied_distance:
+				best_unoccupied_distance = fallback_distance
+				best_unoccupied_sector = sector_index
+				best_unoccupied_point = fallback_point
+		if best_unoccupied_distance >= MIN_RELOCATION_DISTANCE:
+			selected_sector = best_unoccupied_sector
+			selected_point = best_unoccupied_point
+		elif best_any_distance > 0.0:
+			selected_sector = best_any_sector
+			selected_point = best_any_point
 
 	var altitude_band: Vector2 = _choose_altitude_band(selected_sector, roaming_style, mode)
 	var altitude_agl: float = _rng.randf_range(altitude_band.x, altitude_band.y)
