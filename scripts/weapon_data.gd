@@ -1,3 +1,4 @@
+@tool
 extends RefCounted
 
 # Konfigurasi 8 senjata ikonik ala The Last Defender.
