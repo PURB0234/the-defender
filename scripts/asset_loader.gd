@@ -1,3 +1,4 @@
+@tool
 extends RefCounted
 
 const DEBUG_LOGS: bool = false
