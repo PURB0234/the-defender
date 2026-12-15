@@ -946,6 +946,28 @@ func _update_helicopter(delta: float, _flat_dist: float, _dir_to_bunker: Vector3
 	var vertical_accel := (target_y - global_position.y) * 4.2 - _heli_vertical_velocity * 3.6
 	_heli_vertical_velocity += vertical_accel * delta
 	global_position.y += _heli_vertical_velocity * delta
+
+	# Last-resort geometric correction for a sudden close crossing.
+	for heli_ref in _active_helis:
+		var other_obj: Object = heli_ref.get_ref()
+		if not is_instance_valid(other_obj) or other_obj == self or not (other_obj is Node3D):
+			continue
+		var other := other_obj as Node3D
+		if bool(other.get("_heli_crashing")) or bool(other.get("_is_dead")):
+			continue
+		var diff := global_position - other.global_position
+		var horiz_delta := Vector2(diff.x, diff.z)
+		var horiz_dist := horiz_delta.length()
+		var vert_dist := absf(diff.y)
+		if horiz_dist < 13.0 and vert_dist < 4.5:
+			var push_dir := Vector3(diff.x, 0.0, diff.z).normalized()
+			if push_dir.length_squared() < 0.001:
+				push_dir = Vector3.RIGHT if get_instance_id() > other.get_instance_id() else Vector3.LEFT
+			var correction := (13.5 - horiz_dist) * 0.55
+			global_position.x += push_dir.x * correction
+			global_position.z += push_dir.z * correction
+			var vertical_sign := 1.0 if get_instance_id() > other.get_instance_id() else -1.0
+			global_position.y = maxf(ground_y + 14.5, other.global_position.y + vertical_sign * 5.0)
 	velocity.y = _heli_vertical_velocity
 
 	var speed := Vector2(velocity.x, velocity.z).length()
