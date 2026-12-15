@@ -43,7 +43,7 @@ func set_flight_mode(mode: int, target_speed: float) -> void:
 	flight_mode = mode
 	flight_speed = maxf(0.0, target_speed)
 
-func update_flight(delta: float, damage_stage: int = 0) -> void:
+func update_flight(delta: float, damage_stage: int = 0, target_pos: Vector3 = Vector3.ZERO) -> void:
 	if is_crashing or lane_index < 0 or not is_instance_valid(_root):
 		return
 	var curve_length := FlightLanes.length(lane_index)
@@ -57,6 +57,11 @@ func update_flight(delta: float, damage_stage: int = 0) -> void:
 	var ahead := FlightLanes.sample_ahead(lane_index, progress, 6.0)
 	var tangent := Vector3(ahead.x - lane_point.x, 0.0, ahead.z - lane_point.z).normalized()
 	var desired_yaw := atan2(-tangent.x, -tangent.z)
+	if target_pos != Vector3.ZERO:
+		var to_target := target_pos - _root.global_position
+		to_target.y = 0.0
+		if to_target.length_squared() > 0.01:
+			desired_yaw = atan2(-to_target.normalized().x, -to_target.normalized().z)
 	var previous_yaw := _root.rotation.y
 	_root.rotation.y = rotate_toward(previous_yaw, desired_yaw, MAX_YAW_RATE * delta)
 	_root.rotation.x = 0.0
