@@ -50,6 +50,8 @@ var _tilt_pivot: Node3D
 var _visual_model: Node3D
 var _main_rotor: Node3D
 var _tail_rotor: Node3D
+var _main_rotor_axis_pivot: Node3D
+var _tail_rotor_axis_pivot: Node3D
 var _rotor_audio: AudioStreamPlayer3D
 var _collider: CollisionShape3D
 var _health_bar_fill: MeshInstance3D
@@ -63,7 +65,7 @@ func setup(spawn_pos: Vector3) -> void:
 	max_hp = (340.0 if gunship_variant else 235.0) * 5.0
 	hp = max_hp
 	armor = 0.56 if gunship_variant else 0.42
-	armor_tier = "light_armor"
+	armor_tier = "aircraft_armor"
 	reward_coins = 300 if gunship_variant else 260
 	score_value = 680 if gunship_variant else 600
 	global_position = spawn_pos
@@ -87,6 +89,12 @@ func setup(spawn_pos: Vector3) -> void:
 		_tail_rotor = _tilt_pivot.find_child("TailRotor_Pivot", true, false) as Node3D
 		if not is_instance_valid(_main_rotor):
 			_main_rotor = _tilt_pivot.find_child("rotor", true, false) as Node3D
+		_main_rotor_axis_pivot = _create_rotor_axis_pivot(_main_rotor, "MainRotor_AxisPivot")
+		_tail_rotor_axis_pivot = _create_rotor_axis_pivot(_tail_rotor, "TailRotor_AxisPivot")
+		if is_instance_valid(_main_rotor_axis_pivot):
+			_main_rotor = _main_rotor_axis_pivot
+		if is_instance_valid(_tail_rotor_axis_pivot):
+			_tail_rotor = _tail_rotor_axis_pivot
 		_fit_hitbox_to_fuselage()
 	else:
 		push_warning("[HeliController] helicopter.glb failed to load; visual fallback is unavailable.")
@@ -117,6 +125,20 @@ func setup(spawn_pos: Vector3) -> void:
 	_build_health_bar()
 	_start_rotor_audio()
 	state = State.ORBIT_CRUISE
+
+func _create_rotor_axis_pivot(rotor_node: Node3D, pivot_name: String) -> Node3D:
+	if not is_instance_valid(rotor_node) or rotor_node == _tilt_pivot:
+		return null
+	var hub_pos_in_tilt: Vector3 = _tilt_pivot.to_local(rotor_node.global_position)
+	var rotor_global_transform: Transform3D = rotor_node.global_transform
+	var axis_pivot := Node3D.new()
+	axis_pivot.name = pivot_name
+	axis_pivot.position = hub_pos_in_tilt
+	axis_pivot.basis = Basis.IDENTITY
+	_tilt_pivot.add_child(axis_pivot)
+	rotor_node.reparent(axis_pivot, true)
+	rotor_node.global_transform = rotor_global_transform
+	return axis_pivot
 
 func _fit_hitbox_to_fuselage() -> void:
 	if not is_instance_valid(_visual_model) or not is_instance_valid(_collider):
@@ -175,6 +197,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if state == State.CRASHING:
 		_flight.call("update_crash", delta)
+		_update_damage_fx(delta)
 		_update_rotor_audio(delta, true)
 		return
 
@@ -325,9 +348,10 @@ func _start_rotor_audio() -> void:
 	_rotor_audio.name = "RotorAudio3D"
 	_rotor_audio.process_mode = Node.PROCESS_MODE_PAUSABLE
 	_rotor_audio.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	_rotor_audio.unit_size = 26.0
-	_rotor_audio.max_distance = 185.0
-	_rotor_audio.volume_db = -2.0
+	_rotor_audio.unit_size = 52.0
+	_rotor_audio.max_distance = 220.0
+	_rotor_audio.max_db = 4.0
+	_rotor_audio.volume_db = 0.0
 	_rotor_audio.bus = "CombatSFX"
 	_rotor_audio.stream = SFXScript.get_helicopter_loop_stream()
 	add_child(_rotor_audio)
