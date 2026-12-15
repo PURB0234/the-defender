@@ -78,6 +78,7 @@ func _notification(what: int) -> void:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	VFX.prewarm_helicopter_explosion()
 	if DisplayServer.get_name() != "headless":
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	save_data = SaveManager.load_data()
