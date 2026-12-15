@@ -6,6 +6,8 @@ const FlightLanes = preload("res://scripts/helicopter_flight_lanes.gd")
 const MAX_YAW_RATE: float = deg_to_rad(52.0)
 const MAP_LIMIT: float = 220.0
 const MIN_GROUND_CLEARANCE: float = 14.0
+const LEG_DURATION_MIN: float = 6.0
+const LEG_DURATION_MAX: float = 11.0
 
 var lane_index: int = -1
 var progress: float = 0.0
@@ -29,6 +31,9 @@ var _curve_progress: float = 0.0
 var _curve_length: float = 0.0
 var _hover_anchor: Vector3 = Vector3.ZERO
 var _hover_anchor_set: bool = false
+var _leg_timer: float = 0.0
+var _leg_duration: float = 8.0
+var _last_requested_mode: int = 0
 var _unstable_modifier: bool = false
 var _time: float = 0.0
 var _crash_velocity: Vector3 = Vector3.ZERO
@@ -55,7 +60,14 @@ func configure(root: Node3D, tilt_pivot: Node3D, main_rotor: Node3D, tail_rotor:
 	_previous_target(0)
 
 func _previous_target(mode: int) -> void:
-	var points := FlightLanes.generate_path(_root, _bunker_pos, _terrain, _forward, mode)
+	if not is_instance_valid(_root):
+		return
+	_hover_anchor_set = false
+	_hover_anchor = Vector3.ZERO
+	_last_requested_mode = clampi(mode, 0, 4)
+	_leg_timer = 0.0
+	_leg_duration = randf_range(LEG_DURATION_MIN, LEG_DURATION_MAX)
+	var points := FlightLanes.generate_path(_root, _bunker_pos, _terrain, _forward, _last_requested_mode)
 	_flight_curve = Curve3D.new()
 	_flight_curve.bake_interval = 0.55
 	for i in range(points.size()):
@@ -67,7 +79,7 @@ func _previous_target(mode: int) -> void:
 	_curve_length = _flight_curve.get_baked_length()
 	_hover_anchor_set = mode == 2 and not points.is_empty()
 	if _hover_anchor_set:
-		_hover_anchor = points[0]
+		_hover_anchor = points[points.size() - 1]
 
 func request_new_maneuver(mode: int) -> void:
 	if is_crashing or not is_instance_valid(_root):
@@ -98,7 +110,8 @@ func _integrate_flight(delta: float, damage_stage: int, target_pos: Vector3, app
 	if _flight_curve == null or _curve_length <= 0.1:
 		_previous_target(0)
 	_time += delta
-	var target: Vector3 = _hover_anchor if flight_mode == 2 and _hover_anchor_set and not approaching else _current_target()
+	_leg_timer += delta
+	var target: Vector3 = _current_target()
 	var to_waypoint: Vector3 = target - _root.global_position
 	var distance: float = to_waypoint.length()
 
@@ -145,10 +158,12 @@ func _integrate_flight(delta: float, damage_stage: int, target_pos: Vector3, app
 	if _root is CharacterBody3D:
 		var body := _root as CharacterBody3D
 		body.velocity = _velocity
-	if not approaching and flight_mode != 2:
+	if not approaching:
 		_curve_progress = minf(_curve_length, _curve_progress + maxf(4.0, _velocity.length()) * delta)
-		if _curve_progress >= _curve_length - 8.0:
-			_previous_target(0 if flight_mode == 0 else flight_mode)
+		var leg_complete := _curve_progress >= _curve_length - 6.0
+		var timed_relocation := _leg_timer >= _leg_duration
+		if leg_complete or timed_relocation:
+			_previous_target(flight_mode if flight_mode != 0 else 0)
 	progress += _velocity.length() * delta
 	_root.set("_heli_lane_progress", progress)
 
