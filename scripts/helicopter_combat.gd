@@ -1,5 +1,7 @@
 extends Node
 
+signal attack_salvo_finished()
+
 const ProjectileScript = preload("res://scripts/projectile.gd")
 const VFX = preload("res://scripts/vfx.gd")
 const ATGMScript = preload("res://scripts/helicopter_atgm.gd")
@@ -25,6 +27,7 @@ var _attack_elapsed: float = 0.0
 var _lock_indicator: MeshInstance3D = null
 var _chin_gun_pivot: Node3D = null
 var _chin_gun_base_rotation: Vector3 = Vector3.ZERO
+var _salvo_finished_emitted: bool = true
 
 func setup(heli: Node3D, _pivot_node: Node3D, model: Node3D, sfx_node: Node = null) -> void:
 	_heli = heli
@@ -103,6 +106,7 @@ func get_damage_origin(critical: bool) -> Vector3:
 
 func begin_attack(pattern: int) -> void:
 	_active = true
+	_salvo_finished_emitted = false
 	_attack_elapsed = 0.0
 	_gun_shots_left = 0
 	_gun_timer = 0.0
@@ -127,7 +131,7 @@ func end_attack() -> void:
 func cancel_atgm_lock() -> void:
 	if _atgm_lock_timer > 0.0:
 		_atgm_lock_timer = 0.0
-		_active = false
+		_finish_attack()
 		if is_instance_valid(_lock_indicator):
 			_lock_indicator.visible = false
 		_play_sfx("enemy_fire", -13.0, 0.04)
@@ -176,8 +180,21 @@ func update_combat(delta: float, firing_window: bool, target_pos: Vector3) -> vo
 			_rockets_left -= 1
 			_rocket_timer = 0.18
 	if _attack_elapsed > 6.4:
-		_active = false
+		_finish_attack()
+	elif _gun_shots_left <= 0 and _bursts_left <= 0 and _rockets_left <= 0 and _atgm_lock_timer <= 0.0 and not _atgm_active:
+		_finish_attack()
 
+
+func _finish_attack() -> void:
+	_active = false
+	_gun_shots_left = 0
+	_rockets_left = 0
+	_atgm_lock_timer = 0.0
+	if is_instance_valid(_lock_indicator):
+		_lock_indicator.visible = false
+	if not _salvo_finished_emitted:
+		_salvo_finished_emitted = true
+		attack_salvo_finished.emit()
 
 func _update_chin_gun(target_pos: Vector3, delta: float) -> void:
 	if not is_instance_valid(_chin_gun_pivot):
