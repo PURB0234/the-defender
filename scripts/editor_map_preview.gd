@@ -239,7 +239,9 @@ func _load_layout_preview_data(map_id: String) -> Dictionary:
 	var layout_root := packed.instantiate() as Node3D
 	if not is_instance_valid(layout_root):
 		return result
-	var anchor := layout_root.get_node_or_null("BunkerAnchor") as Marker3D
+	var anchor := layout_root.get_node_or_null("FlakBunkerAnchor") as Marker3D
+	if not is_instance_valid(anchor):
+		anchor = layout_root.get_node_or_null("BunkerAnchor") as Marker3D
 	var dual_anchor := layout_root.get_node_or_null("DualAABunkerAnchor") as Marker3D
 	if is_instance_valid(dual_anchor):
 		result["has_dual"] = true
