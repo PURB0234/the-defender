@@ -41,8 +41,29 @@ static func try_add_model(parent: Node3D, category: String, asset_id: String, mo
 		instance = packed_scene.instantiate() as Node3D
 		if instance == null:
 			load_reason = "Cached PackedScene root is not Node3D"
+	elif FileAccess.file_exists(resolved_path):
+		# First-run fallback: import the GLB once, pack it, then reuse the cached scene.
+		var doc := GLTFDocument.new()
+		var state := GLTFState.new()
+		var abs_path := ProjectSettings.globalize_path(resolved_path)
+		var gltf_error: Error = doc.append_from_file(abs_path, state)
+		if gltf_error == OK:
+			var generated := doc.generate_scene(state) as Node3D
+			if generated != null:
+				var generated_pack := PackedScene.new()
+				var pack_error: Error = generated_pack.pack(generated)
+				if pack_error == OK:
+					_packed_scene_cache[resolved_path] = generated_pack
+					instance = generated_pack.instantiate() as Node3D
+				else:
+					load_reason = "PackedScene.pack() failed with Error %d" % pack_error
+				generated.free()
+			else:
+				load_reason = "GLTFDocument.generate_scene() returned no Node3D root"
+		else:
+			load_reason = "GLTFDocument.append_from_file() failed with Error %d" % gltf_error
 	else:
-		load_reason = "ResourceLoader.load() did not return a PackedScene"
+		load_reason = "Model resource does not exist: %s" % resolved_path
 
 	if instance == null:
 		push_warning("[AssetLoader] File model ditemukan tetapi gagal dimuat: %s (%s)" % [resolved_path, load_reason if not load_reason.is_empty() else "unknown load error"])
