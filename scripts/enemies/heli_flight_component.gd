@@ -41,7 +41,7 @@ var _crash_elapsed: float = 0.0
 var _crash_impact_sent: bool = false
 var _last_yaw_rate: float = 0.0
 
-func configure(root: Node3D, tilt_pivot: Node3D, main_rotor: Node3D, tail_rotor: Node3D, terrain: Node3D, _spawn_pos: Vector3) -> void:
+func configure(root: Node3D, tilt_pivot: Node3D, main_rotor: Node3D, tail_rotor: Node3D, terrain: Node3D, spawn_pos: Vector3) -> void:
 	_root = root
 	_tilt_pivot = tilt_pivot
 	_main_rotor = main_rotor
@@ -54,7 +54,7 @@ func configure(root: Node3D, tilt_pivot: Node3D, main_rotor: Node3D, tail_rotor:
 	lane_index = int(booking.get("lane", -1))
 	progress = float(booking.get("progress", 0.0))
 	_root.set("_heli_lane_progress", progress)
-	_root.global_position = FlightLanes.generate_spawn(_bunker_pos, _terrain, _forward)
+	_root.global_position = spawn_pos if Vector2(spawn_pos.x, spawn_pos.z).length() > 1.0 else FlightLanes.generate_spawn(_bunker_pos, _terrain, _forward)
 	_velocity = Vector3.ZERO
 	_acceleration = Vector3.ZERO
 	_previous_target(0)
