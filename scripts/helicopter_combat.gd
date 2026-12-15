@@ -57,14 +57,21 @@ func _build_hardpoints() -> void:
 		"Socket_Exhaust_R": Vector3(67.39, 83.59, 195.59)
 	}
 	var model_inverse := _model.global_transform.affine_inverse()
+	var socket_report: Array[String] = []
+	var maximum_anchor_error := 0.0
 	for socket_name in sockets:
 		var source_position: Vector3 = sockets[socket_name]
-		var model_position := model_inverse * (fuselage.global_transform * source_position)
+		var expected_world: Vector3 = fuselage.global_transform * source_position
+		var model_position: Vector3 = model_inverse * expected_world
 		var marker := Marker3D.new()
 		marker.name = str(socket_name)
 		marker.position = model_position
 		_model.add_child(marker)
 		_hardpoints[socket_name] = marker
+		var anchor_error := marker.global_position.distance_to(expected_world)
+		maximum_anchor_error = maxf(maximum_anchor_error, anchor_error)
+		socket_report.append("%s=%s" % [str(socket_name), str(model_position)])
+	print("[ApacheCombat] %d calibrated hardpoints at model scale %s; max anchor error=%.6f m. %s" % [sockets.size(), str(_model.scale), maximum_anchor_error, "; ".join(socket_report)])
 	var indicator_mesh := SphereMesh.new()
 	indicator_mesh.radius = 0.075
 	indicator_mesh.height = 0.15
