@@ -10,6 +10,10 @@ static var _spark_texture: Texture2D
 static var _glow_texture: Texture2D
 static var _flare_texture: Texture2D
 static var _ring_texture: Texture2D
+static var _vapor_shell_tex: Texture2D
+static var _ember_flake_tex: Texture2D
+static var _vapor_material: StandardMaterial3D
+static var _ember_flake_material: StandardMaterial3D
 static var _smoke_materials: Array[StandardMaterial3D] = []
 static var _fire_materials: Array[StandardMaterial3D] = []
 static var _spark_material: StandardMaterial3D
@@ -33,6 +37,9 @@ var _embers: Array[Dictionary] = []
 var _shards: Array[Dictionary] = []
 var _trails: Array[Dictionary] = []
 var _trail_accumulator: float = 0.0
+var _thermal_embers: Array[Dictionary] = []
+var _wind: Vector3 = Vector3.ZERO
+var _lighting_mode: String = "DAY"
 
 static func prewarm() -> void:
 	if _cache_ready:
@@ -144,6 +151,8 @@ static func _build_texture_bank() -> void:
 	_glow_texture = _make_glow_texture()
 	_flare_texture = _make_flare_texture()
 	_ring_texture = _make_ring_texture()
+	_vapor_shell_tex = _make_vapor_shell_texture()
+	_ember_flake_tex = _make_ember_flake_texture()
 
 static func _make_streak_texture() -> Texture2D:
 	var w: int = 64
@@ -230,6 +239,58 @@ static func _make_ring_texture() -> Texture2D:
 			bytes[idx + 3] = int(clampf(alpha, 0.0, 1.0) * 255.0)
 	return ImageTexture.create_from_image(Image.create_from_data(size, size, false, Image.FORMAT_RGBA8, bytes))
 
+static func _make_vapor_shell_texture() -> Texture2D:
+	var size: int = 128
+	var noise := FastNoiseLite.new()
+	noise.seed = 72831
+	noise.frequency = 0.075
+	noise.fractal_octaves = 4
+	noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	var bytes := PackedByteArray()
+	bytes.resize(size * size * 4)
+	for y in range(size):
+		for x in range(size):
+			var nx: float = float(x) / 127.0 * 2.0 - 1.0
+			var ny: float = float(y) / 127.0 * 2.0 - 1.0
+			var r: float = sqrt(nx * nx + ny * ny)
+			var n: float = noise.get_noise_2d(float(x), float(y))
+			var ring: float = exp(-pow((r - (0.58 + n * 0.075)) / 0.13, 2.0))
+			var alpha: float = clampf(ring * (0.20 + 0.30 * (n * 0.5 + 0.5)), 0.0, 0.5)
+			if r >= 0.92 or x < 3 or y < 3 or x >= 125 or y >= 125:
+				alpha = 0.0
+			var idx: int = (y * size + x) * 4
+			bytes[idx] = 225
+			bytes[idx + 1] = 239
+			bytes[idx + 2] = 255
+			bytes[idx + 3] = int(alpha * 255.0)
+	return ImageTexture.create_from_image(Image.create_from_data(size, size, false, Image.FORMAT_RGBA8, bytes))
+
+static func _make_ember_flake_texture() -> Texture2D:
+	var size: int = 64
+	var noise := FastNoiseLite.new()
+	noise.seed = 44891
+	noise.frequency = 0.12
+	var bytes := PackedByteArray()
+	bytes.resize(size * size * 4)
+	for y in range(size):
+		for x in range(size):
+			var nx: float = float(x) / 63.0 * 2.0 - 1.0
+			var ny: float = float(y) / 63.0 * 2.0 - 1.0
+			var r: float = sqrt(nx * nx + ny * ny)
+			var n: float = noise.get_noise_2d(float(x), float(y))
+			var jagged: float = r + n * 0.20
+			var core: float = 1.0 - _smooth(0.22, 0.78, jagged)
+			var aura: float = 1.0 - _smooth(0.42, 1.0, r)
+			var alpha: float = clampf(maxf(core, aura * 0.34), 0.0, 1.0)
+			if r >= 0.92 or x < 3 or y < 3 or x >= 61 or y >= 61:
+				alpha = 0.0
+			var idx: int = (y * size + x) * 4
+			bytes[idx] = 255
+			bytes[idx + 1] = int(lerpf(90.0, 205.0, aura))
+			bytes[idx + 2] = int(lerpf(18.0, 62.0, aura))
+			bytes[idx + 3] = int(alpha * 255.0)
+	return ImageTexture.create_from_image(Image.create_from_data(size, size, false, Image.FORMAT_RGBA8, bytes))
+
 static func _make_additive(texture: Texture2D, tint: Color, emission: float = 1.0) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -271,6 +332,9 @@ static func _build_material_bank() -> void:
 	_glow_material = _make_additive(_glow_texture, Color.WHITE, 1.0)
 	_flare_material = _make_additive(_flare_texture, Color.WHITE, 1.0)
 	_ring_material = _make_additive(_ring_texture, Color.WHITE, 0.65)
+	_vapor_material = _make_additive(_vapor_shell_tex, Color(0.92, 0.95, 1.0), 0.35)
+	_vapor_material.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+	_ember_flake_material = _make_additive(_ember_flake_tex, Color.WHITE, 2.8)
 	_shard_material = StandardMaterial3D.new()
 	_shard_material.albedo_color = Color(0.055, 0.05, 0.05)
 	_shard_material.roughness = 0.8
@@ -305,14 +369,18 @@ static func _make_batch(parent: Node3D, mesh: Mesh, material: Material, count: i
 	parent.add_child(instance)
 	return instance
 
-static func spawn(parent: Node, world_pos: Vector3, scale_mult: float = 1.0, is_midair: bool = true) -> HeliExplosionVFX:
+static func spawn(parent: Node, world_pos: Vector3, scale_mult: float = 1.0, is_midair: bool = true, initial_velocity: Vector3 = Vector3.ZERO) -> HeliExplosionVFX:
 	if not is_instance_valid(parent) or not (parent is Node3D):
 		return null
 	prewarm()
 	var effect := HeliExplosionVFX.new()
 	effect.name = "HelicopterVolumetricDetonation"
 	effect._scale_mult = clampf(scale_mult, 0.45, 1.6)
-	effect._max_life = 3.9 if is_midair else 4.1
+	effect._max_life = 5.4 if is_midair else 5.0
+	effect._wind = Vector3(randf_range(-2.2, 2.2), 0.0, randf_range(-2.2, 2.2))
+	var day_manager: Node = effect.get_tree().get_first_node_in_group("day_night_manager")
+	if is_instance_valid(day_manager) and day_manager.has_method("get_phase_name"):
+		effect._lighting_mode = str(day_manager.call("get_phase_name"))
 	(parent as Node3D).add_child(effect)
 	effect.global_position = world_pos
 	effect.add_to_group("transient_vfx")
@@ -337,6 +405,9 @@ func _build_layers() -> void:
 	_add_batch("halo", _quad_mesh(), _glow_material, 1)
 	_add_batch("flare", _quad_mesh(), _flare_material, 1)
 	_add_batch("shockwave", _quad_mesh(), _ring_material, 1)
+	_add_batch("shockwave_secondary", _quad_mesh(), _ring_material, 1)
+	_add_batch("vapor_shell", _quad_mesh(), _vapor_material, 1)
+	_add_batch("thermal_embers", _quad_mesh(), _ember_flake_material, 56)
 	_add_batch("fire_a", _quad_mesh(), _fire_materials[0], 12)
 	_add_batch("fire_b", _quad_mesh(), _fire_materials[1], 12)
 	for i in range(4):
@@ -364,6 +435,9 @@ func _build_particles() -> void:
 			dir = (dir * 0.35 + jet * 0.85).normalized()
 		var base: float = randf_range(2.2, 4.2) if inner else randf_range(1.4, 3.4)
 		_smoke.append({"pos": dir * randf_range(0.4, 2.0 if inner else 4.2) * _scale_mult, "vel": dir * randf_range(10.0, 21.0) if inner else dir * randf_range(16.0, 32.0), "life": 0.0, "max": randf_range(2.6, 3.9) if inner else randf_range(1.8, 3.0), "size": base * _scale_mult, "roll": randf_range(-PI, PI), "spin": randf_range(-0.45, 0.45), "alpha": randf_range(0.82, 0.94), "variant": i % 4, "inner": inner, "heat": randf_range(0.0, 0.45)})
+	for i in range(56):
+		var ember_dir := Vector3(randf_range(-1.0, 1.0), randf_range(0.1, 1.0), randf_range(-1.0, 1.0)).normalized()
+		_thermal_embers.append({"pos": ember_dir * randf_range(1.0, 4.5), "vel": Vector3(randf_range(-1.0, 1.0), randf_range(1.2, 3.4), randf_range(-1.0, 1.0)), "life": 0.0, "max": randf_range(2.5, 4.5), "phase": randf_range(0.0, TAU), "freq": randf_range(4.0, 10.0), "size": randf_range(0.08, 0.22) * _scale_mult})
 	for i in range(46):
 		var dir := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)).normalized()
 		var spark_delay: float = randf_range(0.20, 0.30) if i >= 38 else 0.0
@@ -462,6 +536,12 @@ func _write_array_batch(key: String, items: Array[Dictionary], camera_pos: Vecto
 				basis = Basis(right * width, vdir * length, face_n)
 				pos -= vdir * length * 0.35
 				color = Color(lerpf(4.2, 1.6, t) * fade, lerpf(3.2, 0.24, t) * fade, lerpf(1.6, 0.035, t) * fade, fade)
+			elif key == "thermal_embers":
+				var flicker: float = 0.45 + 0.55 * sin(life * float(item["freq"]) + float(item["phase"]))
+				var cool: float = clampf(t, 0.0, 1.0)
+				color = Color(lerpf(2.8, 0.45, cool) * flicker, lerpf(1.05, 0.08, cool) * flicker, lerpf(0.18, 0.015, cool) * flicker, (1.0 - t) * flicker)
+				width = size
+				height = size * 1.35
 			elif key == "trail_smoke":
 				var fade: float = 1.0 - _smooth(0.0, 1.0, t)
 				color = Color(0.16 * fade, 0.14 * fade, 0.13 * fade, 0.58 * fade)
@@ -491,7 +571,8 @@ func _update_particles(delta: float) -> void:
 		vel *= exp(-5.2 * delta) if bool(item["inner"]) else exp(-4.4 * delta)
 		item["vel"] = vel
 		var smoke_pos: Vector3 = item["pos"]
-		item["pos"] = smoke_pos + (vel + Vector3.UP * 0.9) * delta
+		var vortex: Vector3 = Vector3(-smoke_pos.z, 0.0, smoke_pos.x).normalized() * (0.12 if smoke_pos.length() > 4.0 else 0.045)
+		item["pos"] = smoke_pos + (vel + Vector3.UP * 0.78 + _wind * 0.22 + vortex) * delta
 		item["roll"] = float(item["roll"]) + float(item["spin"]) * delta
 	for item in _sparks:
 		if float(item["life"]) < 0.0:
@@ -530,6 +611,12 @@ func _update_particles(delta: float) -> void:
 	for item in _trails:
 		if float(item["life"]) < float(item["max"]):
 			item["life"] = float(item["life"]) + delta
+	for item in _thermal_embers:
+		item["life"] = float(item["life"]) + delta
+		var ember_pos: Vector3 = item["pos"]
+		var phase: float = float(item["life"]) * float(item["freq"]) + float(item["phase"])
+		var turbulence := Vector3(cos(phase) * 0.65, 0.0, sin(phase * 0.73) * 0.65)
+		item["pos"] = ember_pos + (item["vel"] + turbulence + _wind * 0.35) * delta
 
 func _spawn_trail(position_local: Vector3) -> void:
 	for item in _trails:
@@ -562,12 +649,18 @@ func _update_batches() -> void:
 		_write_array_batch("smoke_%d" % i, _filter_variant(_smoke, i), camera_pos)
 	_write_array_batch("sparks", _sparks, camera_pos)
 	_write_array_batch("trail_smoke", _trails, camera_pos)
+	_write_single("shockwave_secondary", Vector3(0.0, 0.28, 0.0), Vector2.ONE * lerpf(2.0, 28.0, clampf((_elapsed - 0.07) / 0.35, 0.0, 1.0)) * _scale_mult, Color(0.06, 0.07, 0.08, 0.30 * (1.0 - clampf((_elapsed - 0.07) / 0.35, 0.0, 1.0))) if _elapsed >= 0.07 else Color(0.0, 0.0, 0.0, 0.0), 0.12)
+	var vapor_t: float = clampf(_elapsed / 0.17, 0.0, 1.0)
+	var vapor_alpha: float = 0.42 * (1.0 - vapor_t) if _elapsed < 0.17 else 0.0
+	_write_single("vapor_shell", Vector3.ZERO, Vector2.ONE * lerpf(3.5, 17.5, 1.0 - pow(1.0 - vapor_t, 3.0)) * _scale_mult, Color(0.92, 0.95, 1.0, vapor_alpha))
+	_write_array_batch("thermal_embers", _thermal_embers, camera_pos)
 	_write_mesh_batch("embers", _embers, 8)
 	_write_mesh_batch("shrapnel", _shards, 30)
 	if is_instance_valid(_light):
-		var decay: float = 1.0 - clampf(_elapsed / 0.55, 0.0, 1.0)
-		var flicker: float = 1.0 + (0.18 * exp(-pow((_elapsed - 0.24) / 0.055, 2.0)))
-		_light.light_energy = 26.0 * decay * flicker
+		var decay: float = 1.0 - clampf(_elapsed / 0.72, 0.0, 1.0)
+		var pulse: float = maxf(exp(-pow((_elapsed - 0.24) / 0.045, 2.0)), maxf(exp(-pow((_elapsed - 0.40) / 0.05, 2.0)), exp(-pow((_elapsed - 0.57) / 0.05, 2.0))))
+		var night_mult: float = 1.35 if _lighting_mode == "NIGHT" else 1.0
+		_light.light_energy = 26.0 * night_mult * decay * (1.0 + 0.32 * pulse)
 
 func _filter_variant(source: Array[Dictionary], variant: int) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
