@@ -129,6 +129,8 @@ var _weapon_mount: Node3D
 var _weapon_angle_tween: Tween
 var _preview_bunker_xz: Vector2 = Vector2.ZERO
 var _preview_bunker_yaw: float = 0.0
+var _preview_bunker_base_y: float = 0.0
+var _preview_auto_snap_bunker: bool = true
 
 
 func _ready() -> void:
@@ -174,6 +176,8 @@ func _rebuild_preview() -> void:
 	var layout_data := _load_layout_preview_data(_get_selected_map_id())
 	_preview_bunker_xz = layout_data.get("bunker_xz", Vector2.ZERO)
 	_preview_bunker_yaw = float(layout_data.get("bunker_yaw", PI if _get_selected_map_id() == "BEACHHEAD" else 0.0))
+	_preview_bunker_base_y = float(layout_data.get("bunker_y", 0.0))
+	_preview_auto_snap_bunker = bool(layout_data.get("auto_snap", true))
 
 	var builder := EnvironmentBuilderScript.new() as Node3D
 	builder.name = "PreviewEnvironment"
@@ -207,6 +211,8 @@ func _load_layout_preview_data(map_id: String) -> Dictionary:
 	var result: Dictionary = {
 		"bunker_xz": Vector2.ZERO,
 		"bunker_yaw": PI if map_id == "BEACHHEAD" else 0.0,
+		"bunker_y": 0.0,
+		"auto_snap": true,
 		"custom_props": null
 	}
 	var preset: Dictionary = MapPresetsScript.get_preset(map_id)
@@ -223,6 +229,8 @@ func _load_layout_preview_data(map_id: String) -> Dictionary:
 	if is_instance_valid(anchor):
 		result["bunker_xz"] = Vector2(anchor.position.x, anchor.position.z)
 		result["bunker_yaw"] = anchor.rotation.y
+		result["bunker_y"] = anchor.position.y
+	result["auto_snap"] = bool(layout_root.get("auto_snap_bunker_to_terrain"))
 	var props := layout_root.get_node_or_null("CustomProps") as Node3D
 	if is_instance_valid(props):
 		result["custom_props"] = props.duplicate() as Node3D
@@ -275,7 +283,8 @@ func _rebuild_weapon_preview() -> void:
 	# Runtime PlayerBunker._ready() places its yaw pivot at terrain + 1.85m.
 	var rig_root := Node3D.new()
 	rig_root.name = "LiveBunkerWeaponPreview"
-	rig_root.position = Vector3(_preview_bunker_xz.x, ground_y + 1.85, _preview_bunker_xz.y)
+	var bunker_base_y := ground_y if _preview_auto_snap_bunker else _preview_bunker_base_y
+	rig_root.position = Vector3(_preview_bunker_xz.x, bunker_base_y + 1.85, _preview_bunker_xz.y)
 	rig_root.rotation.y = _preview_bunker_yaw
 	_transient_root.add_child(rig_root)
 	_weapon_preview_root = rig_root
