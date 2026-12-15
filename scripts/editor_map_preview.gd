@@ -6,10 +6,24 @@ const EnvironmentBuilderScript = preload("res://scripts/environment_builder.gd")
 const DayNightManagerScript = preload("res://scripts/day_night_manager.gd")
 const GraphicsSettingsScript = preload("res://scripts/graphics_settings.gd")
 const MapPresetsScript = preload("res://scripts/map_presets.gd")
+const WeaponDataScript = preload("res://scripts/weapon_data.gd")
+const WeaponMeshesScript = preload("res://scripts/weapon_meshes.gd")
+const AssetLoaderScript = preload("res://scripts/asset_loader.gd")
 
 const MAP_IDS: Array[String] = MapPresetsScript.MAP_ORDER
 const LIGHTING_MODES: Array[String] = ["DAY", "DUSK", "NIGHT"]
 const PREVIEW_ROOT_NAME: StringName = &"_TransientPreviewRoot"
+const FLAK38_HIP_SIGHT_TARGET: Vector3 = Vector3(0.0, -0.15, -0.48)
+const WEAPON_OPTIONS: Array[String] = [
+	"M249 (LMG)",
+	"Minigun",
+	"Cannon",
+	"Missile",
+	"Mortar",
+	"PDA Strike",
+	"Dual Autocannon",
+	"Flakvierling 38"
+]
 
 @export var preview_enabled: bool = true:
 	set(value):
@@ -60,6 +74,46 @@ var lighting_mode_index: int = 0:
 			return
 		_schedule_rebuild()
 
+@export var show_weapon_preview: bool = true:
+	set(value):
+		if show_weapon_preview == value:
+			return
+		show_weapon_preview = value
+		if not _is_ready or not Engine.is_editor_hint():
+			return
+		_schedule_weapon_rebuild()
+
+@export_enum("M249 (LMG)", "Minigun", "Cannon", "Missile", "Mortar", "PDA Strike", "Dual Autocannon", "Flakvierling 38")
+var preview_weapon_index: int = 7:
+	set(value):
+		var next_value := clampi(value, 0, WEAPON_OPTIONS.size() - 1)
+		if preview_weapon_index == next_value:
+			return
+		preview_weapon_index = next_value
+		if not _is_ready or not Engine.is_editor_hint():
+			return
+		_schedule_weapon_rebuild()
+
+@export_range(-180.0, 180.0, 1.0)
+var preview_turret_yaw_deg: float = 0.0:
+	set(value):
+		if is_equal_approx(preview_turret_yaw_deg, value):
+			return
+		preview_turret_yaw_deg = clampf(value, -180.0, 180.0)
+		if not _is_ready or not Engine.is_editor_hint():
+			return
+		_apply_weapon_preview_angles()
+
+@export_range(-15.0, 75.0, 1.0)
+var preview_turret_pitch_deg: float = 8.0:
+	set(value):
+		if is_equal_approx(preview_turret_pitch_deg, value):
+			return
+		preview_turret_pitch_deg = clampf(value, -15.0, 75.0)
+		if not _is_ready or not Engine.is_editor_hint():
+			return
+		_apply_weapon_preview_angles()
+
 @export_tool_button("Rebuild Preview")
 var rebuild_preview_button: Callable = _rebuild_preview
 
@@ -67,6 +121,11 @@ var _transient_root: Node3D
 var _is_ready: bool = false
 var _is_rebuilding: bool = false
 var _rebuild_queued: bool = false
+var _weapon_rebuild_queued: bool = false
+var _weapon_preview_root: Node3D
+var _weapon_yaw_pivot: Node3D
+var _weapon_pitch_pivot: Node3D
+var _weapon_mount: Node3D
 
 
 func _ready() -> void:
@@ -123,8 +182,8 @@ func _rebuild_preview() -> void:
 	day_manager.call("setup", builder, _get_selected_lighting_mode())
 
 	var terrain := builder.get("terrain") as Node3D
-	if show_bunker_marker and is_instance_valid(terrain):
-		_build_bunker_marker(preview_root, terrain, _get_selected_map_id())
+	if is_instance_valid(terrain):
+		_rebuild_weapon_preview()
 	if show_airspace_guides and is_instance_valid(terrain):
 		_build_airspace_guides(preview_root, terrain)
 
@@ -133,7 +192,137 @@ func _rebuild_preview() -> void:
 	_is_rebuilding = false
 
 
+func _schedule_weapon_rebuild() -> void:
+	if not _is_ready or not Engine.is_editor_hint() or not is_inside_tree():
+		return
+	if _weapon_rebuild_queued or _is_rebuilding:
+		return
+	_weapon_rebuild_queued = true
+	call_deferred("_rebuild_weapon_preview")
+
+
+func _rebuild_weapon_preview() -> void:
+	_weapon_rebuild_queued = false
+	if not _is_ready or not Engine.is_editor_hint() or not is_inside_tree():
+		return
+	if not is_instance_valid(_transient_root):
+		return
+	if is_instance_valid(_weapon_preview_root):
+		var old_weapon_root := _weapon_preview_root
+		_weapon_preview_root = null
+		old_weapon_root.get_parent().remove_child(old_weapon_root)
+		old_weapon_root.free()
+	_weapon_yaw_pivot = null
+	_weapon_pitch_pivot = null
+	_weapon_mount = null
+
+	var builder := _transient_root.get_node_or_null("PreviewEnvironment")
+	var terrain := builder.get("terrain") as Node3D if is_instance_valid(builder) else null
+	if not is_instance_valid(terrain):
+		return
+
+	if not show_weapon_preview:
+		if show_bunker_marker:
+			_build_bunker_marker(_transient_root, terrain, _get_selected_map_id())
+		return
+
+	var ground_y := 0.0
+	if terrain.has_method("get_terrain_height"):
+		ground_y = float(terrain.call("get_terrain_height", 0.0, 0.0))
+
+	# Runtime PlayerBunker._ready() places its yaw pivot at terrain + 1.85m.
+	var rig_root := Node3D.new()
+	rig_root.name = "LiveBunkerWeaponPreview"
+	rig_root.position = Vector3(0.0, ground_y + 1.85, 0.0)
+	_transient_root.add_child(rig_root)
+	_weapon_preview_root = rig_root
+
+	_weapon_yaw_pivot = Node3D.new()
+	_weapon_yaw_pivot.name = "TurretYawPivot"
+	rig_root.add_child(_weapon_yaw_pivot)
+
+	_weapon_pitch_pivot = Node3D.new()
+	_weapon_pitch_pivot.name = "TurretPitchPivot"
+	_weapon_yaw_pivot.add_child(_weapon_pitch_pivot)
+
+	_weapon_mount = Node3D.new()
+	_weapon_mount.name = "RuntimeWeaponMount"
+	_weapon_pitch_pivot.add_child(_weapon_mount)
+
+	var weapons: Array[Dictionary] = WeaponDataScript.get_weapons()
+	if weapons.is_empty():
+		return
+	var selected_index := clampi(preview_weapon_index, 0, weapons.size() - 1)
+	var weapon: Dictionary = weapons[selected_index]
+	var weapon_id := str(weapon.get("id", ""))
+	var model_root := Node3D.new()
+	model_root.name = "Viewmodel_%s" % weapon_id
+	_weapon_mount.add_child(model_root)
+
+	# Match PlayerBunker._get_weapon_base_mount_pos() exactly for each weapon.
+	var base_mount_pos := _get_runtime_weapon_mount_position(weapon_id)
+	var loaded_external := AssetLoaderScript.try_add_model(model_root, "weapons", weapon_id, 1.0)
+	if loaded_external:
+		if weapon_id == "flakvierling_38":
+			# Runtime aligns the Flakvierling's authored sight to its hip sight target.
+			var sight := model_root.find_child("AASightPoint", true, false) as Node3D
+			if is_instance_valid(sight):
+				var sight_local := _get_node_local_position(model_root, sight)
+				base_mount_pos = FLAK38_HIP_SIGHT_TARGET - sight_local
+	else:
+		var parts: Dictionary = WeaponMeshesScript.build_weapon(model_root, weapon_id)
+		base_mount_pos = parts.get("viewmodel_offset", base_mount_pos)
+
+	_weapon_mount.position = base_mount_pos
+	_set_preview_visibility(rig_root)
+	_clear_generated_owners(rig_root)
+	_apply_weapon_preview_angles()
+
+
+func _get_runtime_weapon_mount_position(weapon_id: String) -> Vector3:
+	match weapon_id:
+		"mortar":
+			return Vector3(0.42, -0.40, -0.74)
+		"dual_autocannon":
+			return Vector3(0.0, -0.40, -0.74)
+		"flakvierling_38":
+			return Vector3(0.0, -0.43, -0.84)
+		"minigun":
+			return Vector3(0.0, -0.45, -0.78)
+		"cannon":
+			return Vector3(0.0, -0.46, -0.80)
+		"missile":
+			return Vector3(0.42, -0.34, -0.68)
+		_:
+			return Vector3(0.40, -0.33, -0.66)
+
+
+func _get_node_local_position(root: Node3D, node: Node3D) -> Vector3:
+	var relative := Transform3D.IDENTITY
+	var cursor: Node = node
+	while cursor != null and cursor != root:
+		if cursor is Node3D:
+			relative = (cursor as Node3D).transform * relative
+		cursor = cursor.get_parent()
+	return relative.origin
+
+
+func _apply_weapon_preview_angles() -> void:
+	if not Engine.is_editor_hint():
+		return
+	if not is_instance_valid(_weapon_yaw_pivot) or not is_instance_valid(_weapon_pitch_pivot):
+		return
+	var map_yaw := PI if _get_selected_map_id() == "BEACHHEAD" else 0.0
+	_weapon_yaw_pivot.rotation.y = map_yaw + deg_to_rad(preview_turret_yaw_deg)
+	_weapon_pitch_pivot.rotation.x = deg_to_rad(preview_turret_pitch_deg)
+
+
 func _clear_preview() -> void:
+	_weapon_preview_root = null
+	_weapon_yaw_pivot = null
+	_weapon_pitch_pivot = null
+	_weapon_mount = null
+	_weapon_rebuild_queued = false
 	if is_instance_valid(_transient_root):
 		var old_root: Node3D = _transient_root
 		_transient_root = null
