@@ -4,9 +4,7 @@ signal crash_impact(impact_pos: Vector3, hit_water: bool)
 
 const FlightLanes = preload("res://scripts/helicopter_flight_lanes.gd")
 const MIN_GROUND_CLEARANCE: float = 14.0
-const BRAKE_DECELERATION: float = 8.5
-const TRANSIT_YAW_KP: float = 1.65
-const HOVER_YAW_KP: float = 2.0
+const BRAKE_DECELERATION: float = 11.5
 
 enum FlightPhase { TRANSIT, BRAKE_TO_HOVER, ALIGN_TO_BUNKER, ATTACK_HOLD, DISENGAGE, EVADE_BREAK }
 
@@ -177,7 +175,7 @@ func update_transit(delta: float, damage_stage: int = 0, evasive: bool = false) 
 		_advance_position(delta)
 		_curve_progress = minf(_curve_length, _curve_progress + _forward_speed * delta)
 		var remaining: float = Vector2(_target_pos.x - _root.global_position.x, _target_pos.z - _root.global_position.z).length()
-		var dynamic_brake_distance: float = clampf(_forward_speed * 1.12, 22.0, 36.0)
+		var dynamic_brake_distance: float = clampf((_forward_speed * _forward_speed) / (2.0 * BRAKE_DECELERATION) + 4.0, 22.0, 42.0)
 		progress += _forward_speed * delta
 		_root.set("_heli_lane_progress", progress)
 		_update_rotors(delta, 1.0)
@@ -202,6 +200,8 @@ func update_brake_to_hover(delta: float, damage_stage: int = 0) -> bool:
 	var deceleration: float = maxf(0.0, old_speed - _forward_speed) / maxf(delta, 0.0001)
 	_acceleration = -forward * deceleration
 	_advance_position(delta)
+	if _forward_speed <= 4.5:
+		_hover_anchor = _root.global_position
 	var flare_ratio: float = clampf(deceleration / BRAKE_DECELERATION, 0.0, 1.0)
 	_apply_attitude(delta, damage_stage, true, false, flare_ratio)
 	_last_speed = _forward_speed
