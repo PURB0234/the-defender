@@ -10,7 +10,6 @@ var _pivot: Node3D = null
 var _model: Node3D = null
 var _sfx: Node = null
 var _hardpoints: Dictionary = {}
-var _pattern: int = 0
 var _active: bool = false
 var _gun_timer: float = 0.0
 var _gun_shots_left: int = 0
@@ -99,7 +98,6 @@ func get_damage_origin(critical: bool) -> Vector3:
 	return left.lerp(right, 0.5)
 
 func begin_attack(pattern: int) -> void:
-	_pattern = pattern
 	_active = true
 	_attack_elapsed = 0.0
 	_gun_shots_left = 0
