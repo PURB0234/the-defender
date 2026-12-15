@@ -38,14 +38,13 @@ func _build_hardpoints() -> void:
 	if not is_instance_valid(_model):
 		return
 	var fuselage := _model.find_child("Object_5", true, false) as MeshInstance3D
-	var chin_gun_mesh := _model.find_child("Object_8", true, false) as MeshInstance3D
 	if not is_instance_valid(fuselage) or fuselage.mesh == null:
 		push_warning("[ApacheCombat] Fuselage mesh Object_5 not found; weapon sockets were not guessed from rotor bounds.")
 		return
 	# Object_5 is the audited fuselage/wing mesh. Coordinates are source-mesh units;
 	# convert through the live mesh transform so model calibration/scale stays exact.
 	var sockets: Dictionary = {
-		"Socket_ChinGun": Vector3(5.2, 171.5, 65.3),
+		"Socket_ChinGun": Vector3(0.0, 350.0, 28.0),
 		"Socket_RocketPod_L": Vector3(-235.0, 95.0, 162.0),
 		"Socket_RocketPod_R": Vector3(235.0, 95.0, 162.0),
 		"Socket_ATGM_L": Vector3(-137.0, 175.0, 190.0),
@@ -56,8 +55,7 @@ func _build_hardpoints() -> void:
 	var model_inverse := _model.global_transform.affine_inverse()
 	for socket_name in sockets:
 		var source_position: Vector3 = sockets[socket_name]
-		var source_mesh := chin_gun_mesh if socket_name == "Socket_ChinGun" and is_instance_valid(chin_gun_mesh) else fuselage
-		var model_position := model_inverse * (source_mesh.global_transform * source_position)
+		var model_position := model_inverse * (fuselage.global_transform * source_position)
 		var marker := Marker3D.new()
 		marker.name = str(socket_name)
 		marker.position = model_position
@@ -76,7 +74,9 @@ func _build_hardpoints() -> void:
 	indicator_material.emission = Color(1.0, 0.045, 0.008)
 	indicator_material.emission_energy_multiplier = 2.8
 	_lock_indicator.material_override = indicator_material
-	_lock_indicator.position = _hardpoints["Socket_ATGM_R"].position
+	var right_socket := _hardpoints.get("Socket_ATGM_R") as Marker3D
+	if is_instance_valid(right_socket):
+		_lock_indicator.position = right_socket.position
 	_lock_indicator.visible = false
 	_model.add_child(_lock_indicator)
 	for candidate in _model.find_children("*", "Node3D", true, false):
@@ -85,6 +85,9 @@ func _build_hardpoints() -> void:
 			_chin_gun_pivot = candidate as Node3D
 			_chin_gun_base_rotation = _chin_gun_pivot.rotation
 			break
+
+func has_hardpoint(point_name: String) -> bool:
+	return is_instance_valid(_hardpoints.get(point_name) as Marker3D)
 
 func get_hardpoint_position(point_name: String) -> Vector3:
 	var marker := _hardpoints.get(point_name) as Marker3D
@@ -187,6 +190,8 @@ func _update_chin_gun(target_pos: Vector3, delta: float) -> void:
 	_chin_gun_pivot.rotation = _chin_gun_pivot.rotation.lerp(desired, 1.0 - exp(-5.0 * delta))
 
 func _fire_chin_round(target_pos: Vector3) -> void:
+	if not has_hardpoint("Socket_ChinGun"):
+		return
 	var muzzle := get_hardpoint_position("Socket_ChinGun")
 	var aim_point := target_pos + Vector3(randf_range(-2.8, 2.8), randf_range(-1.0, 1.4), randf_range(-2.8, 2.8))
 	var direction := (aim_point - muzzle).normalized()
@@ -205,6 +210,8 @@ func _fire_chin_round(target_pos: Vector3) -> void:
 func _fire_hydra_rocket(target_pos: Vector3) -> void:
 	var side_name := "Socket_RocketPod_L" if _rocket_side == 0 else "Socket_RocketPod_R"
 	_rocket_side = 1 - _rocket_side
+	if not has_hardpoint(side_name):
+		return
 	var muzzle := get_hardpoint_position(side_name)
 	var aim_point := target_pos + Vector3(randf_range(-4.0, 4.0), 0.0, randf_range(-4.0, 4.0))
 	var direction := (aim_point - muzzle).normalized()
@@ -227,6 +234,9 @@ func _fire_atgm(target_pos: Vector3) -> void:
 	_atgm_cooldown = randf_range(14.0, 20.0)
 	var side_name := "Socket_ATGM_L" if _atgm_side == 0 else "Socket_ATGM_R"
 	_atgm_side = 1 - _atgm_side
+	if not has_hardpoint(side_name):
+		_atgm_active = false
+		return
 	var missile := ATGMScript.acquire(_heli.get_parent())
 	if missile == null:
 		_atgm_active = false
