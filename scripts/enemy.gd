@@ -343,6 +343,7 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 	_shots_since_reposition = 0
 	global_position = spawn_pos
 	if enemy_type == EnemyType.HELICOPTER:
+		rotation = Vector3.ZERO
 		global_position.y = _terrain_height_at(global_position.x, global_position.z) + _heli_altitude
 	elif enemy_type == EnemyType.BOSS_JET:
 		global_position.y = _terrain_height_at(global_position.x, global_position.z) + _jet_altitude
@@ -396,6 +397,7 @@ func _exit_tree() -> void:
 func _build_mesh_and_collider() -> void:
 	_visual_root = Node3D.new()
 	_visual_root.name = "TiltPivot" if enemy_type == EnemyType.HELICOPTER else "VisualRoot"
+	_visual_root.rotation = Vector3.ZERO
 	add_child(_visual_root)
 
 	var col := CollisionShape3D.new()
