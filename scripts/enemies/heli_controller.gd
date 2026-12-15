@@ -141,7 +141,7 @@ func _physics_process(delta: float) -> void:
 		return
 	elif state == State.ATTACK_OVERWATCH:
 		_flight.call("set_flight_mode", 2, 2.2)
-		_flight.call("update_flight", delta, _health.damage_stage, Vector3.ZERO)
+		_flight.call("update_flight", delta, int(_health.get("damage_stage")), Vector3(0.0, 1.2, 0.0))
 		_combat.call("update_combat", delta, true, Vector3(0.0, 1.2, 0.0))
 		_update_damage_fx(delta)
 		_update_health_bar()
@@ -179,7 +179,7 @@ func _begin_breakaway() -> void:
 	if is_instance_valid(_combat):
 		_combat.call("end_attack")
 
-func take_damage(raw_damage: float, armor_pen: float = 0.5, hit_position: Vector3 = Vector3.ZERO) -> bool:
+func take_damage(raw_damage: float, armor_pen: float = 0.5, _hit_position: Vector3 = Vector3.ZERO) -> bool:
 	if _is_dead or not is_instance_valid(_health):
 		return false
 	var applied := float(_health.call("apply_damage", raw_damage, armor_pen))
@@ -207,8 +207,8 @@ func _update_damage_fx(delta: float) -> void:
 		return
 	_damage_fx_timer = 0.085 if int(_health.get("damage_stage")) >= 2 else 0.105
 	if is_instance_valid(_combat):
-		var origin := _combat.call("get_damage_origin", _health.damage_stage >= 2) as Vector3
-		VFX.spawn_helicopter_damage_puff(get_parent(), origin, _health.damage_stage >= 2)
+		var origin := _combat.call("get_damage_origin", int(_health.get("damage_stage")) >= 2) as Vector3
+		VFX.spawn_helicopter_damage_puff(get_parent(), origin, int(_health.get("damage_stage")) >= 2)
 
 func _on_health_depleted() -> void:
 	if _death_emitted:
@@ -232,7 +232,7 @@ func _on_health_depleted() -> void:
 		sfx.call("play", "explosion", -7.0, 0.08)
 	VFX.spawn_explosion(get_parent(), global_position + Vector3(0.0, 0.8, 0.0), 3.2)
 
-func _on_crash_impact(impact_pos: Vector3, hit_water: bool) -> void:
+func _on_crash_impact(impact_pos: Vector3, _hit_water: bool) -> void:
 	if state != State.CRASHING:
 		return
 	state = State.DESTROYED
