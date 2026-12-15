@@ -4,7 +4,6 @@ extends RefCounted
 # terrain mesh while sectors remain in the bunker-facing hemisphere.
 const DEBUG_LOGS: bool = false
 const MAP_LIMIT: float = 220.0
-const MIN_SEPARATION: float = 19.0
 const _RANGE_BANDS := {
 	0: Vector2(76.0, 142.0), # orbit / strafe
 	1: Vector2(42.0, 74.0),  # rocket attack run
@@ -64,7 +63,7 @@ static func generate_spawn(bunker_pos: Vector3, terrain: Node3D, forward: Vector
 	point.y = _ground_height(terrain, point.x, point.z) + randf_range(48.0, 66.0)
 	return point
 
-static func generate_path(_owner: Node3D, bunker_pos: Vector3, terrain: Node3D, forward: Vector3, mode: int = 0) -> Array[Vector3]:
+static func generate_path(owner: Node3D, bunker_pos: Vector3, terrain: Node3D, forward: Vector3, mode: int = 0) -> Array[Vector3]:
 	_prune_owners()
 	var safe_mode := clampi(mode, 0, 4)
 	var range_band: Vector2 = _RANGE_BANDS[safe_mode]
@@ -73,11 +72,18 @@ static func generate_path(_owner: Node3D, bunker_pos: Vector3, terrain: Node3D, 
 	var forward_angle := atan2(forward_flat.x, forward_flat.z)
 	var side := -1.0 if randf() < 0.5 else 1.0
 	var sector_center := forward_angle + deg_to_rad(randf_range(-45.0, 45.0))
+	if safe_mode == 2 and is_instance_valid(owner):
+		var current_offset: Vector3 = owner.global_position - bunker_pos
+		current_offset.y = 0.0
+		if current_offset.length_squared() > 1.0:
+			sector_center = atan2(current_offset.x, current_offset.z) + deg_to_rad(randf_range(-8.0, 8.0))
 	var radius := randf_range(range_band.x, range_band.y)
 	var altitude := randf_range(altitude_band.x, altitude_band.y)
 	var orbit_direction := side
 	var points: Array[Vector3] = []
 	var angle_offsets := [-26.0, -9.0, 10.0, 27.0]
+	if safe_mode == 2:
+		angle_offsets = [-8.0, -3.0, 3.0, 8.0]
 	if safe_mode == 3:
 		angle_offsets = [-18.0, -4.0, 14.0, 30.0]
 	elif safe_mode == 4:
