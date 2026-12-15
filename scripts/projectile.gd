@@ -39,6 +39,8 @@ var _airburst_scan_timer: float = 0.0
 var _airburst_scan_origin: Vector3 = Vector3.ZERO
 var _pool_key: int = 0
 var _is_pooled: bool = false
+var ray_collision_mask: int = 3
+var owner_exclude: RID = RID()
 var _visual_built: bool = false
 var _glow_material: StandardMaterial3D = null
 var _tracer_streak_elapsed: float = 0.0
@@ -65,6 +67,8 @@ func setup(
 	visible = true
 	set_physics_process(true)
 	global_position = start_pos
+	ray_collision_mask = 3
+	owner_exclude = RID()
 	rotation = Vector3.ZERO
 	speed = p_speed
 	velocity = dir.normalized() * speed
@@ -158,6 +162,8 @@ func _return_to_pool() -> void:
 	_is_pooled = true
 	_exploded = true
 	velocity = Vector3.ZERO
+	owner_exclude = RID()
+	ray_collision_mask = 3
 	homing_target = null
 	set_physics_process(false)
 	visible = false
@@ -460,7 +466,9 @@ func _physics_process(delta: float) -> void:
 					return
 
 	# Retain the swept raycast for direct hits and world geometry.
-	var query := PhysicsRayQueryParameters3D.create(prev_pos, next_pos, 3)
+	var query := PhysicsRayQueryParameters3D.create(prev_pos, next_pos, ray_collision_mask)
+	if owner_exclude.is_valid():
+		query.exclude = [owner_exclude]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
 		var hit_collider: Object = hit.get("collider")
