@@ -607,7 +607,7 @@ func _physics_process(delta: float) -> void:
 	_update_missile_lock(delta)
 
 	# Tembak selama Klik Kiri atau Spasi ditahan
-	var firing := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_key_pressed(KEY_SPACE)
+	var firing := not _station_transitioning and (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_key_pressed(KEY_SPACE))
 	var cur_id := str(weapons[current_index]["id"])
 	var automatic_audio_active := (
 		firing
