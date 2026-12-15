@@ -24,7 +24,7 @@ static func _ensure_built(bunker_pos: Vector3) -> void:
 		_lane_owners.append([])
 
 	for lane in range(LANE_COUNT):
-		var side := -1.0 if lane % 2 == 0 else 1.0
+		var side := 1.0 if lane % 2 == 0 else -1.0
 		var points: Array[Vector3] = []
 
 		match lane:
@@ -78,7 +78,7 @@ static func _ensure_built(bunker_pos: Vector3) -> void:
 			var tangent := (incoming + outgoing).normalized()
 			if tangent.length_squared() < 0.001:
 				tangent = outgoing
-			var handle_length := minf(point.distance_to(previous), point.distance_to(next)) * 0.42
+			var handle_length := minf(point.distance_to(previous), point.distance_to(next)) * 0.35
 			var handle := tangent * handle_length
 			curve.add_point(bunker_pos + point, -handle, handle)
 
