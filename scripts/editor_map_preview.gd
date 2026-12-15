@@ -226,12 +226,19 @@ func _load_layout_preview_data(map_id: String) -> Dictionary:
 	if not is_instance_valid(layout_root):
 		return result
 	var anchor := layout_root.get_node_or_null("BunkerAnchor") as Marker3D
+	if layout_root.has_method("get_bunker_xz"):
+		var layout_xz: Vector2 = layout_root.call("get_bunker_xz")
+		result["bunker_xz"] = layout_xz
+	if layout_root.has_method("get_bunker_initial_yaw"):
+		result["bunker_yaw"] = float(layout_root.call("get_bunker_initial_yaw"))
 	if is_instance_valid(anchor):
-		result["bunker_xz"] = Vector2(anchor.position.x, anchor.position.z)
-		result["bunker_yaw"] = anchor.rotation.y
 		result["bunker_y"] = anchor.position.y
 	result["auto_snap"] = bool(layout_root.get("auto_snap_bunker_to_terrain"))
-	var props := layout_root.get_node_or_null("CustomProps") as Node3D
+	var props: Node3D = null
+	if layout_root.has_method("get_custom_props_container"):
+		props = layout_root.call("get_custom_props_container") as Node3D
+	else:
+		props = layout_root.get_node_or_null("CustomProps") as Node3D
 	if is_instance_valid(props):
 		result["custom_props"] = props.duplicate() as Node3D
 	layout_root.free()
