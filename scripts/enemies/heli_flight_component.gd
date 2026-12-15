@@ -384,10 +384,10 @@ func _update_vertical_motion(delta: float, desired_altitude: float, hovering: bo
 
 func _safe_altitude(base_altitude: float) -> float:
 	var current: Vector3 = _root.global_position
-	var ground_now: float = _ground_height(current.x, current.z)
+	var ground_now: float = _ground_height_for_clearance(current.x, current.z)
 	var lookahead_x: float = current.x + _velocity.x * 1.5
 	var lookahead_z: float = current.z + _velocity.z * 1.5
-	var ground_ahead: float = _ground_height(lookahead_x, lookahead_z)
+	var ground_ahead: float = _ground_height_for_clearance(lookahead_x, lookahead_z)
 	var clearance_altitude: float = maxf(ground_now, ground_ahead) + MIN_GROUND_CLEARANCE
 	return maxf(base_altitude, clearance_altitude)
 
@@ -521,13 +521,16 @@ func _update_rotors(delta: float, ratio: float) -> void:
 
 func _ground_height(x: float, z: float) -> float:
 	if is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
-		var sample_x: float = clampf(x, -235.0, 235.0)
-		var sample_z: float = clampf(z, -235.0, 235.0)
-		var ground: float = float(_terrain.call("get_terrain_height", sample_x, sample_z))
-		if bool(_terrain.get("_has_ocean")) and sample_z > 38.0:
+		var ground: float = float(_terrain.call("get_terrain_height", x, z))
+		if bool(_terrain.get("_has_ocean")) and z > 38.0:
 			ground = maxf(ground, float(_terrain.get("_water_level")))
 		return ground
 	return 0.0
+
+func _ground_height_for_clearance(x: float, z: float) -> float:
+	var sample_x: float = clampf(x, -235.0, 235.0)
+	var sample_z: float = clampf(z, -235.0, 235.0)
+	return _ground_height(sample_x, sample_z)
 
 func _exit_tree() -> void:
 	release_lane()
