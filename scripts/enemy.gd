@@ -86,6 +86,7 @@ var _heli_orbit_dir: float = 1.0
 var _heli_orbit_radius: float = 40.0
 var _heli_altitude: float = 20.0
 var _heli_cruise_speed: float = 20.0
+var _heli_base_pitch: float = 1.0
 var _heli_orbit_angle: float = 0.0
 var _heli_entry_angle: float = 0.0
 var _heli_flight_phase: int = HelicopterFlightPhase.APPROACH
@@ -282,6 +283,7 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 			score_value = 680 if gunship_variant else 600
 			_heli_orbit_dir = -1.0 if randf() < 0.5 else 1.0
 			_heli_altitude = randf_range(16.0, 25.0)
+			_heli_base_pitch = 0.93 if gunship_variant else 1.03
 			_heli_orbit_radius = randf_range(36.0, 42.0)
 			_heli_cruise_speed = randf_range(18.0, 22.0)
 			_heli_orbit_angle = atan2(spawn_pos.z, spawn_pos.x)
