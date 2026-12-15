@@ -13,6 +13,7 @@ const VFX = preload("res://scripts/vfx.gd")
 const AssetLoader = preload("res://scripts/asset_loader.gd")
 const EnemyMeshes = preload("res://scripts/enemy_meshes.gd")
 const SFXScript = preload("res://scripts/sfx_generator.gd")
+const HelicopterCombatScript = preload("res://scripts/helicopter_combat.gd")
 
 static var _variant_marker_small_mesh: SphereMesh
 static var _variant_marker_large_mesh: SphereMesh
@@ -64,8 +65,11 @@ static func _register_active_helicopter(heli: Node3D) -> void:
 	_active_helis.append(weakref(heli))
 
 static func _choose_helicopter_airspace(heli: Node3D) -> Dictionary:
-	const ALTITUDE_LANES: Array[float] = [16.0, 21.5, 27.0, 32.5, 38.0]
-	var lane_counts: Array[int] = [0, 0, 0, 0, 0]
+	const ALTITUDE_MIN: Array[float] = [26.0, 36.0, 48.0]
+	const ALTITUDE_MAX: Array[float] = [34.0, 46.0, 62.0]
+	const RADIUS_MIN: Array[float] = [34.0, 44.0, 54.0]
+	const RADIUS_MAX: Array[float] = [48.0, 60.0, 74.0]
+	var lane_counts: Array[int] = [0, 0, 0]
 	var live_helis: Array[Node3D] = []
 	for i in range(_active_helis.size() - 1, -1, -1):
 		var candidate_obj: Object = _active_helis[i].get_ref()
@@ -76,17 +80,19 @@ static func _choose_helicopter_airspace(heli: Node3D) -> Dictionary:
 		if candidate == heli or bool(candidate.get("_heli_crashing")):
 			continue
 		live_helis.append(candidate)
-		var lane_index := clampi(int(round((float(candidate.get("_heli_altitude")) - 16.0) / 5.5)), 0, ALTITUDE_LANES.size() - 1)
+		var candidate_altitude := float(candidate.get("_heli_altitude"))
+		var lane_index := 0 if candidate_altitude < 35.0 else (1 if candidate_altitude < 47.0 else 2)
 		lane_counts[lane_index] += 1
 	var selected_lane := 0
-	for lane_index in range(1, ALTITUDE_LANES.size()):
+	for lane_index in range(1, ALTITUDE_MIN.size()):
 		if lane_counts[lane_index] < lane_counts[selected_lane]:
 			selected_lane = lane_index
 	var slot_index := live_helis.size()
 	var angle_offset := TAU * float(slot_index) / float(maxi(1, live_helis.size() + 1))
 	return {
-		"altitude": ALTITUDE_LANES[selected_lane],
-		"radius": clampf(30.0 + float((slot_index * 7) % 23), 30.0, 52.0),
+		"tier": selected_lane,
+		"altitude": randf_range(ALTITUDE_MIN[selected_lane], ALTITUDE_MAX[selected_lane]),
+		"radius": randf_range(RADIUS_MIN[selected_lane], RADIUS_MAX[selected_lane]),
 		"angle_offset": angle_offset
 	}
 
@@ -124,7 +130,11 @@ var _shots_before_reposition: int = 2
 var _shots_since_reposition: int = 0
 var _heli_orbit_dir: float = 1.0
 var _heli_orbit_radius: float = 40.0
-var _heli_altitude: float = 20.0
+var _heli_altitude: float = 36.0
+var _heli_target_altitude: float = 36.0
+var _heli_altitude_tier: int = 1
+var _heli_attack_pattern: int = 0
+var _heli_combat: Node = null
 var _heli_cruise_speed: float = 20.0
 var _heli_base_pitch: float = 1.0
 var _heli_orbit_angle: float = 0.0
@@ -325,8 +335,10 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 			_heli_base_pitch = 0.93 if gunship_variant else 1.03
 			_heli_cruise_speed = randf_range(18.0, 22.0)
 			var airspace := _choose_helicopter_airspace(self)
-			_heli_altitude = float(airspace.get("altitude", 16.0))
-			_heli_orbit_radius = float(airspace.get("radius", 36.0))
+			_heli_altitude = float(airspace.get("altitude", 40.0))
+			_heli_target_altitude = _heli_altitude
+			_heli_altitude_tier = int(airspace.get("tier", 1))
+			_heli_orbit_radius = float(airspace.get("radius", 50.0))
 			_heli_orbit_angle = atan2(spawn_pos.z, spawn_pos.x) + float(airspace.get("angle_offset", 0.0))
 			var spawn_radius := Vector2(spawn_pos.x, spawn_pos.z).length()
 			if spawn_radius > _heli_orbit_radius + 1.0:
@@ -407,7 +419,18 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 	_apply_overlay_recursive(_visual_root, _hit_overlay_material)
 	if enemy_type == EnemyType.HELICOPTER:
 		VFX.prepare_helicopter_damage_pool(get_parent())
+		_setup_helicopter_combat()
 		_start_helicopter_rotor_audio()
+
+func _setup_helicopter_combat() -> void:
+	if is_instance_valid(_heli_combat):
+		_heli_combat.queue_free()
+	_heli_combat = HelicopterCombatScript.new()
+	_heli_combat.name = "ApacheCombatSystem"
+	add_child(_heli_combat)
+	var model := _visual_root.find_child("ExternalModel_helicopter", true, false) as Node3D
+	_heli_combat.call("setup", self, _visual_root, model, _variant_name)
+
 
 func _start_helicopter_rotor_audio() -> void:
 	if is_instance_valid(_heli_rotor_audio):
@@ -635,7 +658,10 @@ func _physics_process(delta: float) -> void:
 			_damage_fx_timer -= delta
 			if _damage_fx_timer <= 0.0:
 				_damage_fx_timer = 0.085 if hp_ratio < 0.40 else 0.105
-				VFX.spawn_helicopter_damage_puff(get_parent(), to_global(Vector3(0.0, 0.55, 2.15)), hp_ratio < 0.40)
+				var damage_origin := global_position + Vector3(0.0, 0.55, 2.15)
+				if is_instance_valid(_heli_combat):
+					damage_origin = _heli_combat.call("get_damage_origin", hp_ratio < 0.40)
+				VFX.spawn_helicopter_damage_puff(get_parent(), damage_origin, hp_ratio < 0.40)
 
 	else:
 		# Asap kendaraan darat dipertahankan pada ambang lama.
@@ -938,14 +964,29 @@ func _update_helicopter(delta: float, _flat_dist: float, _dir_to_bunker: Vector3
 		if inward_speed > 0.0:
 			velocity += safe_outward * inward_speed
 
-	# Altitude hold uses terrain clearance plus only a 35 cm slow variation.
+	# Dynamic three-tier flight envelope. Orbit sectors undulate; gunruns dive; breakaways climb.
 	var ground_y := _terrain_height_at(global_position.x, global_position.z)
-	var separation_target_y := clampf(global_position.y + separation_vertical * delta, ground_y + 14.5, ground_y + 40.0)
-	var target_y := ground_y + clampf(_heli_altitude, 16.0, 38.0) + sin(_anim_time * 0.9) * 0.35
-	target_y = lerpf(target_y, separation_target_y, 0.72)
-	var vertical_accel := (target_y - global_position.y) * 4.2 - _heli_vertical_velocity * 3.6
-	_heli_vertical_velocity += vertical_accel * delta
+	var orbit_wave := sin(_heli_orbit_angle * 2.0) * 3.5
+	_heli_target_altitude = _heli_altitude + orbit_wave
+	if _heli_flight_phase == HelicopterFlightPhase.ATTACK_HOLD:
+		if _heli_attack_pattern == 0:
+			_heli_target_altitude = maxf(24.0, _heli_altitude - 7.5)
+		else:
+			_heli_target_altitude = _heli_altitude + 1.5
+	elif _heli_flight_phase == HelicopterFlightPhase.BREAKAWAY:
+		_heli_target_altitude = minf(62.0, _heli_altitude + 10.0)
+	elif _heli_flight_phase == HelicopterFlightPhase.APPROACH:
+		_heli_target_altitude = _heli_altitude
+	_heli_target_altitude = clampf(_heli_target_altitude, 24.0, 62.0)
+	var separation_target_y := clampf(global_position.y + separation_vertical * delta, ground_y + 24.0, ground_y + 66.0)
+	var target_y := ground_y + _heli_target_altitude
+	target_y = lerpf(target_y, separation_target_y, 0.25)
+	var vertical_accel := (target_y - global_position.y) * 2.4 - _heli_vertical_velocity * 2.0
+	_heli_vertical_velocity = clampf(_heli_vertical_velocity + vertical_accel * delta, -5.0, 5.0)
 	global_position.y += _heli_vertical_velocity * delta
+	if global_position.y < ground_y + 24.0:
+		global_position.y = ground_y + 24.0
+		_heli_vertical_velocity = maxf(0.0, _heli_vertical_velocity)
 
 	# Last-resort geometric correction for a sudden close crossing.
 	for heli_ref in _active_helis:
@@ -1002,16 +1043,24 @@ func _update_helicopter(delta: float, _flat_dist: float, _dir_to_bunker: Vector3
 				bank_target = -_heli_orbit_dir * deg_to_rad(26.0)
 		_visual_root.rotation.x = lerp_angle(_visual_root.rotation.x, pitch_target, 1.0 - exp(-3.8 * delta))
 		_visual_root.rotation.y = 0.0
+		if _heli_flight_phase == HelicopterFlightPhase.BREAKAWAY:
+				bank_target = -_heli_orbit_dir * deg_to_rad(28.0)
 		_visual_root.rotation.z = lerp_angle(_visual_root.rotation.z, bank_target, 1.0 - exp(-4.2 * delta))
 
 	_heli_previous_velocity = velocity
+	if is_instance_valid(_heli_combat):
+		_heli_combat.call("update_combat", delta, _heli_flight_phase == HelicopterFlightPhase.ATTACK_HOLD and _heli_attack_brake_timer <= 0.0, Vector3(0.0, 1.2, 0.0))
 
 
 func _begin_helicopter_attack_hold() -> void:
 	_heli_attack_anchor = Vector3(global_position.x, 0.0, global_position.z)
-	_heli_attack_brake_timer = 1.2
-	_heli_attack_burst_timer = randf_range(2.8, 4.0)
+	_heli_attack_brake_timer = 0.9
+	var standoff_chance := 0.68 if _variant_name == "gunship" else 0.30
+	_heli_attack_pattern = 1 if _heli_altitude_tier >= 1 and randf() < standoff_chance else 0
+	_heli_attack_burst_timer = randf_range(5.2, 6.8)
 	_heli_flight_phase = HelicopterFlightPhase.ATTACK_HOLD
+	if is_instance_valid(_heli_combat):
+		_heli_combat.call("begin_attack", _heli_attack_pattern)
 
 
 func _begin_helicopter_breakaway() -> void:
@@ -1019,6 +1068,8 @@ func _begin_helicopter_breakaway() -> void:
 		return
 	_heli_flight_phase = HelicopterFlightPhase.BREAKAWAY
 	_heli_phase_timer = randf_range(5.0, 8.0)
+	if is_instance_valid(_heli_combat):
+		_heli_combat.call("end_attack")
 
 
 func _update_helicopter_rotors(delta: float, speed_ratio: float) -> void:
