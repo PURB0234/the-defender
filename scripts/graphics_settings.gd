@@ -1,3 +1,4 @@
+@tool
 extends RefCounted
 class_name GraphicsSettings
 
@@ -43,7 +44,8 @@ static func apply(level: String, target: Node = null) -> String:
 	var preset := normalize_preset(level)
 	current_preset = preset
 	var tree := Engine.get_main_loop() as SceneTree
-	if tree != null and tree.root != null:
+	# Do not mutate the editor's root viewport when previewing a map.
+	if not Engine.is_editor_hint() and tree != null and tree.root != null:
 		match preset:
 			"HIGH":
 				tree.root.msaa_3d = Viewport.MSAA_4X
@@ -55,7 +57,7 @@ static func apply(level: String, target: Node = null) -> String:
 	if target != null:
 		if target.has_method("apply_graphics_quality"):
 			target.call("apply_graphics_quality", preset)
-		if tree != null:
+		if not Engine.is_editor_hint() and tree != null:
 			for node in tree.get_nodes_in_group("performance_particles"):
 				if node is GPUParticles3D:
 					var particles := node as GPUParticles3D
