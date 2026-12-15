@@ -1,5 +1,7 @@
 extends RefCounted
 
+const DEBUG_LOGS: bool = false
+
 const LANE_COUNT: int = 6
 const ATTACK_ZONE_HALF_LENGTH: float = 95.0
 
@@ -85,7 +87,8 @@ static func _ensure_built(bunker_pos: Vector3) -> void:
 				best_distance = distance
 				best_progress = sample_progress
 		_attack_centers.append(best_progress)
-		print("[HeliLanes] Lane %d relative bounds X=%.1f..%.1f Y=%.1f..%.1f Z=%.1f..%.1f (length=%.1f m)." % [lane, lane_min.x, lane_max.x, lane_min.y, lane_max.y, lane_min.z, lane_max.z, curve_length])
+		if DEBUG_LOGS:
+			print("[HeliLanes] Lane %d relative bounds X=%.1f..%.1f Y=%.1f..%.1f Z=%.1f..%.1f (length=%.1f m)." % [lane, lane_min.x, lane_max.x, lane_min.y, lane_max.y, lane_min.z, lane_max.z, curve_length])
 
 
 static func _append_smooth_combat_curve(curve: Curve3D, bunker_pos: Vector3, local_points: Array[Vector3]) -> void:
