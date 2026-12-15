@@ -22,6 +22,7 @@ var is_flak_shell: bool = false
 var is_flak_round: bool = false
 var is_heavy_aa_kinetic: bool = false
 var is_chain_gun: bool = false
+var ignore_supply_drops: bool = false
 var _heavy_aa_tracer: MeshInstance3D = null
 var _heavy_aa_tracer_length: float = 2.2
 var _heavy_aa_gravity: float = 6.0
@@ -60,7 +61,8 @@ func setup(
 	p_is_flak: bool = false,
 	p_airburst_radius: float = 4.5,
 	p_heavy_aa_kinetic: bool = false,
-	p_is_chain_gun: bool = false
+	p_is_chain_gun: bool = false,
+	p_ignore_supply_drops: bool = false
 ) -> void:
 	if is_in_group("projectile_pool"):
 		remove_from_group("projectile_pool")
@@ -79,6 +81,7 @@ func setup(
 	armor_pen = p_armor_pen
 	is_heavy_aa_kinetic = p_heavy_aa_kinetic
 	is_chain_gun = p_is_chain_gun
+	ignore_supply_drops = p_ignore_supply_drops
 	is_flak_shell = p_is_flak and not is_heavy_aa_kinetic
 	is_flak_round = is_flak_shell
 	suppress_explosion_shake = is_heavy_aa_kinetic or is_flak_round or p_airburst_radius > 0.0
@@ -167,6 +170,7 @@ func _return_to_pool() -> void:
 	velocity = Vector3.ZERO
 	owner_exclude = RID()
 	ray_collision_mask = 3
+	ignore_supply_drops = false
 	homing_target = null
 	set_physics_process(false)
 	visible = false
@@ -628,7 +632,7 @@ func _physics_process_heavy_kinetic(delta: float) -> void:
 		var enemy := resolve_enemy_node(collider)
 		var hit_position: Vector3 = hit.get("position", next_position)
 		var hit_normal: Vector3 = hit.get("normal", Vector3.UP)
-		if is_instance_valid(supply):
+		if is_instance_valid(supply) and not ignore_supply_drops:
 			supply.call("take_damage", damage, armor_pen)
 		var armored_hit := false
 		if is_instance_valid(enemy):
