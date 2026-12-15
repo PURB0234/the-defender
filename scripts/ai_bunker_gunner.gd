@@ -4,6 +4,7 @@ class_name AIBunkerGunner
 const EnemyRegistry = preload("res://scripts/enemy.gd")
 const HelicopterControllerScript = preload("res://scripts/enemies/heli_controller.gd")
 const WeaponMeshes = preload("res://scripts/weapon_meshes.gd")
+const WeaponData = preload("res://scripts/weapon_data.gd")
 const AssetLoader = preload("res://scripts/asset_loader.gd")
 const ModelCalibration = preload("res://scripts/model_calibration.gd")
 const ProjectileScript = preload("res://scripts/projectile.gd")
@@ -48,6 +49,7 @@ var _scan_time: float = 0.0
 var _last_target_position: Vector3 = Vector3.ZERO
 var _recoil: float = 0.0
 var _predicted_aim: Vector3 = Vector3.ZERO
+var _weapon_config: Dictionary = {}
 
 func setup(p_role: String, p_yaw: float, p_sfx: Node = null) -> void:
 	role = p_role
@@ -77,6 +79,13 @@ func _build_turret() -> void:
 	_pitch_pivot.add_child(_weapon_root)
 
 	var weapon_id := "dual_autocannon" if role == "dual_aa" else "flakvierling_38"
+	_weapon_config.clear()
+	for weapon_entry in WeaponData.get_weapons():
+		if str(weapon_entry.get("id", "")) == weapon_id:
+			_weapon_config = weapon_entry.duplicate(true)
+			break
+	if _weapon_config.is_empty():
+		push_error("[AIBunkerGunner] Missing weapon_data entry: " + weapon_id)
 	var parts: Dictionary = {}
 	var external_model_loaded := AssetLoader.try_add_model(_weapon_root, "weapons", weapon_id, 1.0)
 	if external_model_loaded:
@@ -109,22 +118,27 @@ func _build_turret() -> void:
 		_muzzle_right.position = muzzle_local + Vector3(0.132, 0.0, 0.0)
 		_weapon_root.add_child(_muzzle_right)
 	else:
+		# Keep all four quad barrels addressable even when an imported GLB omits
+		# one or more authored muzzle markers. Offsets match WeaponMeshes' Flak38.
 		var flak_suffixes: Array[String] = ["TL", "BR", "TR", "BL"]
-		for suffix in flak_suffixes:
+		for barrel_index in range(flak_suffixes.size()):
+			var suffix := flak_suffixes[barrel_index]
+			var side_x := -0.12 if barrel_index in [0, 3] else 0.12
+			var row_y := 0.11 if barrel_index in [0, 2] else -0.11
 			var barrel := _weapon_root.find_child("Barrel_" + suffix, true, false) as Node3D
 			var muzzle := _weapon_root.find_child("Muzzle_" + suffix, true, false) as Node3D
-			if is_instance_valid(barrel) and is_instance_valid(muzzle):
-				_flak_barrels.append(barrel)
-				_flak_muzzles.append(muzzle)
-				_flak_barrel_base_positions.append(barrel.position)
-				_flak_recoil_offsets.append(0.0)
-		if not _flak_muzzles.is_empty():
-			_muzzle_main = _flak_muzzles[0]
-		if not is_instance_valid(_muzzle_main):
-			_muzzle_main = Marker3D.new()
-			_muzzle_main.name = "AIMuzzle"
-			_muzzle_main.position = parts.get("muzzle_pos", Vector3(0.0, 0.0, -1.36))
-			_weapon_root.add_child(_muzzle_main)
+			if not is_instance_valid(muzzle):
+				muzzle = Marker3D.new()
+				muzzle.name = "AIFallbackMuzzle_" + suffix
+				muzzle.position = Vector3(side_x, row_y, -1.36)
+				_weapon_root.add_child(muzzle)
+			_flak_barrels.append(barrel)
+			_flak_muzzles.append(muzzle)
+			_flak_barrel_base_positions.append(barrel.position if is_instance_valid(barrel) else Vector3.ZERO)
+			_flak_recoil_offsets.append(0.0)
+		_muzzle_main = _flak_muzzles[0]
+		if _flak_muzzles.size() != 4:
+			push_error("[AIBunkerGunner] Flakvierling must expose four muzzle points.")
 
 	# The imported GLB and procedural fallback both use their measured lower AABB as mount origin.
 	var weapon_bounds := ModelCalibration.measure_bounds(_weapon_root)
@@ -144,8 +158,12 @@ func _build_turret() -> void:
 	_weapon_root.visible = turret_visible
 
 func set_active_ai(enabled: bool, yaw: float, pitch: float) -> void:
-	active_ai = enabled
 	_idle_scan_center_yaw = yaw
+	# Station-change callbacks may be repeated during camera transitions. Do not
+	# restart grace/burst/cooldown state when the requested state is unchanged.
+	if active_ai == enabled:
+		return
+	active_ai = enabled
 	if is_instance_valid(_yaw_pivot):
 		_yaw_pivot.rotation.y = yaw
 	if is_instance_valid(_pitch_pivot):
@@ -247,9 +265,9 @@ func _choose_target() -> Node3D:
 		var d := global_position.distance_to(enemy.global_position)
 		var et: Variant = enemy.get("enemy_type")
 		var is_air := enemy.is_in_group("helicopters") or (et != null and int(et) == 6)
-		if not is_air and d >= 10.0 and d <= 220.0:
+		if not is_air and d >= 10.0 and d <= 220.0 and _within_main_weapon_arc(enemy):
 			ground.append(enemy)
-		elif is_air and d >= 18.0 and d <= 220.0 and _within_main_air_arc(enemy):
+		elif is_air and d >= 18.0 and d <= 220.0 and _within_main_weapon_arc(enemy):
 			air.append(enemy)
 	return _closest(air) if role == "dual_aa" else (_closest(ground) if not ground.is_empty() else _closest(air))
 
@@ -302,7 +320,7 @@ func _is_valid_dual_aa_ai_target(candidate: Variant) -> bool:
 func _target_in_role_arc(target: Node3D) -> bool:
 	if role == "dual_aa":
 		return _is_valid_dual_aa_ai_target(target) and _within_dual_aa_helicopter_arc(target)
-	return _within_main_air_arc(target) if target.is_in_group("helicopters") or int(target.get("enemy_type")) == 6 else true
+	return _within_main_weapon_arc(target)
 
 func _target_in_role_range(target: Node3D) -> bool:
 	var d := global_position.distance_to(target.global_position)
@@ -316,15 +334,10 @@ func _within_dual_aa_helicopter_arc(target: Node3D) -> bool:
 	var elevation := rad_to_deg(atan2(delta.y, Vector2(delta.x, delta.z).length()))
 	return elevation >= -14.0 and elevation <= 78.0
 
-func _within_safe_ground_depression(target: Node3D) -> bool:
+func _within_main_weapon_arc(target: Node3D) -> bool:
 	var delta := target.global_position - global_position
 	var elevation := rad_to_deg(atan2(delta.y, Vector2(delta.x, delta.z).length()))
-	return elevation >= -14.0
-
-func _within_main_air_arc(target: Node3D) -> bool:
-	var delta := target.global_position - global_position
-	var elevation := rad_to_deg(atan2(delta.y, Vector2(delta.x, delta.z).length()))
-	return elevation <= 52.0
+	return elevation >= -16.0 and elevation <= 68.0
 
 func _update_aim(delta: float) -> void:
 	if not is_instance_valid(_target):
@@ -354,11 +367,17 @@ func _update_aim(delta: float) -> void:
 	var effective_projectile_speed := projectile_speed if role == "dual_aa" else 310.0
 	var aim_pos := target_pos + velocity * clampf(dist / maxf(effective_projectile_speed, 1.0), 0.0, 1.4)
 	var direction := aim_pos - global_position
+	var horizontal_distance := Vector2(direction.x, direction.z).length()
 	var desired_yaw := atan2(-direction.x, -direction.z)
-	var desired_pitch := atan2(direction.y, Vector2(direction.x, direction.z).length())
-	var max_pitch := 78.0 if role == "dual_aa" else 52.0
-	var min_pitch := -14.0 if role == "dual_aa" else -10.0
+	var desired_pitch := atan2(direction.y, horizontal_distance)
+	var max_pitch := 78.0 if role == "dual_aa" else 68.0
+	var min_pitch := -14.0 if role == "dual_aa" else -16.0
 	desired_pitch = clampf(desired_pitch, deg_to_rad(min_pitch), deg_to_rad(max_pitch))
+	# Clamp the predicted aim point too, so the fire gate compares against the
+	# same reachable direction that the turret is tracking.
+	var horizontal_direction := Vector3(direction.x, 0.0, direction.z).normalized()
+	var clamped_horizontal := maxf(horizontal_distance, 1.0)
+	aim_pos = global_position + horizontal_direction * (cos(desired_pitch) * clamped_horizontal) + Vector3.UP * (sin(desired_pitch) * clamped_horizontal)
 	var turn_speed := 115.0 if role == "dual_aa" else 135.0
 	var yaw_step := deg_to_rad(turn_speed) * delta
 	_yaw_pivot.rotation.y = rotate_toward(_yaw_pivot.rotation.y, desired_yaw, yaw_step)
@@ -377,11 +396,12 @@ func _update_burst(delta: float) -> void:
 		if _fire_clock <= 0.0 and is_instance_valid(_target):
 			var aim_pos: Vector3 = _predicted_aim if _predicted_aim != Vector3.ZERO else _target.global_position
 			var forward := -_pitch_pivot.global_transform.basis.z
-			var desired := (aim_pos - _muzzle_main.global_position).normalized()
+			var desired := (aim_pos - _pitch_pivot.global_position).normalized()
 			var error := rad_to_deg(acos(clampf(forward.normalized().dot(desired), -1.0, 1.0)))
-			if error <= 7.0:
+			var fire_tolerance := 7.0 if role == "dual_aa" else 9.5
+			if error <= fire_tolerance and _target_in_role_range(_target) and _target_in_role_arc(_target):
 				_fire_round(aim_pos)
-			_fire_clock = 0.21 if role == "dual_aa" else 0.105
+			_fire_clock = 0.21 if role == "dual_aa" else float(_weapon_config.get("fire_rate", 0.105))
 		if _burst_left <= 0.0:
 			_pause_left = randf_range(0.6, 1.3) if role == "dual_aa" else randf_range(0.5, 1.1)
 	elif _pause_left > 0.0:
@@ -396,7 +416,7 @@ func _fire_round(aim_pos: Vector3) -> void:
 	if role == "dual_aa":
 		if not _is_valid_dual_aa_ai_target(_target) or not _target_in_role_range(_target) or not _target_in_role_arc(_target):
 			return
-	elif not _is_valid_target(_target):
+	elif not _is_valid_target(_target) or not _target_in_role_range(_target) or not _target_in_role_arc(_target):
 		return
 	var muzzle: Node3D = _muzzle_main
 	if role == "dual_aa":
@@ -416,13 +436,17 @@ func _fire_round(aim_pos: Vector3) -> void:
 	var spread := deg_to_rad(1.0)
 	direction = (direction + _yaw_pivot.global_transform.basis.x * randf_range(-spread, spread) + _pitch_pivot.global_transform.basis.y * randf_range(-spread, spread)).normalized()
 	var is_dual := role == "dual_aa"
-	var damage_value := (165.0 if is_dual else 260.0) * damage_scale
+	var damage_value := float(_weapon_config.get("damage", 165.0 if is_dual else 260.0)) * damage_scale
 	var projectile_origin := muzzle_origin
 	var projectile: Node3D
+	var projectile_parent := get_parent()
+	if not is_instance_valid(projectile_parent):
+		push_error("[AIBunkerGunner] Cannot fire: projectile parent is invalid.")
+		return
 	if is_dual:
 		# Match Player dual_autocannon: 375 m/s flak shell, 5.5 m fuse,
 		# 12 m splash, and the same projectile-owned tracer/airburst VFX.
-		projectile = ProjectileScript.acquire(get_parent(), true, false)
+		projectile = ProjectileScript.acquire(projectile_parent, true, false)
 		if is_instance_valid(projectile):
 			projectile.call(
 				"setup", projectile_origin, direction, projectile_speed,
@@ -432,20 +456,22 @@ func _fire_round(aim_pos: Vector3) -> void:
 	else:
 		# Match Player flakvierling_38: heavy 20 mm kinetic shot, not a flak shell.
 		# Player uses acquire(false, true), p_is_flak=false, fuse=0 and heavy=true.
-		projectile = ProjectileScript.acquire(get_parent(), false, true)
+		projectile = ProjectileScript.acquire(projectile_parent, false, true)
 		if is_instance_valid(projectile):
 			projectile.call(
-				"setup", projectile_origin, direction, 310.0,
-				damage_value, 0.0, 2.0, 0.0, null,
+				"setup", projectile_origin, direction, float(_weapon_config.get("projectile_speed", 310.0)),
+				damage_value, 0.0, float(_weapon_config.get("armor_pen", 2.0)), 0.0, null,
 				Color(0.34, 0.39, 0.32), false, 0.0, true, false, true, true
 			)
-	if is_instance_valid(projectile):
-		# Both stations exclude their own tower collider and retain the normal
-		# enemy damage/death/wave callback; supply drops are ignored by setup.
-		var tower_collision := get_parent().find_child("TowerCollision", true, false) as StaticBody3D
-		if is_instance_valid(tower_collision):
-			projectile.set("owner_exclude", tower_collision.get_rid())
-		projectile.connect("exploded", Callable(self, "_on_ai_projectile_exploded"))
+	if not is_instance_valid(projectile):
+		push_error("[AIBunkerGunner] Projectile pool failed to provide a shot for " + ("dual_autocannon" if is_dual else "flakvierling_38"))
+		return
+	# Both stations exclude their own tower collider and retain the normal
+	# enemy damage/death/wave callback; supply drops are ignored by setup.
+	var tower_collision := projectile_parent.find_child("TowerCollision", true, false) as StaticBody3D
+	if is_instance_valid(tower_collision):
+		projectile.set("owner_exclude", tower_collision.get_rid())
+	projectile.connect("exploded", Callable(self, "_on_ai_projectile_exploded"))
 	VFX.spawn_enemy_muzzle(get_parent(), muzzle_origin, Color(1.0, 0.52, 0.18) if is_dual else Color(1.0, 0.62, 0.24))
 	VFX.spawn_muzzle_sparks(get_parent(), muzzle_origin, direction, "dual_autocannon" if is_dual else "flakvierling_38")
 	_recoil = 0.035 if is_dual else 0.06
