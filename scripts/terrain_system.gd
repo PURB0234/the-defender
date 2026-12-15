@@ -26,6 +26,7 @@ var _preset: Dictionary = {}
 var _mountain_height_mult: float = 1.08
 var _mountain_ridge_sharpness: float = 1.25
 var bunker_origin_xz: Vector2 = Vector2.ZERO
+var extra_bunker_pads: Array[Vector2] = []
 
 func _init() -> void:
 	_setup_noises(4217)
@@ -60,8 +61,9 @@ func _setup_noises(base_seed: int) -> void:
 	_crater_noise.frequency = 0.045
 	_crater_noise.fractal_octaves = 2
 
-func build(map_preset: Dictionary = {}, bunker_origin: Vector2 = Vector2.ZERO) -> void:
+func build(map_preset: Dictionary = {}, bunker_origin: Vector2 = Vector2.ZERO, extra_pads: Array[Vector2] = []) -> void:
 	bunker_origin_xz = bunker_origin
+	extra_bunker_pads = extra_pads.duplicate()
 	for child in get_children():
 		child.queue_free()
 
@@ -163,7 +165,11 @@ func get_terrain_height(x: float, z: float) -> float:
 			var rear_height := clampf(2.4 + rear_t * 3.4 + dune_wave * (0.38 + rear_t * 0.62), 2.4, 7.5)
 			var bunker_distance := Vector2(x, z).distance_to(bunker_origin_xz)
 			var bunker_flat := 1.0 - smoothstep(11.5, 16.0, bunker_distance)
-			return lerpf(rear_height, 4.6, bunker_flat)
+			var result_height := lerpf(rear_height, 4.6, bunker_flat)
+			for pad in extra_bunker_pads:
+				var pad_blend := 1.0 - smoothstep(7.5, 13.5, Vector2(x, z).distance_to(pad))
+				result_height = lerpf(result_height, 4.6, pad_blend)
+			return result_height
 		if z <= shoreline_z:
 			var beach_t := clampf((z - 12.0) / maxf(1.0, shoreline_z - 12.0), 0.0, 1.0)
 			var beach_ripple := field_noise * 0.16 + sin(x * 0.11 + z * 0.08) * 0.10
@@ -220,6 +226,9 @@ func get_terrain_height(x: float, z: float) -> float:
 	var bunker_distance := Vector2(x, z).distance_to(bunker_origin_xz)
 	var bunker_flat := 1.0 - smoothstep(11.5, 16.0, bunker_distance)
 	height = lerpf(height, 1.35, bunker_flat)
+	for pad in extra_bunker_pads:
+		var pad_blend := 1.0 - smoothstep(7.5, 13.5, Vector2(x, z).distance_to(pad))
+		height = lerpf(height, 1.35, pad_blend)
 	return clampf(height, -2.0, 70.0)
 
 func get_terrain_normal(x: float, z: float) -> Vector3:
