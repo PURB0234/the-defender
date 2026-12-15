@@ -83,8 +83,11 @@ func _build_turret() -> void:
 	_weapon_root.add_child(_muzzle_main)
 	_muzzle_left = Marker3D.new()
 	_muzzle_left.name = "AIMuzzleLeft"
-	_muzzle_left.position = parts.get("muzzle_left_pos", Vector3(-0.145, 0.03, -1.60))
-	_weapon_root.add_child(_muzzle_left)
+	_muzzle_left.position = Vector3(0.0, 0.0, -1.60) if is_instance_valid(_dual_barrel_left) else parts.get("muzzle_left_pos", Vector3(-0.145, 0.03, -1.60))
+	if is_instance_valid(_dual_barrel_left):
+		_dual_barrel_left.add_child(_muzzle_left)
+	else:
+		_weapon_root.add_child(_muzzle_left)
 	_muzzle_right = Marker3D.new()
 	_muzzle_right.name = "AIMuzzleRight"
 	_muzzle_right.position = parts.get("muzzle_right_pos", Vector3(0.145, 0.03, -1.60))
