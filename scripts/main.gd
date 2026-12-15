@@ -284,13 +284,29 @@ func _remove_ai_gunners() -> void:
 func _on_player_station_changed(is_dual_station: bool, transitioning: bool) -> void:
 	if not has_dual_aa_bunker:
 		return
-	var yaw := float(player.get("yaw_rad")) if is_instance_valid(player) else 0.0
-	var pitch := float(player.get("pitch_rad")) if is_instance_valid(player) else 0.0
+	var player_yaw := float(player.get("yaw_rad")) if is_instance_valid(player) else 0.0
+	var player_pitch := float(player.get("pitch_rad")) if is_instance_valid(player) else 0.0
 	if is_instance_valid(ai_main_gunner):
-		ai_main_gunner.call("set_active_ai", not transitioning and is_dual_station, yaw, pitch)
+		var main_yaw := float(ai_main_gunner.call("get_turret_yaw"))
+		var main_pitch := float(ai_main_gunner.call("get_turret_pitch"))
+		if transitioning and not is_dual_station:
+			main_yaw = player_yaw
+			main_pitch = player_pitch
+		elif not transitioning and is_dual_station:
+			main_yaw = player_yaw
+			main_pitch = player_pitch
+		ai_main_gunner.call("set_active_ai", not transitioning and is_dual_station, main_yaw, main_pitch)
 		ai_main_gunner.call("set_turret_visible", transitioning or is_dual_station)
 	if is_instance_valid(ai_dual_gunner):
-		ai_dual_gunner.call("set_active_ai", not transitioning and not is_dual_station, yaw, pitch)
+		var dual_yaw := float(ai_dual_gunner.call("get_turret_yaw"))
+		var dual_pitch := float(ai_dual_gunner.call("get_turret_pitch"))
+		if transitioning and is_dual_station:
+			dual_yaw = player_yaw
+			dual_pitch = player_pitch
+		elif not transitioning and not is_dual_station:
+			dual_yaw = player_yaw
+			dual_pitch = player_pitch
+		ai_dual_gunner.call("set_active_ai", not transitioning and not is_dual_station, dual_yaw, dual_pitch)
 		ai_dual_gunner.call("set_turret_visible", transitioning or not is_dual_station)
 
 func _set_ai_gunners_enabled(enabled: bool) -> void:
