@@ -269,9 +269,11 @@ func _update_hover_position(delta: float, creep_speed: float) -> void:
 	var correction: Vector3 = offset * 0.48
 	if creep_speed != 0.0:
 		correction += forward * creep_speed
-	var desired_horizontal_velocity: Vector3 = correction.limit_length(3.8)
+	var desired_horizontal_velocity: Vector3 = correction.limit_length(3.2)
 	_velocity.x = move_toward(_velocity.x, desired_horizontal_velocity.x, 2.8 * delta)
 	_velocity.z = move_toward(_velocity.z, desired_horizontal_velocity.z, 2.8 * delta)
+	_forward_speed = Vector2(_velocity.x, _velocity.z).length()
+	_acceleration = Vector3.ZERO
 	var bob: float = sin(_time * 0.83 + _random_phase) * 0.10
 	var desired_y: float = _hover_anchor.y + bob
 	_velocity.y = move_toward(_velocity.y, clampf((desired_y - _root.global_position.y) * 0.8, -0.8, 0.8), 1.0 * delta)
