@@ -1084,6 +1084,8 @@ func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_u
 		is_flak,
 		p_flak_radius if is_flak else 0.0,
 		is_heavy_kinetic,
+		false,
+		false,
 		str(w.get("id", "")) == "flakvierling_38"
 	)
 	var suppress_shake := bool(proj.get("suppress_explosion_shake"))
