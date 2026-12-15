@@ -360,6 +360,10 @@ func _fire_round(aim_pos: Vector3) -> void:
 	var projectile := ProjectileScript.acquire(get_parent(), true, false)
 	if is_instance_valid(projectile):
 		projectile.call("setup", projectile_origin, direction, projectile_speed if is_dual else 245.0, damage_value, splash_radius, armor_pen, 0.0, null, Color(1.0, 0.78, 0.32) if is_dual else Color(1.0, 0.88, 0.58), true, airburst_radius, false, false, true)
+		if is_dual:
+			var tower_collision := get_parent().find_child("TowerCollision", true, false) as StaticBody3D
+			if is_instance_valid(tower_collision):
+				projectile.set("owner_exclude", tower_collision.get_rid())
 		projectile.connect("exploded", Callable(self, "_on_ai_projectile_exploded"))
 	VFX.spawn_tracer(get_parent(), muzzle_origin, aim_pos, Color(1.0, 0.78, 0.38) if is_dual else Color(1.0, 0.88, 0.58))
 	VFX.spawn_enemy_muzzle(get_parent(), muzzle_origin, Color(1.0, 0.52, 0.18) if is_dual else Color(1.0, 0.62, 0.24))
