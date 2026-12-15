@@ -1201,7 +1201,7 @@ func _begin_helicopter_crash() -> void:
 	if is_instance_valid(sfx):
 		sfx.call("play", "explosion", -7.0, 0.08)
 	VFX.spawn_explosion(get_parent(), global_position + Vector3(0.0, 0.8, 0.0), 3.2)
-	VFX.spawn_helicopter_damage_puff(get_parent(), global_position + Vector3(0.0, 0.6, 0.0), true)
+	VFX.spawn_helicopter_damage_puff(get_parent(), global_position + global_transform.basis.z * 2.15 + Vector3(0.0, 0.6, 0.0), true)
 
 func _update_helicopter_crash(delta: float) -> void:
 	_heli_crash_timer += delta
@@ -1221,7 +1221,7 @@ func _update_helicopter_crash(delta: float) -> void:
 	_heli_crash_fx_timer -= delta
 	if _heli_crash_fx_timer <= 0.0:
 		_heli_crash_fx_timer = 0.085
-		VFX.spawn_helicopter_damage_puff(get_parent(), global_position + Vector3(0.0, 0.45, 0.7), true)
+		VFX.spawn_helicopter_damage_puff(get_parent(), global_position + global_transform.basis.z * 2.15 + Vector3(0.0, 0.45, 0.0), true)
 	var surface_y := _terrain_height_at(global_position.x, global_position.z)
 	if is_instance_valid(terrain) and bool(terrain.get("_has_ocean")) and global_position.z > 44.0:
 		surface_y = float(terrain.get("_water_level"))
