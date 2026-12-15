@@ -7,7 +7,7 @@ static var _curves: Array[Curve3D] = []
 static var _lane_owners: Array = []
 static var _attack_centers: Array[float] = []
 
-static func _ensure_built() -> void:
+static func _ensure_built(bunker_pos: Vector3) -> void:
 	if _curves.size() == LANE_COUNT:
 		return
 	_curves.clear()
@@ -16,26 +16,27 @@ static func _ensure_built() -> void:
 	for lane in range(LANE_COUNT):
 		_lane_owners.append([])
 	for lane in range(LANE_COUNT):
-		var rx: float = [39.0, 42.0, 52.0, 58.0, 66.0, 74.0][lane]
-		var rz: float = [34.0, 36.0, 44.0, 48.0, 56.0, 62.0][lane]
-		var base_altitude: float = [30.0, 32.0, 40.0, 44.0, 52.0, 56.0][lane]
-		var center_x: float = [-5.0, 5.0, 0.0, -8.0, 8.0, 0.0][lane]
+		var rx: float = [8.0, 10.0, 12.0, 15.0, 18.0, 20.0][lane]
+		var rz: float = [12.0, 14.0, 16.0, 18.0, 20.0, 22.0][lane]
+		var base_altitude: float = [22.0, 24.0, 29.0, 32.0, 40.0, 43.0][lane]
+		var center_x: float = [-4.0, 4.0, -6.0, 6.0, -8.0, 8.0][lane]
+		var center_z: float = 68.0
 		var curve := Curve3D.new()
 		curve.closed = true
 		curve.bake_interval = 0.5
 		for point_index in range(8):
 			var angle := -PI * 0.5 + TAU * float(point_index) / 8.0
 			var point := Vector3(
-				center_x + cos(angle) * rx,
-				base_altitude + sin(angle) * 3.5,
-				sin(angle) * rz
+				bunker_pos.x + center_x + cos(angle) * rx,
+				bunker_pos.y + base_altitude + sin(angle) * (1.8 if lane < 2 else (2.4 if lane < 4 else 3.0)),
+				bunker_pos.z + center_z + sin(angle) * rz
 			)
-			var tangent := Vector3(-sin(angle) * rx, cos(angle) * 7.0, cos(angle) * rz)
+			var tangent := Vector3(-sin(angle) * rx, cos(angle) * 2.0, cos(angle) * rz)
 			var handle := tangent * 0.265
 			curve.add_point(point, -handle, handle)
 		_curves.append(curve)
 		var length := curve.get_baked_length()
-		var target := Vector2(center_x, -rz)
+		var target := Vector2(bunker_pos.x + center_x, bunker_pos.z + center_z - rz)
 		var best_distance := INF
 		var best_progress := 0.0
 		var samples := maxi(1, int(ceil(length / 0.5)))
@@ -48,8 +49,8 @@ static func _ensure_built() -> void:
 				best_progress = progress
 		_attack_centers.append(best_progress)
 
-static func acquire(owner: Node3D) -> Dictionary:
-	_ensure_built()
+static func acquire(owner: Node3D, bunker_pos: Vector3 = Vector3.ZERO) -> Dictionary:
+	_ensure_built(bunker_pos)
 	if not is_instance_valid(owner):
 		return {"lane": -1, "progress": 0.0}
 
@@ -97,7 +98,8 @@ static func cleanup_all_lanes() -> void:
 	clear()
 
 static func get_curve(lane: int) -> Curve3D:
-	_ensure_built()
+	if _curves.size() != LANE_COUNT:
+		_ensure_built(Vector3.ZERO)
 	return _curves[clampi(lane, 0, LANE_COUNT - 1)]
 
 static func sample(lane: int, progress: float) -> Vector3:
@@ -112,7 +114,8 @@ static func length(lane: int) -> float:
 	return get_curve(lane).get_baked_length()
 
 static func is_attack_zone(lane: int, progress: float) -> bool:
-	_ensure_built()
+	if _curves.size() != LANE_COUNT:
+		_ensure_built(Vector3.ZERO)
 	var safe_lane := clampi(lane, 0, LANE_COUNT - 1)
 	var curve_length := _curves[safe_lane].get_baked_length()
 	var delta := absf(fposmod(progress - _attack_centers[safe_lane] + curve_length * 0.5, curve_length) - curve_length * 0.5)
