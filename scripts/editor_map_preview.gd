@@ -210,8 +210,13 @@ func _rebuild_weapon_preview() -> void:
 	if is_instance_valid(_weapon_preview_root):
 		var old_weapon_root := _weapon_preview_root
 		_weapon_preview_root = null
-		old_weapon_root.get_parent().remove_child(old_weapon_root)
+		if old_weapon_root.get_parent() != null:
+			old_weapon_root.get_parent().remove_child(old_weapon_root)
 		old_weapon_root.free()
+	var old_marker := _transient_root.get_node_or_null("BunkerReferenceMarker")
+	if is_instance_valid(old_marker):
+		_transient_root.remove_child(old_marker)
+		old_marker.free()
 	_weapon_yaw_pivot = null
 	_weapon_pitch_pivot = null
 	_weapon_mount = null
@@ -291,8 +296,6 @@ func _get_runtime_weapon_mount_position(weapon_id: String) -> Vector3:
 			return Vector3(0.0, -0.45, -0.78)
 		"cannon":
 			return Vector3(0.0, -0.46, -0.80)
-		"missile":
-			return Vector3(0.42, -0.34, -0.68)
 		_:
 			return Vector3(0.40, -0.33, -0.66)
 
