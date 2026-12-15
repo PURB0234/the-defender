@@ -477,7 +477,7 @@ func _physics_process(delta: float) -> void:
 		# ADS independently aligns the authored left-side 3D vintage sight
 		# (AASightPoint at x=-0.50) to the camera aim axis; never reuse the
 		# hipfire correction or force the mount back to x=0.
-		var dual_ads_sight_target := Vector3(0.0, 0.0, -0.38)
+		var dual_ads_sight_target := Vector3(0.0, 0.0, -0.56)
 		var dual_ads_mount := dual_ads_sight_target - _dual_aa_sight_local_pos
 		weapon_mount.position = _base_mount_pos.lerp(dual_ads_mount, dual_ads_curve)
 	elif is_aa_sight_weapon:
