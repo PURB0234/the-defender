@@ -60,6 +60,7 @@ signal landing_deploy_requested(beach_position: Vector3, infantry_count: int, sc
 
 var sfx: Node = null
 var terrain: Node3D = null
+var bunker_position: Vector3 = Vector3.ZERO
 var enemy_type: int = EnemyType.INFANTRY
 var max_hp: float = 60.0
 var hp: float = 60.0
@@ -122,6 +123,9 @@ var _target_ground_roll: float = 0.0
 
 func set_terrain(surface: Node3D) -> void:
 	terrain = surface
+
+func set_bunker_position(world_position: Vector3) -> void:
+	bunker_position = world_position
 
 func is_vehicle() -> bool:
 	return (
@@ -272,7 +276,7 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 			score_value = 1800
 			_jet_orbit_dir = -1.0 if randf() < 0.5 else 1.0
 			_jet_altitude = 27.0
-			_jet_orbit_angle = atan2(spawn_pos.z, spawn_pos.x)
+			_jet_orbit_angle = atan2(spawn_pos.z - bunker_position.z, spawn_pos.x - bunker_position.x)
 			_jet_pass_radius = 48.0
 
 	# Semua kendaraan tempur memiliki 5x HP dasar; infanteri/scout tetap normal.
@@ -474,7 +478,8 @@ func _physics_process(delta: float) -> void:
 			_damage_fx_timer = 0.28
 			VFX.spawn_smoke_puff(get_parent(), global_position + Vector3(0.0, 1.8, 0.0))
 
-	var to_bunker := Vector3(-global_position.x, 0.0, -global_position.z)
+	var to_bunker := bunker_position - global_position
+	to_bunker.y = 0.0
 	var flat_dist := to_bunker.length()
 	var dir_to_bunker := to_bunker.normalized() if flat_dist > 0.01 else Vector3.FORWARD
 
@@ -486,7 +491,7 @@ func _physics_process(delta: float) -> void:
 		_update_ground_unit(delta, flat_dist, dir_to_bunker)
 
 	if _hp_bar_fill.visible and flat_dist > 0.5 and (flat_dist <= 60.0 or Engine.get_physics_frames() % 3 == 0):
-		_hp_bar_fill.look_at(Vector3(0.0, _hp_bar_fill.global_position.y, 0.0), Vector3.UP)
+		_hp_bar_fill.look_at(Vector3(bunker_position.x, _hp_bar_fill.global_position.y, bunker_position.z), Vector3.UP)
 
 	var attack_range := stop_distance + (38.0 if enemy_type == EnemyType.BOSS_JET else 18.0)
 	var attack_phase_ready := _has_attack_token
@@ -554,13 +559,14 @@ func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3)
 	velocity = velocity.lerp(desired_velocity, 1.0 - exp(-acceleration * delta))
 	global_position += velocity * delta
 	# Resolve only the tiny residual inertia at the perimeter; remove inward momentum.
-	var post_move_radius := Vector2(global_position.x, global_position.z).length()
+	var post_move_offset := Vector3(global_position.x - bunker_position.x, 0.0, global_position.z - bunker_position.z)
+	var post_move_radius := Vector2(post_move_offset.x, post_move_offset.z).length()
 	if post_move_radius < min_standoff:
-		var outward := Vector3(global_position.x, 0.0, global_position.z).normalized()
+		var outward := post_move_offset.normalized()
 		if outward.length_squared() < 0.001:
 			outward = -dir_to_bunker
-		global_position.x = outward.x * min_standoff
-		global_position.z = outward.z * min_standoff
+		global_position.x = bunker_position.x + outward.x * min_standoff
+		global_position.z = bunker_position.z + outward.z * min_standoff
 		var inward_speed := velocity.dot(-outward)
 		if inward_speed > 0.0:
 			velocity += outward * inward_speed
@@ -629,7 +635,8 @@ func _update_landing_craft(delta: float) -> void:
 		if _landing_state_timer <= 0.0 and not _landing_deployed:
 			_landing_deployed = true
 			# Deploy safely beyond the 9.25 m hull half-length, toward the beach/bunker (-Z).
-			var beach_pos := global_position + Vector3(0.0, 0.0, -12.5)
+			var assault_direction := Vector3(bunker_position.x - global_position.x, 0.0, bunker_position.z - global_position.z).normalized()
+			var beach_pos := global_position + assault_direction * 12.5
 			landing_deploy_requested.emit(beach_pos, 5, 1, self)
 			_landing_state = 2
 			_landing_state_timer = 2.5
@@ -647,8 +654,8 @@ func _update_boss_jet(delta: float) -> void:
 	var angular_speed := (move_speed / maxf(_jet_pass_radius, 24.0)) * _jet_orbit_dir
 	_jet_orbit_angle += angular_speed * delta
 	var dyn_radius := _jet_pass_radius + sin(_anim_time * 0.65) * 18.0
-	var next_x := cos(_jet_orbit_angle) * dyn_radius
-	var next_z := sin(_jet_orbit_angle) * dyn_radius
+	var next_x := bunker_position.x + cos(_jet_orbit_angle) * dyn_radius
+	var next_z := bunker_position.z + sin(_jet_orbit_angle) * dyn_radius
 	var next_y := _terrain_height_at(next_x, next_z) + _jet_altitude + sin(_anim_time * 1.4) * 5.5
 	var next_pos := Vector3(next_x, next_y, next_z)
 	var vel := next_pos - global_position
@@ -663,7 +670,7 @@ func _fire_at_bunker() -> void:
 	var muzzle := global_position + Vector3(0.0, 1.5, 0.0)
 	if enemy_type == EnemyType.LANDING_CRAFT:
 		muzzle = global_position + Vector3(0.0, 3.6, -1.2)
-	var bunker_pos := Vector3(randf_range(-1.8, 1.8), randf_range(0.8, 1.6), randf_range(-1.8, 1.8))
+	var bunker_pos := bunker_position + Vector3(randf_range(-1.8, 1.8), randf_range(0.8, 1.6), randf_range(-1.8, 1.8))
 	if (enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT) and _arm_l and _arm_r:
 		var arm_tween := create_tween()
 		arm_tween.tween_property(_arm_l, "rotation:x", -0.14, 0.06)
