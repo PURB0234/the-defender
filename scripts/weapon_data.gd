@@ -161,7 +161,7 @@ static func get_weapons() -> Array[Dictionary]:
 			"ammo": 320,
 			"recoil": 0.0,
 			"splash_radius": 0.0,
-			"projectile_speed": 245.0,
+			"projectile_speed": 310.0,
 			"armor_pen": 2.0,
 			"projectile_type": "heavy_aa_kinetic",
 			"is_explosive": false,
