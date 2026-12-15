@@ -196,7 +196,8 @@ func _mount_layout_custom_props() -> void:
 
 func get_bunker_position() -> Vector3:
 	if is_instance_valid(player) and player.has_method("get_bunker_position"):
-		return player.call("get_bunker_position") as Vector3
+		var player_bunker_position: Vector3 = player.call("get_bunker_position")
+		return player_bunker_position
 	var terrain_ref := env_builder.get("terrain") as Node3D if is_instance_valid(env_builder) else null
 	var ground_y := 0.0
 	if is_instance_valid(terrain_ref) and terrain_ref.has_method("get_terrain_height"):
