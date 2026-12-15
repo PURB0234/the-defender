@@ -156,7 +156,7 @@ func _closest(candidates: Array[Node3D]) -> Node3D:
 	return best
 
 func _is_valid_target(target: Node3D) -> bool:
-	if not is_instance_valid(target) or not target.is_inside_tree():
+	if not is_instance_valid(target) or not target.is_inside_tree() or target.is_queued_for_deletion():
 		return false
 	if target.is_in_group("airdrops") or target.is_in_group("supply_airdrop"):
 		return false
@@ -275,7 +275,7 @@ func _fire_round(aim_pos: Vector3) -> void:
 	VFX.spawn_muzzle_sparks(get_parent(), origin, direction, "dual_autocannon" if role == "dual_aa" else "minigun')
 	_recoil = 0.12
 	if is_instance_valid(sfx) and sfx.has_method("play_3d"):
-		sfx.call("play_3d", get_parent(), "autocannon" if role == "dual_aa" else "minigun", origin, -15.0, 0.035)
+		sfx.call("play_3d", get_parent(), "autocannon" if role == "dual_aa" else "minigun", origin, -14.5, 0.035)
 
 func _on_ai_projectile_exploded(pos: Vector3, _radius: float, damage: float, armor_pen: float, _airburst: bool, direct_target: Node, _proximity_trigger: bool) -> void:
 	if not is_instance_valid(direct_target) or not direct_target.is_in_group("enemies"):
