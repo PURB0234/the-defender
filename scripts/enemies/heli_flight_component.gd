@@ -93,10 +93,29 @@ func configure(root: Node3D, tilt_pivot: Node3D, main_rotor: Node3D, tail_rotor:
 		_pitch_rad = _tilt_pivot.rotation.x
 		_roll_rad = _tilt_pivot.rotation.z
 	request_new_maneuver(0)
-	var initial_direction: Vector3 = _target_pos - _root.global_position
+	var initial_direction: Vector3 = _current_path_target() - _root.global_position
 	initial_direction.y = 0.0
 	if initial_direction.length_squared() > 0.01:
 		_root.rotation.y = _yaw_for_direction(initial_direction.normalized())
+	_forward_speed = randf_range(26.0, 34.0)
+	var initial_forward: Vector3 = -_root.global_transform.basis.z
+	initial_forward.y = 0.0
+	initial_forward = initial_forward.normalized()
+	_velocity = initial_forward * _forward_speed
+	_velocity.y = 0.0
+	_acceleration = Vector3.ZERO
+	_forward_accel = 0.0
+	_accel_ramp = 1.0
+	_vertical_speed = 0.0
+	_last_speed = _forward_speed
+	_pitch_rad = deg_to_rad(-3.0)
+	_pitch_vel = 0.0
+	_roll_rad = 0.0
+	_roll_vel = 0.0
+	if is_instance_valid(_tilt_pivot):
+		_tilt_pivot.rotation = Vector3(_pitch_rad, 0.0, _roll_rad)
+	if _root is CharacterBody3D:
+		(_root as CharacterBody3D).velocity = _velocity
 
 func _randomize_pilot_personality() -> void:
 	_cruise_speed = randf_range(22.0, 31.0)
@@ -401,7 +420,7 @@ func _apply_attitude(delta: float, damage_stage: int, braking: bool, evasive: bo
 	var pitch_target: float = clampf(-forward_accel * 0.010, deg_to_rad(-12.0), deg_to_rad(9.0))
 	if braking:
 		pitch_target = deg_to_rad(15.0) * clampf(flare_ratio, 0.0, 1.0)
-	elif _forward_speed < 10.0 and _flight_phase in [FlightPhase.TRANSIT, FlightPhase.DISENGAGE, FlightPhase.EVADE_BREAK]:
+	elif _forward_speed < 10.0 and _flight_phase in [FlightPhase.INGRESS, FlightPhase.TRANSIT, FlightPhase.DISENGAGE, FlightPhase.EVADE_BREAK]:
 		var pitch_lead: float = deg_to_rad(7.0) * (1.0 - _accel_ramp)
 		pitch_target = minf(pitch_target, -pitch_lead)
 	elif _forward_speed > 4.0:
@@ -502,8 +521,10 @@ func _update_rotors(delta: float, ratio: float) -> void:
 
 func _ground_height(x: float, z: float) -> float:
 	if is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
-		var ground: float = float(_terrain.call("get_terrain_height", x, z))
-		if bool(_terrain.get("_has_ocean")) and z > 38.0:
+		var sample_x: float = clampf(x, -235.0, 235.0)
+		var sample_z: float = clampf(z, -235.0, 235.0)
+		var ground: float = float(_terrain.call("get_terrain_height", sample_x, sample_z))
+		if bool(_terrain.get("_has_ocean")) and sample_z > 38.0:
 			ground = maxf(ground, float(_terrain.get("_water_level")))
 		return ground
 	return 0.0
