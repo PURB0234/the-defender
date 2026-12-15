@@ -97,9 +97,8 @@ func set_unstable_modifier(enabled: bool) -> void:
 func update_approach(delta: float, damage_stage: int = 0) -> bool:
 	if is_crashing or not is_instance_valid(_root):
 		return false
-	var approach_distance: float = _root.global_position.distance_to(_current_target())
 	_integrate_flight(delta, damage_stage, Vector3.ZERO, true)
-	return approach_distance < 18.0
+	return _curve_progress >= _curve_length - 12.0
 
 func update_flight(delta: float, damage_stage: int = 0, target_pos: Vector3 = Vector3.ZERO) -> void:
 	if is_crashing or not is_instance_valid(_root):
@@ -158,8 +157,8 @@ func _integrate_flight(delta: float, damage_stage: int, target_pos: Vector3, app
 	if _root is CharacterBody3D:
 		var body := _root as CharacterBody3D
 		body.velocity = _velocity
+	_curve_progress = minf(_curve_length, _curve_progress + maxf(4.0, _velocity.length()) * delta)
 	if not approaching:
-		_curve_progress = minf(_curve_length, _curve_progress + maxf(4.0, _velocity.length()) * delta)
 		var leg_complete := _curve_progress >= _curve_length - 6.0
 		var timed_relocation := _leg_timer >= _leg_duration
 		if leg_complete or timed_relocation:
