@@ -128,6 +128,9 @@ var _target_ground_pitch: float = 0.0
 var _target_ground_roll: float = 0.0
 var _heli_vertical_velocity: float = 0.0
 var _heli_previous_velocity: Vector3 = Vector3.ZERO
+var _heli_smooth_accel: Vector3 = Vector3.ZERO
+var _heli_base_pitch: float = 1.0
+var _heli_turbulence_phase: float = 0.0
 var _heli_rotor_audio: AudioStreamPlayer3D = null
 var _heli_crashing: bool = false
 var _heli_crash_timer: float = 0.0
@@ -190,6 +193,7 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 	_cached_ground_height = spawn_pos.y
 	_heli_vertical_velocity = 0.0
 	_heli_previous_velocity = Vector3.ZERO
+	_heli_smooth_accel = Vector3.ZERO
 
 	match enemy_type:
 		EnemyType.INFANTRY:
@@ -273,6 +277,8 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 			reward_coins = 300 if gunship_variant else 260
 			score_value = 680 if gunship_variant else 600
 			_heli_orbit_dir = -1.0 if randf() < 0.5 else 1.0
+			_heli_base_pitch = 0.93 if gunship_variant else 1.03
+			_heli_turbulence_phase = randf_range(0.0, TAU)
 			_heli_altitude = randf_range(16.0, 24.0)
 			_heli_orbit_radius = stop_distance + randf_range(3.0, 9.0)
 		EnemyType.LANDING_CRAFT:
@@ -351,9 +357,9 @@ func _start_helicopter_rotor_audio() -> void:
 	_heli_rotor_audio.name = "HelicopterRotorAudio"
 	_heli_rotor_audio.process_mode = Node.PROCESS_MODE_PAUSABLE
 	_heli_rotor_audio.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	_heli_rotor_audio.unit_size = 24.0
-	_heli_rotor_audio.max_distance = 170.0
-	_heli_rotor_audio.max_db = 0.0
+	_heli_rotor_audio.unit_size = 26.0
+	_heli_rotor_audio.max_distance = 185.0
+	_heli_rotor_audio.max_db = -1.0
 	_heli_rotor_audio.volume_db = -2.0
 	_heli_rotor_audio.bus = "CombatSFX"
 	_heli_rotor_audio.stream = SFXScript.get_helicopter_loop_stream()
@@ -770,75 +776,104 @@ func _update_helicopter_audio(delta: float, dir_to_bunker: Vector3) -> void:
 	if not is_instance_valid(_heli_rotor_audio) or not _heli_rotor_audio.playing:
 		return
 	var radial_speed := velocity.dot(dir_to_bunker)
-	var doppler := clampf(radial_speed / 25.0, -1.0, 1.0) * 0.07
-	var banking := absf(_visual_root.rotation.z) if is_instance_valid(_visual_root) else 0.0
-	var target_pitch := clampf(1.0 + doppler + banking * 0.025, 0.92, 1.08)
-	if hp < max_hp * 0.40:
-		target_pitch *= 0.97 + 0.025 * sin(_anim_time * 18.0)
-	_heli_rotor_audio.pitch_scale = lerpf(_heli_rotor_audio.pitch_scale, target_pitch, clampf(delta * 2.8, 0.0, 1.0))
+	var doppler := clampf(radial_speed / 25.0, -1.0, 1.0) * 0.06
+	var maneuver_pitch := clampf(_heli_smooth_accel.length() / 24.0, 0.0, 1.0) * 0.025
+	var target_pitch := clampf(_heli_base_pitch + doppler + maneuver_pitch, 0.88, 1.09)
+	_heli_rotor_audio.pitch_scale = lerpf(_heli_rotor_audio.pitch_scale, target_pitch, 1.0 - exp(-2.8 * delta))
 	var active_count := maxi(1, get_active_helicopter_count())
-	var target_db := linear_to_db(1.0 / sqrt(float(active_count)))
-	_heli_rotor_audio.volume_db = lerpf(_heli_rotor_audio.volume_db, target_db, clampf(delta * 2.0, 0.0, 1.0))
+	var target_db := linear_to_db(1.0 / sqrt(float(active_count))) - 1.0
+	_heli_rotor_audio.volume_db = lerpf(_heli_rotor_audio.volume_db, target_db, 1.0 - exp(-2.0 * delta))
 
 func _update_helicopter(delta: float, _flat_dist: float, _dir_to_bunker: Vector3) -> void:
-	if is_instance_valid(_rotor_node):
-		_rotor_node.rotation.y += 24.0 * delta
-	if is_instance_valid(_tail_rotor_node):
-		_tail_rotor_node.rotation.x += 34.0 * delta
-
-	# Elliptical flyby with a hard horizontal exclusion radius around the bunker.
+	# Orbit patrol and attack hover remain outside the bunker exclusion cylinder.
 	var radial := Vector3(global_position.x, 0.0, global_position.z)
 	var radius := radial.length()
 	var radial_out := radial.normalized() if radius > 0.01 else Vector3.RIGHT
 	var tangent := Vector3(-radial_out.z, 0.0, radial_out.x) * _heli_orbit_dir
 	var attack_run_active := _has_attack_token and _heli_attack_phase_active
-	var desired_radius := maxf(24.0, _heli_orbit_radius if not attack_run_active else 25.0)
-	var radial_correction := clampf((desired_radius - radius) * 0.75, -7.0, 7.0)
-	if radius < 22.0:
-		radial_correction = maxf(radial_correction, 8.0 + (22.0 - radius) * 1.2)
+	var attack_hover := attack_run_active and radius >= 24.0 and radius <= 55.0
+	var desired_radius := maxf(22.5, _heli_orbit_radius if not attack_run_active else 25.0)
+	var radial_correction := clampf((desired_radius - radius) * 0.82, -8.0, 8.0)
+	if radius < 22.5:
+		radial_correction = maxf(radial_correction, 10.0 + (22.5 - radius) * 1.5)
+
 	_heli_jink_timer = maxf(0.0, _heli_jink_timer - delta)
-	var jink_strength := 2.0 if _heli_jink_timer > 0.0 else 0.0
-	var desired_horizontal := tangent * (move_speed * (0.82 if attack_run_active else 1.0))
+	var jink_strength := 1.8 if _heli_jink_timer > 0.0 else 0.0
+	var orbit_speed := move_speed
+	if attack_hover:
+		orbit_speed = 5.2
+	elif attack_run_active:
+		orbit_speed = move_speed * 0.62
+
+	var desired_horizontal := tangent * orbit_speed
 	desired_horizontal += radial_out * radial_correction
 	desired_horizontal += tangent * _heli_jink_side * jink_strength
 	var desired_velocity := Vector3(desired_horizontal.x, 0.0, desired_horizontal.z)
 	var previous_velocity := velocity
-	velocity = velocity.lerp(desired_velocity, 1.0 - exp(-2.8 * delta))
-	var horizontal_accel := (velocity - previous_velocity) / maxf(delta, 0.0001)
+	var acceleration_rate := 2.35 if attack_hover else 2.8
+	velocity = velocity.lerp(desired_velocity, 1.0 - exp(-acceleration_rate * delta))
+	var actual_accel := (velocity - previous_velocity) / maxf(delta, 0.0001)
+	_heli_smooth_accel = _heli_smooth_accel.lerp(actual_accel, 1.0 - exp(-5.0 * delta))
 	global_position.x += velocity.x * delta
 	global_position.z += velocity.z * delta
-	var post_flyby_radius := Vector2(global_position.x, global_position.z).length()
-	if post_flyby_radius < 18.0:
+
+	# Hard safety projection removes accumulated inertia before it can cross the 22 m limit.
+	var post_radius := Vector2(global_position.x, global_position.z).length()
+	if post_radius < 22.5:
 		var safe_outward := Vector3(global_position.x, 0.0, global_position.z).normalized()
 		if safe_outward.length_squared() < 0.001:
 			safe_outward = radial_out
-		global_position.x = safe_outward.x * 18.0
-		global_position.z = safe_outward.z * 18.0
+		global_position.x = safe_outward.x * 22.5
+		global_position.z = safe_outward.z * 22.5
 		var inward_speed := velocity.dot(-safe_outward)
 		if inward_speed > 0.0:
 			velocity += safe_outward * inward_speed
 
-	# Altitude is terrain-relative and spring-damped; keep it inside the requested flight envelope.
+	# Collective/vertical spring with a small independent low-frequency air disturbance.
 	var ground_y := _terrain_height_at(global_position.x, global_position.z)
 	var altitude := clampf(_heli_altitude, 14.0, 26.0)
-	var target_y := ground_y + altitude + sin(_anim_time * 2.0) * 0.45
+	var turbulence := sin(_anim_time * 0.58 + _heli_turbulence_phase) * 0.25
+	var target_y := ground_y + altitude + turbulence
 	var vertical_accel := (target_y - global_position.y) * 3.2 - _heli_vertical_velocity * 2.1
 	_heli_vertical_velocity += vertical_accel * delta
 	global_position.y += _heli_vertical_velocity * delta
 
 	var speed := Vector2(velocity.x, velocity.z).length()
-	if speed > 0.5:
-		var forward_yaw := atan2(-velocity.x, -velocity.z)
-		var previous_yaw := rotation.y
-		rotation.y = rotate_toward(rotation.y, forward_yaw, deg_to_rad(65.0) * delta)
-		var yaw_rate := wrapf(rotation.y - previous_yaw, -PI, PI) / maxf(delta, 0.0001)
-		if is_instance_valid(_visual_root):
-			var forward_dir := Vector3(-sin(rotation.y), 0.0, -cos(rotation.y))
-			var accel_forward := horizontal_accel.dot(forward_dir)
-			var pitch_target := clampf(-accel_forward * 0.035, deg_to_rad(-18.0), deg_to_rad(14.0))
-			var bank_target := clampf(-yaw_rate * speed * 0.045, deg_to_rad(-32.0), deg_to_rad(32.0))
-			_visual_root.rotation.x = lerp_angle(_visual_root.rotation.x, pitch_target, 1.0 - exp(-2.6 * delta))
-			_visual_root.rotation.z = lerp_angle(_visual_root.rotation.z, bank_target, 1.0 - exp(-3.0 * delta))
+	var desired_yaw := rotation.y
+	if attack_hover:
+		var to_bunker := Vector3(-global_position.x, 0.0, -global_position.z).normalized()
+		desired_yaw = atan2(-to_bunker.x, -to_bunker.z)
+	elif speed > 0.5:
+		var travel_dir := Vector3(velocity.x, 0.0, velocity.z).normalized()
+		desired_yaw = atan2(-travel_dir.x, -travel_dir.z)
+
+	var previous_yaw := rotation.y
+	rotation.y = rotate_toward(rotation.y, desired_yaw, deg_to_rad(52.0) * delta)
+	var yaw_rate := wrapf(rotation.y - previous_yaw, -PI, PI) / maxf(delta, 0.0001)
+	if is_instance_valid(_visual_root):
+		var forward_dir := Vector3(-sin(rotation.y), 0.0, -cos(rotation.y))
+		var right_dir := Vector3(cos(rotation.y), 0.0, -sin(rotation.y))
+		var forward_speed := velocity.dot(forward_dir)
+		var forward_accel := _heli_smooth_accel.dot(forward_dir)
+		var lateral_velocity := velocity.dot(right_dir)
+		var pitch_target := clampf(
+			-forward_speed * 0.011 - forward_accel * 0.024,
+			deg_to_rad(-18.0),
+			deg_to_rad(12.0)
+		)
+		# Flare while decelerating into the attack hover; pitch down when leaving the run.
+		if attack_hover and forward_accel < -0.5:
+			pitch_target = maxf(pitch_target, deg_to_rad(8.0))
+		elif _has_attack_token and not _heli_attack_phase_active and _heli_evasion_timer > 0.0:
+			pitch_target = minf(pitch_target, deg_to_rad(-14.0))
+		var bank_target := clampf(
+			-yaw_rate * speed * 0.055 - lateral_velocity * 0.028,
+			deg_to_rad(-34.0),
+			deg_to_rad(34.0)
+		)
+		_visual_root.rotation.x = lerp_angle(_visual_root.rotation.x, pitch_target, 1.0 - exp(-4.5 * delta))
+		_visual_root.rotation.z = lerp_angle(_visual_root.rotation.z, bank_target, 1.0 - exp(-5.0 * delta))
+
 	_heli_previous_velocity = velocity
 
 func _update_boss_jet(delta: float) -> void:
@@ -1014,6 +1049,9 @@ func _update_helicopter_crash(delta: float) -> void:
 	_heli_crash_velocity.x = move_toward(_heli_crash_velocity.x, 0.0, 1.2 * delta)
 	_heli_crash_velocity.z = move_toward(_heli_crash_velocity.z, 0.0, 1.2 * delta)
 	var rotor_spin_ratio := clampf(1.0 - _heli_crash_timer / 1.6, 0.0, 1.0)
+	if is_instance_valid(_heli_rotor_audio):
+		_heli_rotor_audio.pitch_scale = lerpf(_heli_rotor_audio.pitch_scale, 0.45, 1.0 - exp(-2.4 * delta))
+		_heli_rotor_audio.volume_db = lerpf(_heli_rotor_audio.volume_db, -18.0, 1.0 - exp(-1.8 * delta))
 	if is_instance_valid(_rotor_node):
 		_rotor_node.rotation.y += 24.0 * delta * rotor_spin_ratio
 	if is_instance_valid(_tail_rotor_node):
