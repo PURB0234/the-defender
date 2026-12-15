@@ -8,25 +8,25 @@ const MIN_SECTOR_SEPARATION_DEG: float = 42.0
 const AZIMUTH_LIMIT_DEG: float = 75.0
 const VISIBLE_RANGE_LIMIT: float = 218.0
 
-const _SECTOR_NAMES: Array[String] = [
+const _SECTOR_NAMES = [
 	"FAR_LEFT", "MID_LEFT", "CENTER_CLOSE", "CENTER_HIGH",
 	"MID_RIGHT", "FAR_RIGHT", "DEEP_LEFT", "DEEP_RIGHT"
 ]
-const _SECTOR_ANGLES: Array[float] = [-68.0, -43.0, -12.0, 8.0, 38.0, 66.0, -57.0, 57.0]
-const _SECTOR_RANGES: Array[Vector2] = [
+const _SECTOR_ANGLES = [-68.0, -43.0, -12.0, 8.0, 38.0, 66.0, -57.0, 57.0]
+const _SECTOR_RANGES = [
 	Vector2(165.0, 210.0), Vector2(95.0, 155.0),
 	Vector2(48.0, 82.0), Vector2(115.0, 180.0),
 	Vector2(95.0, 155.0), Vector2(165.0, 210.0),
 	Vector2(175.0, 215.0), Vector2(175.0, 215.0)
 ]
-const _SECTOR_ALTITUDES: Array[Vector2] = [
+const _SECTOR_ALTITUDES = [
 	Vector2(14.0, 30.0), Vector2(22.0, 42.0),
 	Vector2(14.0, 24.0), Vector2(44.0, 68.0),
 	Vector2(22.0, 44.0), Vector2(14.0, 32.0),
 	Vector2(14.0, 26.0), Vector2(24.0, 48.0)
 ]
 
-static var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+static var _rng: RandomNumberGenerator
 static var _rng_ready: bool = false
 static var _owners: Dictionary = {}
 static var _history: Dictionary = {}
@@ -36,6 +36,7 @@ static var _next_slot: int = 0
 
 static func _ensure_rng() -> void:
 	if not _rng_ready:
+		_rng = RandomNumberGenerator.new()
 		_rng.randomize()
 		_rng_ready = true
 
@@ -183,7 +184,7 @@ static func generate_path(owner: Node3D, bunker_pos: Vector3, terrain: Node3D, f
 		var intermediate := base + Vector3(arc.x, _rng.randf_range(-9.0, 14.0), arc.y)
 		intermediate.x = clampf(intermediate.x, -MAP_LIMIT, MAP_LIMIT)
 		intermediate.z = clampf(intermediate.z, -MAP_LIMIT, MAP_LIMIT)
-		var agl := maxf(MIN_RELOCATION_CLEARANCE(mode), intermediate.y - _ground_height(terrain, intermediate.x, intermediate.z))
+		var agl := maxf(_minimum_relocation_clearance(mode), intermediate.y - _ground_height(terrain, intermediate.x, intermediate.z))
 		intermediate.y = _ground_height(terrain, intermediate.x, intermediate.z) + agl
 		points.append(intermediate)
 	points.append(selected_point)
@@ -199,7 +200,7 @@ static func generate_path(owner: Node3D, bunker_pos: Vector3, terrain: Node3D, f
 		print("[FlightLanes] %s -> %s | relocate %.1fm | mode=%d" % [_SECTOR_NAMES[selected_sector], str(selected_point), Vector2(selected_point.x - current.x, selected_point.z - current.z).length(), mode])
 	return points
 
-static func MIN_RELOCATION_CLEARANCE(mode: int) -> float:
+static func _minimum_relocation_clearance(mode: int) -> float:
 	return 14.0 if mode == 1 or mode == 4 else 18.0
 
 static func _farthest_sector_point(candidates: Array[int], current: Vector3, bunker_pos: Vector3, terrain: Node3D, forward_angle: float, fallback_sector: int) -> Vector3:
