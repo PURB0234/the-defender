@@ -24,125 +24,71 @@ static func _ensure_built(bunker_pos: Vector3) -> void:
 		_lane_owners.append([])
 
 	for lane in range(LANE_COUNT):
-		var side := 1.0 if lane % 2 == 0 else -1.0
-		var center_x := 0.0
-		var center_z := 0.0
-		var half_straight := 0.0
-		var turn_radius := 0.0
-		var altitude := 0.0
+		var side: float = 1.0 if lane % 2 == 0 else -1.0
+		var local_points: Array[Vector3] = []
 		var attack_target := Vector2.ZERO
 
 		match lane:
 			0, 1:
-				# Low gunrun racetrack: 27 m end turns and a diagonal forward attack leg.
-				center_x = -4.0 * side
-				center_z = 82.0
-				half_straight = 36.0
-				turn_radius = 27.0
-				altitude = 24.0
-				attack_target = Vector2(-63.0 * side, 68.5)
+				# Wide sweeping gunrun: diagonal battlefield crossing followed by an ocean-side turn.
+				local_points = [
+					Vector3(side * 125.0, 30.0, 125.0),
+					Vector3(side * 55.0, 21.0, 56.0),
+					Vector3(-side * 45.0, 22.0, 62.0),
+					Vector3(-side * 130.0, 30.0, 118.0),
+					Vector3(-side * 42.0, 32.0, 145.0),
+					Vector3(side * 88.0, 32.0, 145.0)
+				]
+				attack_target = Vector2(0.0, 59.0)
 			2, 3:
-				# Mid-altitude racetrack, with the same smooth 27 m turn radius.
-				center_x = -6.0 * side
-				center_z = 95.0
-				half_straight = 25.0
-				turn_radius = 27.0
-				altitude = 33.0
-				attack_target = Vector2(-54.0 * side, 81.5)
+				# Broad figure-eight with two diagonal lobes and continuously changing arrival heading.
+				for point_index in range(8):
+					var angle: float = TAU * float(point_index) / 8.0
+					var x: float = 145.0 * sin(angle) * side
+					var z: float = 108.0 + 47.0 * sin(2.0 * angle)
+					var y: float = 34.0 + 6.0 * cos(2.0 * angle + (0.25 if side < 0.0 else 0.0))
+					local_points.append(Vector3(x, y, z))
+				attack_target = Vector2(0.0, 84.0)
 			4, 5:
-				# High overwatch racetrack: 30 m end turns; it can decelerate into a hover.
-				center_x = -5.0 * side
-				center_z = 106.0
-				half_straight = 30.0
-				turn_radius = 30.0
-				altitude = 44.0
-				attack_target = Vector2(-5.0 * side, 76.0)
+				# High perimeter patrol/strafe with a broad turn at the far ocean edge.
+				local_points = [
+					Vector3(-side * 140.0, 42.0, 165.0),
+					Vector3(-side * 150.0, 39.0, 118.0),
+					Vector3(-side * 118.0, 45.0, 75.0),
+					Vector3(side * 118.0, 50.0, 75.0),
+					Vector3(side * 150.0, 43.0, 118.0),
+					Vector3(side * 140.0, 48.0, 165.0)
+				]
+				attack_target = Vector2(0.0, 91.0)
 
 		var curve := Curve3D.new()
 		curve.closed = true
 		curve.bake_interval = 0.35
-		_append_stadium_curve(
-			curve,
-			bunker_pos,
-			center_x,
-			center_z,
-			half_straight,
-			turn_radius,
-			altitude,
-			side
-		)
+		_append_smooth_combat_curve(curve, bunker_pos, local_points)
 		_curves.append(curve)
 
-		var curve_length := curve.get_baked_length()
-		var best_distance := INF
-		var best_progress := 0.0
-		var samples := maxi(1, int(ceil(curve_length / 0.35)))
+		var curve_length: float = curve.get_baked_length()
+		var best_distance: float = INF
+		var best_progress: float = 0.0
+		var samples: int = maxi(1, int(ceil(curve_length / 0.35)))
 		for sample_index in range(samples):
-			var sample_progress := curve_length * float(sample_index) / float(samples)
-			var sample := curve.sample_baked(sample_progress)
-			var distance := Vector2(sample.x - bunker_pos.x, sample.z - bunker_pos.z).distance_to(attack_target)
+			var sample_progress: float = curve_length * float(sample_index) / float(samples)
+			var sample: Vector3 = curve.sample_baked(sample_progress)
+			var distance: float = Vector2(sample.x - bunker_pos.x, sample.z - bunker_pos.z).distance_to(attack_target)
 			if distance < best_distance:
 				best_distance = distance
 				best_progress = sample_progress
 		_attack_centers.append(best_progress)
 
 
-static func _append_stadium_curve(
-	curve: Curve3D,
-	bunker_pos: Vector3,
-	center_x: float,
-	center_z: float,
-	half_straight: float,
-	turn_radius: float,
-	altitude: float,
-	side: float
-) -> void:
-	# Start at the rear/top-left junction so spawn approach enters the loop from +Z.
-	# The six anchors form two straight legs and four exact cubic quarter-circle turns.
-	var quarter_turn_handle := turn_radius * 0.55228475
-	var straight_handle := half_straight * 2.0 / 3.0
-	var altitude_offsets: Array[float] = [4.5, -2.5, -2.5, -2.5, 2.0, 4.5]
-	var local_points: Array[Vector3] = [
-		Vector3(-half_straight, altitude_offsets[0], turn_radius),
-		Vector3(-half_straight - turn_radius, altitude_offsets[1], 0.0),
-		Vector3(-half_straight, altitude_offsets[2], -turn_radius),
-		Vector3(half_straight, altitude_offsets[3], -turn_radius),
-		Vector3(half_straight + turn_radius, altitude_offsets[4], 0.0),
-		Vector3(half_straight, altitude_offsets[5], turn_radius)
-	]
-	var in_handles: Array[Vector3] = [
-		Vector3(straight_handle, 0.0, 0.0),
-		Vector3(0.0, 0.0, quarter_turn_handle),
-		Vector3(-quarter_turn_handle, 0.0, 0.0),
-		Vector3(-straight_handle, 0.0, 0.0),
-		Vector3(0.0, 0.0, -quarter_turn_handle),
-		Vector3(quarter_turn_handle, 0.0, 0.0)
-	]
-	var out_handles: Array[Vector3] = [
-		Vector3(-quarter_turn_handle, 0.0, 0.0),
-		Vector3(0.0, 0.0, -quarter_turn_handle),
-		Vector3(straight_handle, 0.0, 0.0),
-		Vector3(quarter_turn_handle, 0.0, 0.0),
-		Vector3(0.0, 0.0, quarter_turn_handle),
-		Vector3(-straight_handle, 0.0, 0.0)
-	]
-
-	for point_index in range(local_points.size()):
-		var local_point := local_points[point_index]
-		var point := Vector3(
-			bunker_pos.x + center_x + local_point.x * side,
-			bunker_pos.y + altitude + local_point.y,
-			bunker_pos.z + center_z + local_point.z
-		)
-		var previous_index := (point_index - 1 + local_points.size()) % local_points.size()
-		var next_index := (point_index + 1) % local_points.size()
-		var in_handle := in_handles[point_index]
-		var out_handle := out_handles[point_index]
-		in_handle.x *= side
-		out_handle.x *= side
-		in_handle.y = (local_points[previous_index].y - local_point.y) * 0.35
-		out_handle.y = (local_points[next_index].y - local_point.y) * 0.35
-		curve.add_point(point, in_handle, out_handle)
+static func _append_smooth_combat_curve(curve: Curve3D, bunker_pos: Vector3, local_points: Array[Vector3]) -> void:
+	var count: int = local_points.size()
+	for point_index in range(count):
+		var local_point: Vector3 = local_points[point_index]
+		var previous_point: Vector3 = local_points[(point_index - 1 + count) % count]
+		var next_point: Vector3 = local_points[(point_index + 1) % count]
+		var tangent: Vector3 = (next_point - previous_point) * 0.16
+		curve.add_point(bunker_pos + local_point, -tangent, tangent)
 
 
 static func acquire(owner: Node3D, bunker_pos: Vector3 = Vector3.ZERO) -> Dictionary:
