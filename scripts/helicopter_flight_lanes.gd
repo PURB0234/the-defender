@@ -32,6 +32,7 @@ static var _owners: Dictionary = {}
 static var _history: Dictionary = {}
 static var _orbit_directions: Dictionary = {}
 static var _last_spawn_angle: float = INF
+static var _spawn_sequence: int = 0
 static var _next_slot: int = 0
 
 static func _ensure_rng() -> void:
@@ -65,6 +66,7 @@ static func clear() -> void:
 	_history.clear()
 	_orbit_directions.clear()
 	_last_spawn_angle = INF
+	_spawn_sequence = 0
 	_next_slot = 0
 
 static func cleanup_all_lanes() -> void:
@@ -86,10 +88,27 @@ static func generate_spawn(bunker_pos: Vector3, terrain: Node3D, forward: Vector
 	_ensure_rng()
 	var direction := _flat_forward(forward)
 	var forward_angle := atan2(direction.x, direction.z)
+	# Rotate through randomized entry profiles so the first three gunships
+	# deliberately cover flank / high-front / opposite-flank instead of clustering.
+	var profile := posmod(_spawn_sequence, 4)
+	_spawn_sequence += 1
+	var angle_band := Vector2(-75.0, -52.0)
+	var altitude_band := Vector2(16.0, 28.0)
+	match profile:
+		1:
+			angle_band = Vector2(-18.0, 18.0)
+			altitude_band = Vector2(44.0, 64.0)
+		2:
+			angle_band = Vector2(52.0, 75.0)
+			altitude_band = Vector2(16.0, 30.0)
+		3:
+			angle_band = Vector2(-42.0, 42.0)
+			altitude_band = Vector2(28.0, 48.0)
+
 	var chosen_angle := forward_angle
 	var best_separation := -1.0
-	for attempt in range(24):
-		var offset := deg_to_rad(_rng.randf_range(-AZIMUTH_LIMIT_DEG, AZIMUTH_LIMIT_DEG))
+	for attempt in range(32):
+		var offset := deg_to_rad(_rng.randf_range(angle_band.x, angle_band.y))
 		var candidate_angle := forward_angle + offset
 		var separation := absf(wrapf(candidate_angle - _last_spawn_angle, -PI, PI)) if is_finite(_last_spawn_angle) else PI
 		if separation >= deg_to_rad(MIN_SECTOR_SEPARATION_DEG):
@@ -100,16 +119,16 @@ static func generate_spawn(bunker_pos: Vector3, terrain: Node3D, forward: Vector
 			best_separation = separation
 			chosen_angle = candidate_angle
 	if best_separation < deg_to_rad(MIN_SECTOR_SEPARATION_DEG) and is_finite(_last_spawn_angle):
-		chosen_angle = _last_spawn_angle + PI
-		var offset_from_forward := wrapf(chosen_angle - forward_angle, -PI, PI)
-		chosen_angle = forward_angle + clampf(offset_from_forward, deg_to_rad(-AZIMUTH_LIMIT_DEG), deg_to_rad(AZIMUTH_LIMIT_DEG))
+		# Preserve separation if a profile band is unusually constrained.
+		var fallback_offset := clampf(rad_to_deg(wrapf(_last_spawn_angle - forward_angle, -PI, PI)) + 180.0, -AZIMUTH_LIMIT_DEG, AZIMUTH_LIMIT_DEG)
+		chosen_angle = forward_angle + deg_to_rad(fallback_offset)
 	_last_spawn_angle = chosen_angle
 
 	var radius := _rng.randf_range(190.0, 214.0)
 	var point := bunker_pos + Vector3(sin(chosen_angle) * radius, 0.0, cos(chosen_angle) * radius)
 	point.x = clampf(point.x, -MAP_LIMIT, MAP_LIMIT)
 	point.z = clampf(point.z, -MAP_LIMIT, MAP_LIMIT)
-	var agl := _rng.randf_range(16.0, 64.0)
+	var agl := _rng.randf_range(altitude_band.x, altitude_band.y)
 	point.y = _ground_height(terrain, point.x, point.z) + agl
 	return point
 
