@@ -4,8 +4,6 @@ const Calibration = preload("res://scripts/model_calibration.gd")
 
 static var _packed_scene_cache: Dictionary = {}
 static var _helicopter_rigged_scene_cache: Dictionary = {}
-static var _helicopter_blur_mesh: CylinderMesh
-static var _helicopter_blur_material: StandardMaterial3D
 static var _weapon_mesh_cache: Dictionary = {}
 static var _dual_autocannon_mesh_cache: Dictionary = {}
 static var _enhanced_material_cache: Dictionary = {}
@@ -16,8 +14,6 @@ static var _dual_sight_texture: Texture2D
 static func clear_runtime_caches() -> void:
 	_packed_scene_cache.clear()
 	_helicopter_rigged_scene_cache.clear()
-	_helicopter_blur_mesh = null
-	_helicopter_blur_material = null
 	_weapon_mesh_cache.clear()
 	_dual_autocannon_mesh_cache.clear()
 	_enhanced_material_cache.clear()
@@ -665,6 +661,12 @@ static func _fit_parent_collision(model_parent: Node3D, bounds: AABB, instance: 
 
 
 static func _prepare_helicopter_rotor_rig(root: Node3D) -> void:
+	# Remove authored rotor blur/disc meshes while preserving physical rotor blades.
+	for item in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_node := item as MeshInstance3D
+		var mesh_name := mesh_node.name.to_lower()
+		if mesh_name.contains("blur") or mesh_name.contains("disc"):
+			mesh_node.visible = false
 	var main_mesh := root.find_child("Object_10", true, false) as MeshInstance3D
 	var tail_mesh := root.find_child("Object_13", true, false) as MeshInstance3D
 
@@ -675,17 +677,7 @@ static func _prepare_helicopter_rotor_rig(root: Node3D) -> void:
 		tail_mesh = _find_helicopter_rotor_mesh(root, false, main_mesh)
 
 	if main_mesh != null:
-		var main_pivot := _reparent_mesh_to_rotor_pivot(main_mesh, "MainRotor_Pivot", root)
-		if main_pivot != null:
-			_ensure_helicopter_blur_resources()
-			var blur := MeshInstance3D.new()
-			blur.name = "MainRotor_BlurDisc"
-			blur.mesh = _helicopter_blur_mesh
-			blur.material_override = _helicopter_blur_material
-			blur.rotation.x = PI * 0.5
-			blur.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			main_pivot.add_child(blur)
-			blur.owner = root
+		_reparent_mesh_to_rotor_pivot(main_mesh, "MainRotor_Pivot", root)
 	else:
 		push_warning("[AssetLoader] Helicopter GLB: main rotor mesh was not identified.")
 
@@ -754,23 +746,6 @@ static func _set_helicopter_scene_owner(node: Node, scene_root: Node) -> void:
 	for child in node.get_children():
 		child.owner = scene_root
 		_set_helicopter_scene_owner(child, scene_root)
-
-
-static func _ensure_helicopter_blur_resources() -> void:
-	if _helicopter_blur_mesh != null and is_instance_valid(_helicopter_blur_material):
-		return
-	_helicopter_blur_mesh = CylinderMesh.new()
-	_helicopter_blur_mesh.top_radius = 0.49 * 1465.35
-	_helicopter_blur_mesh.bottom_radius = 0.49 * 1465.35
-	_helicopter_blur_mesh.height = 0.002 * 1465.35
-	_helicopter_blur_mesh.radial_segments = 48
-	_helicopter_blur_mesh.rings = 1
-	_helicopter_blur_material = StandardMaterial3D.new()
-	_helicopter_blur_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_helicopter_blur_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_helicopter_blur_material.albedo_color = Color(0.72, 0.82, 0.88, 0.16)
-	_helicopter_blur_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_helicopter_blur_material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 
 
 static func play_anim_fuzzy(root: Node, hints: Array[String]) -> bool:
