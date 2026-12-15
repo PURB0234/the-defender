@@ -34,7 +34,7 @@ static func acquire(parent: Node) -> Node3D:
 		missile.add_to_group("enemies")
 	return missile
 
-func setup(start_pos: Vector3, target_pos: Vector3, speed_value: float, damage_value: float, splash_radius: float) -> void:
+func setup(start_pos: Vector3, target_pos: Vector3, speed_value: float, damage_value: float, _splash_radius: float) -> void:
 	if not _visual_ready:
 		_build_visual()
 	_active = true
@@ -45,7 +45,7 @@ func setup(start_pos: Vector3, target_pos: Vector3, speed_value: float, damage_v
 	launch_delay = 0.15
 	age = 0.0
 	global_position = start_pos
-	velocity = (target_pos - start_pos).normalized() * flight_speed
+	velocity = (target_pos - start_pos).normalized() * flight_speed + Vector3.DOWN * 1.8
 	collision_layer = 2
 	collision_mask = 1
 	visible = true
@@ -111,7 +111,9 @@ func _physics_process(delta: float) -> void:
 		return
 	age += delta
 	launch_delay = maxf(0.0, launch_delay - delta)
-	if launch_delay <= 0.0:
+	if launch_delay > 0.0:
+		velocity.y -= 2.0 * delta
+	else:
 		var desired := (target_position - global_position).normalized()
 		var current := velocity.normalized()
 		velocity = current.lerp(desired, clampf(1.15 * delta, 0.0, 1.0)).normalized() * flight_speed
@@ -125,7 +127,7 @@ func _physics_process(delta: float) -> void:
 	if velocity.length_squared() > 0.01:
 		look_at(global_position + velocity, Vector3.UP)
 
-func take_damage(raw_damage: float, armor_pen: float = 1.0, hit_position: Vector3 = Vector3.ZERO) -> bool:
+func take_damage(raw_damage: float, _armor_pen: float = 1.0, hit_position: Vector3 = Vector3.ZERO) -> bool:
 	if not _active:
 		return false
 	hp -= maxf(0.0, raw_damage)
