@@ -44,7 +44,6 @@ var _slow_creep_attack: bool = false
 var _creep_speed: float = 2.4
 var _creep_sign: float = 1.0
 var _aim_error: float = PI
-var _aim_confirmation: float = 0.0
 var _unstable_modifier: bool = false
 var _time: float = 0.0
 var _last_yaw_rate: float = 0.0
@@ -83,7 +82,7 @@ func _randomize_pilot_personality() -> void:
 	_cruise_speed = randf_range(22.0, 31.0)
 	_pivot_speed_mult = randf_range(0.85, 1.18)
 	_bank_aggressiveness = randf_range(0.85, 1.15)
-	_max_hover_yaw_speed = randf_range(0.65, 1.05) * _pivot_speed_mult
+	_max_hover_yaw_speed = clampf(randf_range(0.65, 1.05) * _pivot_speed_mult, 0.65, 1.05)
 	_max_transit_yaw_speed = randf_range(0.75, 1.15)
 	_yaw_acceleration = randf_range(1.4, 2.2)
 	_preferred_altitude_bias = randf_range(-4.0, 4.0)
@@ -128,7 +127,6 @@ func request_new_maneuver(mode: int = 0) -> void:
 	_target_pos.y += _preferred_altitude_bias
 	_target_pos.y = maxf(_target_pos.y, _ground_height(_target_pos.x, _target_pos.z) + MIN_GROUND_CLEARANCE)
 	_hover_anchor = _target_pos
-	_aim_confirmation = 0.0
 	_slow_creep_attack = randf() < 0.20
 	_creep_speed = randf_range(1.5, 3.5)
 	_creep_sign = -1.0 if randf() < 0.5 else 1.0
@@ -298,7 +296,9 @@ func _apply_attitude(delta: float, damage_stage: int, braking: bool, evasive: bo
 		pitch_target = deg_to_rad(18.0) * flare_ratio
 	elif _forward_speed > 4.0:
 		pitch_target -= clampf(_forward_speed / maxf(_cruise_speed, 1.0), 0.0, 1.0) * deg_to_rad(3.5)
-	var bank_target: float = clampf(-_last_yaw_rate * 0.48 * _bank_aggressiveness, deg_to_rad(-28.0), deg_to_rad(28.0))
+	var bank_factor: float = 0.08 if _flight_phase in [FlightPhase.ALIGN_TO_BUNKER, FlightPhase.ATTACK_HOLD] else 0.48
+	var bank_limit: float = deg_to_rad(5.0) if _flight_phase in [FlightPhase.ALIGN_TO_BUNKER, FlightPhase.ATTACK_HOLD] else deg_to_rad(28.0)
+	var bank_target: float = clampf(-_last_yaw_rate * bank_factor * _bank_aggressiveness, -bank_limit, bank_limit)
 	if evasive:
 		bank_target = clampf(bank_target + signf(_yaw_velocity) * deg_to_rad(5.0), deg_to_rad(-32.0), deg_to_rad(32.0))
 	if damage_stage >= 2 or _unstable_modifier:
