@@ -3,6 +3,7 @@ extends Node3D
 class_name MapLayoutScene
 
 const EnvironmentBuilderScript = preload("res://scripts/environment_builder.gd")
+const MapPresetsScript = preload("res://scripts/map_presets.gd")
 const DayNightManagerScript = preload("res://scripts/day_night_manager.gd")
 const GraphicsSettingsScript = preload("res://scripts/graphics_settings.gd")
 const WeaponDataScript = preload("res://scripts/weapon_data.gd")
@@ -68,7 +69,8 @@ var rebuild_map_preview_button: Callable = _rebuild_preview
 var _is_ready: bool = false
 var _rebuild_queued: bool = false
 var _is_rebuilding: bool = false
-var _transient_root: Node3D
+var _preview_root: Node3D
+var _preview_rebuild_failed: bool = false
 var _preview_weapon_root: Node3D
 var _yaw_pivot: Node3D
 var _pitch_pivot: Node3D
@@ -91,8 +93,28 @@ func _exit_tree() -> void:
 	_clear_preview()
 
 func _process(delta: float) -> void:
-	if not Engine.is_editor_hint() or not _is_ready:
+	if not Engine.is_editor_hint():
 		return
+
+	# @tool scripts can be reloaded after external edits without another _ready().
+	# Restore the editor lifecycle and rebuild a lost transient preview exactly once.
+	if not _is_ready:
+		_is_ready = true
+		_rebuild_queued = false
+		_is_rebuilding = false
+		set_process(true)
+
+	if not preview_enabled:
+		return
+	var preview_missing := (
+		not is_instance_valid(_preview_root)
+		or _preview_root.get_child_count() == 0
+	)
+	if preview_missing and not _is_rebuilding and not _rebuild_queued and not _preview_rebuild_failed:
+		_rebuild_queued = true
+		call_deferred("_rebuild_preview")
+		return
+
 	var anchor := get_node_or_null("BunkerAnchor") as Marker3D
 	if not is_instance_valid(anchor):
 		return
@@ -105,7 +127,7 @@ func _process(delta: float) -> void:
 		_drag_idle_time += delta
 		if _drag_idle_time >= 0.35:
 			_drag_pending = false
-			_rebuild_preview()
+			_schedule_rebuild()
 
 func _schedule_rebuild() -> void:
 	if not _is_ready or not Engine.is_editor_hint() or not is_inside_tree() or _rebuild_queued:
@@ -115,46 +137,124 @@ func _schedule_rebuild() -> void:
 
 func _rebuild_preview() -> void:
 	_rebuild_queued = false
-	if not _is_ready or not Engine.is_editor_hint() or not is_inside_tree() or _is_rebuilding:
+	if not Engine.is_editor_hint() or not is_inside_tree() or _is_rebuilding:
 		return
+	_is_ready = true
+	_preview_rebuild_failed = false
 	_is_rebuilding = true
 	_clear_preview()
+
+	var preset_id := map_preset_id.strip_edges().to_upper()
+	if not MapPresetsScript.MAP_ORDER.has(preset_id):
+		_fail_preview_rebuild("preset lookup", "unknown map_preset_id '%s'" % map_preset_id)
+		return
+	var preset: Dictionary = MapPresetsScript.get_preset(preset_id)
+	if preset.is_empty() or str(preset.get("id", "")) != preset_id:
+		_fail_preview_rebuild("preset lookup", "preset '%s' returned empty or mismatched data" % preset_id)
+		return
+
 	var preview_root := Node3D.new()
 	preview_root.name = PREVIEW_ROOT_NAME
 	preview_root.owner = null
 	add_child(preview_root)
-	_transient_root = preview_root
+	_preview_root = preview_root
 
 	var builder := EnvironmentBuilderScript.new() as Node3D
+	if not is_instance_valid(builder):
+		_fail_preview_rebuild("environment creation", "EnvironmentBuilder could not be instantiated")
+		return
 	builder.name = "LayoutPreviewEnvironment"
 	builder.set("graphics_quality", "MEDIUM")
 	preview_root.add_child(builder)
-	builder.call("build_arena", map_preset_id, get_bunker_xz())
+	if not builder.has_method("build_arena"):
+		_fail_preview_rebuild("environment build", "EnvironmentBuilder is missing build_arena(String, Vector2)")
+		return
+	builder.call("build_arena", preset_id, get_bunker_xz())
 	GraphicsSettingsScript.apply("MEDIUM", builder)
+
+	_terrain = builder.get("terrain") as Node3D
+	if not is_instance_valid(_terrain):
+		_fail_preview_rebuild("terrain build", "preset '%s' did not create TerrainSystem" % preset_id)
+		return
+	var terrain_mesh := _terrain.get_node_or_null("ClassicTerrainMesh") as MeshInstance3D
+	if not is_instance_valid(terrain_mesh) or terrain_mesh.mesh == null:
+		_fail_preview_rebuild("terrain mesh", "preset '%s' has no ClassicTerrainMesh" % preset_id)
+		return
+	var world_env := builder.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if not is_instance_valid(world_env) or world_env.environment == null:
+		_fail_preview_rebuild("environment lighting", "preset '%s' has no configured WorldEnvironment" % preset_id)
+		return
+	if not is_instance_valid(builder.get_node_or_null("Sun")):
+		_fail_preview_rebuild("environment lighting", "preset '%s' has no Sun light" % preset_id)
+		return
+
 	var day_manager := DayNightManagerScript.new() as Node
+	if not is_instance_valid(day_manager):
+		_fail_preview_rebuild("day/night setup", "DayNightManager could not be instantiated")
+		return
 	day_manager.name = "LayoutPreviewDayNight"
 	preview_root.add_child(day_manager)
-	var lighting_modes: Array[String] = ["DAY", "DUSK", "NIGHT"]
-	day_manager.call("setup", builder, lighting_modes[clampi(lighting_mode_index, 0, 2)])
-	_terrain = builder.get("terrain") as Node3D
+	day_manager.call("setup", builder, ["DAY", "DUSK", "NIGHT"][clampi(lighting_mode_index, 0, 2)])
 
-	if is_instance_valid(_terrain) and auto_snap_bunker_to_terrain:
+	if auto_snap_bunker_to_terrain:
 		var anchor := get_node_or_null("BunkerAnchor") as Marker3D
 		if is_instance_valid(anchor):
 			anchor.position.y = float(_terrain.call("get_terrain_height", anchor.global_position.x, anchor.global_position.z))
 
-	if show_weapon_preview:
-		_build_weapon_preview(preview_root)
+	if show_weapon_preview and not _build_weapon_preview(preview_root):
+		_fail_preview_rebuild("bunker/weapon preview", "preset '%s' could not create the selected weapon preview" % preset_id)
+		return
+
 	_clear_generated_owners(preview_root)
 	var anchor_after := get_node_or_null("BunkerAnchor") as Marker3D
 	if is_instance_valid(anchor_after):
 		_last_anchor_transform = anchor_after.transform
+
+	var geometry_counts := _count_preview_geometry(preview_root)
+	var mesh_count: int = int(geometry_counts[0])
+	var multimesh_count: int = int(geometry_counts[1])
+	if mesh_count <= 0:
+		_fail_preview_rebuild("geometry validation", "preset '%s' generated zero mesh instances" % preset_id)
+		return
+	if show_weapon_preview and not is_instance_valid(_preview_weapon_root):
+		_fail_preview_rebuild("bunker/weapon preview", "preset '%s' is missing LiveBunkerWeaponPreview" % preset_id)
+		return
+
+	_is_rebuilding = false
+	print("[MapLayoutScene] Built %s | bunker=%s meshes=%d multimeshes=%d" % [
+		preset_id, str(get_bunker_xz()), mesh_count, multimesh_count
+	])
+
+
+func _fail_preview_rebuild(step: String, detail: String) -> void:
+	push_error("[MapLayoutScene] Preview failed for preset '%s' at %s: %s" % [map_preset_id, step, detail])
+	_preview_rebuild_failed = true
 	_is_rebuilding = false
 
-func _build_weapon_preview(parent: Node3D) -> void:
+
+func _count_preview_geometry(node: Node) -> Array[int]:
+	var mesh_count := 0
+	var multimesh_count := 0
+	if node is MeshInstance3D:
+		var mesh_instance := node as MeshInstance3D
+		if mesh_instance.mesh != null:
+			mesh_count += 1
+	elif node is MultiMeshInstance3D:
+		var multimesh_instance := node as MultiMeshInstance3D
+		if multimesh_instance.multimesh != null and multimesh_instance.multimesh.mesh != null:
+			mesh_count += 1
+			multimesh_count += 1
+	for child in node.get_children():
+		var child_counts := _count_preview_geometry(child)
+		mesh_count += child_counts[0]
+		multimesh_count += child_counts[1]
+	return [mesh_count, multimesh_count]
+
+
+func _build_weapon_preview(parent: Node3D) -> bool:
 	var anchor := get_node_or_null("BunkerAnchor") as Marker3D
 	if not is_instance_valid(anchor) or not is_instance_valid(_terrain):
-		return
+		return false
 	var xz := get_bunker_xz()
 	var ground_y := float(_terrain.call("get_terrain_height", xz.x, xz.y))
 	var bunker_base_y := ground_y if auto_snap_bunker_to_terrain else anchor.global_position.y
@@ -177,7 +277,7 @@ func _build_weapon_preview(parent: Node3D) -> void:
 
 	var weapons: Array[Dictionary] = WeaponDataScript.get_weapons()
 	if weapons.is_empty():
-		return
+		return false
 	var weapon: Dictionary = weapons[clampi(preview_weapon_index, 0, weapons.size() - 1)]
 	var weapon_id := str(weapon.get("id", ""))
 	var model_root := Node3D.new()
@@ -195,6 +295,7 @@ func _build_weapon_preview(parent: Node3D) -> void:
 	mount.position = mount_pos
 	_update_weapon_angles()
 	_clear_generated_owners(rig)
+	return true
 
 func _runtime_mount_position(weapon_id: String) -> Vector3:
 	match weapon_id:
@@ -237,16 +338,19 @@ func _clear_preview() -> void:
 	_yaw_pivot = null
 	_pitch_pivot = null
 	_terrain = null
-	if is_instance_valid(_transient_root):
-		var old_root := _transient_root
-		_transient_root = null
+	if is_instance_valid(_preview_root):
+		var old_root := _preview_root
+		_preview_root = null
 		if old_root.get_parent() != null:
 			old_root.get_parent().remove_child(old_root)
 		old_root.free()
-	var existing := get_node_or_null(NodePath(String(PREVIEW_ROOT_NAME)))
-	if is_instance_valid(existing):
-		remove_child(existing)
-		existing.free()
+
+	# The cached script field can be reset by an external @tool reload.
+	var orphaned_root := get_node_or_null("_TransientPreviewRoot")
+	if is_instance_valid(orphaned_root):
+		remove_child(orphaned_root)
+		orphaned_root.free()
+	_preview_root = null
 
 func _clear_generated_owners(node: Node) -> void:
 	node.owner = null
