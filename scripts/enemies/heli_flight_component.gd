@@ -9,6 +9,7 @@ const TILT_SMOOTHING: float = 4.5
 var lane_index: int = -1
 var progress: float = 0.0
 var flight_speed: float = 20.0
+var _target_speed: float = 20.0
 var flight_mode: int = 0
 var is_crashing: bool = false
 var _root: Node3D
@@ -41,11 +42,12 @@ func configure(root: Node3D, tilt_pivot: Node3D, main_rotor: Node3D, tail_rotor:
 
 func set_flight_mode(mode: int, target_speed: float) -> void:
 	flight_mode = mode
-	flight_speed = maxf(0.0, target_speed)
+	_target_speed = maxf(0.0, target_speed)
 
 func update_flight(delta: float, damage_stage: int = 0, target_pos: Vector3 = Vector3.ZERO) -> void:
 	if is_crashing or lane_index < 0 or not is_instance_valid(_root):
 		return
+	flight_speed = lerpf(flight_speed, _target_speed, 1.0 - exp(-3.0 * delta))
 	var curve_length := FlightLanes.length(lane_index)
 	progress = fposmod(progress + flight_speed * delta, curve_length)
 	_root.set("_heli_lane_progress", progress)
@@ -74,6 +76,8 @@ func update_flight(delta: float, damage_stage: int = 0, target_pos: Vector3 = Ve
 			pitch_target = deg_to_rad(-13.0)
 		elif flight_mode == 2:
 			pitch_target = deg_to_rad(7.5)
+		elif flight_mode == 4:
+			pitch_target = deg_to_rad(-3.0)
 		elif flight_mode == 3:
 			pitch_target = deg_to_rad(-12.0)
 		elif flight_speed < 4.0:
