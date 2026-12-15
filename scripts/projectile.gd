@@ -8,7 +8,7 @@ const EnemyScript = preload("res://scripts/enemy.gd")
 
 static var _heavy_aa_tracer_mesh: CylinderMesh
 static var _heavy_aa_tracer_material: StandardMaterial3D
-static var _projectile_pools: Dictionary = {0: [], 1: [], 2: []}
+static var _projectile_pools: Dictionary = {0: [], 1: [], 2: [], 3: []}
 const MAX_POOL_PER_TYPE: int = 24
 
 signal exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool, direct_target: Node, proximity_trigger: bool)
@@ -21,6 +21,7 @@ var armor_pen: float = 1.0
 var is_flak_shell: bool = false
 var is_flak_round: bool = false
 var is_heavy_aa_kinetic: bool = false
+var is_chain_gun: bool = false
 var _heavy_aa_tracer: MeshInstance3D = null
 var _heavy_aa_tracer_length: float = 2.2
 var _heavy_aa_gravity: float = 6.0
@@ -58,7 +59,8 @@ func setup(
 	p_color: Color = Color(1.0, 0.65, 0.15),
 	p_is_flak: bool = false,
 	p_airburst_radius: float = 4.5,
-	p_heavy_aa_kinetic: bool = false
+	p_heavy_aa_kinetic: bool = false,
+	p_is_chain_gun: bool = false
 ) -> void:
 	if is_in_group("projectile_pool"):
 		remove_from_group("projectile_pool")
@@ -76,6 +78,7 @@ func setup(
 	splash_radius = p_splash
 	armor_pen = p_armor_pen
 	is_heavy_aa_kinetic = p_heavy_aa_kinetic
+	is_chain_gun = p_is_chain_gun
 	is_flak_shell = p_is_flak and not is_heavy_aa_kinetic
 	is_flak_round = is_flak_shell
 	suppress_explosion_shake = is_heavy_aa_kinetic or is_flak_round or p_airburst_radius > 0.0
@@ -107,7 +110,7 @@ func setup(
 
 
 static func clear_pool() -> void:
-	for pool_key in [0, 1, 2]:
+	for pool_key in [0, 1, 2, 3]:
 		var pool: Array = _projectile_pools.get(pool_key, [])
 		for projectile in pool:
 			if is_instance_valid(projectile) and projectile is Node:
@@ -116,10 +119,10 @@ static func clear_pool() -> void:
 		_projectile_pools[pool_key] = pool
 
 
-static func acquire(parent: Node, p_is_flak: bool = false, p_is_heavy_kinetic: bool = false) -> Node3D:
+static func acquire(parent: Node, p_is_flak: bool = false, p_is_heavy_kinetic: bool = false, p_is_chain_gun: bool = false) -> Node3D:
 	if not is_instance_valid(parent):
 		return null
-	var pool_key := 2 if p_is_heavy_kinetic else (1 if p_is_flak else 0)
+	var pool_key := 3 if p_is_chain_gun else (2 if p_is_heavy_kinetic else (1 if p_is_flak else 0))
 	var pool: Array = _projectile_pools.get(pool_key, [])
 	var projectile: Node3D = null
 	while not pool.is_empty():
@@ -184,7 +187,54 @@ func _return_to_pool() -> void:
 		queue_free()
 
 
+func _build_chain_gun_visual(color: Color) -> void:
+	var bullet_body := MeshInstance3D.new()
+	bullet_body.name = "M230_30mm_TracerRound"
+	var bullet_mesh := CylinderMesh.new()
+	bullet_mesh.top_radius = 0.032
+	bullet_mesh.bottom_radius = 0.046
+	bullet_mesh.height = 0.34
+	bullet_mesh.radial_segments = 8
+	bullet_body.mesh = bullet_mesh
+	bullet_body.rotation_degrees.x = 90.0
+	var bullet_material := StandardMaterial3D.new()
+	bullet_material.albedo_color = color
+	bullet_material.metallic = 0.62
+	bullet_material.roughness = 0.32
+	bullet_material.emission_enabled = true
+	bullet_material.emission = color
+	bullet_material.emission_energy_multiplier = 1.6
+	bullet_body.material_override = bullet_material
+	_glow_material = bullet_material
+	add_child(bullet_body)
+
+	var tracer := MeshInstance3D.new()
+	tracer.name = "M230_TracerStreak"
+	var tracer_mesh := CylinderMesh.new()
+	tracer_mesh.top_radius = 0.012
+	tracer_mesh.bottom_radius = 0.012
+	tracer_mesh.height = 1.55
+	tracer_mesh.radial_segments = 6
+	tracer.mesh = tracer_mesh
+	tracer.rotation_degrees.x = 90.0
+	tracer.position.z = 0.90
+	var tracer_material := StandardMaterial3D.new()
+	tracer_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	tracer_material.albedo_color = Color(1.0, 0.82, 0.42, 0.84)
+	tracer_material.emission_enabled = true
+	tracer_material.emission = Color(1.0, 0.56, 0.16)
+	tracer_material.emission_energy_multiplier = 2.8
+	tracer_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tracer.material_override = tracer_material
+	add_child(tracer)
+	tracer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bullet_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
 func _build_visual(color: Color) -> void:
+	if is_chain_gun:
+		_build_chain_gun_visual(color)
+		return
 	if is_heavy_aa_kinetic:
 		_build_heavy_aa_kinetic_visual()
 		return
