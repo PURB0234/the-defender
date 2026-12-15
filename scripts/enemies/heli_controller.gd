@@ -304,6 +304,9 @@ func is_boss() -> bool:
 func get_display_name() -> String:
 	return "AH-64 APACHE"
 
+func get_radar_color() -> Color:
+	return Color(0.25, 0.88, 1.0)
+
 func _exit_tree() -> void:
 	_stop_audio()
 	if is_instance_valid(_flight):
