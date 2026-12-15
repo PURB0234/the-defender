@@ -583,6 +583,10 @@ func build_dual_aa_bunker_tower(with_collision: bool = true) -> Dictionary:
 	var dark_concrete := PBRMaterials.get_material("concrete", Color(0.32, 0.34, 0.33))
 	var steel := PBRMaterials.get_material("gunmetal", Color(0.42, 0.46, 0.44))
 	var sandbag := PBRMaterials.get_material("sandbag", Color(0.64, 0.58, 0.43))
+	var crate_mat := StandardMaterial3D.new()
+	crate_mat.albedo_texture = _load_tex("res://assets/textures/terrain/crate_wood_military.png")
+	crate_mat.albedo_color = Color(0.72, 0.68, 0.52)
+	crate_mat.roughness = 0.88
 	_add_box(root, Vector3(7.0, 1.8, 7.0), Vector3(0.0, -0.9, 0.0), dark_concrete)
 	_add_box(root, Vector3(6.2, 4.85, 6.2), Vector3(0.0, 2.42, 0.0), concrete)
 	for sx in [-1.0, 1.0]:
@@ -635,8 +639,11 @@ func build_dual_aa_bunker_tower(with_collision: bool = true) -> Dictionary:
 		bolt.position = Vector3(cos(angle) * 0.82, DUAL_AA_WEAPON_MOUNT_Y - 0.08, sin(angle) * 0.82)
 		bolt.material_override = steel
 		root.add_child(bolt)
+	for bag_pos in [Vector3(-2.35, 5.20, 0.0), Vector3(2.35, 5.20, 0.0), Vector3(0.0, 5.20, -2.35), Vector3(0.0, 5.20, 2.35)]:
+		_add_box(root, Vector3(1.05, 0.22, 0.42), bag_pos, sandbag)
 	for crate_pos in [Vector3(-2.15, 5.48, -1.95), Vector3(2.10, 5.48, -1.95), Vector3(0.0, 5.48, 2.15)]:
-		_add_box(root, Vector3(0.78, 0.72, 0.68), crate_pos, sandbag)
+		_add_box(root, Vector3(0.78, 0.72, 0.68), crate_pos, crate_mat)
+		_add_box(root, Vector3(0.82, 0.08, 0.72), crate_pos + Vector3(0.0, 0.22, 0.0), steel)
 	if with_collision:
 		var body := StaticBody3D.new()
 		body.name = "TowerCollision"
