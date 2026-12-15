@@ -371,7 +371,7 @@ func _start_new_game() -> void:
 	is_game_over = false
 	is_paused = false
 	player.controls_enabled = true
-	_on_player_station_changed(bool(player.get("current_index") == 6), false)
+	_on_player_station_changed(bool(player.call("is_dual_station_active")), false)
 	is_weapon_menu_open = false
 	get_tree().paused = false
 
@@ -869,6 +869,9 @@ func _on_map_selected(map_id: String) -> void:
 		player.call("set_bunker_anchor", bunker_origin_xz, bunker_initial_yaw, bunker_anchor_y, auto_snap_bunker_to_terrain)
 		player.sync_ground_height()
 		_configure_dual_bunker_system()
+		if has_dual_aa_bunker and player.current_index == 6:
+			player.select_weapon(0)
+		_on_player_station_changed(false, false)
 		hud.radar.set("bunker_position", player.call("get_bunker_position"))
 	GraphicsSettings.apply(str(save_data.get("graphics_quality", "MEDIUM")), env_builder)
 	day_night.setup(env_builder, str(save_data.get("selected_time", "DAY")))
