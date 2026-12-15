@@ -990,7 +990,7 @@ func _show_main_menu_after_game_over() -> void:
 func cleanup_session() -> void:
 	# Called only at lifecycle boundaries, never from a per-frame callback.
 	_set_ai_gunners_enabled(false)
-	for group_name in ["enemies", "airdrops", "projectiles"]:
+	for group_name in ["enemies", "airdrops", "projectiles", "ai_gunner_audio"]:
 		for node in get_tree().get_nodes_in_group(group_name):
 			if is_instance_valid(node):
 				if node.has_method("stop_audio"):
