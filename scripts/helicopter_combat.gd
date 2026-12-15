@@ -24,6 +24,9 @@ var _atgm_cooldown: float = 0.0
 var _atgm_active: bool = false
 var _atgm_side: int = 0
 var _attack_elapsed: float = 0.0
+var _lock_indicator: MeshInstance3D = null
+var _chin_gun_pivot: Node3D = null
+var _chin_gun_base_rotation: Vector3 = Vector3.ZERO
 
 func setup(heli: Node3D, pivot: Node3D, model: Node3D, sfx_node: Node = null) -> void:
 	_heli = heli
@@ -57,6 +60,28 @@ func _build_hardpoints() -> void:
 		marker.position = _model.transform * local_position
 		_pivot.add_child(marker)
 		_hardpoints[point_name] = marker
+	var indicator_mesh := SphereMesh.new()
+	indicator_mesh.radius = 0.075
+	indicator_mesh.height = 0.15
+	_lock_indicator = MeshInstance3D.new()
+	_lock_indicator.name = "ATGM_Lock_Indicator"
+	_lock_indicator.mesh = indicator_mesh
+	var indicator_material := StandardMaterial3D.new()
+	indicator_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	indicator_material.albedo_color = Color(1.0, 0.12, 0.035, 1.0)
+	indicator_material.emission_enabled = true
+	indicator_material.emission = Color(1.0, 0.045, 0.008)
+	indicator_material.emission_energy_multiplier = 2.8
+	_lock_indicator.material_override = indicator_material
+	_lock_indicator.position = _model.transform * (points["ATGM_R"] as Vector3)
+	_lock_indicator.visible = false
+	_pivot.add_child(_lock_indicator)
+	for candidate in _model.find_children("*", "Node3D", true, false):
+		var node_name := str(candidate.name).to_lower()
+		if node_name.contains("chin") or node_name.contains("m230"):
+			_chin_gun_pivot = candidate as Node3D
+			_chin_gun_base_rotation = _chin_gun_pivot.rotation
+			break
 
 func get_hardpoint_position(point_name: String) -> Vector3:
 	var marker := _hardpoints.get(point_name) as Marker3D
@@ -90,11 +115,15 @@ func end_attack() -> void:
 	_gun_shots_left = 0
 	_rockets_left = 0
 	_atgm_lock_timer = 0.0
+	if is_instance_valid(_lock_indicator):
+		_lock_indicator.visible = false
 
 func cancel_atgm_lock() -> void:
 	if _atgm_lock_timer > 0.0:
 		_atgm_lock_timer = 0.0
 		_active = false
+		if is_instance_valid(_lock_indicator):
+			_lock_indicator.visible = false
 		_play_sfx("enemy_fire", -13.0, 0.04)
 
 func update_combat(delta: float, firing_window: bool, target_pos: Vector3) -> void:
@@ -103,6 +132,9 @@ func update_combat(delta: float, firing_window: bool, target_pos: Vector3) -> vo
 	if not _active or not firing_window:
 		return
 	_attack_elapsed += delta
+	_update_chin_gun(target_pos, delta)
+	if is_instance_valid(_lock_indicator):
+		_lock_indicator.visible = _atgm_lock_timer > 0.0 and int(_attack_elapsed * 8.0) % 2 == 0
 	if _atgm_lock_timer > 0.0:
 		_atgm_lock_timer -= delta
 		if _atgm_lock_timer <= 0.0 and not _atgm_active:
@@ -128,6 +160,15 @@ func update_combat(delta: float, firing_window: bool, target_pos: Vector3) -> vo
 			_rocket_timer = 0.18
 	if _attack_elapsed > 6.4:
 		_active = false
+
+func _update_chin_gun(target_pos: Vector3, delta: float) -> void:
+	if not is_instance_valid(_chin_gun_pivot):
+		return
+	var local_direction := _chin_gun_pivot.global_transform.basis.inverse() * (target_pos - _chin_gun_pivot.global_position).normalized()
+	var yaw := clampf(atan2(-local_direction.x, -local_direction.z), deg_to_rad(-45.0), deg_to_rad(45.0))
+	var pitch := clampf(atan2(local_direction.y, Vector2(local_direction.x, local_direction.z).length()), deg_to_rad(-40.0), deg_to_rad(5.0))
+	var desired := _chin_gun_base_rotation + Vector3(pitch, yaw, 0.0)
+	_chin_gun_pivot.rotation = _chin_gun_pivot.rotation.lerp(desired, 1.0 - exp(-5.0 * delta))
 
 func _fire_chin_round(target_pos: Vector3) -> void:
 	var muzzle := get_hardpoint_position("ChinGun_Muzzle")
@@ -175,7 +216,7 @@ func _fire_atgm(target_pos: Vector3) -> void:
 	VFX.spawn_muzzle_sparks(_heli.get_parent(), get_hardpoint_position(side_name), (target_pos - get_hardpoint_position(side_name)).normalized(), "missile")
 	_play_sfx("missile", -8.0, 0.12)
 
-func _on_projectile_exploded(pos: Vector3, radius: float, damage_value: float, armor_pen_value: float, airburst: bool, direct_target: Node, proximity_trigger: bool) -> void:
+func _on_projectile_exploded(pos: Vector3, radius: float, damage_value: float, _armor_pen_value: float, _airburst: bool, _direct_target: Node, _proximity_trigger: bool) -> void:
 	if not is_instance_valid(_heli):
 		return
 	var bunker_delta := Vector2(pos.x, pos.z)
