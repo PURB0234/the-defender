@@ -172,7 +172,7 @@ func _ready() -> void:
 	camera = Camera3D.new()
 	camera.fov = 72.0
 	camera.near = 0.1
-	camera.far = 620.0
+	camera.far = 720.0
 	pitch_pivot.add_child(camera)
 
 	weapon_mount = Node3D.new()
