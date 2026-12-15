@@ -500,7 +500,7 @@ func _physics_process(delta: float) -> void:
 			var scan_origin := _airburst_scan_origin
 			_airburst_scan_origin = next_pos
 			for enemy_node in EnemyScript.get_active_enemies():
-				if not is_instance_valid(enemy_node):
+				if not is_instance_valid(enemy_node) or enemy_node.is_in_group("airdrops") or enemy_node.is_in_group("supply_airdrop"):
 					continue
 				var hp_value: Variant = enemy_node.get("hp")
 				if hp_value == null or float(hp_value) <= 0.0:
@@ -530,7 +530,8 @@ func _physics_process(delta: float) -> void:
 		var hit_enemy := resolve_enemy_node(hit_collider)
 		VFX.spawn_impact(get_parent(), hit.position, hit.get("normal", Vector3.UP), hit_enemy != null)
 		if is_instance_valid(hit_supply):
-			hit_supply.call("take_damage", damage, armor_pen)
+			if not ignore_supply_drops:
+				hit_supply.call("take_damage", damage, armor_pen)
 			_detonate(hit.position, false, null, false)
 		else:
 			_detonate(hit.position, is_flak_shell, hit_enemy, false)
