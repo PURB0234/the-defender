@@ -285,6 +285,7 @@ static func _make_batch(parent: Node3D, mesh: Mesh, material: Material, count: i
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
+	mm.color_format = MultiMesh.COLOR_FLOAT
 	mm.mesh = mesh
 	mm.instance_count = count
 	var instance := MultiMeshInstance3D.new()
@@ -395,7 +396,7 @@ func _write_array_batch(key: String, items: Array[Dictionary], material_additive
 	var mm: MultiMesh = batch.multimesh
 	var sorted: Array[int] = []
 	for i in range(items.size()):
-		if float(items[i].get("life", 0.0)) < float(items[i].get("max", 999.0)):
+		if float(items[i].get("life", 0.0)) >= 0.0 and float(items[i].get("life", 0.0)) < float(items[i].get("max", 999.0)):
 			sorted.append(i)
 	sorted.sort_custom(func(a: int, b: int) -> bool:
 		var pa: Vector3 = global_position + items[a]["pos"]
@@ -470,7 +471,8 @@ func _update_particles(delta: float) -> void:
 		var vel: Vector3 = item["vel"]
 		vel *= exp(-4.8 * delta)
 		item["vel"] = vel
-		item["pos"] = (item["pos"] as Vector3) + vel * delta
+		var p: Vector3 = item["pos"]
+		item["pos"] = p + vel * delta
 	for item in _smoke:
 		item["life"] = float(item["life"]) + delta
 		var vel: Vector3 = item["vel"]
@@ -492,7 +494,6 @@ func _update_particles(delta: float) -> void:
 		vel.y -= 15.5 * delta
 		item["vel"] = vel
 		item["pos"] = (item["pos"] as Vector3) + vel * delta
-		item["spin"] = (item["spin"] as Vector3)
 		item["trail_clock"] = float(item["trail_clock"]) + delta
 		if float(item["trail_clock"]) >= 0.045 and float(item["life"]) < 1.1:
 			item["trail_clock"] = 0.0
@@ -504,7 +505,8 @@ func _update_particles(delta: float) -> void:
 		item["vel"] = vel
 		item["pos"] = (item["pos"] as Vector3) + vel * delta
 		var rot: Vector3 = item["rot"]
-		rot += (item["spin"] as Vector3) * delta
+		var spin: Vector3 = item["spin"]
+		rot += spin * delta
 		item["rot"] = rot
 	for item in _trails:
 		if float(item["life"]) < float(item["max"]):
