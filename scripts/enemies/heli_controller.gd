@@ -1,0 +1,296 @@
+extends CharacterBody3D
+
+const AssetLoader = preload("res://scripts/asset_loader.gd")
+const CombatScript = preload("res://scripts/helicopter_combat.gd")
+const FlightScript = preload("res://scripts/enemies/heli_flight_component.gd")
+const HealthScript = preload("res://scripts/components/health_armor_component.gd")
+const VFX = preload("res://scripts/vfx.gd")
+const SFXScript = preload("res://scripts/sfx_generator.gd")
+
+enum State {
+	APPROACH,
+	ORBIT_CRUISE,
+	ATTACK_GUNRUN,
+	ATTACK_OVERWATCH,
+	BREAKAWAY,
+	CRASHING,
+	DESTROYED
+}
+
+signal died(enemy: Node3D, reward_coins: int, score_value: int)
+signal attacked_bunker(damage: float, source_pos: Vector3)
+
+var enemy_type: int = 3
+var max_hp: float = 1700.0
+var hp: float = 1700.0
+var armor: float = 0.56
+var armor_tier: String = "light_armor"
+var reward_coins: int = 300
+var score_value: int = 680
+var sfx: Node
+var terrain: Node3D
+var state: State = State.APPROACH
+var _is_dead: bool = false
+var _has_attack_token: bool = false
+var _death_emitted: bool = false
+var _breakaway_timer: float = 0.0
+var _damage_fx_timer: float = 0.0
+var _health: Node
+var _flight: Node
+var _combat: Node
+var _tilt_pivot: Node3D
+var _visual_model: Node3D
+var _main_rotor: Node3D
+var _tail_rotor: Node3D
+var _rotor_audio: AudioStreamPlayer3D
+var _collider: CollisionShape3D
+var _health_bar_fill: MeshInstance3D
+
+func setup(spawn_pos: Vector3) -> void:
+	add_to_group("enemies")
+	collision_layer = 2
+	collision_mask = 0
+	var gunship_variant := randf() < 0.55
+	max_hp = (340.0 if gunship_variant else 235.0) * 5.0
+	hp = max_hp
+	armor = 0.56 if gunship_variant else 0.42
+	armor_tier = "light_armor"
+	reward_coins = 300 if gunship_variant else 260
+	score_value = 680 if gunship_variant else 600
+	global_position = spawn_pos
+
+	_collider = CollisionShape3D.new()
+	_collider.name = "CollisionShape3D"
+	var body_shape := BoxShape3D.new()
+	body_shape.size = Vector3(5.6, 3.4, 9.0)
+	_collider.shape = body_shape
+	_collider.position = Vector3(0.0, 0.6, 0.0)
+	add_child(_collider)
+
+	_tilt_pivot = Node3D.new()
+	_tilt_pivot.name = "TiltPivot"
+	add_child(_tilt_pivot)
+	if AssetLoader.try_add_model(_tilt_pivot, "enemies", "helicopter", 3.0):
+		_visual_model = _tilt_pivot.find_child("ExternalModel_helicopter", true, false) as Node3D
+		_main_rotor = _tilt_pivot.find_child("MainRotor_Pivot", true, false) as Node3D
+		_tail_rotor = _tilt_pivot.find_child("TailRotor_Pivot", true, false) as Node3D
+		if not is_instance_valid(_main_rotor):
+			_main_rotor = _tilt_pivot.find_child("rotor", true, false) as Node3D
+	else:
+		push_warning("[HeliController] helicopter.glb failed to load; visual fallback is unavailable.")
+
+	_health = HealthScript.new()
+	_health.name = "HealthArmorComponent"
+	add_child(_health)
+	_health.call("configure", max_hp, armor_tier)
+	_health.damaged.connect(_on_health_damaged)
+	_health.damage_stage_changed.connect(_on_damage_stage_changed)
+	_health.depleted.connect(_on_health_depleted)
+
+	_flight = FlightScript.new()
+	_flight.name = "HeliFlightComponent"
+	add_child(_flight)
+	_flight.call("configure", self, _tilt_pivot, _main_rotor, _tail_rotor, terrain)
+
+	_combat = CombatScript.new()
+	_combat.name = "HeliCombatComponent"
+	add_child(_combat)
+	if is_instance_valid(_visual_model):
+		_combat.call("setup", self, _tilt_pivot, _visual_model, sfx)
+		_combat.attack_salvo_finished.connect(_on_attack_salvo_finished)
+
+	VFX.prepare_helicopter_damage_pool(get_parent())
+	_build_health_bar()
+	_start_rotor_audio()
+	state = State.ORBIT_CRUISE
+
+func set_terrain(value: Node3D) -> void:
+	terrain = value
+
+func set_attack_token(allowed: bool) -> void:
+	if _is_dead:
+		return
+	_has_attack_token = allowed
+	if not allowed and state in [State.ATTACK_GUNRUN, State.ATTACK_OVERWATCH]:
+		_begin_breakaway()
+
+func _physics_process(delta: float) -> void:
+	if state == State.DESTROYED:
+		return
+	if state == State.CRASHING:
+		_flight.call("update_crash", delta)
+		_update_rotor_audio(delta, true)
+		return
+
+	if state == State.ORBIT_CRUISE:
+		_flight.call("set_flight_mode", 0, 20.0)
+		if _has_attack_token and _flight.lane_index >= 0 and _flight.lane_index < 6:
+			if bool(preload("res://scripts/helicopter_flight_lanes.gd").is_attack_zone(_flight.lane_index, _flight.progress)):
+				_begin_attack()
+	elif state == State.ATTACK_GUNRUN:
+		_flight.call("set_flight_mode", 1, 11.5)
+		_flight.call("update_flight", delta, _health.damage_stage, Vector3.ZERO)
+		_combat.call("update_combat", delta, true, Vector3(0.0, 1.2, 0.0))
+		_update_damage_fx(delta)
+		_update_health_bar()
+		_update_rotor_audio(delta, false)
+		return
+	elif state == State.ATTACK_OVERWATCH:
+		_flight.call("set_flight_mode", 2, 2.2)
+		_flight.call("update_flight", delta, _health.damage_stage, Vector3.ZERO)
+		_combat.call("update_combat", delta, true, Vector3(0.0, 1.2, 0.0))
+		_update_damage_fx(delta)
+		_update_health_bar()
+		_update_rotor_audio(delta, false)
+		return
+	elif state == State.BREAKAWAY:
+		_flight.call("set_flight_mode", 3, 21.0)
+		_breakaway_timer -= delta
+		if _breakaway_timer <= 0.0:
+			state = State.ORBIT_CRUISE
+
+	_flight.call("update_flight", delta, _health.damage_stage)
+	_update_damage_fx(delta)
+	_update_health_bar()
+	_update_rotor_audio(delta, false)
+
+func _begin_attack() -> void:
+	if not _has_attack_token or _is_dead:
+		return
+	var lane_index := int(_flight.get("lane_index"))
+	var overwatch := lane_index >= 4
+	state = State.ATTACK_OVERWATCH if overwatch else State.ATTACK_GUNRUN
+	_combat.call("begin_attack", 1 if overwatch else 0)
+
+func _on_attack_salvo_finished() -> void:
+	if state in [State.ATTACK_GUNRUN, State.ATTACK_OVERWATCH]:
+		_begin_breakaway()
+
+func _begin_breakaway() -> void:
+	if state == State.BREAKAWAY or state in [State.CRASHING, State.DESTROYED]:
+		return
+	state = State.BREAKAWAY
+	_breakaway_timer = randf_range(5.0, 8.0)
+	_has_attack_token = false
+	if is_instance_valid(_combat):
+		_combat.call("end_attack")
+
+func take_damage(raw_damage: float, armor_pen: float = 0.5, hit_position: Vector3 = Vector3.ZERO) -> bool:
+	if _is_dead or not is_instance_valid(_health):
+		return false
+	var applied := float(_health.call("apply_damage", raw_damage, armor_pen))
+	if applied <= 0.0:
+		return false
+	hp = float(_health.get("current_hp"))
+	return hp <= 0.0
+
+func _on_health_damaged(current_hp: float, maximum_hp: float, _amount: float) -> void:
+	hp = current_hp
+	max_hp = maximum_hp
+	_update_health_bar()
+	if state in [State.ATTACK_GUNRUN, State.ATTACK_OVERWATCH] and _amount >= 32.0:
+		_begin_breakaway()
+
+func _on_damage_stage_changed(stage: int) -> void:
+	if stage == 0:
+		_damage_fx_timer = 0.0
+
+func _update_damage_fx(delta: float) -> void:
+	if _health.damage_stage <= 0:
+		return
+	_damage_fx_timer -= delta
+	if _damage_fx_timer > 0.0:
+		return
+	_damage_fx_timer = 0.085 if _health.damage_stage >= 2 else 0.105
+	if is_instance_valid(_combat):
+		var origin := _combat.call("get_damage_origin", _health.damage_stage >= 2) as Vector3
+		VFX.spawn_helicopter_damage_puff(get_parent(), origin, _health.damage_stage >= 2)
+
+func _on_health_depleted() -> void:
+	if _death_emitted:
+		return
+	_death_emitted = true
+	_is_dead = true
+	state = State.CRASHING
+	_has_attack_token = false
+	collision_layer = 0
+	collision_mask = 0
+	if is_instance_valid(_collider):
+		_collider.set_deferred("disabled", true)
+	if is_instance_valid(_combat):
+		_combat.call("end_attack")
+		_combat.set_process(false)
+		_combat.set_physics_process(false)
+	if is_instance_valid(_flight):
+		_flight.call("begin_crash")
+	died.emit(self, reward_coins, score_value)
+	if is_instance_valid(sfx):
+		sfx.call("play", "explosion", -7.0, 0.08)
+	VFX.spawn_explosion(get_parent(), global_position + Vector3(0.0, 0.8, 0.0), 3.2)
+
+func _on_crash_impact(impact_pos: Vector3, hit_water: bool) -> void:
+	if state != State.CRASHING:
+		return
+	state = State.DESTROYED
+	_stop_audio()
+	VFX.spawn_helicopter_crash(get_parent(), impact_pos, 10.5)
+	queue_free()
+
+func _build_health_bar() -> void:
+	var bar_mesh := BoxMesh.new()
+	bar_mesh.size = Vector3(2.2, 0.18, 0.07)
+	_health_bar_fill = MeshInstance3D.new()
+	_health_bar_fill.name = "HealthBar3D"
+	_health_bar_fill.mesh = bar_mesh
+	_health_bar_fill.position = Vector3(0.0, 4.2, 0.0)
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = Color(0.20, 0.92, 0.30)
+	_health_bar_fill.material_override = material
+	add_child(_health_bar_fill)
+
+func _update_health_bar() -> void:
+	if not is_instance_valid(_health_bar_fill):
+		return
+	var ratio := clampf(hp / maxf(max_hp, 1.0), 0.0, 1.0)
+	_health_bar_fill.scale.x = ratio
+	_health_bar_fill.position.x = -1.1 * (1.0 - ratio)
+	_health_bar_fill.visible = ratio < 1.0
+
+func _start_rotor_audio() -> void:
+	_rotor_audio = AudioStreamPlayer3D.new()
+	_rotor_audio.name = "RotorAudio3D"
+	_rotor_audio.process_mode = Node.PROCESS_MODE_PAUSABLE
+	_rotor_audio.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	_rotor_audio.unit_size = 26.0
+	_rotor_audio.max_distance = 185.0
+	_rotor_audio.volume_db = -2.0
+	_rotor_audio.bus = "CombatSFX"
+	_rotor_audio.stream = SFXScript.get_helicopter_loop_stream()
+	add_child(_rotor_audio)
+	_rotor_audio.play(randf() * maxf(0.0, _rotor_audio.stream.get_length()))
+
+func _update_rotor_audio(delta: float, crashing: bool) -> void:
+	if not is_instance_valid(_rotor_audio) or not _rotor_audio.playing:
+		return
+	if crashing:
+		_rotor_audio.pitch_scale = lerpf(_rotor_audio.pitch_scale, 0.45, 1.0 - exp(-2.4 * delta))
+		_rotor_audio.volume_db = lerpf(_rotor_audio.volume_db, -18.0, 1.0 - exp(-1.8 * delta))
+
+func _stop_audio() -> void:
+	if is_instance_valid(_rotor_audio):
+		_rotor_audio.stop()
+
+func stop_audio() -> void:
+	_stop_audio()
+
+func is_boss() -> bool:
+	return false
+
+func get_display_name() -> String:
+	return "AH-64 APACHE"
+
+func _exit_tree() -> void:
+	_stop_audio()
+	if is_instance_valid(_flight):
+		_flight.call("release_lane")
