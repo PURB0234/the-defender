@@ -5,7 +5,7 @@
 [node name="BeachheadAssaultLayout" type="Node3D" unique_id=1201963194]
 script = ExtResource("1_layout")
 
-[node name="BunkerAnchor" type="Marker3D" parent="." unique_id=63071257]
+[node name="FlakBunkerAnchor" type="Marker3D" parent="." unique_id=63071257]
 transform = Transform3D(-1, 0, -1.509958e-07, 0, 1, 0, 1.509958e-07, 0, -1, 26.829895, 4.6, -32.80503)
 
 [node name="CustomProps" type="Node3D" parent="." unique_id=493880152]
