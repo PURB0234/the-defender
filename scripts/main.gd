@@ -525,11 +525,33 @@ func _update_engagement_director(delta: float) -> void:
 			continue
 		var cursor := posmod(int(_director_cursors.get(category_name, 0)), group_size)
 		var allowed_count: int = mini(int(quotas[category_name]), group_size)
-		for offset in range(group_size):
-			var enemy := category_enemies[(cursor + offset) % group_size] as Node3D
-			var allowed := offset < allowed_count
-			if enemy.has_method("set_attack_token"):
-				enemy.call("set_attack_token", allowed)
+		if category_name == "air":
+			# Active helicopter salvos retain their reserved token until attack_salvo_finished.
+			var reserved: Dictionary = {}
+			var reserved_count := 0
+			for candidate_value in category_enemies:
+				var candidate := candidate_value as Node3D
+				if candidate.has_method("is_in_attack_state") and bool(candidate.call("is_in_attack_state")):
+					reserved[candidate.get_instance_id()] = true
+					reserved_count += 1
+					candidate.call("set_attack_token", true)
+			var free_slots := maxi(0, allowed_count - reserved_count)
+			for offset in range(group_size):
+				var enemy := category_enemies[(cursor + offset) % group_size] as Node3D
+				if reserved.has(enemy.get_instance_id()):
+					continue
+				var eligible := not enemy.has_method("can_receive_attack_token") or bool(enemy.call("can_receive_attack_token"))
+				var allowed := free_slots > 0 and eligible
+				if enemy.has_method("set_attack_token"):
+					enemy.call("set_attack_token", allowed)
+				if allowed:
+					free_slots -= 1
+		else:
+			for offset in range(group_size):
+				var enemy := category_enemies[(cursor + offset) % group_size] as Node3D
+				var allowed := offset < allowed_count
+				if enemy.has_method("set_attack_token"):
+					enemy.call("set_attack_token", allowed)
 		_director_cursors[category_name] = (cursor + allowed_count) % group_size
 
 
