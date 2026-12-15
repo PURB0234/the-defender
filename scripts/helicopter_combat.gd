@@ -73,7 +73,8 @@ func _build_hardpoints() -> void:
 	indicator_material.emission = Color(1.0, 0.045, 0.008)
 	indicator_material.emission_energy_multiplier = 2.8
 	_lock_indicator.material_override = indicator_material
-	_lock_indicator.position = _model.transform * (points["ATGM_R"] as Vector3)
+	var indicator_position: Vector3 = points["ATGM_R"]
+	_lock_indicator.position = _model.transform * indicator_position
 	_lock_indicator.visible = false
 	_pivot.add_child(_lock_indicator)
 	for candidate in _model.find_children("*", "Node3D", true, false):
@@ -225,7 +226,7 @@ func _on_projectile_exploded(pos: Vector3, radius: float, damage_value: float, _
 
 func _on_atgm_detonated(pos: Vector3, damage_value: float, intercepted: bool) -> void:
 	_atgm_active = false
-	if not intercepted and is_instance_valid(_heli):
+	if not intercepted and is_instance_valid(_heli) and Vector2(pos.x, pos.z).length() <= 10.0:
 		_heli.emit_signal("attacked_bunker", damage_value, pos)
 
 func _play_sfx(sound_id: String, volume_db: float, pitch: float) -> void:
