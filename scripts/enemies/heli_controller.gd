@@ -79,6 +79,7 @@ func setup(spawn_pos: Vector3) -> void:
 		_tail_rotor = _tilt_pivot.find_child("TailRotor_Pivot", true, false) as Node3D
 		if not is_instance_valid(_main_rotor):
 			_main_rotor = _tilt_pivot.find_child("rotor", true, false) as Node3D
+		_remove_rotor_blur_discs()
 	else:
 		push_warning("[HeliController] helicopter.glb failed to load; visual fallback is unavailable.")
 
@@ -107,6 +108,12 @@ func setup(spawn_pos: Vector3) -> void:
 	_build_health_bar()
 	_start_rotor_audio()
 	state = State.ORBIT_CRUISE
+
+func _remove_rotor_blur_discs() -> void:
+	for mesh_node in _tilt_pivot.find_children("*", "MeshInstance3D", true, false):
+		var mesh_name := str(mesh_node.name).to_lower()
+		if mesh_name.contains("blur_disc") or mesh_name.contains("rotor_blur") or mesh_name.contains("rotordisc"):
+			mesh_node.visible = false
 
 func set_terrain(value: Node3D) -> void:
 	terrain = value
