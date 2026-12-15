@@ -204,6 +204,9 @@ func get_bunker_position() -> Vector3:
 		var player_bunker_position: Vector3 = player.call("get_bunker_position")
 		return player_bunker_position
 	var terrain_ref := env_builder.get("terrain") as Node3D if is_instance_valid(env_builder) else null
+	if is_instance_valid(map_layout) and map_layout.has_method("get_bunker_world_position"):
+		var layout_base_position: Vector3 = map_layout.call("get_bunker_world_position", terrain_ref)
+		return layout_base_position + Vector3(0.0, 1.85, 0.0)
 	var ground_y := 0.0
 	if is_instance_valid(terrain_ref) and terrain_ref.has_method("get_terrain_height"):
 		ground_y = float(terrain_ref.call("get_terrain_height", bunker_origin_xz.x, bunker_origin_xz.y))
