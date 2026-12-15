@@ -72,7 +72,7 @@ static func generate_path(owner: Node3D, bunker_pos: Vector3, terrain: Node3D, f
 	var forward_flat := _flat_forward(forward)
 	var forward_angle := atan2(forward_flat.x, forward_flat.z)
 	var side := -1.0 if randf() < 0.5 else 1.0
-	var sector_center := forward_angle + deg_to_rad(randf_range(-65.0, 65.0))
+	var sector_center := forward_angle + deg_to_rad(randf_range(-45.0, 45.0))
 	var radius := randf_range(range_band.x, range_band.y)
 	var altitude := randf_range(altitude_band.x, altitude_band.y)
 	var orbit_direction := side
