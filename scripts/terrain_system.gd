@@ -25,6 +25,7 @@ var _terrain_material: ShaderMaterial
 var _preset: Dictionary = {}
 var _mountain_height_mult: float = 1.08
 var _mountain_ridge_sharpness: float = 1.25
+var bunker_origin_xz: Vector2 = Vector2.ZERO
 
 func _init() -> void:
 	_setup_noises(4217)
@@ -59,7 +60,8 @@ func _setup_noises(base_seed: int) -> void:
 	_crater_noise.frequency = 0.045
 	_crater_noise.fractal_octaves = 2
 
-func build(map_preset: Dictionary = {}) -> void:
+func build(map_preset: Dictionary = {}, bunker_origin: Vector2 = Vector2.ZERO) -> void:
+	bunker_origin_xz = bunker_origin
 	for child in get_children():
 		child.queue_free()
 
@@ -159,7 +161,8 @@ func get_terrain_height(x: float, z: float) -> float:
 			var rear_t := 1.0 - smoothstep(-36.0, -12.0, z)
 			var dune_wave := field_noise * 2.8 + sin(x * 0.052 + z * 0.031) * 0.42
 			var rear_height := clampf(2.4 + rear_t * 3.4 + dune_wave * (0.38 + rear_t * 0.62), 2.4, 7.5)
-			var bunker_flat := 1.0 - smoothstep(11.5, 16.0, dist)
+			var bunker_distance := Vector2(x, z).distance_to(bunker_origin_xz)
+			var bunker_flat := 1.0 - smoothstep(11.5, 16.0, bunker_distance)
 			return lerpf(rear_height, 4.6, bunker_flat)
 		if z <= shoreline_z:
 			var beach_t := clampf((z - 12.0) / maxf(1.0, shoreline_z - 12.0), 0.0, 1.0)
