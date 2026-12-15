@@ -356,7 +356,9 @@ func _is_near_structure(x: float, z: float) -> bool:
 		return true
 	var structure_points: Array[Vector2] = [Vector2(-42.0, -56.0), Vector2(-64.0, -20.0), Vector2(54.0, -34.0), Vector2(-56.0, 42.0), Vector2(34.0, -76.0), Vector2(-44.0, -43.0), Vector2(44.0, -43.0)]
 	if current_map_id == "BEACHHEAD":
-		structure_points.append_array([Vector2(-16.0, -48.0), Vector2(-18.0, -38.0), Vector2(24.0, -40.0)])
+		structure_points.append(Vector2(-16.0, -48.0))
+		structure_points.append(Vector2(-18.0, -38.0))
+		structure_points.append(Vector2(24.0, -40.0))
 	for point in structure_points:
 		if Vector2(x, z).distance_to(point) < 18.0:
 			return true
