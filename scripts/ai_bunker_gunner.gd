@@ -375,9 +375,10 @@ func _update_aim(delta: float) -> void:
 	desired_pitch = clampf(desired_pitch, deg_to_rad(min_pitch), deg_to_rad(max_pitch))
 	# Clamp the predicted aim point too, so the fire gate compares against the
 	# same reachable direction that the turret is tracking.
-	var horizontal_direction := Vector3(direction.x, 0.0, direction.z).normalized()
-	var clamped_horizontal := maxf(horizontal_distance, 1.0)
-	aim_pos = global_position + horizontal_direction * (cos(desired_pitch) * clamped_horizontal) + Vector3.UP * (sin(desired_pitch) * clamped_horizontal)
+	if role != "dual_aa":
+		var horizontal_direction := Vector3(direction.x, 0.0, direction.z).normalized()
+		var clamped_horizontal := maxf(horizontal_distance, 1.0)
+		aim_pos = global_position + horizontal_direction * (cos(desired_pitch) * clamped_horizontal) + Vector3.UP * (sin(desired_pitch) * clamped_horizontal)
 	var turn_speed := 115.0 if role == "dual_aa" else 135.0
 	var yaw_step := deg_to_rad(turn_speed) * delta
 	_yaw_pivot.rotation.y = rotate_toward(_yaw_pivot.rotation.y, desired_yaw, yaw_step)
@@ -396,7 +397,8 @@ func _update_burst(delta: float) -> void:
 		if _fire_clock <= 0.0 and is_instance_valid(_target):
 			var aim_pos: Vector3 = _predicted_aim if _predicted_aim != Vector3.ZERO else _target.global_position
 			var forward := -_pitch_pivot.global_transform.basis.z
-			var desired := (aim_pos - _pitch_pivot.global_position).normalized()
+			var aim_origin := _muzzle_main.global_position if role == "dual_aa" else _pitch_pivot.global_position
+			var desired := (aim_pos - aim_origin).normalized()
 			var error := rad_to_deg(acos(clampf(forward.normalized().dot(desired), -1.0, 1.0)))
 			var fire_tolerance := 7.0 if role == "dual_aa" else 9.5
 			if error <= fire_tolerance and _target_in_role_range(_target) and _target_in_role_arc(_target):
