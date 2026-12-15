@@ -25,7 +25,7 @@ const CONFIG := {
 		"missile": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.10, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
 		"mortar": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.05, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
 		"pda": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 0.45, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
-		"dual_autocannon": {"rotation_degrees": Vector3(0.0, -90.0, 0.0), "position_offset": Vector3(0.005, -0.10, -0.22), "target_size": 1.38, "muzzle_offset": Vector3(-0.493, 0.281, 0.030), "run_anim": "idle"},
+		"dual_autocannon": {"rotation_degrees": Vector3(0.0, -90.0, 0.0), "position_offset": Vector3(0.005, 0.0, -0.22), "target_size": 1.38, "muzzle_offset": Vector3(-0.493, 0.281, 0.030), "run_anim": "idle"},
 		"flakvierling_38": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 0.72, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"}
 	},
 	"enemies": {
@@ -96,7 +96,17 @@ static func calibrate_instance(instance: Node3D, category: String, asset_id: Str
 	instance.scale = Vector3.ONE * fit_scale
 
 	var position_offset: Vector3 = config.get("position_offset", Vector3.ZERO)
-	if category == "weapons":
+	if category == "weapons" and asset_id == "dual_autocannon":
+		var rotation_basis := Basis.from_euler(instance.rotation)
+		var rotated_center: Vector3 = rotation_basis * (bounds.get_center() * fit_scale)
+		var rotated_bounds: AABB = Transform3D(rotation_basis, Vector3.ZERO) * bounds
+		# Align the lowest point of the imported carriage exactly to local Y=0.
+		instance.position = Vector3(
+			-rotated_center.x + position_offset.x,
+			-(rotated_bounds.position.y * fit_scale) + position_offset.y,
+			-rotated_center.z + position_offset.z
+		)
+	elif category == "weapons":
 		var rotated_center: Vector3 = Basis.from_euler(instance.rotation) * (bounds.get_center() * fit_scale)
 		instance.position = -rotated_center + position_offset
 	elif category == "enemies" and asset_id == "helicopter":
