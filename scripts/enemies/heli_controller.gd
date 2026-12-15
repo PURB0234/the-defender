@@ -35,6 +35,7 @@ var _is_dead: bool = false
 var _heli_lane_progress: float = 0.0
 var _has_attack_token: bool = false
 var _death_emitted: bool = false
+var _combat_ready: bool = false
 var _breakaway_timer: float = 0.0
 var _overwatch_flare_timer: float = 0.0
 var _damage_fx_timer: float = 0.0
@@ -103,6 +104,7 @@ func setup(spawn_pos: Vector3) -> void:
 	if is_instance_valid(_visual_model):
 		_combat.call("setup", self, _tilt_pivot, _visual_model, sfx)
 		_combat.connect("attack_salvo_finished", Callable(self, "_on_attack_salvo_finished"))
+		_combat_ready = true
 
 	VFX.prepare_helicopter_damage_pool(get_parent())
 	_build_health_bar()
@@ -112,7 +114,7 @@ func setup(spawn_pos: Vector3) -> void:
 func _remove_rotor_blur_discs() -> void:
 	for mesh_node in _tilt_pivot.find_children("*", "MeshInstance3D", true, false):
 		var mesh_name := str(mesh_node.name).to_lower()
-		if mesh_name.contains("blur_disc") or mesh_name.contains("rotor_blur") or mesh_name.contains("rotordisc"):
+		if mesh_name.contains("blur") or (mesh_name.contains("rotor") and mesh_name.contains("disc")):
 			(mesh_node as MeshInstance3D).visible = false
 
 func set_terrain(value: Node3D) -> void:
@@ -169,6 +171,9 @@ func _physics_process(delta: float) -> void:
 
 func _begin_attack() -> void:
 	if not _has_attack_token or _is_dead:
+		return
+	if not _combat_ready:
+		_begin_breakaway()
 		return
 	var lane_index := int(_flight.get("lane_index"))
 	var overwatch := lane_index >= 4
