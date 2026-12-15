@@ -20,6 +20,7 @@ const _ALTITUDE_BANDS := {
 }
 
 static var _owners: Dictionary = {}
+static var _orbit_directions: Dictionary = {}
 static var _next_slot: int = 0
 
 static func acquire(owner: Node3D, _bunker_pos: Vector3 = Vector3.ZERO) -> Dictionary:
@@ -28,6 +29,7 @@ static func acquire(owner: Node3D, _bunker_pos: Vector3 = Vector3.ZERO) -> Dicti
 	var key := owner.get_instance_id()
 	if not _owners.has(key):
 		_owners[key] = weakref(owner)
+		_orbit_directions[key] = -1.0 if randf() < 0.5 else 1.0
 	var slot := _next_slot
 	_next_slot += 1
 	return {"lane": posmod(slot, 6), "progress": float(slot) * 0.5}
@@ -35,9 +37,11 @@ static func acquire(owner: Node3D, _bunker_pos: Vector3 = Vector3.ZERO) -> Dicti
 static func release(owner: Node3D, _lane: int = -1) -> void:
 	if is_instance_valid(owner):
 		_owners.erase(owner.get_instance_id())
+		_orbit_directions.erase(owner.get_instance_id())
 
 static func clear() -> void:
 	_owners.clear()
+	_orbit_directions.clear()
 	_next_slot = 0
 
 static func cleanup_all_lanes() -> void:
@@ -52,6 +56,7 @@ static func _prune_owners() -> void:
 		var reference: WeakRef = _owners[key]
 		if not is_instance_valid(reference.get_ref()):
 			_owners.erase(key)
+			_orbit_directions.erase(key)
 
 static func generate_spawn(bunker_pos: Vector3, terrain: Node3D, forward: Vector3) -> Vector3:
 	var direction := _flat_forward(forward)
@@ -70,7 +75,7 @@ static func generate_path(owner: Node3D, bunker_pos: Vector3, terrain: Node3D, f
 	var altitude_band: Vector2 = _ALTITUDE_BANDS[safe_mode]
 	var forward_flat := _flat_forward(forward)
 	var forward_angle := atan2(forward_flat.x, forward_flat.z)
-	var side := -1.0 if randf() < 0.5 else 1.0
+	var side := float(_orbit_directions.get(owner.get_instance_id(), 1.0)) if is_instance_valid(owner) else 1.0
 	var sector_center := forward_angle + deg_to_rad(randf_range(-45.0, 45.0))
 	if safe_mode == 2 and is_instance_valid(owner):
 		var current_offset: Vector3 = owner.global_position - bunker_pos
