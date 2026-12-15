@@ -90,6 +90,7 @@ var heat_bar: ProgressBar
 var _combo_fade_timer: float = 0.0
 var _dual_aa_ads_blend: float = 0.0
 var _dual_aa_crosshair_alpha: float = 1.0
+var _dual_aa_ads_mode: bool = false
 var _flak_38_ads_mode: bool = false
 var _zoomed_state: bool = false
 
@@ -109,13 +110,14 @@ func _process(delta: float) -> void:
 	var ads_t := _dual_aa_ads_blend
 	if _flak_38_ads_mode:
 		_dual_aa_crosshair_alpha = 1.0 - clampf(ads_t * 1.4, 0.0, 1.0)
+	elif _dual_aa_ads_mode:
+		# Fade only the default + lines/center pip as the built-in 3D sight settles.
+		var fade_t := clampf((ads_t - 0.15) / 0.30, 0.0, 1.0)
+		fade_t = fade_t * fade_t * (3.0 - 2.0 * fade_t)
+		_dual_aa_crosshair_alpha = 1.0 - fade_t
 	else:
-		# Dual AA's vintage reticle is part of the visible 3D weapon sight.
-		# Keep the HUD aim crosshair visible as a backup throughout ADS.
 		_dual_aa_crosshair_alpha = 1.0
-	if is_instance_valid(crosshair_root):
-		var base_alpha := 0.25 if _mortar_mode else 1.0
-		crosshair_root.modulate = Color(1.0, 1.0, 1.0, base_alpha * _dual_aa_crosshair_alpha)
+	_refresh_crosshair_alpha()
 
 	if _hitmarker_timer > 0.0:
 		_hitmarker_timer -= delta
@@ -415,7 +417,7 @@ func _build_crosshair() -> void:
 	crosshair_parts.append(_add_ch_rect(Vector2(5, -1), Vector2(9, 2), ch_color))
 	crosshair_parts.append(_add_ch_rect(Vector2(-1, -14), Vector2(2, 9), ch_color))
 	crosshair_parts.append(_add_ch_rect(Vector2(-1, 5), Vector2(2, 9), ch_color))
-	_add_ch_rect(Vector2(-1.5, -1.5), Vector2(3, 3), Color(1.0, 0.25, 0.2, 0.95))
+	crosshair_parts.append(_add_ch_rect(Vector2(-1.5, -1.5), Vector2(3, 3), Color(1.0, 0.25, 0.2, 0.95)))
 
 	hitmarker_label = Label.new()
 	hitmarker_label.text = "X"
@@ -800,11 +802,11 @@ func update_weapon(w: Dictionary) -> void:
 	ammo_label.text = ammo_value
 	var weapon_id := str(w.get("id", ""))
 	_mortar_mode = weapon_id == "mortar"
+	_dual_aa_ads_mode = weapon_id == "dual_autocannon"
 	_flak_38_ads_mode = weapon_id == "flakvierling_38"
 	if weapon_id != "missile":
 		set_missile_clu_active(false)
-	if is_instance_valid(crosshair_root):
-		crosshair_root.modulate = Color(1.0, 1.0, 1.0, (0.25 if _mortar_mode else 1.0) * _dual_aa_crosshair_alpha)
+	_refresh_crosshair_alpha()
 	if is_instance_valid(mortar_range_label):
 		mortar_range_label.visible = _mortar_mode
 	active_weapon_icon.texture = _load_weapon_icon(weapon_id)
@@ -895,10 +897,17 @@ func update_scope_range(distance: float) -> void:
 	if mortar_range_label and _mortar_mode:
 		mortar_range_label.text = "MORTAR ARTILLERY  |  JARAK: %03dm  (Mouse Atas/Bawah Atur Jarak)" % int(round(distance))
 
-func update_crosshair(spread: float, zoomed: bool = false) -> void:
+func _refresh_crosshair_alpha() -> void:
 	if is_instance_valid(crosshair_root):
 		var base_alpha := 0.25 if _mortar_mode else 1.0
-		crosshair_root.modulate = Color(1.0, 1.0, 1.0, base_alpha * _dual_aa_crosshair_alpha)
+		# Keep the hitmarker label unaffected: only crosshair primitives fade.
+		crosshair_root.modulate = Color(1.0, 1.0, 1.0, base_alpha)
+	for part in crosshair_parts:
+		if is_instance_valid(part):
+			part.modulate = Color(1.0, 1.0, 1.0, _dual_aa_crosshair_alpha)
+
+func update_crosshair(spread: float, zoomed: bool = false) -> void:
+	_refresh_crosshair_alpha()
 	_target_crosshair_gap = 7.0 if zoomed else clampf(10.0 + spread, 10.0, 34.0)
 	_crosshair_gap = lerpf(_crosshair_gap, _target_crosshair_gap, 0.28)
 	if crosshair_parts.size() >= 4:
