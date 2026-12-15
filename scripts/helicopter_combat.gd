@@ -1,5 +1,7 @@
 extends Node
 
+const DEBUG_LOGS: bool = false
+
 signal attack_salvo_finished()
 
 const ProjectileScript = preload("res://scripts/projectile.gd")
@@ -70,7 +72,8 @@ func _build_hardpoints() -> void:
 		var anchor_error := marker.global_position.distance_to(expected_world)
 		maximum_anchor_error = maxf(maximum_anchor_error, anchor_error)
 		socket_report.append("%s=%s" % [str(socket_name), str(model_position)])
-	print("[ApacheCombat] %d calibrated hardpoints at model scale %s; max anchor error=%.6f m. %s" % [sockets.size(), str(_model.scale), maximum_anchor_error, "; ".join(socket_report)])
+	if DEBUG_LOGS:
+		print("[ApacheCombat] %d calibrated hardpoints at model scale %s; max anchor error=%.6f m. %s" % [sockets.size(), str(_model.scale), maximum_anchor_error, "; ".join(socket_report)])
 	var indicator_mesh := SphereMesh.new()
 	indicator_mesh.radius = 0.075
 	indicator_mesh.height = 0.15
