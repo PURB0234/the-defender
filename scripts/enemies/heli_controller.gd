@@ -207,7 +207,7 @@ func _update_damage_fx(delta: float) -> void:
 		return
 	_damage_fx_timer = 0.085 if int(_health.get("damage_stage")) >= 2 else 0.105
 	if is_instance_valid(_combat):
-		var origin := _combat.call("get_damage_origin", int(_health.get("damage_stage")) >= 2) as Vector3
+		var origin: Vector3 = _combat.call("get_damage_origin", int(_health.get("damage_stage")) >= 2)
 		VFX.spawn_helicopter_damage_puff(get_parent(), origin, int(_health.get("damage_stage")) >= 2)
 
 func _on_health_depleted() -> void:
