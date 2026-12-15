@@ -115,13 +115,15 @@ func _integrate_flight(delta: float, damage_stage: int, target_pos: Vector3, app
 	var distance: float = to_waypoint.length()
 
 	var direction: Vector3 = to_waypoint.normalized() if distance > 0.01 else Vector3.ZERO
+	var remaining_leg_distance := maxf(0.0, _curve_length - _curve_progress)
 	var speed_limit := approach_speed if approaching else _target_speed
 	if flight_mode == 2 and not approaching:
-		speed_limit = 17.0 if distance > 22.0 else 4.0
-	var braking_speed := sqrt(maxf(0.0, 2.0 * 7.0 * distance))
+		speed_limit = 17.0 if remaining_leg_distance > 22.0 else 4.0
+	var braking_distance := remaining_leg_distance if flight_mode == 2 and not approaching else distance
+	var braking_speed := sqrt(maxf(0.0, 2.0 * 7.0 * braking_distance))
 	var desired_speed := minf(speed_limit, braking_speed)
 	_desired_velocity = direction * desired_speed
-	if flight_mode == 2 and not approaching and distance < 20.0:
+	if flight_mode == 2 and not approaching and remaining_leg_distance < 20.0:
 		_desired_velocity += Vector3(sin(_time * 0.72) * 0.38, sin(_time * 1.18) * 0.16, cos(_time * 0.63) * 0.34)
 	_desired_velocity.y = clampf(_desired_velocity.y, -7.0, 7.0)
 
