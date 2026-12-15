@@ -154,8 +154,19 @@ static func generate_path(owner: Node3D, bunker_pos: Vector3, terrain: Node3D, f
 			found_valid = true
 			break
 	if not found_valid and best_distance < MIN_RELOCATION_DISTANCE:
-		# The farthest candidate sampled above is retained as the map-edge fallback.
-		pass
+		# Deterministic sector sweep guarantees a farthest-point fallback if random
+		# samples happen to cluster near the current position.
+		for sector_index in candidates:
+			var fallback_angle := forward_angle + deg_to_rad(_SECTOR_ANGLES[sector_index])
+			var fallback_radius: float = _SECTOR_RANGES[sector_index].y
+			var fallback_point := bunker_pos + Vector3(sin(fallback_angle) * fallback_radius, 0.0, cos(fallback_angle) * fallback_radius)
+			fallback_point.x = clampf(fallback_point.x, -MAP_LIMIT, MAP_LIMIT)
+			fallback_point.z = clampf(fallback_point.z, -MAP_LIMIT, MAP_LIMIT)
+			var fallback_distance := Vector2(fallback_point.x - current.x, fallback_point.z - current.z).length()
+			if fallback_distance > best_distance:
+				best_distance = fallback_distance
+				selected_sector = sector_index
+				selected_point = fallback_point
 
 	var altitude_band: Vector2 = _SECTOR_ALTITUDES[selected_sector]
 	var mode_altitude := altitude_band
