@@ -1,7 +1,7 @@
 extends Node
 class_name HealthArmorComponent
 
-signal damaged(current_hp: float, maximum_hp: float, amount: float)
+signal damaged(current_hp: float, max_hp: float, amount: float)
 signal damage_stage_changed(stage: int)
 signal depleted()
 
