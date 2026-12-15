@@ -25,6 +25,7 @@ static func get_preset(map_id: String) -> Dictionary:
 			return {
 				"id": "BEACHHEAD",
 				"label": "BEACHHEAD ASSAULT",
+				"layout_scene": "res://scenes/maps/beachhead_assault.tscn",
 				"tex_primary": "res://assets/textures/terrain/beach_wet_sand.png",
 				"tex_secondary": "res://assets/textures/terrain/airfield_dirt_worn.png",
 				"tex_dark": "res://assets/textures/terrain/airfield_mud_dark.png",
