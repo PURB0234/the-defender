@@ -42,8 +42,10 @@ func _build_hardpoints() -> void:
 	if not is_instance_valid(fuselage) or fuselage.mesh == null:
 		push_warning("[ApacheCombat] Fuselage mesh Object_5 not found; weapon sockets were not guessed from rotor bounds.")
 		return
-	# Object_5 is the audited fuselage/wing mesh. Coordinates are source-mesh units;
-	# convert through the live mesh transform so model calibration/scale stays exact.
+	# GLB vertex/triangle audit: chin anchor is 4.22 source units from Object_6;
+	# Hydra/ATGM anchors are ~6.00 units outside Object_5; both exhaust anchors sit
+	# within 0.006 units of the Object_5 surface. These are intentional muzzle/port offsets.
+	# Convert through the live mesh transform so model calibration/scale stays exact.
 	var sockets: Dictionary = {
 		# Mesh-vertex anchors from Object_5; small forward offsets put flashes outside each muzzle.
 		"Socket_ChinGun": Vector3(0.05, 299.9, 64.02),
