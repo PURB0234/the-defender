@@ -310,80 +310,103 @@ func _physics_process(delta: float) -> void:
 		_update_damage_fx(delta)
 		_update_rotor_audio(delta, true)
 		return
-
-	if state == State.APPROACH:
-		var reached_entry := bool(_flight.call("update_approach", delta, int(_health.get("damage_stage"))))
-		_update_damage_fx(delta)
-		_update_health_bar()
-		_update_rotor_audio(delta, false)
-		if reached_entry:
-			state = State.ORBIT_CRUISE
-		return
-
-	if state == State.ORBIT_CRUISE:
-		_flight.call("set_flight_mode", 0, 26.0)
-		var active_lane := int(_flight.get("lane_index"))
-		if _has_attack_token and active_lane >= 0 and active_lane < 6:
-			if FlightLanes.is_attack_zone(active_lane, float(_flight.get("progress"))):
+	_evade_cooldown = maxf(0.0, _evade_cooldown - delta)
+	_damage_window_timer -= delta
+	if _damage_window_timer <= 0.0:
+		_damage_window_amount = 0.0
+	_flight.call("set_unstable_modifier", hp / maxf(max_hp, 1.0) < 0.35)
+	if _evade_pending and _evade_cooldown <= 0.0:
+		_begin_evade_jink()
+	var damage_stage := int(_health.get("damage_stage"))
+	match state:
+		State.INGRESS:
+			_flight.call("set_flight_mode", 0, 30.0)
+			if bool(_flight.call("update_approach", delta, damage_stage)):
+				state = State.ORBIT_STRAFE
+				_orbit_timer = randf_range(3.5, 7.0)
+		State.ORBIT_STRAFE:
+			_flight.call("set_flight_mode", 0, 23.0)
+			_flight.call("update_flight", delta, damage_stage, _bunker_target_pos)
+			if _combat_ready:
+				_combat.call("update_combat", delta, true, _bunker_target_pos, 0)
+			_orbit_timer -= delta
+			if _has_attack_token and _orbit_timer <= 0.0:
 				_begin_attack()
-	elif state == State.ATTACK_GUNRUN:
-		_flight.call("set_flight_mode", 1, 15.0)
-		_flight.call("update_flight", delta, int(_health.get("damage_stage")), _bunker_target_pos)
-		_combat.call("update_combat", delta, true, _bunker_target_pos)
-		_update_damage_fx(delta)
-		_update_health_bar()
-		_update_rotor_audio(delta, false)
-		return
-	elif state == State.ATTACK_OVERWATCH:
-		_overwatch_flare_timer = maxf(0.0, _overwatch_flare_timer - delta)
-		_overwatch_attack_timer = maxf(0.0, _overwatch_attack_timer - delta)
-		if _overwatch_attack_timer <= 0.0:
-			_begin_breakaway()
-			return
-		_flight.call("set_flight_mode", 2 if _overwatch_flare_timer > 0.0 else 4, 4.5)
-		_flight.call("update_flight", delta, int(_health.get("damage_stage")), _bunker_target_pos)
-		_combat.call("update_combat", delta, true, _bunker_target_pos)
-		_update_damage_fx(delta)
-		_update_health_bar()
-		_update_rotor_audio(delta, false)
-		return
-	elif state == State.BREAKAWAY:
-		_flight.call("set_flight_mode", 3, 28.0)
-		_breakaway_timer -= delta
-		if _breakaway_timer <= 0.0:
-			state = State.ORBIT_CRUISE
-
-	_flight.call("update_flight", delta, int(_health.get("damage_stage")))
+		State.ROCKET_ATTACK_RUN:
+			_flight.call("set_flight_mode", 1, 31.0)
+			_flight.call("update_flight", delta, damage_stage, _bunker_target_pos)
+			_combat.call("update_combat", delta, true, _bunker_target_pos)
+			_state_timer -= delta
+			if _state_timer <= 0.0:
+				_begin_breakaway()
+		State.STANDOFF_HOVER:
+			_flight.call("set_flight_mode", 2, 7.0)
+			_flight.call("update_flight", delta, damage_stage, _bunker_target_pos)
+			_combat.call("update_combat", delta, true, _bunker_target_pos)
+			_state_timer -= delta
+			if _state_timer <= 0.0:
+				_begin_breakaway()
+		State.BREAK_AWAY:
+			_flight.call("set_flight_mode", 3, 34.0)
+			_flight.call("update_flight", delta, damage_stage)
+			_state_timer -= delta
+			if _state_timer <= 0.0:
+				state = State.ORBIT_STRAFE
+				_orbit_timer = randf_range(4.0, 8.0)
+				_flight.call("request_new_maneuver", 0)
+		State.EVADE_JINK:
+			_flight.call("set_flight_mode", 4, 39.0)
+			_flight.call("update_flight", delta, damage_stage)
+			_state_timer -= delta
+			if _state_timer <= 0.0:
+				state = State.ORBIT_STRAFE
+				_orbit_timer = randf_range(3.0, 6.0)
+				_flight.call("request_new_maneuver", 0)
 	_update_damage_fx(delta)
 	_update_health_bar()
 	_update_rotor_audio(delta, false)
 
 func _begin_attack() -> void:
-	if not _has_attack_token or _is_dead:
+	if not _has_attack_token or _is_dead or not _combat_ready:
 		return
-	if not _combat_ready:
-		_begin_breakaway()
-		return
-	var lane_index := int(_flight.get("lane_index"))
-	var overwatch := lane_index >= 4
-	state = State.ATTACK_OVERWATCH if overwatch else State.ATTACK_GUNRUN
+	_has_attack_token = false
 	_attack_damage_taken = 0.0
-	_overwatch_flare_timer = 0.65 if overwatch else 0.0
-	_overwatch_attack_timer = 3.8 if overwatch else 0.0
-	_combat.call("begin_attack", 1 if overwatch else 0)
+	if randf() < 0.42:
+		state = State.STANDOFF_HOVER
+		_state_timer = randf_range(4.2, 5.4)
+		_flight.call("request_new_maneuver", 2)
+		_combat.call("begin_attack", 1)
+	else:
+		state = State.ROCKET_ATTACK_RUN
+		_state_timer = randf_range(5.0, 6.5)
+		_flight.call("request_new_maneuver", 1)
+		_combat.call("begin_attack", 0)
 
 func _on_attack_salvo_finished() -> void:
-	if state in [State.ATTACK_GUNRUN, State.ATTACK_OVERWATCH]:
+	if state in [State.ROCKET_ATTACK_RUN, State.STANDOFF_HOVER]:
 		_begin_breakaway()
 
 func _begin_breakaway() -> void:
-	if state == State.BREAKAWAY or state in [State.CRASHING, State.DESTROYED]:
+	if state == State.BREAK_AWAY or state in [State.CRASHING, State.DESTROYED]:
 		return
-	state = State.BREAKAWAY
-	_breakaway_timer = randf_range(5.0, 8.0)
+	state = State.BREAK_AWAY
+	_state_timer = randf_range(3.6, 5.2)
 	_has_attack_token = false
 	if is_instance_valid(_combat):
 		_combat.call("end_attack")
+	if is_instance_valid(_flight):
+		_flight.call("request_new_maneuver", 3)
+
+func _begin_evade_jink() -> void:
+	_evade_pending = false
+	_evade_cooldown = randf_range(7.0, 8.8)
+	_state_timer = randf_range(1.7, 2.3)
+	state = State.EVADE_JINK
+	_has_attack_token = false
+	if is_instance_valid(_combat):
+		_combat.call("end_attack")
+	if is_instance_valid(_flight):
+		_flight.call("request_new_maneuver", 4)
 
 func take_damage(raw_damage: float, armor_pen: float = 0.5, _hit_position: Vector3 = Vector3.ZERO) -> bool:
 	if _is_dead or not is_instance_valid(_health):
