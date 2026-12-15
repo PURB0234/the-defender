@@ -296,9 +296,14 @@ func set_attack_token(allowed: bool) -> void:
 	if _is_dead or state in [State.BREAK_AWAY, State.EVADE_JINK, State.CRASHING, State.DESTROYED]:
 		_has_attack_token = false
 		return
+	if state in [State.ROCKET_ATTACK_RUN, State.STANDOFF_HOVER]:
+		if not allowed:
+			_begin_breakaway()
+		return
+	if state != State.ORBIT_STRAFE:
+		_has_attack_token = false
+		return
 	_has_attack_token = allowed
-	if not allowed and state in [State.ROCKET_ATTACK_RUN, State.STANDOFF_HOVER]:
-		_begin_breakaway()
 
 func is_in_attack_state() -> bool:
 	return state in [State.ROCKET_ATTACK_RUN, State.STANDOFF_HOVER]
@@ -372,9 +377,12 @@ func _physics_process(delta: float) -> void:
 	_update_rotor_audio(delta, false)
 
 func _begin_attack() -> void:
-	if not _has_attack_token or _is_dead or not _combat_ready:
+	if not _has_attack_token or _is_dead:
 		return
 	_has_attack_token = false
+	if not _combat_ready:
+		_orbit_timer = randf_range(4.0, 7.0)
+		return
 	_attack_damage_taken = 0.0
 	if randf() < 0.42:
 		state = State.STANDOFF_HOVER
