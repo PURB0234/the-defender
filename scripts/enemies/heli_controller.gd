@@ -49,7 +49,6 @@ var _damage_window_timer: float = 0.0
 var _damage_window_amount: float = 0.0
 var _evade_pending: bool = false
 var _damage_fx_timer: float = 0.0
-var _attack_damage_taken: float = 0.0
 var _flinch_roll: float = 0.0
 var _flinch_timer: float = 0.0
 var _navigation_strobe_timer: float = 0.0
@@ -383,7 +382,6 @@ func _begin_attack() -> void:
 	if not _combat_ready:
 		_orbit_timer = randf_range(4.0, 7.0)
 		return
-	_attack_damage_taken = 0.0
 	if randf() < 0.42:
 		state = State.STANDOFF_HOVER
 		_state_timer = randf_range(4.2, 5.4)
