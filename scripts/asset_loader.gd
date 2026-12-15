@@ -3,7 +3,6 @@ extends RefCounted
 const Calibration = preload("res://scripts/model_calibration.gd")
 
 static var _packed_scene_cache: Dictionary = {}
-static var _helicopter_rigged_scene_cache: Dictionary = {}
 static var _weapon_mesh_cache: Dictionary = {}
 static var _dual_autocannon_mesh_cache: Dictionary = {}
 static var _enhanced_material_cache: Dictionary = {}
@@ -13,7 +12,6 @@ static var _dual_sight_texture: Texture2D
 
 static func clear_runtime_caches() -> void:
 	_packed_scene_cache.clear()
-	_helicopter_rigged_scene_cache.clear()
 	_weapon_mesh_cache.clear()
 	_dual_autocannon_mesh_cache.clear()
 	_enhanced_material_cache.clear()
@@ -44,44 +42,35 @@ static func try_add_model(parent: Node3D, category: String, asset_id: String, mo
 		if instance == null:
 			load_reason = "Cached PackedScene root is not Node3D"
 	elif FileAccess.file_exists(resolved_path):
-		# First-run fallback: import the GLB once, pack it, then reuse the cached scene.
-		var doc := GLTFDocument.new()
-		var state := GLTFState.new()
-		var abs_path := ProjectSettings.globalize_path(resolved_path)
-		var gltf_error: Error = doc.append_from_file(abs_path, state)
-		if gltf_error == OK:
-			var generated := doc.generate_scene(state) as Node3D
-			if generated != null:
-				var generated_pack := PackedScene.new()
-				var pack_error: Error = generated_pack.pack(generated)
-				if pack_error == OK:
-					_packed_scene_cache[resolved_path] = generated_pack
-					instance = generated_pack.instantiate() as Node3D
-				else:
-					load_reason = "PackedScene.pack() failed with Error %d" % pack_error
-				generated.free()
-			else:
-				load_reason = "GLTFDocument.generate_scene() returned no Node3D root"
+		if category == "enemies" and asset_id == "helicopter":
+			load_reason = "helicopter.glb must load from its imported PackedScene; runtime repacking is disabled"
 		else:
-			load_reason = "GLTFDocument.append_from_file() failed with Error %d" % gltf_error
+			# Generic fallback remains available for non-helicopter GLB assets.
+			var doc := GLTFDocument.new()
+			var state := GLTFState.new()
+			var abs_path := ProjectSettings.globalize_path(resolved_path)
+			var gltf_error: Error = doc.append_from_file(abs_path, state)
+			if gltf_error == OK:
+				var generated := doc.generate_scene(state) as Node3D
+				if generated != null:
+					var generated_pack := PackedScene.new()
+					var pack_error: Error = generated_pack.pack(generated)
+					if pack_error == OK:
+						_packed_scene_cache[resolved_path] = generated_pack
+						instance = generated_pack.instantiate() as Node3D
+					else:
+						load_reason = "PackedScene.pack() failed with Error %d" % pack_error
+					generated.free()
+				else:
+					load_reason = "GLTFDocument.generate_scene() returned no Node3D root"
+			else:
+				load_reason = "GLTFDocument.append_from_file() failed with Error %d" % gltf_error
 	else:
 		load_reason = "Model resource does not exist: %s" % resolved_path
 
 	if instance == null:
 		push_warning("[AssetLoader] File model ditemukan tetapi gagal dimuat: %s (%s)" % [resolved_path, load_reason if not load_reason.is_empty() else "unknown load error"])
 		return false
-
-	# Rotor pivots are authored once into the cached PackedScene, not rebuilt per spawn.
-	if category == "enemies" and asset_id == "helicopter" and not _helicopter_rigged_scene_cache.has(resolved_path):
-		_prepare_helicopter_rotor_rig(instance)
-		_set_helicopter_scene_owner(instance, instance)
-		var rigged_scene := PackedScene.new()
-		var rig_pack_error: Error = rigged_scene.pack(instance)
-		if rig_pack_error == OK:
-			_helicopter_rigged_scene_cache[resolved_path] = true
-			_packed_scene_cache[resolved_path] = rigged_scene
-		else:
-			push_warning("[AssetLoader] Helicopter rotor rig cache pack failed: %d" % rig_pack_error)
 
 	instance.name = "ExternalModel_%s" % asset_id
 	parent.add_child(instance)
@@ -115,7 +104,7 @@ static func try_add_model(parent: Node3D, category: String, asset_id: String, mo
 			)
 		instance.add_child(muzzle)
 
-	if category == "enemies":
+	if category == "enemies" and asset_id != "helicopter":
 		var config := Calibration.get_config(category, asset_id)
 		var run_hint := str(config.get("run_anim", "run"))
 		play_anim_fuzzy(instance, [run_hint, "walk", "move", "idle", "fly", "hover"])
@@ -658,128 +647,6 @@ static func _fit_parent_collision(model_parent: Node3D, bounds: AABB, instance: 
 	shape.size = Vector3(maxf(0.25, scaled_size.x * 1.08), maxf(0.25, scaled_size.y * 1.08), maxf(0.25, scaled_size.z * 1.08))
 	collider.shape = shape
 	collider.position = scaled_position + scaled_size * 0.5
-
-
-static func _prepare_helicopter_rotor_rig(root: Node3D) -> void:
-	# Remove authored rotor blur/disc meshes while preserving physical rotor blades.
-	for item in root.find_children("*", "MeshInstance3D", true, false):
-		var mesh_node := item as MeshInstance3D
-		var mesh_name := mesh_node.name.to_lower()
-		if mesh_name.contains("blur") or mesh_name.contains("disc"):
-			mesh_node.visible = false
-	var main_mesh := root.find_child("Object_10", true, false) as MeshInstance3D
-	var main_hub_mesh := root.find_child("Object_11", true, false) as MeshInstance3D
-	var tail_mesh := root.find_child("Object_13", true, false) as MeshInstance3D
-
-	# Exact GLB audit names first; geometry fallback keeps later asset revisions compatible.
-	if main_mesh == null:
-		main_mesh = _find_helicopter_rotor_mesh(root, true, null)
-	if tail_mesh == null:
-		tail_mesh = _find_helicopter_rotor_mesh(root, false, main_mesh)
-
-	if main_mesh != null:
-		if main_hub_mesh != null and main_hub_mesh != main_mesh and main_hub_mesh.mesh != null:
-			_reparent_meshes_to_rotor_pivot(main_mesh, main_hub_mesh, "MainRotor_Pivot", root)
-		else:
-			_reparent_mesh_to_rotor_pivot(main_mesh, "MainRotor_Pivot", root)
-	else:
-		push_warning("[AssetLoader] Helicopter GLB: main rotor mesh was not identified.")
-
-	if tail_mesh != null:
-		_reparent_mesh_to_rotor_pivot(tail_mesh, "TailRotor_Pivot", root)
-	else:
-		push_warning("[AssetLoader] Helicopter GLB: tail rotor mesh was not identified.")
-
-
-static func _find_helicopter_rotor_mesh(root: Node3D, find_main: bool, excluded: MeshInstance3D) -> MeshInstance3D:
-	var best: MeshInstance3D = null
-	var best_score := -INF
-	for item in root.find_children("*", "MeshInstance3D", true, false):
-		var mesh_instance := item as MeshInstance3D
-		if mesh_instance == excluded or mesh_instance.mesh == null:
-			continue
-		var bounds := mesh_instance.get_aabb()
-		var size := bounds.size.abs()
-		var largest := maxf(size.x, maxf(size.y, size.z))
-		if largest <= 0.001:
-			continue
-		if find_main:
-			var thin_ratio := size.z / maxf(size.x, size.y)
-			if thin_ratio >= 0.35:
-				continue
-			var score := maxf(size.x, size.y) * (1.0 - thin_ratio)
-			if score > best_score:
-				best_score = score
-				best = mesh_instance
-		else:
-			var thin_ratio := size.x / maxf(size.y, size.z)
-			if thin_ratio >= 0.35 or maxf(size.y, size.z) < 0.08 * 1455.0:
-				continue
-			var score := maxf(size.y, size.z) / maxf(size.x, 0.001)
-			if score > best_score:
-				best_score = score
-				best = mesh_instance
-	return best
-
-
-static func _reparent_meshes_to_rotor_pivot(
-	main_mesh: MeshInstance3D,
-	hub_mesh: MeshInstance3D,
-	pivot_name: String,
-	scene_root: Node3D
-) -> Node3D:
-	if main_mesh == null or hub_mesh == null or main_mesh.mesh == null or hub_mesh.mesh == null:
-		return null
-	var pivot := scene_root.get_node_or_null(NodePath(pivot_name)) as Node3D
-	if pivot == null:
-		var hub_world: Vector3 = hub_mesh.global_transform * hub_mesh.get_aabb().get_center()
-		pivot = Node3D.new()
-		pivot.name = pivot_name
-		scene_root.add_child(pivot)
-		pivot.position = scene_root.to_local(hub_world)
-		pivot.basis = Basis.IDENTITY
-		pivot.owner = scene_root
-	var main_world: Transform3D = main_mesh.global_transform
-	var hub_transform: Transform3D = hub_mesh.global_transform
-	if main_mesh.get_parent() != pivot:
-		main_mesh.reparent(pivot, true)
-	if hub_mesh.get_parent() != pivot:
-		hub_mesh.reparent(pivot, true)
-	main_mesh.global_transform = main_world
-	hub_mesh.global_transform = hub_transform
-	_set_helicopter_scene_owner(pivot, scene_root)
-	print("[AssetLoader] Helicopter main rotor and Object_11 hub share MainRotor_Pivot at %s." % pivot.position)
-	return pivot
-
-
-static func _reparent_mesh_to_rotor_pivot(mesh_instance: MeshInstance3D, pivot_name: String, scene_root: Node3D) -> Node3D:
-	if mesh_instance == null or mesh_instance.mesh == null:
-		return null
-	var parent := mesh_instance.get_parent() as Node3D
-	if parent == null:
-		return null
-	var existing := parent.get_node_or_null(NodePath(pivot_name)) as Node3D
-	if existing != null:
-		return existing
-
-	var hub := mesh_instance.get_aabb().get_center()
-	var original_transform := mesh_instance.transform
-	parent.remove_child(mesh_instance)
-	var pivot := Node3D.new()
-	pivot.name = pivot_name
-	parent.add_child(pivot)
-	pivot.transform = original_transform
-	pivot.position += pivot.basis * hub
-	pivot.owner = scene_root
-	pivot.add_child(mesh_instance)
-	mesh_instance.transform = Transform3D(Basis.IDENTITY, -hub)
-	return pivot
-
-
-static func _set_helicopter_scene_owner(node: Node, scene_root: Node) -> void:
-	for child in node.get_children():
-		child.owner = scene_root
-		_set_helicopter_scene_owner(child, scene_root)
 
 
 static func play_anim_fuzzy(root: Node, hints: Array[String]) -> bool:
