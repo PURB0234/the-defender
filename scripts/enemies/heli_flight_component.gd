@@ -27,7 +27,6 @@ var _target_speed: float = 24.0
 var _flight_curve: Curve3D
 var _curve_progress: float = 0.0
 var _curve_length: float = 0.0
-var _path_mode: int = -1
 var _unstable_modifier: bool = false
 var _time: float = 0.0
 var _crash_velocity: Vector3 = Vector3.ZERO
@@ -64,7 +63,6 @@ func _previous_target(mode: int) -> void:
 		_flight_curve.add_point(points[i], -tangent, tangent)
 	_curve_progress = 0.0
 	_curve_length = _flight_curve.get_baked_length()
-	_path_mode = mode
 
 func request_new_maneuver(mode: int) -> void:
 	if is_crashing or not is_instance_valid(_root):
