@@ -730,20 +730,21 @@ static func _reparent_meshes_to_rotor_pivot(
 ) -> Node3D:
 	if main_mesh == null or hub_mesh == null or main_mesh.mesh == null or hub_mesh.mesh == null:
 		return null
-	var existing := main_mesh.get_parent().get_node_or_null(NodePath(pivot_name)) as Node3D
-	if existing != null:
-		return existing
-	var hub_world: Vector3 = hub_mesh.global_transform * hub_mesh.get_aabb().get_center()
-	var pivot := Node3D.new()
-	pivot.name = pivot_name
-	scene_root.add_child(pivot)
-	pivot.position = scene_root.to_local(hub_world)
-	pivot.basis = Basis.IDENTITY
-	pivot.owner = scene_root
+	var pivot := scene_root.get_node_or_null(NodePath(pivot_name)) as Node3D
+	if pivot == null:
+		var hub_world: Vector3 = hub_mesh.global_transform * hub_mesh.get_aabb().get_center()
+		pivot = Node3D.new()
+		pivot.name = pivot_name
+		scene_root.add_child(pivot)
+		pivot.position = scene_root.to_local(hub_world)
+		pivot.basis = Basis.IDENTITY
+		pivot.owner = scene_root
 	var main_world: Transform3D = main_mesh.global_transform
 	var hub_transform: Transform3D = hub_mesh.global_transform
-	main_mesh.reparent(pivot, true)
-	hub_mesh.reparent(pivot, true)
+	if main_mesh.get_parent() != pivot:
+		main_mesh.reparent(pivot, true)
+	if hub_mesh.get_parent() != pivot:
+		hub_mesh.reparent(pivot, true)
 	main_mesh.global_transform = main_world
 	hub_mesh.global_transform = hub_transform
 	_set_helicopter_scene_owner(pivot, scene_root)
