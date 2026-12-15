@@ -186,6 +186,8 @@ func _fire_chin_round(target_pos: Vector3) -> void:
 	projectile.call("setup", muzzle, direction, 125.0, 5.5, 0.0, 0.92, 0.015, null, Color(1.0, 0.66, 0.24), false, 0.0, false)
 	projectile.set("lifetime", 2.4)
 	projectile.set("suppress_explosion_shake", true)
+	projectile.set("ray_collision_mask", 1)
+	projectile.set("owner_exclude", _heli.get_rid())
 	projectile.connect("exploded", Callable(self, "_on_projectile_exploded"))
 	VFX.spawn_muzzle_sparks(_heli.get_parent(), muzzle, direction, "cannon")
 	_play_sfx("cannon", -13.0, 0.10)
@@ -201,6 +203,8 @@ func _fire_hydra_rocket(target_pos: Vector3) -> void:
 		return
 	projectile.call("setup", muzzle, direction, 52.0, 19.0, 5.5, 0.86, 0.12, null, Color(1.0, 0.48, 0.16), false, 0.0, false)
 	projectile.set("lifetime", 4.2)
+	projectile.set("ray_collision_mask", 1)
+	projectile.set("owner_exclude", _heli.get_rid())
 	projectile.connect("exploded", Callable(self, "_on_projectile_exploded"))
 	VFX.spawn_muzzle_smoke(_heli.get_parent(), muzzle)
 	VFX.spawn_muzzle_sparks(_heli.get_parent(), muzzle, direction, "missile")
