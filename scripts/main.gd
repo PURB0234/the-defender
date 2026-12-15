@@ -127,7 +127,9 @@ func _setup_scene() -> void:
 	_load_map_layout(selected_map_id)
 	env_builder = EnvironmentBuilder.new()
 	world_node.add_child(env_builder)
-	var extra_pads: Array[Vector2] = [dual_aa_origin_xz] if has_dual_aa_bunker else []
+	var extra_pads: Array[Vector2] = []
+	if has_dual_aa_bunker:
+		extra_pads.append(dual_aa_origin_xz)
 	env_builder.build_arena(selected_map_id, bunker_origin_xz, extra_pads)
 	_mount_layout_custom_props()
 	GraphicsSettings.apply(str(save_data.get("graphics_quality", "MEDIUM")), env_builder)
@@ -214,7 +216,8 @@ func _load_map_layout(map_id: String) -> void:
 	if map_layout.has_method("has_dual_aa_bunker"):
 		has_dual_aa_bunker = bool(map_layout.call("has_dual_aa_bunker"))
 	if has_dual_aa_bunker:
-		dual_aa_origin_xz = map_layout.call("get_dual_aa_bunker_xz")
+		var dual_origin: Vector2 = map_layout.call("get_dual_aa_bunker_xz")
+		dual_aa_origin_xz = dual_origin
 		dual_aa_initial_yaw = float(map_layout.call("get_dual_aa_bunker_initial_yaw"))
 		var dual_world_pos: Vector3 = map_layout.call("get_dual_aa_bunker_world_position", null)
 		dual_aa_anchor_y = dual_world_pos.y
@@ -568,7 +571,8 @@ func _get_enemy_spawn_position(e_type: int) -> Vector3:
 		var heli_forward := Vector3(-sin(bunker_initial_yaw), 0.0, -cos(bunker_initial_yaw)).normalized()
 		return HelicopterFlightLanes.generate_spawn(bunker_world, heli_terrain, heli_forward)
 	if str(env_builder.get("current_map_id")) == "BEACHHEAD":
-		return env_builder.call("get_beachhead_enemy_spawn_position", e_type)
+		var beachhead_spawn: Vector3 = env_builder.call("get_beachhead_enemy_spawn_position", e_type)
+		return beachhead_spawn
 	var angle := randf_range(0.0, TAU)
 	var distance := randf_range(76.0, 102.0)
 	return Vector3(cos(angle) * distance, 0.0, sin(angle) * distance)
@@ -882,7 +886,9 @@ func _on_map_selected(map_id: String) -> void:
 	save_data["selected_map"] = map_id
 	SaveManager.save_data(save_data)
 	_load_map_layout(map_id)
-	var extra_pads: Array[Vector2] = [dual_aa_origin_xz] if has_dual_aa_bunker else []
+	var extra_pads: Array[Vector2] = []
+	if has_dual_aa_bunker:
+		extra_pads.append(dual_aa_origin_xz)
 	env_builder.build_arena(map_id, bunker_origin_xz, extra_pads)
 	_mount_layout_custom_props()
 	if is_instance_valid(player):
