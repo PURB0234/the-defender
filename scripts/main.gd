@@ -485,7 +485,7 @@ func _update_engagement_director(delta: float) -> void:
 	_director_rotation_timer -= 0.30
 	if _director_rotation_timer > 0.0:
 		return
-	_director_rotation_timer = randf_range(3.5, 6.5)
+	_director_rotation_timer = randf_range(1.6, 2.8)
 
 	var groups: Dictionary = {
 		"infantry": [],
