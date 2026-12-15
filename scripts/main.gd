@@ -371,7 +371,7 @@ func _start_new_game() -> void:
 	is_game_over = false
 	is_paused = false
 	player.controls_enabled = true
-	_on_player_station_changed(false, false)
+	_on_player_station_changed(bool(player.get("current_index") == 6), false)
 	is_weapon_menu_open = false
 	get_tree().paused = false
 
