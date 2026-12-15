@@ -30,6 +30,8 @@ static func acquire(parent: Node) -> Node3D:
 	if missile == null:
 		missile = (load("res://scripts/helicopter_atgm.gd") as Script).new() as Node3D
 		parent.add_child(missile)
+	if not missile.is_in_group("enemies"):
+		missile.add_to_group("enemies")
 	return missile
 
 func setup(start_pos: Vector3, target_pos: Vector3, speed_value: float, damage_value: float, splash_radius: float) -> void:
@@ -64,6 +66,7 @@ func _build_visual() -> void:
 	body.bottom_radius = 0.11
 	body.height = 0.82
 	body.radial_segments = 8
+	_body_mesh.rotation_degrees.x = 90.0
 	_body_mesh.mesh = body
 	var body_mat := StandardMaterial3D.new()
 	body_mat.albedo_color = Color(0.26, 0.28, 0.25)
@@ -138,6 +141,8 @@ func _detonate(pos: Vector3, intercepted: bool) -> void:
 	collision_layer = 0
 	collision_mask = 0
 	visible = false
+	if is_in_group("enemies"):
+		remove_from_group("enemies")
 	if is_instance_valid(_trail):
 		_trail.emitting = false
 	VFX.spawn_explosion(get_parent(), pos, 4.5 if intercepted else 7.0)
