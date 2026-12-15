@@ -331,10 +331,27 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
 uniform sampler2D puff_texture : source_color;
 uniform float erosion = 0.28;
+void vertex() {
+	vec3 sx = vec3(length(MODEL_MATRIX[0].xyz), 0.0, 0.0);
+	vec3 sy = vec3(0.0, length(MODEL_MATRIX[1].xyz), 0.0);
+	vec3 sz = vec3(0.0, 0.0, length(MODEL_MATRIX[2].xyz));
+	mat4 billboard_model = mat4(
+		vec4(INV_VIEW_MATRIX[0].xyz * sx.x, 0.0),
+		vec4(INV_VIEW_MATRIX[1].xyz * sy.y, 0.0),
+		vec4(INV_VIEW_MATRIX[2].xyz * sz.z, 0.0),
+		MODEL_MATRIX[3]
+	);
+	MODELVIEW_MATRIX = VIEW_MATRIX * billboard_model;
+}
 void fragment() {
-	vec4 puff = texture(puff_texture, UV);
+	float angle = INSTANCE_CUSTOM.x;
+	vec2 centered_uv = UV - vec2(0.5);
+	float cs = cos(angle);
+	float sn = sin(angle);
+	vec2 rotated_uv = mat2(vec2(cs, -sn), vec2(sn, cs)) * centered_uv + vec2(0.5);
+	vec4 puff = texture(puff_texture, rotated_uv);
 	float radial_alpha = puff.a;
-	float noise_value = texture(puff_texture, UV * 2.7 + vec2(0.13, 0.07)).r;
+	float noise_value = texture(puff_texture, rotated_uv * 2.7 + vec2(0.13, 0.07)).r;
 	float dissolve = smoothstep(erosion, erosion + 0.48, noise_value + radial_alpha * 0.42);
 	float edge = smoothstep(0.015, 0.22, radial_alpha);
 	ALBEDO = COLOR.rgb * puff.rgb;
@@ -443,6 +460,8 @@ static func spawn_helicopter_explosion(parent: Node, world_pos: Vector3, scale_m
 
 	# Layer 3: dense irregular smoke puffs, expanding quickly then hanging in the air.
 	var smoke_process := _heli_explosion_process(Vector3.UP, 180.0, 10.0, 22.0, Vector3(0.0, 0.65, 0.0), 1.0, 2.2, 24.0, 34.0)
+	smoke_process.angle_min = -180.0
+	smoke_process.angle_max = 180.0
 	smoke_process.color = Color(0.18, 0.15, 0.13, 0.92)
 	var smoke_gradient := Gradient.new()
 	smoke_gradient.set_color(0, Color(0.92, 0.52, 0.22, 0.88))
@@ -476,7 +495,6 @@ static func spawn_helicopter_explosion(parent: Node, world_pos: Vector3, scale_m
 	var debris_process := _heli_explosion_process(Vector3.UP, 180.0, 18.0, 45.0, Vector3(0.0, -18.0, 0.0), 0.62, 1.28, 0.15, 0.8)
 	debris_process.angular_velocity_min = -14.0
 	debris_process.angular_velocity_max = 14.0
-	debris_process.set_particle_flag(ParticleProcessMaterial.PARTICLE_FLAG_DISABLE_Z, false)
 	var debris_mesh := _heli_explosion_shrapnel_mesh.duplicate() as BoxMesh
 	debris_mesh.size *= scale_factor
 	var debris_mat := StandardMaterial3D.new()
@@ -492,7 +510,7 @@ static func spawn_helicopter_explosion(parent: Node, world_pos: Vector3, scale_m
 static func spawn_helicopter_crash(parent: Node, pos: Vector3, radius: float = 10.5) -> void:
 	if not is_instance_valid(parent):
 		return
-	spawn_helicopter_explosion(parent, pos, clampf(radius / 10.5, 0.85, 1.45), false)
+	spawn_helicopter_explosion(parent, pos, 1.35, false)
 	spawn_burning_wreck(parent, pos)
 	if _is_valid_scorch_impact(parent, pos):
 		_add_scorch_decal(parent, pos, minf(radius, 10.0))
