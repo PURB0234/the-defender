@@ -475,7 +475,12 @@ func _physics_process(delta: float) -> void:
 	var turret_x := sin(_minigun_vibration_time * 1.17) * _minigun_vibration * 0.0025 if current_weapon_id == "minigun" else 0.0
 	var turret_y := cos(_minigun_vibration_time * 0.93) * _minigun_vibration * 0.0020 if current_weapon_id == "minigun" else 0.0
 	if current_weapon_id == "dual_autocannon":
-		var dual_ads_mount := DUAL_AA_ADS_MOUNT_OFFSET + _dual_aa_mount_correction
+		# Hipfire AABB correction is already included in _base_mount_pos.
+		# ADS independently aligns the authored left-side 3D vintage sight
+		# (AASightPoint at x=-0.50) to the camera aim axis; never reuse the
+		# hipfire correction or force the mount back to x=0.
+		var dual_ads_sight_target := Vector3(0.0, 0.0, -0.38)
+		var dual_ads_mount := dual_ads_sight_target - _dual_aa_sight_local_pos
 		weapon_mount.position = _base_mount_pos.lerp(dual_ads_mount, dual_ads_curve)
 	elif is_aa_sight_weapon:
 		# Keep the Flak sight assembly centered; recoil stays on individual barrels.
