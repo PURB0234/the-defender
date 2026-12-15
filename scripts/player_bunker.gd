@@ -68,6 +68,8 @@ var controls_enabled: bool = true:
 		controls_enabled = value
 		if not value:
 			# Leaving gameplay always clears every aim mode to prevent stale scope state.
+			_fire_input_lock = true
+			_stop_automatic_fire_audio(true)
 			is_zoomed = false
 			_dual_aa_ads_blend = 0.0
 			ads_blend_changed.emit(0.0)
