@@ -62,7 +62,6 @@ static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> 
 	var water_level := float(terrain_node.get("_water_level")) if has_ocean else -INF
 	var is_water_impact := has_ocean and pos.z > 44.0 and absf(pos.y - water_level) < 1.5
 	if is_water_impact:
-		var water_level := float(terrain_node.get("_water_level"))
 		spawn_water_splash(parent, Vector3(pos.x, water_level, pos.z), clampf(radius / 6.0, 0.75, 1.6))
 	var root := Node3D.new()
 	root.position = pos
