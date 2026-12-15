@@ -88,6 +88,11 @@ static func try_add_model(parent: Node3D, category: String, asset_id: String, mo
 			_enhance_weapon_glb_materials(instance)
 
 	var bounds := Calibration.calibrate_instance(instance, category, asset_id, model_scale)
+	if category == "weapons" and asset_id == "dual_autocannon":
+		var calibrated_bottom_y := instance.position.y + bounds.position.y * instance.scale.y
+		print("[DualAA] source AABB min_y=%.5f | fit_scale=%.5f | calibrated local bottom=%.5f" % [
+			bounds.position.y, instance.scale.y, calibrated_bottom_y
+		])
 	if category == "weapons" and asset_id == "flakvierling_38":
 		_prepare_flakvierling_viewmodel(instance)
 	if category == "weapons" and asset_id == "dual_autocannon":
