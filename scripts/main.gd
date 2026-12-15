@@ -259,7 +259,7 @@ func _configure_dual_bunker_system() -> void:
 	var terrain_ref := env_builder.get("terrain") as Node3D
 	if has_dual_aa_bunker and is_instance_valid(terrain_ref):
 		dual_aa_ground_y = float(terrain_ref.call("get_terrain_height", dual_aa_origin_xz.x, dual_aa_origin_xz.y)) if auto_snap_bunker_to_terrain else dual_aa_anchor_y
-		player.call("configure_dual_aa_station", Vector3(dual_aa_origin_xz.x, dual_aa_ground_y + EnvironmentBuilder.DUAL_AA_WEAPON_MOUNT_Y, dual_aa_origin_xz.y), dual_aa_initial_yaw, true)
+		player.call("configure_dual_aa_station", Vector3(dual_aa_origin_xz.x, dual_aa_ground_y + EnvironmentBuilder.DUAL_AA_PLAYER_CAMERA_Y, dual_aa_origin_xz.y), dual_aa_initial_yaw, true)
 	else:
 		player.call("configure_dual_aa_station", Vector3.ZERO, 0.0, false)
 	_remove_ai_gunners()
