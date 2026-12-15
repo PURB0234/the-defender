@@ -336,7 +336,7 @@ static func constrain_point(point: Vector3, bunker_pos: Vector3, forward: Vector
 
 static func sample(lane: int, progress: float, bunker_pos: Vector3 = Vector3.ZERO) -> Vector3:
 	var angle: float = TAU * float(posmod(lane, 8)) / 8.0 + progress * 0.001
-	return bunker_pos + Vector3(sin(angle) * 110.0, 30.0, cos(angle) * 110.0)
+	return Vector3(bunker_pos.x + sin(angle) * 110.0, 30.0, bunker_pos.z + cos(angle) * 110.0)
 
 static func sample_ahead(lane: int, progress: float, distance: float = 6.0, bunker_pos: Vector3 = Vector3.ZERO) -> Vector3:
 	return sample(lane, progress + distance, bunker_pos)
