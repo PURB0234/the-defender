@@ -108,6 +108,7 @@ var _heli_lane_index: int = -1
 var _heli_lane_progress: float = 0.0
 var _heli_lane_speed: float = 20.0
 var _heli_attack_cooldown: float = 0.0
+var _heli_attacked_this_lap: bool = false
 var _heli_phase_timer: float = 0.0
 var _heli_attack_brake_timer: float = 0.0
 var _heli_attack_burst_timer: float = 0.0
@@ -298,6 +299,7 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 			_heli_lane_speed = _heli_cruise_speed
 			_heli_flight_phase = HelicopterFlightPhase.ORBIT_CRUISE
 			_heli_attack_cooldown = 0.0
+			_heli_attacked_this_lap = false
 			_heli_phase_timer = 0.0
 			_heli_attack_brake_timer = 0.0
 			_heli_attack_burst_timer = 0.0
@@ -823,9 +825,11 @@ func _update_helicopter(delta: float, _flat_dist: float, _dir_to_bunker: Vector3
 	_heli_attack_cooldown = maxf(0.0, _heli_attack_cooldown - delta)
 	_heli_attack_brake_timer = maxf(0.0, _heli_attack_brake_timer - delta)
 	var in_attack_zone := HelicopterFlightLanes.is_attack_zone(_heli_lane_index, _heli_lane_progress)
+	if not in_attack_zone:
+		_heli_attacked_this_lap = false
 	if _heli_flight_phase == HelicopterFlightPhase.ATTACK_HOLD and not _has_attack_token:
 		_begin_helicopter_breakaway()
-	elif _heli_flight_phase == HelicopterFlightPhase.ORBIT_CRUISE and in_attack_zone and _has_attack_token and _heli_attack_cooldown <= 0.0:
+	elif _heli_flight_phase == HelicopterFlightPhase.ORBIT_CRUISE and in_attack_zone and _has_attack_token and _heli_attack_cooldown <= 0.0 and not _heli_attacked_this_lap:
 		_begin_helicopter_attack_hold()
 
 	var target_speed := _heli_cruise_speed
@@ -879,6 +883,7 @@ func _update_helicopter(delta: float, _flat_dist: float, _dir_to_bunker: Vector3
 
 
 func _begin_helicopter_attack_hold() -> void:
+	_heli_attacked_this_lap = true
 	_heli_attack_pattern = 0 if _heli_lane_index < 4 else 1
 	_heli_attack_brake_timer = 0.45 if _heli_lane_index < 4 else 0.65
 	_heli_attack_burst_timer = randf_range(4.0, 4.5)
