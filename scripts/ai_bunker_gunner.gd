@@ -255,7 +255,8 @@ func _fire_round(aim_pos: Vector3) -> void:
 	if role == "dual_aa":
 		var projectile := ProjectileScript.acquire(get_parent(), false, true)
 		if is_instance_valid(projectile):
-			projectile.call("setup", origin, direction, projectile_speed, damage_value, 0.0, 1.0, 0.0, null, Color(1.0, 0.78, 0.32), false, 0.0, true)
+			projectile.call("setup", origin, direction, projectile_speed, damage_value, 0.0, 1.0, 0.0, null, Color(1.0, 0.78, 0.32), false, 0.0, true, false, true)
+			projectile.connect("exploded", Callable(self, "_on_ai_projectile_exploded"))
 	else:
 		var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 240.0, 2)
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
@@ -274,3 +275,9 @@ func _fire_round(aim_pos: Vector3) -> void:
 	_recoil = 0.12
 	if is_instance_valid(sfx) and sfx.has_method("play_3d"):
 		sfx.call("play_3d", get_parent(), "autocannon" if role == "dual_aa" else "minigun", origin, -15.0, 0.035)
+
+func _on_ai_projectile_exploded(pos: Vector3, _radius: float, damage: float, armor_pen: float, _airburst: bool, direct_target: Node, _proximity_trigger: bool) -> void:
+	if not is_instance_valid(direct_target) or not direct_target.is_in_group("enemies"):
+		return
+	if direct_target.has_method("take_damage"):
+		direct_target.call("take_damage", damage, armor_pen, pos)
