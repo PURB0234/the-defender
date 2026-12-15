@@ -1,5 +1,7 @@
 extends RefCounted
 
+const DEBUG_LOGS: bool = false
+
 const Calibration = preload("res://scripts/model_calibration.gd")
 
 static var _packed_scene_cache: Dictionary = {}
@@ -109,7 +111,8 @@ static func try_add_model(parent: Node3D, category: String, asset_id: String, mo
 		var run_hint := str(config.get("run_anim", "run"))
 		play_anim_fuzzy(instance, [run_hint, "walk", "move", "idle", "fly", "hover"])
 
-	print("[AssetLoader] Loaded %s/%s from %s (bounds=%s)" % [category, asset_id, resolved_path, bounds.size])
+	if DEBUG_LOGS:
+		print("[AssetLoader] Loaded %s/%s from %s (bounds=%s)" % [category, asset_id, resolved_path, bounds.size])
 	return true
 
 
@@ -281,7 +284,8 @@ static func _ensure_weapon_mesh_tangents(root: Node, source_path: String, strip_
 		rebuilt_mesh.custom_aabb = source_mesh.custom_aabb
 		_weapon_mesh_cache[cache_key] = rebuilt_mesh
 		mesh_inst.mesh = rebuilt_mesh
-		print("[AssetLoader] Rebuilt weapon mesh: %s surfaces=%d strip_sights=%s" % [mesh_inst.name, rebuilt_mesh.get_surface_count(), str(strip_dual_sights)])
+		if DEBUG_LOGS:
+			print("[AssetLoader] Rebuilt weapon mesh: %s surfaces=%d strip_sights=%s" % [mesh_inst.name, rebuilt_mesh.get_surface_count(), str(strip_dual_sights)])
 
 
 static func _split_dual_autocannon_mesh(mesh_inst: MeshInstance3D, source_mesh: ArrayMesh, source_path: String) -> void:
