@@ -32,6 +32,7 @@ const CONFIG := {
 		"paratrooper": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 2.0},
 		"jeep": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 4.5, "run_anim": "idle"},
 		"tank": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 5.8, "turret_node_hint": "turret", "run_anim": "idle"},
+		# The audited GLB AH64_APACHE_3 matrix already maps source +Y nose to Godot -Z and source +Z up to Godot +Y.
 		"helicopter": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 10.5, "rotor_node_hint": "rotor", "run_anim": "fly"},
 		"boss_jet": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 9.0, "run_anim": "fly"},
 		"boss_tank": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 8.0, "turret_node_hint": "turret", "run_anim": "idle"}
