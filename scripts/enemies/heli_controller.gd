@@ -506,20 +506,20 @@ func _on_health_depleted() -> void:
 	if randf() < 0.32:
 		state = State.DESTROYED
 		_stop_audio()
-		VFX.spawn_helicopter_explosion(get_parent(), global_position + Vector3(0.0, 0.8, 0.0), 1.15, true)
+		VFX.spawn_helicopter_explosion(get_parent(), global_position + Vector3(0.0, 0.8, 0.0), 1.15, true, velocity)
 		queue_free()
 		return
 	state = State.CRASHING
 	if is_instance_valid(_flight):
 		_flight.call("begin_crash")
-	VFX.spawn_helicopter_explosion(get_parent(), global_position + Vector3(0.0, 0.8, 0.0), 0.65, true)
+	VFX.spawn_helicopter_explosion(get_parent(), global_position + Vector3(0.0, 0.8, 0.0), 0.65, true, velocity)
 
 func _on_crash_impact(impact_pos: Vector3, _hit_water: bool) -> void:
 	if state != State.CRASHING:
 		return
 	state = State.DESTROYED
 	_stop_audio()
-	VFX.spawn_helicopter_crash(get_parent(), impact_pos, 10.5)
+	VFX.spawn_helicopter_crash(get_parent(), impact_pos, 10.5, velocity)
 	queue_free()
 
 func _setup_navigation_lights() -> void:
