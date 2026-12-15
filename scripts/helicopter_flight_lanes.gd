@@ -131,5 +131,8 @@ static func _flat_forward(forward: Vector3) -> Vector3:
 
 static func _ground_height(terrain: Node3D, x: float, z: float) -> float:
 	if is_instance_valid(terrain) and terrain.has_method("get_terrain_height"):
-		return float(terrain.call("get_terrain_height", x, z))
+		var ground := float(terrain.call("get_terrain_height", x, z))
+		if bool(terrain.get("_has_ocean")) and z > 38.0:
+			ground = maxf(ground, float(terrain.get("_water_level")))
+		return ground
 	return 0.0
