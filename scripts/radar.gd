@@ -5,6 +5,7 @@ extends Control
 
 var player_yaw: float = 0.0
 var radar_range: float = 115.0
+var bunker_position: Vector3 = Vector3.ZERO
 var _sweep_angle: float = 0.0
 var _pulse_time: float = 0.0
 var _redraw_timer: float = 0.0
@@ -51,7 +52,7 @@ func _draw() -> void:
 		if not is_instance_valid(drop):
 			continue
 		var dpos: Vector3 = drop.global_position
-		var drel := Vector2(dpos.x, dpos.z) / radar_range * max_r
+		var drel := Vector2(dpos.x - bunker_position.x, dpos.z - bunker_position.z) / radar_range * max_r
 		if drel.length() > max_r - 4.0:
 			drel = drel.normalized() * (max_r - 4.0)
 		var dc := center + drel
@@ -69,7 +70,7 @@ func _draw() -> void:
 			continue
 		var pos: Vector3 = enemy.global_position
 		var contact_range: float = 350.0 if enemy.is_in_group("helicopters") else radar_range
-		var rel := Vector2(pos.x, pos.z) / contact_range * max_r
+		var rel := Vector2(pos.x - bunker_position.x, pos.z - bunker_position.z) / contact_range * max_r
 		if rel.length() > max_r - 3.0:
 			rel = rel.normalized() * (max_r - 3.0)
 		var dot_color: Color = enemy.get_radar_color() if enemy.has_method("get_radar_color") else Color.RED
