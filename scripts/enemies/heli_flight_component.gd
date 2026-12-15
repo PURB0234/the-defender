@@ -4,7 +4,7 @@ signal crash_impact(impact_pos: Vector3, hit_water: bool)
 
 const FlightLanes = preload("res://scripts/helicopter_flight_lanes.gd")
 const MAX_YAW_RATE: float = deg_to_rad(55.0)
-const GUNRUN_HEADING_LIMIT: float = deg_to_rad(22.0)
+const GUNRUN_HEADING_LIMIT: float = deg_to_rad(42.0)
 const TILT_SMOOTHING: float = 4.5
 
 var lane_index: int = -1
