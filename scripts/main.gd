@@ -205,7 +205,13 @@ func _mount_layout_custom_props() -> void:
 	else:
 		props = map_layout.get_node_or_null("CustomProps") as Node3D
 	if is_instance_valid(props):
+		_clear_layout_node_owners(props)
 		props.reparent(env_builder, true)
+
+func _clear_layout_node_owners(node: Node) -> void:
+	node.owner = null
+	for child in node.get_children():
+		_clear_layout_node_owners(child)
 
 func get_bunker_position() -> Vector3:
 	if is_instance_valid(player) and player.has_method("get_bunker_position"):
