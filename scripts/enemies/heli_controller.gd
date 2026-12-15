@@ -9,6 +9,9 @@ const VFX = preload("res://scripts/vfx.gd")
 const SFXScript = preload("res://scripts/sfx_generator.gd")
 const FlightLanes = preload("res://scripts/helicopter_flight_lanes.gd")
 
+static var _fuselage_shape_cache: Dictionary = {}
+static var _chin_shape_cache: Dictionary = {}
+
 enum State {
 	APPROACH,
 	ORBIT_CRUISE,
@@ -123,7 +126,7 @@ func _fit_hitbox_to_fuselage() -> void:
 	if not is_instance_valid(fuselage) or fuselage.mesh == null:
 		push_warning("[HeliController] Fuselage mesh Object_5 unavailable; keeping fallback body hitbox.")
 		return
-	var convex_shape := fuselage.mesh.create_convex_shape()
+	var convex_shape := _get_cached_convex_shape(fuselage.mesh, _fuselage_shape_cache)
 	if convex_shape == null:
 		push_warning("[HeliController] Could not create fuselage collision hull; keeping fallback body hitbox.")
 		return
@@ -133,13 +136,23 @@ func _fit_hitbox_to_fuselage() -> void:
 	# Object_6 is the chin-gun assembly adjacent to the verified chin muzzle anchor.
 	var chin_mesh := _visual_model.find_child("Object_6", true, false) as MeshInstance3D
 	if is_instance_valid(chin_mesh) and chin_mesh.mesh != null:
-		var chin_shape := chin_mesh.mesh.create_convex_shape()
+		var chin_shape := _get_cached_convex_shape(chin_mesh.mesh, _chin_shape_cache)
 		if chin_shape != null:
 			var chin_hitbox := CollisionShape3D.new()
 			chin_hitbox.name = "ChinGunHitbox"
 			chin_hitbox.shape = chin_shape
 			chin_hitbox.transform = global_transform.affine_inverse() * chin_mesh.global_transform
 			add_child(chin_hitbox)
+
+func _get_cached_convex_shape(source_mesh: Mesh, cache: Dictionary) -> Shape3D:
+	var mesh_id := source_mesh.get_instance_id()
+	var cached := cache.get(mesh_id) as Shape3D
+	if is_instance_valid(cached):
+		return cached
+	var generated := source_mesh.create_convex_shape()
+	if generated != null:
+		cache[mesh_id] = generated
+	return generated
 
 func _remove_rotor_blur_discs() -> void:
 	for mesh_node in _tilt_pivot.find_children("*", "MeshInstance3D", true, false):
