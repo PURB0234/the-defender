@@ -1,3 +1,4 @@
+@tool
 extends Node
 
 signal phase_changed(phase_name: String)
