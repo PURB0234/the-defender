@@ -4,16 +4,17 @@ const LANE_COUNT: int = 6
 const ATTACK_ZONE_HALF_LENGTH: float = 30.0
 
 static var _curves: Array[Curve3D] = []
-static var _lane_owner: Array[Node3D] = []
+static var _lane_owners: Array = []
 static var _attack_centers: Array[float] = []
 
 static func _ensure_built() -> void:
 	if _curves.size() == LANE_COUNT:
 		return
 	_curves.clear()
-	_lane_owner.clear()
+	_lane_owners.clear()
 	_attack_centers.clear()
-	_lane_owner.resize(LANE_COUNT)
+	for lane in range(LANE_COUNT):
+		_lane_owners.append([])
 	for lane in range(LANE_COUNT):
 		var rx: float = [39.0, 42.0, 52.0, 58.0, 66.0, 74.0][lane]
 		var rz: float = [34.0, 36.0, 44.0, 48.0, 56.0, 62.0][lane]
@@ -49,40 +50,65 @@ static func _ensure_built() -> void:
 
 static func acquire(owner: Node3D) -> Dictionary:
 	_ensure_built()
+	if not is_instance_valid(owner):
+		return {"lane": -1, "progress": 0.0}
+
 	for lane in range(LANE_COUNT):
-		if not is_instance_valid(_lane_owner[lane]):
-			_lane_owner[lane] = owner
+		_prune_lane(lane)
+		if (_lane_owners[lane] as Array).is_empty():
+			(_lane_owners[lane] as Array).append(owner)
 			return {"lane": lane, "progress": _curves[lane].get_baked_length() * 0.5}
+
 	var overflow_lane := int(owner.get_instance_id() % LANE_COUNT)
+	var owners: Array = _lane_owners[overflow_lane]
 	var curve_length := _curves[overflow_lane].get_baked_length()
-	var existing_owner := _lane_owner[overflow_lane]
-	var existing_progress := float(existing_owner.get("_heli_lane_progress")) if is_instance_valid(existing_owner) else 0.0
-	return {"lane": overflow_lane, "progress": fposmod(existing_progress + curve_length * 0.5, curve_length)}
+	var slot_index := owners.size()
+	owners.append(owner)
+	var base_progress := curve_length * 0.5
+	if slot_index > 0:
+		var first_owner := owners[0] as Node3D
+		if is_instance_valid(first_owner):
+			var stored_progress: Variant = first_owner.get("_heli_lane_progress")
+			if stored_progress is float or stored_progress is int:
+				base_progress = float(stored_progress)
+	return {"lane": overflow_lane, "progress": fposmod(base_progress + curve_length * 0.5 * float(slot_index), curve_length)}
+
+static func _prune_lane(lane: int) -> void:
+	var owners: Array = _lane_owners[lane]
+	for index in range(owners.size() - 1, -1, -1):
+		if not is_instance_valid(owners[index]):
+			owners.remove_at(index)
 
 static func release(owner: Node3D, lane: int) -> void:
-	if _curves.is_empty():
+	if lane < 0 or lane >= _lane_owners.size():
 		return
-	if lane >= 0 and lane < _lane_owner.size() and _lane_owner[lane] == owner:
-		_lane_owner[lane] = null
+	var owners: Array = _lane_owners[lane]
+	for index in range(owners.size() - 1, -1, -1):
+		if not is_instance_valid(owners[index]) or owners[index] == owner:
+			owners.remove_at(index)
 
 static func clear() -> void:
-	_lane_owner.clear()
+	_lane_owners.clear()
 	_curves.clear()
 	_attack_centers.clear()
 
-static func sample(lane: int, progress: float) -> Vector3:
+static func cleanup_all_lanes() -> void:
+	clear()
+
+static func get_curve(lane: int) -> Curve3D:
 	_ensure_built()
-	var curve := _curves[clampi(lane, 0, LANE_COUNT - 1)]
+	return _curves[clampi(lane, 0, LANE_COUNT - 1)]
+
+static func sample(lane: int, progress: float) -> Vector3:
+	var curve := get_curve(lane)
 	return curve.sample_baked(fposmod(progress, curve.get_baked_length()))
 
 static func sample_ahead(lane: int, progress: float, distance: float = 6.0) -> Vector3:
-	_ensure_built()
-	var curve := _curves[clampi(lane, 0, LANE_COUNT - 1)]
+	var curve := get_curve(lane)
 	return curve.sample_baked(fposmod(progress + distance, curve.get_baked_length()))
 
 static func length(lane: int) -> float:
-	_ensure_built()
-	return _curves[clampi(lane, 0, LANE_COUNT - 1)].get_baked_length()
+	return get_curve(lane).get_baked_length()
 
 static func is_attack_zone(lane: int, progress: float) -> bool:
 	_ensure_built()
