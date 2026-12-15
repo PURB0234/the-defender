@@ -9,17 +9,17 @@ const FlightScript = preload("res://scripts/enemies/heli_flight_component.gd")
 const HealthScript = preload("res://scripts/components/health_armor_component.gd")
 const VFX = preload("res://scripts/vfx.gd")
 const SFXScript = preload("res://scripts/sfx_generator.gd")
-const FlightLanes = preload("res://scripts/helicopter_flight_lanes.gd")
 
 static var _fuselage_shape_cache: Dictionary = {}
 static var _chin_shape_cache: Dictionary = {}
 
 enum State {
-	APPROACH,
-	ORBIT_CRUISE,
-	ATTACK_GUNRUN,
-	ATTACK_OVERWATCH,
-	BREAKAWAY,
+	INGRESS,
+	ORBIT_STRAFE,
+	ROCKET_ATTACK_RUN,
+	STANDOFF_HOVER,
+	BREAK_AWAY,
+	EVADE_JINK,
 	CRASHING,
 	DESTROYED
 }
@@ -36,15 +36,18 @@ var reward_coins: int = 300
 var score_value: int = 680
 var sfx: Node
 var terrain: Node3D
-var state: State = State.APPROACH
+var state: State = State.INGRESS
 var _is_dead: bool = false
 var _heli_lane_progress: float = 0.0
 var _has_attack_token: bool = false
 var _death_emitted: bool = false
 var _combat_ready: bool = false
-var _breakaway_timer: float = 0.0
-var _overwatch_flare_timer: float = 0.0
-var _overwatch_attack_timer: float = 0.0
+var _state_timer: float = 0.0
+var _orbit_timer: float = 0.0
+var _evade_cooldown: float = 0.0
+var _damage_window_timer: float = 0.0
+var _damage_window_amount: float = 0.0
+var _evade_pending: bool = false
 var _damage_fx_timer: float = 0.0
 var _attack_damage_taken: float = 0.0
 var _flinch_roll: float = 0.0
@@ -68,6 +71,7 @@ var _bunker_target_pos: Vector3 = Vector3(0.0, 1.2, 0.0)
 
 func setup(spawn_pos: Vector3) -> void:
 	add_to_group("enemies")
+	add_to_group("helicopters")
 	EnemyRegistry.register_external_active_enemy(self)
 	collision_layer = 2
 	collision_mask = 0
@@ -134,7 +138,8 @@ func setup(spawn_pos: Vector3) -> void:
 	VFX.prepare_helicopter_damage_pool(get_parent())
 	_build_health_bar()
 	_start_rotor_audio()
-	state = State.APPROACH
+	state = State.INGRESS
+	_orbit_timer = randf_range(4.0, 7.5)
 
 func _stop_model_animations() -> void:
 	if not is_instance_valid(_visual_model):
@@ -288,18 +293,18 @@ func set_terrain(value: Node3D) -> void:
 	terrain = value
 
 func set_attack_token(allowed: bool) -> void:
-	if _is_dead or state in [State.BREAKAWAY, State.CRASHING, State.DESTROYED]:
+	if _is_dead or state in [State.BREAK_AWAY, State.EVADE_JINK, State.CRASHING, State.DESTROYED]:
 		_has_attack_token = false
 		return
 	_has_attack_token = allowed
-	if not allowed and state in [State.ATTACK_GUNRUN, State.ATTACK_OVERWATCH]:
+	if not allowed and state in [State.ROCKET_ATTACK_RUN, State.STANDOFF_HOVER]:
 		_begin_breakaway()
 
 func is_in_attack_state() -> bool:
-	return state in [State.ATTACK_GUNRUN, State.ATTACK_OVERWATCH]
+	return state in [State.ROCKET_ATTACK_RUN, State.STANDOFF_HOVER]
 
 func can_receive_attack_token() -> bool:
-	return not _is_dead and state == State.ORBIT_CRUISE
+	return not _is_dead and state == State.ORBIT_STRAFE
 
 func _physics_process(delta: float) -> void:
 	if state == State.DESTROYED:
@@ -426,10 +431,13 @@ func _on_health_damaged(current_hp: float, maximum_hp: float, amount: float) -> 
 	if is_instance_valid(_tilt_pivot):
 		var hit_origin := _tilt_pivot.global_position + Vector3(randf_range(-2.0, 2.0), randf_range(-0.4, 0.8), randf_range(-2.8, 2.8))
 		VFX.spawn_muzzle_sparks(get_parent(), hit_origin, Vector3.UP, "minigun")
-	if state in [State.ATTACK_GUNRUN, State.ATTACK_OVERWATCH]:
-		_attack_damage_taken += amount
-		if _attack_damage_taken >= 260.0:
-			_begin_breakaway()
+	if _damage_window_timer <= 0.0:
+		_damage_window_amount = 0.0
+	_damage_window_timer = 0.58
+	_damage_window_amount += amount
+	var burst_threshold := maxf(72.0, maximum_hp * 0.085)
+	if _damage_window_amount >= burst_threshold and _evade_cooldown <= 0.0 and state not in [State.BREAK_AWAY, State.EVADE_JINK]:
+		_evade_pending = true
 
 func _on_damage_stage_changed(stage: int) -> void:
 	if stage == 0:
