@@ -137,7 +137,7 @@ func _choose_target() -> Node3D:
 		return _closest(air) if not air.is_empty() else _closest(ground)
 	return _closest(ground) if not ground.is_empty() else _closest(air)
 
-func _closest(candidates: Array[Node3D>) -> Node3D:
+func _closest(candidates: Array[Node3D]) -> Node3D:
 	var best: Node3D = null
 	var best_score := INF
 	for candidate in candidates:
@@ -241,7 +241,7 @@ func _fire_round(aim_pos: Vector3) -> void:
 	var spread := deg_to_rad(randf_range(1.8, 3.0))
 	direction = (direction + _yaw_pivot.global_transform.basis.x * randf_range(-spread, spread) + _pitch_pivot.global_transform.basis.y * randf_range(-spread, spread)).normalized()
 	var hit_target := _target
-	var raw_damage := 82.0 if role == "dual_aa" else 15.0
+	var raw_damage := 150.0 if role == "dual_aa" else 30.0
 	var damage_value := raw_damage * damage_scale
 	if role == "dual_aa":
 		var projectile := ProjectileScript.acquire(get_parent(), false, true)
