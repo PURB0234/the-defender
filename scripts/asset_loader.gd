@@ -684,8 +684,8 @@ static func _prepare_helicopter_rotor_rig(root: Node3D) -> void:
 			blur.material_override = _helicopter_blur_material
 			blur.rotation.x = PI * 0.5
 			blur.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			blur.owner = root
 			main_pivot.add_child(blur)
+			blur.owner = root
 	else:
 		push_warning("[AssetLoader] Helicopter GLB: main rotor mesh was not identified.")
 
