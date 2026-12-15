@@ -10,6 +10,8 @@ const PBRMaterials = preload("res://scripts/pbr_materials.gd")
 const AssetLoader = preload("res://scripts/asset_loader.gd")
 const TerrainSystemScript = preload("res://scripts/terrain_system.gd")
 const MapPresets = preload("res://scripts/map_presets.gd")
+const DUAL_AA_DECK_HEIGHT: float = 5.0
+const DUAL_AA_WEAPON_MOUNT_Y: float = 5.45
 
 var graphics_quality: String = "MEDIUM"
 var current_map_id: String = "AIRFIELD"
@@ -572,9 +574,6 @@ func _create_ship_turret(parent: Node3D, pos: Vector3, mat: Material, barrel_cou
 		barrel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(barrel)
 
-
-const DUAL_AA_DECK_HEIGHT: float = 5.0
-const DUAL_AA_WEAPON_MOUNT_Y: float = 5.45
 
 func build_dual_aa_bunker_tower(with_collision: bool = true) -> Dictionary:
 	var root := Node3D.new()
