@@ -278,8 +278,12 @@ func _is_valid_target(target: Node3D) -> bool:
 	var hp_value: Variant = target.get("hp")
 	return hp_value == null or float(hp_value) > 0.0
 
-func _is_valid_dual_aa_ai_target(candidate: Node3D) -> bool:
-	if not is_instance_valid(candidate) or not candidate.is_inside_tree() or candidate.is_queued_for_deletion():
+func _is_valid_dual_aa_ai_target(candidate: Variant) -> bool:
+	# Accept Variant so a freed Object reference can be rejected here instead of
+	# failing GDScript's Node3D argument type check before this function runs.
+	if not is_instance_valid(candidate) or not candidate is Node3D:
+		return false
+	if not candidate.is_inside_tree() or candidate.is_queued_for_deletion():
 		return false
 	# The helicopter controller is the only accepted runtime class; group and enum checks
 	# provide an explicit hostile-aircraft contract and reject jets/ground Enemy nodes.
