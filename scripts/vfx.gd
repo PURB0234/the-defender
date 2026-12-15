@@ -496,6 +496,7 @@ static func spawn_helicopter_explosion(parent: Node, world_pos: Vector3, scale_m
 	var debris_process := _heli_explosion_process(Vector3.UP, 180.0, 18.0, 45.0, Vector3(0.0, -18.0, 0.0), 0.62, 1.28, 0.15, 0.8)
 	debris_process.angular_velocity_min = -14.0
 	debris_process.angular_velocity_max = 14.0
+	debris_process.set_particle_flag(ParticleProcessMaterial.PARTICLE_FLAG_ROTATE_Y, true)
 	var debris_mesh := _heli_explosion_shrapnel_mesh.duplicate() as BoxMesh
 	debris_mesh.size *= scale_factor
 	var debris_mat := StandardMaterial3D.new()
