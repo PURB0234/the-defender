@@ -18,6 +18,7 @@ var _main_rotor: Node3D
 var _tail_rotor: Node3D
 var _terrain: Node3D
 var _previous_position: Vector3 = Vector3.ZERO
+var _last_velocity: Vector3 = Vector3.ZERO
 var _crash_velocity: Vector3 = Vector3.ZERO
 var _crash_spin: Vector3 = Vector3.ZERO
 var _crash_elapsed: float = 0.0
@@ -54,6 +55,7 @@ func update_flight(delta: float, damage_stage: int = 0, target_pos: Vector3 = Ve
 	var lane_point := FlightLanes.sample(lane_index, progress)
 	var target_position := Vector3(lane_point.x, _ground_height(lane_point.x, lane_point.z) + lane_point.y, lane_point.z)
 	_previous_position = _root.global_position
+	_last_velocity = (target_position - _previous_position) / maxf(delta, 0.0001)
 	_root.global_position = target_position
 
 	var ahead := FlightLanes.sample_ahead(lane_index, progress, 6.0)
@@ -98,7 +100,7 @@ func begin_crash() -> void:
 	is_crashing = true
 	release_lane()
 	_crash_elapsed = 0.0
-	_crash_velocity = (_root.global_position - _previous_position) * 60.0
+	_crash_velocity = _last_velocity
 	_crash_velocity.y = minf(_crash_velocity.y, -1.5)
 	_crash_spin = Vector3(randf_range(-1.2, 1.2), randf_range(2.2, 4.0), randf_range(-2.8, 2.8))
 
