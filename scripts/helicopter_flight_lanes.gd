@@ -28,7 +28,7 @@ static func _ensure_built(bunker_pos: Vector3) -> void:
 			var angle := -PI * 0.5 + TAU * float(point_index) / 8.0
 			var point := Vector3(
 				bunker_pos.x + center_x + cos(angle) * rx,
-				bunker_pos.y + base_altitude + sin(angle) * (1.8 if lane < 2 else (2.4 if lane < 4 else 3.0)),
+				bunker_pos.y + base_altitude + sin(angle) * (1.8 if lane < 2 else (2.0 if lane < 4 else 3.0)),
 				bunker_pos.z + center_z + sin(angle) * rz
 			)
 			var tangent := Vector3(-sin(angle) * rx, cos(angle) * 2.0, cos(angle) * rz)
