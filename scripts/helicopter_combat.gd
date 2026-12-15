@@ -23,6 +23,7 @@ var _atgm_lock_timer: float = 0.0
 var _atgm_cooldown: float = 0.0
 var _atgm_active: bool = false
 var _atgm_side: int = 0
+var _lock_beep_timer: float = 0.0
 var _attack_elapsed: float = 0.0
 var _lock_indicator: MeshInstance3D = null
 var _chin_gun_pivot: Node3D = null
@@ -120,21 +121,24 @@ func begin_attack(pattern: int) -> void:
 	_attack_elapsed = 0.0
 	_gun_shots_left = 0
 	_gun_timer = 0.0
-	_gun_burst_cooldown = 1.55 if pattern == 1 else 0.25
-	_bursts_left = 1
+	_gun_burst_cooldown = 0.85 if pattern == 1 else 0.15
+	_bursts_left = 2
 	_rocket_timer = 0.45
 	_rockets_left = randi_range(2, 4) if pattern == 0 and _rocket_cooldown <= 0.0 else 0
 	if _rockets_left > 0:
 		_rocket_cooldown = randf_range(8.0, 12.0)
 	_atgm_lock_timer = 1.3 if pattern == 1 and _atgm_cooldown <= 0.0 else 0.0
+	_lock_beep_timer = 0.0
 	if _atgm_lock_timer > 0.0:
-		_play_sfx("lock_beep", -9.0, 0.05)
+		_play_sfx("lock_beep", -7.0, 0.04)
+		_lock_beep_timer = 0.42
 
 func end_attack() -> void:
 	_active = false
 	_gun_shots_left = 0
 	_rockets_left = 0
 	_atgm_lock_timer = 0.0
+	_lock_beep_timer = 0.0
 	if is_instance_valid(_lock_indicator):
 		_lock_indicator.visible = false
 
@@ -164,12 +168,23 @@ func update_combat(delta: float, firing_window: bool, target_pos: Vector3) -> vo
 	to_target.y = 0.0
 	to_target = to_target.normalized()
 	var nose_dot := forward.dot(to_target)
-	var chin_aligned := nose_dot >= cos(deg_to_rad(55.0))
-	var wing_aligned := nose_dot >= cos(deg_to_rad(28.0))
+	var chin_aligned := nose_dot >= cos(deg_to_rad(85.0))
+	var wing_aligned := nose_dot >= cos(deg_to_rad(52.0))
 	if chin_aligned:
 		_update_chin_gun(target_pos, delta)
 	if is_instance_valid(_lock_indicator):
-		_lock_indicator.visible = _atgm_lock_timer > 0.0 and int(_attack_elapsed * 8.0) % 2 == 0
+		var lock_active := _atgm_lock_timer > 0.0
+		_lock_indicator.visible = lock_active and int(_attack_elapsed * 8.0) % 2 == 0
+		if lock_active:
+			var lock_socket_name := "Socket_ATGM_L" if _atgm_side == 0 else "Socket_ATGM_R"
+			var lock_socket := _hardpoints.get(lock_socket_name) as Marker3D
+			if is_instance_valid(lock_socket):
+				_lock_indicator.global_position = lock_socket.global_position
+	if _atgm_lock_timer > 0.0:
+		_lock_beep_timer -= delta
+		if _lock_beep_timer <= 0.0:
+			_play_sfx("lock_beep", -7.0, 0.04)
+			_lock_beep_timer = 0.42
 	if _atgm_lock_timer > 0.0 and wing_aligned:
 		_atgm_lock_timer -= delta
 		if _atgm_lock_timer <= 0.0 and not _atgm_active:
@@ -228,7 +243,7 @@ func _fire_chin_round(target_pos: Vector3) -> void:
 	var projectile := ProjectileScript.acquire(_heli.get_parent(), false, false, true)
 	if projectile == null:
 		return
-	projectile.call("setup", muzzle, direction, 125.0, 5.5, 0.0, 0.92, 0.015, null, Color(1.0, 0.66, 0.24), false, 0.0, false, true)
+	projectile.call("setup", muzzle, direction, 125.0, 5.5, 0.0, 0.92, 0.015, null, Color(1.0, 0.78, 0.28), false, 0.0, false, true)
 	projectile.set("lifetime", 2.4)
 	projectile.set("suppress_explosion_shake", true)
 	projectile.set("ray_collision_mask", 1)
