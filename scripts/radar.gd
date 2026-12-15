@@ -68,7 +68,8 @@ func _draw() -> void:
 		if not is_instance_valid(enemy):
 			continue
 		var pos: Vector3 = enemy.global_position
-		var rel := Vector2(pos.x, pos.z) / radar_range * max_r
+		var contact_range: float = 350.0 if enemy.is_in_group("helicopters") else radar_range
+		var rel := Vector2(pos.x, pos.z) / contact_range * max_r
 		if rel.length() > max_r - 3.0:
 			rel = rel.normalized() * (max_r - 3.0)
 		var dot_color: Color = enemy.get_radar_color() if enemy.has_method("get_radar_color") else Color.RED
