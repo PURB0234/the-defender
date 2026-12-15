@@ -40,6 +40,9 @@ var _trail_accumulator: float = 0.0
 var _thermal_embers: Array[Dictionary] = []
 var _wind: Vector3 = Vector3.ZERO
 var _lighting_mode: String = "DAY"
+var _initial_velocity: Vector3 = Vector3.ZERO
+var _camera_shake_timer: float = -1.0
+var _camera_shake_amount: float = 0.0
 
 static func prewarm() -> void:
 	if _cache_ready:
@@ -377,10 +380,16 @@ static func spawn(parent: Node, world_pos: Vector3, scale_mult: float = 1.0, is_
 	effect.name = "HelicopterVolumetricDetonation"
 	effect._scale_mult = clampf(scale_mult, 0.45, 1.6)
 	effect._max_life = 5.4 if is_midair else 5.0
+	effect._initial_velocity = initial_velocity * 0.45
 	effect._wind = Vector3(randf_range(-2.2, 2.2), 0.0, randf_range(-2.2, 2.2))
 	var day_manager: Node = effect.get_tree().get_first_node_in_group("day_night_manager")
 	if is_instance_valid(day_manager) and day_manager.has_method("get_phase_name"):
 		effect._lighting_mode = str(day_manager.call("get_phase_name"))
+	var camera: Camera3D = effect.get_viewport().get_camera_3d()
+	if is_instance_valid(camera):
+		var distance: float = camera.global_position.distance_to(world_pos)
+		effect._camera_shake_timer = clampf(distance / 343.0, 0.04, 0.45)
+		effect._camera_shake_amount = clampf(0.18 * (1.0 - distance / 240.0), 0.012, 0.18)
 	(parent as Node3D).add_child(effect)
 	effect.global_position = world_pos
 	effect.add_to_group("transient_vfx")
@@ -411,7 +420,7 @@ func _build_layers() -> void:
 	_add_batch("fire_a", _quad_mesh(), _fire_materials[0], 12)
 	_add_batch("fire_b", _quad_mesh(), _fire_materials[1], 12)
 	for i in range(4):
-		_add_batch("smoke_%d" % i, _quad_mesh(), _smoke_materials[i], 12)
+		_add_batch("smoke_%d" % i, _quad_mesh(), _smoke_materials[i], 16)
 	_add_batch("sparks", _quad_mesh(), _spark_material, 46)
 	_add_batch("trail_smoke", _quad_mesh(), _smoke_materials[0], 96)
 	var ember_mesh := BoxMesh.new()
@@ -438,6 +447,9 @@ func _build_particles() -> void:
 	for i in range(56):
 		var ember_dir := Vector3(randf_range(-1.0, 1.0), randf_range(0.1, 1.0), randf_range(-1.0, 1.0)).normalized()
 		_thermal_embers.append({"pos": ember_dir * randf_range(1.0, 4.5), "vel": Vector3(randf_range(-1.0, 1.0), randf_range(1.2, 3.4), randf_range(-1.0, 1.0)), "life": 0.0, "max": randf_range(2.5, 4.5), "phase": randf_range(0.0, TAU), "freq": randf_range(4.0, 10.0), "size": randf_range(0.08, 0.22) * _scale_mult})
+	for i in range(16):
+		var haze_dir := Vector3(randf_range(-1.0, 1.0), randf_range(-0.25, 0.65), randf_range(-1.0, 1.0)).normalized()
+		_smoke.append({"pos": haze_dir * randf_range(4.5, 9.0) * _scale_mult, "vel": haze_dir * randf_range(1.0, 3.2), "life": 0.0, "max": randf_range(3.4, 5.2), "size": randf_range(3.8, 5.8) * _scale_mult, "roll": randf_range(-PI, PI), "spin": randf_range(-0.16, 0.16), "alpha": randf_range(0.35, 0.52), "variant": i % 4, "inner": false, "heat": 0.0, "haze": true})
 	for i in range(46):
 		var dir := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)).normalized()
 		var spark_delay: float = randf_range(0.20, 0.30) if i >= 38 else 0.0
@@ -506,7 +518,10 @@ func _write_array_batch(key: String, items: Array[Dictionary], camera_pos: Vecto
 				var fade_in: float = _smooth(0.0, 0.10, life)
 				var fade_out: float = 1.0 - _smooth(0.45, 1.0, t)
 				var heat: float = 1.0 - clampf(life / maxf(0.01, float(item["heat"])), 0.0, 1.0)
-				color = Color(lerpf(0.11, 0.19, heat), lerpf(0.095, 0.16, heat), lerpf(0.085, 0.135, heat), float(item["alpha"]) * fade_in * fade_out)
+				var haze_factor: float = 0.82 if bool(item.get("haze", false)) else 1.0
+				var night_tint: float = 0.72 if _lighting_mode == "NIGHT" else 1.0
+				var smoke_tint: Color = Color(0.19, 0.145, 0.105) if _lighting_mode == "DUSK" else Color(0.16, 0.14, 0.12)
+				color = Color(smoke_tint.r * night_tint, smoke_tint.g * night_tint, smoke_tint.b * night_tint, float(item["alpha"]) * fade_in * fade_out * haze_factor)
 				width = size * lerpf(1.0, 1.45, t)
 				height = width
 			elif key == "fire_a" or key == "fire_b":
@@ -572,7 +587,7 @@ func _update_particles(delta: float) -> void:
 		item["vel"] = vel
 		var smoke_pos: Vector3 = item["pos"]
 		var vortex: Vector3 = Vector3(-smoke_pos.z, 0.0, smoke_pos.x).normalized() * (0.12 if smoke_pos.length() > 4.0 else 0.045)
-		item["pos"] = smoke_pos + (vel + Vector3.UP * 0.78 + _wind * 0.22 + vortex) * delta
+		item["pos"] = smoke_pos + (vel + Vector3.UP * 0.78 + _wind * 0.22 + vortex + _initial_velocity * maxf(0.0, 1.0 - float(item["life"]) / 0.25)) * delta
 		item["roll"] = float(item["roll"]) + float(item["spin"]) * delta
 	for item in _sparks:
 		if float(item["life"]) < 0.0:
@@ -686,6 +701,14 @@ func _write_mesh_batch(key: String, items: Array[Dictionary], count: int) -> voi
 		else:
 			mm.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO))
 			mm.set_instance_color(i, Color(0.0, 0.0, 0.0, 0.0))
+
+	if _camera_shake_timer >= 0.0:
+		_camera_shake_timer -= delta
+		if _camera_shake_timer <= 0.0:
+			var bunker: Node = get_tree().get_first_node_in_group("player_bunker")
+			if is_instance_valid(bunker) and bunker.has_method("add_external_shake"):
+				bunker.call("add_external_shake", _camera_shake_amount)
+			_camera_shake_timer = -1.0
 
 func _process(delta: float) -> void:
 	_elapsed += delta
