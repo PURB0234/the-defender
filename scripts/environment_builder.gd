@@ -597,6 +597,10 @@ func build_dual_aa_bunker_tower(with_collision: bool = true) -> Dictionary:
 	for side in [-1.0, 1.0]:
 		_add_box(root, Vector3(6.8, 0.95, 0.38), Vector3(0.0, 5.0 + 0.475, side * 3.22), concrete)
 		_add_box(root, Vector3(0.38, 0.95, 6.8), Vector3(side * 3.22, 5.0 + 0.475, 0.0), concrete)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var corner := _add_box(root, Vector3(1.35, 0.95, 0.38), Vector3(sx * 2.76, 5.0 + 0.475, sz * 2.76), concrete)
+			corner.rotation.y = deg_to_rad(45.0 * sx * sz)
 	# Rear armored door and narrow slit embrasure.
 	_add_box(root, Vector3(1.45, 2.35, 0.12), Vector3(0.0, 1.18, 3.13), steel)
 	_add_box(root, Vector3(1.95, 0.16, 0.16), Vector3(0.0, 3.72, 3.16), dark_concrete)
