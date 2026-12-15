@@ -935,7 +935,7 @@ func _update_helicopter_rotors(delta: float, speed_ratio: float) -> void:
 	if is_instance_valid(_tail_rotor_node):
 		_tail_rotor_node.rotate_x(54.0 * delta * spin_ratio)
 	if is_instance_valid(_heli_blur_disc):
-		_heli_blur_disc.visible = spin_ratio > 0.2
+		_heli_blur_disc.visible = spin_ratio > 0.2 and not _heli_crashing
 
 func _update_boss_jet(delta: float) -> void:
 	# Orbit serang elips berkecepatan tinggi dengan banking miring sinematik!
