@@ -154,8 +154,7 @@ static func generate_path(owner: Node3D, bunker_pos: Vector3, terrain: Node3D, f
 			found_valid = true
 			break
 	if not found_valid and best_distance < MIN_RELOCATION_DISTANCE:
-		# If map edges constrain the requested relocation, select the farthest legal candidate.
-		selected_point = _farthest_sector_point(candidates, current, bunker_pos, terrain, forward_angle, selected_sector)
+		# Keep the farthest sampled legal sector; normal map geometry should make this rare.
 
 	var altitude_band: Vector2 = _SECTOR_ALTITUDES[selected_sector]
 	var mode_altitude := altitude_band
@@ -177,7 +176,7 @@ static func generate_path(owner: Node3D, bunker_pos: Vector3, terrain: Node3D, f
 	var side_sign := -1.0 if _rng.randf() < 0.5 else 1.0
 	var lateral := Vector2(- (end_flat - start_flat).y, (end_flat - start_flat).x).normalized()
 	var curve_strength := _rng.randf_range(0.12, 0.34) * start_flat.distance_to(end_flat)
-	var point_count := _rng.randi_range(3, 5)
+	var point_count := _rng.randi_range(2, 4)
 	for i in range(1, point_count):
 		var t := float(i) / float(point_count)
 		var base := current.lerp(selected_point, t)
@@ -203,22 +202,6 @@ static func generate_path(owner: Node3D, bunker_pos: Vector3, terrain: Node3D, f
 
 static func _minimum_relocation_clearance(mode: int) -> float:
 	return 14.0 if mode == 1 or mode == 4 else 18.0
-
-static func _farthest_sector_point(candidates: Array[int], current: Vector3, bunker_pos: Vector3, terrain: Node3D, forward_angle: float, fallback_sector: int) -> Vector3:
-	var best := bunker_pos + Vector3(sin(forward_angle) * 150.0, 0.0, cos(forward_angle) * 150.0)
-	var best_distance := -1.0
-	for sector_index in candidates:
-		var angle := forward_angle + deg_to_rad(_SECTOR_ANGLES[sector_index])
-		var radius := _SECTOR_RANGES[sector_index].y
-		var point := bunker_pos + Vector3(sin(angle) * radius, 0.0, cos(angle) * radius)
-		point.x = clampf(point.x, -MAP_LIMIT, MAP_LIMIT)
-		point.z = clampf(point.z, -MAP_LIMIT, MAP_LIMIT)
-		var distance := Vector2(point.x - current.x, point.z - current.z).length()
-		if distance > best_distance:
-			best_distance = distance
-			best = point
-	best.y = _ground_height(terrain, best.x, best.z) + _SECTOR_ALTITUDES[fallback_sector].y
-	return best
 
 static func _sector_occupied(owner: Node3D, point: Vector3) -> bool:
 	if not is_instance_valid(owner) or not owner.is_inside_tree():
