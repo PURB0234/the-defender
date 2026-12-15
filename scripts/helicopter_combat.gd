@@ -147,8 +147,12 @@ func update_combat(delta: float, firing_window: bool, target_pos: Vector3) -> vo
 	if not _active or not firing_window or not is_instance_valid(_heli):
 		return
 	_attack_elapsed += delta
-	var forward := -_heli.global_transform.basis.z.normalized()
-	var to_target := (target_pos - _heli.global_position).normalized()
+	var forward := -_heli.global_transform.basis.z
+	forward.y = 0.0
+	forward = forward.normalized()
+	var to_target := target_pos - _heli.global_position
+	to_target.y = 0.0
+	to_target = to_target.normalized()
 	var nose_dot := forward.dot(to_target)
 	var chin_aligned := nose_dot >= cos(deg_to_rad(55.0))
 	var wing_aligned := nose_dot >= cos(deg_to_rad(28.0))
@@ -219,7 +223,9 @@ func _fire_chin_round(target_pos: Vector3) -> void:
 	projectile.set("suppress_explosion_shake", true)
 	projectile.set("ray_collision_mask", 1)
 	projectile.set("owner_exclude", _heli.get_rid())
-	projectile.connect("exploded", Callable(self, "_on_projectile_exploded"))
+	var explosion_callback := Callable(self, "_on_projectile_exploded")
+	if not projectile.is_connected("exploded", explosion_callback):
+		projectile.connect("exploded", explosion_callback)
 	VFX.spawn_muzzle_sparks(_heli.get_parent(), muzzle, direction, "cannon")
 	_play_sfx("cannon", -13.0, 0.10)
 
@@ -258,7 +264,9 @@ func _fire_atgm(target_pos: Vector3) -> void:
 		_atgm_active = false
 		return
 	missile.call("setup", get_hardpoint_position(side_name), target_pos, 35.0, 56.0, 7.0)
-	missile.connect("detonated", Callable(self, "_on_atgm_detonated"))
+	var detonation_callback := Callable(self, "_on_atgm_detonated")
+	if not missile.is_connected("detonated", detonation_callback):
+		missile.connect("detonated", detonation_callback)
 	VFX.spawn_muzzle_sparks(_heli.get_parent(), get_hardpoint_position(side_name), (target_pos - get_hardpoint_position(side_name)).normalized(), "missile")
 	_play_sfx("missile", -8.0, 0.12)
 
