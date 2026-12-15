@@ -32,9 +32,6 @@ var _lock_indicator: MeshInstance3D = null
 var _chin_gun_pivot: Node3D = null
 var _chin_gun_base_rotation: Vector3 = Vector3.ZERO
 var _salvo_finished_emitted: bool = true
-var _patrol_shots_left: int = 0
-var _patrol_shot_timer: float = 0.0
-var _patrol_burst_cooldown: float = 0.0
 
 func setup(heli: Node3D, _pivot_node: Node3D, model: Node3D, sfx_node: Node = null) -> void:
 	_heli = heli
@@ -168,7 +165,7 @@ func cancel_atgm_lock() -> void:
 func is_attack_complete() -> bool:
 	return not _active or (_gun_shots_left <= 0 and _bursts_left <= 0 and _rockets_left <= 0 and _atgm_lock_timer <= 0.0)
 
-func update_combat(delta: float, firing_window: bool, target_pos: Vector3, tactical_profile: int = -1) -> void:
+func update_combat(delta: float, firing_window: bool, target_pos: Vector3, _tactical_profile: int = -1) -> void:
 	if _atgm_cooldown > 0.0:
 		_atgm_cooldown = maxf(0.0, _atgm_cooldown - delta)
 	if _rocket_cooldown > 0.0:
@@ -252,7 +249,7 @@ func _update_chin_gun(target_pos: Vector3, delta: float) -> void:
 	_chin_gun_pivot.rotation = _chin_gun_pivot.rotation.lerp(desired, 1.0 - exp(-5.0 * delta))
 
 func _fire_chin_round(target_pos: Vector3) -> void:
-	if not has_hardpoint("Socket_ChinGun"):
+	if not _flight_authorizes_fire() or not has_hardpoint("Socket_ChinGun"):
 		return
 	var muzzle := get_hardpoint_position("Socket_ChinGun")
 	var aim_point := target_pos + Vector3(randf_range(-2.8, 2.8), randf_range(-1.0, 1.4), randf_range(-2.8, 2.8))
@@ -270,6 +267,8 @@ func _fire_chin_round(target_pos: Vector3) -> void:
 	_play_sfx("cannon", -13.0, 0.10)
 
 func _fire_hydra_rocket(target_pos: Vector3) -> void:
+	if not _flight_authorizes_fire():
+		return
 	var side_name := "Socket_RocketPod_L" if _rocket_side == 0 else "Socket_RocketPod_R"
 	_rocket_side = 1 - _rocket_side
 	if not has_hardpoint(side_name):
@@ -290,7 +289,7 @@ func _fire_hydra_rocket(target_pos: Vector3) -> void:
 	_play_sfx("missile", -10.0, 0.08)
 
 func _fire_atgm(target_pos: Vector3) -> void:
-	if _atgm_active:
+	if _atgm_active or not _flight_authorizes_fire():
 		return
 	_atgm_active = true
 	_atgm_cooldown = randf_range(14.0, 20.0)
