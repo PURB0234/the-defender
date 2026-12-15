@@ -446,7 +446,7 @@ func _build_dual_aa_preview(parent: Node3D, terrain: Node3D) -> void:
 		tower.position = Vector3(_preview_dual_xz.x, ground_y, _preview_dual_xz.y)
 	var rig := Node3D.new()
 	rig.name = "DualAABunkerWeaponPreview"
-	rig.position = Vector3(_preview_dual_xz.x, ground_y + 5.45, _preview_dual_xz.y)
+	rig.position = Vector3(_preview_dual_xz.x, ground_y + EnvironmentBuilderScript.DUAL_AA_WEAPON_MOUNT_Y, _preview_dual_xz.y)
 	rig.rotation.y = _preview_dual_yaw
 	parent.add_child(rig)
 	var yaw := Node3D.new()
