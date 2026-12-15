@@ -21,7 +21,7 @@ var _pitch_pivot: Node3D
 var _weapon_root: Node3D
 var _muzzle_left: Marker3D
 var _muzzle_right: Marker3D
-var _muzzle_main: Marker3D
+var _muzzle_main: Node3D
 var _dual_barrel_left: Node3D
 var _dual_barrel_right: Node3D
 var _dual_barrel_left_base: Vector3 = Vector3.ZERO
@@ -29,6 +29,11 @@ var _dual_barrel_right_base: Vector3 = Vector3.ZERO
 var _dual_left_recoil: float = 0.0
 var _dual_right_recoil: float = 0.0
 var _minigun_barrel: Node3D
+var _flak_barrels: Array[Node3D] = []
+var _flak_muzzles: Array[Node3D] = []
+var _flak_barrel_base_positions: Array[Vector3] = []
+var _flak_recoil_offsets: Array[float] = []
+var _flak_next_barrel: int = 0
 var _target: Node3D
 var _target_lock_time: float = 0.0
 var _burst_left: float = 0.0
@@ -68,29 +73,29 @@ func _build_turret() -> void:
 	_weapon_root.name = "AIGunnerWeapon"
 	_pitch_pivot.add_child(_weapon_root)
 
-	var weapon_id := "dual_autocannon" if role == "dual_aa" else "minigun"
+	var weapon_id := "dual_autocannon" if role == "dual_aa" else "flakvierling_38"
 	var parts: Dictionary = {}
-	var external_dual_loaded := role == "dual_aa" and AssetLoader.try_add_model(_weapon_root, "weapons", weapon_id, 1.0)
-	if external_dual_loaded:
+	var external_model_loaded := AssetLoader.try_add_model(_weapon_root, "weapons", weapon_id, 1.0)
+	if external_model_loaded:
 		_dual_barrel_left = _weapon_root.find_child("DualBarrelLeft", true, false) as Node3D
 		_dual_barrel_right = _weapon_root.find_child("DualBarrelRight", true, false) as Node3D
-		_muzzle_main = _weapon_root.find_child("MuzzlePoint", true, false) as Marker3D
+		_minigun_barrel = _weapon_root.find_child("MinigunBarrel", true, false) as Node3D
 	else:
 		parts = WeaponMeshes.build_weapon(_weapon_root, weapon_id)
 		_dual_barrel_left = parts.get("dual_barrel_left") as Node3D
 		_dual_barrel_right = parts.get("dual_barrel_right") as Node3D
 		_minigun_barrel = parts.get("minigun_barrel") as Node3D
-		_muzzle_main = Marker3D.new()
-		_muzzle_main.name = "AIMuzzle"
-		_muzzle_main.position = parts.get("muzzle_pos", Vector3(0.0, 0.04, -1.3))
-		_weapon_root.add_child(_muzzle_main)
-
 	if is_instance_valid(_dual_barrel_left):
 		_dual_barrel_left_base = _dual_barrel_left.position
 	if is_instance_valid(_dual_barrel_right):
 		_dual_barrel_right_base = _dual_barrel_right.position
-
-	if external_dual_loaded and is_instance_valid(_muzzle_main):
+	if role == "dual_aa":
+		_muzzle_main = _weapon_root.find_child("MuzzlePoint", true, false) as Node3D
+		if not is_instance_valid(_muzzle_main):
+			_muzzle_main = Marker3D.new()
+			_muzzle_main.name = "AIMuzzle"
+			_muzzle_main.position = parts.get("muzzle_pos", Vector3(0.0, 0.04, -1.3))
+			_weapon_root.add_child(_muzzle_main)
 		var muzzle_local := _get_local_position_in_root(_weapon_root, _muzzle_main)
 		_muzzle_left = Marker3D.new()
 		_muzzle_left.name = "AIMuzzleLeft"
@@ -101,23 +106,22 @@ func _build_turret() -> void:
 		_muzzle_right.position = muzzle_local + Vector3(0.132, 0.0, 0.0)
 		_weapon_root.add_child(_muzzle_right)
 	else:
-		_muzzle_left = Marker3D.new()
-		_muzzle_left.name = "AIMuzzleLeft"
-		var left_muzzle_pos: Vector3 = parts.get("muzzle_left_pos", Vector3(-0.145, 0.03, -1.60))
-		if is_instance_valid(_dual_barrel_left):
-			left_muzzle_pos = Vector3(0.0, 0.0, -1.60)
-			_dual_barrel_left.add_child(_muzzle_left)
-		else:
-			_weapon_root.add_child(_muzzle_left)
-		_muzzle_left.position = left_muzzle_pos
-
-		_muzzle_right = Marker3D.new()
-		_muzzle_right.name = "AIMuzzleRight"
-		_muzzle_right.position = parts.get("muzzle_right_pos", Vector3(0.145, 0.03, -1.60))
-		if is_instance_valid(_dual_barrel_right):
-			_dual_barrel_right.add_child(_muzzle_right)
-		else:
-			_weapon_root.add_child(_muzzle_right)
+		var flak_suffixes: Array[String] = ["TL", "BR", "TR", "BL"]
+		for suffix in flak_suffixes:
+			var barrel := _weapon_root.find_child("Barrel_" + suffix, true, false) as Node3D
+			var muzzle := _weapon_root.find_child("Muzzle_" + suffix, true, false) as Node3D
+			if is_instance_valid(barrel) and is_instance_valid(muzzle):
+				_flak_barrels.append(barrel)
+				_flak_muzzles.append(muzzle)
+				_flak_barrel_base_positions.append(barrel.position)
+				_flak_recoil_offsets.append(0.0)
+		if not _flak_muzzles.is_empty():
+			_muzzle_main = _flak_muzzles[0]
+		if not is_instance_valid(_muzzle_main):
+			_muzzle_main = Marker3D.new()
+			_muzzle_main.name = "AIMuzzle"
+			_muzzle_main.position = parts.get("muzzle_pos", Vector3(0.0, 0.0, -1.36))
+			_weapon_root.add_child(_muzzle_main)
 
 	# The imported GLB and procedural fallback both use their measured lower AABB as mount origin.
 	var weapon_bounds := ModelCalibration.measure_bounds(_weapon_root)
@@ -177,6 +181,11 @@ func _process(delta: float) -> void:
 		_dual_barrel_left.position = _dual_barrel_left_base + Vector3(0.0, 0.0, _dual_left_recoil)
 	if is_instance_valid(_dual_barrel_right):
 		_dual_barrel_right.position = _dual_barrel_right_base + Vector3(0.0, 0.0, _dual_right_recoil)
+	for i in range(mini(_flak_barrels.size(), _flak_barrel_base_positions.size())):
+		var flak_barrel := _flak_barrels[i]
+		if is_instance_valid(flak_barrel):
+			_flak_recoil_offsets[i] = move_toward(_flak_recoil_offsets[i], 0.0, delta * 1.8)
+			flak_barrel.position = _flak_barrel_base_positions[i] + Vector3(0.0, 0.0, _flak_recoil_offsets[i])
 	if active_ai and _burst_left > 0.0 and is_instance_valid(_minigun_barrel):
 		_minigun_barrel.rotation.z += delta * 24.0
 
@@ -313,7 +322,7 @@ func _update_burst(delta: float) -> void:
 			var error := rad_to_deg(acos(clampf(forward.normalized().dot(desired), -1.0, 1.0)))
 			if error <= 7.0:
 				_fire_round(aim_pos)
-			_fire_clock = 0.25 if role == "dual_aa" else 0.085
+			_fire_clock = 0.25 if role == "dual_aa" else 0.105
 		if _burst_left <= 0.0:
 			_pause_left = randf_range(0.6, 1.3) if role == "dual_aa" else randf_range(0.5, 1.1)
 	elif _pause_left > 0.0:
@@ -325,7 +334,7 @@ func _update_burst(delta: float) -> void:
 func _fire_round(aim_pos: Vector3) -> void:
 	if not is_instance_valid(_target) or not _is_valid_target(_target):
 		return
-	var muzzle := _muzzle_main
+	var muzzle: Node3D = _muzzle_main
 	if role == "dual_aa":
 		muzzle = _muzzle_left if _next_left else _muzzle_right
 		if _next_left:
@@ -333,38 +342,32 @@ func _fire_round(aim_pos: Vector3) -> void:
 		else:
 			_dual_right_recoil = 0.17
 		_next_left = not _next_left
-	var origin := muzzle.global_position
-	var direction := (aim_pos - origin).normalized()
-	var spread := deg_to_rad(randf_range(1.8, 3.0))
+	elif not _flak_muzzles.is_empty():
+		var barrel_index := _flak_next_barrel % _flak_muzzles.size()
+		muzzle = _flak_muzzles[barrel_index]
+		_flak_next_barrel = (_flak_next_barrel + 1) % _flak_muzzles.size()
+		_flak_recoil_offsets[barrel_index] = 0.075
+	var muzzle_origin := muzzle.global_position
+	var direction := (aim_pos - muzzle_origin).normalized()
+	var spread := deg_to_rad(1.25)
 	direction = (direction + _yaw_pivot.global_transform.basis.x * randf_range(-spread, spread) + _pitch_pivot.global_transform.basis.y * randf_range(-spread, spread)).normalized()
-	var raw_damage := 150.0 if role == "dual_aa" else 30.0
-	var damage_value := raw_damage * damage_scale
-	var tracer_end := aim_pos
-	if role == "dual_aa":
-		var projectile := ProjectileScript.acquire(get_parent(), false, true)
-		if is_instance_valid(projectile):
-			projectile.call("setup", origin, direction, projectile_speed, damage_value, 0.0, 1.0, 0.0, null, Color(1.0, 0.78, 0.32), false, 0.0, true, false, true)
-			projectile.connect("exploded", Callable(self, "_on_ai_projectile_exploded"))
-	else:
-		var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 240.0, 2)
-		var hit := get_world_3d().direct_space_state.intersect_ray(query)
-		if not hit.is_empty():
-			tracer_end = hit.position
-			VFX.spawn_impact(get_parent(), hit.position, hit.normal, true)
-			var collider: Object = hit.collider
-			var node := collider as Node
-			var depth := 0
-			while node != null and depth < 6 and not node.is_in_group("enemies"):
-				node = node.get_parent()
-				depth += 1
-			if is_instance_valid(node) and node.is_in_group("enemies") and node.has_method("take_damage"):
-				node.call("take_damage", damage_value, 0.72, hit.position)
-	VFX.spawn_tracer(get_parent(), origin, tracer_end, Color(1.0, 0.78, 0.38) if role == "dual_aa" else Color(1.0, 0.58, 0.22))
-	VFX.spawn_enemy_muzzle(get_parent(), origin, Color(1.0, 0.52, 0.18) if role == "dual_aa" else Color(1.0, 0.32, 0.12))
-	VFX.spawn_muzzle_sparks(get_parent(), origin, direction, "dual_autocannon" if role == "dual_aa" else "minigun")
-	_recoil = 0.035 if role == "dual_aa" else 0.12
+	var is_dual := role == "dual_aa"
+	var damage_value := (165.0 if is_dual else 260.0) * damage_scale
+	var armor_pen := 1.25 if is_dual else 2.0
+	var splash_radius := 12.0 if is_dual else 4.5
+	var airburst_radius := 5.5 if is_dual else 3.8
+	var projectile_origin := muzzle_origin + direction * 0.85
+	var projectile := ProjectileScript.acquire(get_parent(), true, false)
+	if is_instance_valid(projectile):
+		projectile.call("setup", projectile_origin, direction, projectile_speed if is_dual else 245.0, damage_value, splash_radius, armor_pen, 0.0, null, Color(1.0, 0.78, 0.32) if is_dual else Color(1.0, 0.88, 0.58), true, airburst_radius, false, false, true)
+		projectile.connect("exploded", Callable(self, "_on_ai_projectile_exploded"))
+	VFX.spawn_tracer(get_parent(), muzzle_origin, aim_pos, Color(1.0, 0.78, 0.38) if is_dual else Color(1.0, 0.88, 0.58))
+	VFX.spawn_enemy_muzzle(get_parent(), muzzle_origin, Color(1.0, 0.52, 0.18) if is_dual else Color(1.0, 0.62, 0.24))
+	VFX.spawn_muzzle_sparks(get_parent(), muzzle_origin, direction, "dual_autocannon" if is_dual else "flakvierling_38")
+	_recoil = 0.035 if is_dual else 0.06
 	if is_instance_valid(sfx) and sfx.has_method("play_3d") and is_instance_valid(_ai_audio_player):
-		sfx.call("play_3d", self, "autocannon" if role == "dual_aa" else "minigun", origin, -8.0, 0.035, _ai_audio_player)
+		var sound_id := "autocannon" if is_dual else "flakvierling"
+		sfx.call("play_3d", self, sound_id, muzzle_origin, -12.0, 0.025, _ai_audio_player)
 
 func _get_local_position_in_root(root: Node3D, node: Node3D) -> Vector3:
 	var relative := Transform3D.IDENTITY
@@ -376,8 +379,31 @@ func _get_local_position_in_root(root: Node3D, node: Node3D) -> Vector3:
 	return relative.origin
 
 
-func _on_ai_projectile_exploded(pos: Vector3, _radius: float, damage: float, armor_pen: float, _airburst: bool, direct_target: Node, _proximity_trigger: bool) -> void:
-	if not is_instance_valid(direct_target) or not direct_target.is_in_group("enemies"):
+func _on_ai_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool, direct_target: Node, proximity_trigger: bool) -> void:
+	var direct_enemy: Node = direct_target if is_instance_valid(direct_target) and direct_target.is_in_group("enemies") else null
+	if is_instance_valid(direct_enemy) and _is_valid_target(direct_enemy as Node3D) and direct_enemy.has_method("take_damage"):
+		var direct_multiplier := 0.90 if proximity_trigger else 1.0
+		var direct_type: Variant = direct_enemy.get("enemy_type")
+		if airburst and direct_type != null and int(direct_type) in [3, 6]:
+			direct_multiplier *= 1.35
+		direct_enemy.call("take_damage", damage * direct_multiplier, armor_pen, pos)
+	if radius <= 0.01:
 		return
-	if direct_target.has_method("take_damage"):
-		direct_target.call("take_damage", damage, armor_pen, pos)
+	var safe_radius := maxf(radius, 0.001)
+	for enemy in EnemyRegistry.get_active_enemies():
+		if not is_instance_valid(enemy) or enemy == direct_enemy or not _is_valid_target(enemy):
+			continue
+		if enemy.is_in_group("airdrops") or enemy.is_in_group("supply_airdrop"):
+			continue
+		var enemy_type_value: Variant = enemy.get("enemy_type")
+		var is_air_target := enemy.is_in_group("helicopters") or (enemy_type_value != null and int(enemy_type_value) in [3, 6])
+		var target_center := enemy.global_position if is_air_target else enemy.global_position + Vector3(0.0, 1.2, 0.0)
+		var body_pad := 2.5 if is_air_target else 0.6
+		if enemy.has_method("is_vehicle") and bool(enemy.call("is_vehicle")):
+			body_pad = 4.5
+		var effective_distance := maxf(0.0, pos.distance_to(target_center) - body_pad)
+		if effective_distance > radius:
+			continue
+		var falloff := 1.0 - (effective_distance / safe_radius) * 0.55
+		var air_multiplier := 1.35 if airburst and is_air_target else 1.0
+		enemy.call("take_damage", damage * falloff * air_multiplier, armor_pen, pos)
