@@ -203,8 +203,9 @@ func _start_station_glide(to_dual: bool) -> void:
 	station_changed.emit(_station_is_dual, true)
 	var start_position := global_position
 	var destination := Vector3(bunker_origin_xz.x, bunker_anchor_y + 1.85, bunker_origin_xz.y)
-	if auto_snap_bunker_to_terrain and is_instance_valid(_terrain_system) and _terrain_system.has_method("get_terrain_height"):
-		destination.y = float(_terrain_system.call("get_terrain_height", destination.x, destination.z)) + 1.85
+	var terrain_ref := world_root.find_child("TerrainSystem", true, false) if is_instance_valid(world_root) else null
+	if auto_snap_bunker_to_terrain and is_instance_valid(terrain_ref) and terrain_ref.has_method("get_terrain_height"):
+		destination.y = float(terrain_ref.call("get_terrain_height", destination.x, destination.z)) + 1.85
 	if to_dual:
 		destination = dual_aa_station_position
 	var distance := start_position.distance_to(destination)
