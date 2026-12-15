@@ -5,6 +5,7 @@ extends Node3D
 # Combo Multiplier, Killfeed, Directional Damage Indicator, Upgrade, & Multi-Map!
 
 const EnvironmentBuilder = preload("res://scripts/environment_builder.gd")
+const MapPresetsScript = preload("res://scripts/map_presets.gd")
 const PlayerBunkerScript = preload("res://scripts/player_bunker.gd")
 const EnemyScript = preload("res://scripts/enemy.gd")
 const HelicopterControllerScript = preload("res://scripts/enemies/heli_controller.gd")
@@ -27,6 +28,9 @@ const REPAIR_COST := 250
 
 var world_node: Node3D
 var env_builder: Node3D
+var map_layout: Node3D
+var bunker_origin_xz: Vector2 = Vector2.ZERO
+var bunker_initial_yaw: float = 0.0
 var player: Node3D
 var hud: CanvasLayer
 var main_menu: CanvasLayer
@@ -109,9 +113,12 @@ func _setup_scene() -> void:
 	sfx.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(sfx)
 
+	var selected_map_id := str(save_data.get("selected_map", "AIRFIELD"))
+	_load_map_layout(selected_map_id)
 	env_builder = EnvironmentBuilder.new()
 	world_node.add_child(env_builder)
-	env_builder.build_arena(str(save_data.get("selected_map", "AIRFIELD")))
+	env_builder.build_arena(selected_map_id, bunker_origin_xz)
+	_mount_layout_custom_props()
 	GraphicsSettings.apply(str(save_data.get("graphics_quality", "MEDIUM")), env_builder)
 
 	shell_pool = ShellPoolScript.new()
@@ -125,19 +132,18 @@ func _setup_scene() -> void:
 	day_night.phase_changed.connect(hud_phase_changed)
 
 	player = PlayerBunkerScript.new()
+	player.call("set_bunker_anchor", bunker_origin_xz, bunker_initial_yaw)
 	player.sfx = sfx
 	player.shell_pool = shell_pool
 	player.world_root = world_node
 	world_node.add_child(player)
 	player.add_to_group("player_bunker")
-	if str(save_data.get("selected_map", "AIRFIELD")) == "BEACHHEAD":
-		player.yaw_rad = PI
-		player.yaw_pivot.rotation.y = PI
 	player.sync_aim_targets()
 
 	hud = HUDScript.new()
 	hud.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(hud)
+	hud.radar.bunker_position = player.get_bunker_position()
 
 	player.weapon_changed.connect(_on_weapon_changed)
 	player.ammo_changed.connect(_on_ammo_changed)
@@ -156,6 +162,45 @@ func _setup_scene() -> void:
 	hud.main_menu_requested.connect(_show_main_menu_from_pause)
 	hud.quit_requested.connect(func(): get_tree().quit())
 	hud.game_over_main_menu_requested.connect(_show_main_menu_after_game_over)
+
+func _load_map_layout(map_id: String) -> void:
+	if is_instance_valid(map_layout):
+		map_layout.queue_free()
+	map_layout = null
+	bunker_origin_xz = Vector2.ZERO
+	bunker_initial_yaw = PI if map_id.to_upper() == "BEACHHEAD" else 0.0
+	var preset: Dictionary = MapPresetsScript.get_preset(map_id)
+	var layout_path := str(preset.get("layout_scene", ""))
+	if layout_path.is_empty() or not ResourceLoader.exists(layout_path):
+		return
+	var packed := load(layout_path) as PackedScene
+	if packed == null:
+		push_warning("[Main] Map layout scene could not be loaded: " + layout_path)
+		return
+	map_layout = packed.instantiate() as Node3D
+	if not is_instance_valid(map_layout):
+		return
+	world_node.add_child(map_layout)
+	var anchor := map_layout.get_node_or_null("BunkerAnchor") as Marker3D
+	if is_instance_valid(anchor):
+		bunker_origin_xz = Vector2(anchor.position.x, anchor.position.z)
+		bunker_initial_yaw = anchor.rotation.y
+
+func _mount_layout_custom_props() -> void:
+	if not is_instance_valid(map_layout) or not is_instance_valid(env_builder):
+		return
+	var props := map_layout.get_node_or_null("CustomProps") as Node3D
+	if is_instance_valid(props):
+		props.reparent(env_builder, true)
+
+func get_bunker_position() -> Vector3:
+	if is_instance_valid(player) and player.has_method("get_bunker_position"):
+		return player.call("get_bunker_position") as Vector3
+	var terrain_ref := env_builder.get("terrain") as Node3D if is_instance_valid(env_builder) else null
+	var ground_y := 0.0
+	if is_instance_valid(terrain_ref) and terrain_ref.has_method("get_terrain_height"):
+		ground_y = float(terrain_ref.call("get_terrain_height", bunker_origin_xz.x, bunker_origin_xz.y))
+	return Vector3(bunker_origin_xz.x, ground_y + 1.85, bunker_origin_xz.y)
 
 func _setup_main_menu() -> void:
 	main_menu = MainMenuScript.new()
@@ -402,9 +447,9 @@ func _spawn_enemy(e_type: int) -> void:
 func _get_enemy_spawn_position(e_type: int) -> Vector3:
 	if e_type == EnemyScript.EnemyType.HELICOPTER:
 		var heli_terrain := env_builder.get("terrain") as Node3D
-		var bunker_ground := float(heli_terrain.call("get_terrain_height", 0.0, 0.0)) if is_instance_valid(heli_terrain) and heli_terrain.has_method("get_terrain_height") else 0.0
+		var bunker_world := get_bunker_position()
 		var heli_forward := Vector3(0.0, 0.0, 1.0) if str(env_builder.get("current_map_id")) == "BEACHHEAD" else Vector3(0.0, 0.0, -1.0)
-		return HelicopterFlightLanes.generate_spawn(Vector3(0.0, bunker_ground + 1.85, 0.0), heli_terrain, heli_forward)
+		return HelicopterFlightLanes.generate_spawn(bunker_world, heli_terrain, heli_forward)
 	if str(env_builder.get("current_map_id")) == "BEACHHEAD":
 		var terrain_ref := env_builder.get("terrain") as Node3D
 		var x := randf_range(-78.0, 78.0)
@@ -444,6 +489,8 @@ func _spawn_enemy_at(e_type: int, spawn_pos: Vector3, landing_craft: PhysicsBody
 	enemy.set("sfx", sfx)
 	if enemy.has_method("set_terrain"):
 		enemy.call("set_terrain", env_builder.get("terrain") as Node3D)
+	if enemy.has_method("set_bunker_position"):
+		enemy.call("set_bunker_position", get_bunker_position())
 	if e_type == EnemyScript.EnemyType.HELICOPTER:
 		enemy.call("setup", spawn_pos)
 	else:
@@ -583,7 +630,8 @@ func _on_landing_deploy_requested(beach_position: Vector3, infantry_count: int, 
 func _spawn_supply_airdrop() -> void:
 	var ang := randf_range(0.0, TAU)
 	var dist := randf_range(26.0, 56.0)
-	var spawn_pos := Vector3(cos(ang) * dist, 42.0, sin(ang) * dist)
+	var bunker_world := get_bunker_position()
+	var spawn_pos := Vector3(bunker_world.x + cos(ang) * dist, 42.0, bunker_world.z + sin(ang) * dist)
 	var drop := SupplyAirdropScript.new()
 	world_node.add_child(drop)
 	drop.setup(spawn_pos, env_builder.get("terrain") as Node3D)
@@ -739,11 +787,13 @@ func _toggle_pause() -> void:
 func _on_map_selected(map_id: String) -> void:
 	save_data["selected_map"] = map_id
 	SaveManager.save_data(save_data)
-	env_builder.build_arena(map_id)
+	_load_map_layout(map_id)
+	env_builder.build_arena(map_id, bunker_origin_xz)
+	_mount_layout_custom_props()
 	if is_instance_valid(player):
+		player.call("set_bunker_anchor", bunker_origin_xz, bunker_initial_yaw)
 		player.sync_ground_height()
-		player.yaw_rad = PI if map_id == "BEACHHEAD" else 0.0
-		player.yaw_pivot.rotation.y = player.yaw_rad
+		hud.radar.bunker_position = player.get_bunker_position()
 	GraphicsSettings.apply(str(save_data.get("graphics_quality", "MEDIUM")), env_builder)
 	day_night.setup(env_builder, str(save_data.get("selected_time", "DAY")))
 
