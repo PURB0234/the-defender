@@ -34,6 +34,7 @@ var _hover_anchor_set: bool = false
 var _leg_timer: float = 0.0
 var _leg_duration: float = 8.0
 var _last_requested_mode: int = 0
+var _leg_arrived: bool = false
 var _unstable_modifier: bool = false
 var _time: float = 0.0
 var _crash_velocity: Vector3 = Vector3.ZERO
@@ -66,6 +67,7 @@ func _previous_target(mode: int) -> void:
 	_hover_anchor = Vector3.ZERO
 	_last_requested_mode = clampi(mode, 0, 4)
 	_leg_timer = 0.0
+	_leg_arrived = false
 	_leg_duration = randf_range(LEG_DURATION_MIN, LEG_DURATION_MAX)
 	var points := FlightLanes.generate_path(_root, _bunker_pos, _terrain, _forward, _last_requested_mode)
 	_flight_curve = Curve3D.new()
@@ -80,6 +82,9 @@ func _previous_target(mode: int) -> void:
 	_hover_anchor_set = mode == 2 and not points.is_empty()
 	if _hover_anchor_set:
 		_hover_anchor = points[points.size() - 1]
+
+func has_reached_maneuver_target() -> bool:
+	return _leg_arrived
 
 func request_new_maneuver(mode: int) -> void:
 	if is_crashing or not is_instance_valid(_root):
@@ -159,7 +164,12 @@ func _integrate_flight(delta: float, damage_stage: int, target_pos: Vector3, app
 	if not approaching:
 		var leg_complete := _curve_progress >= _curve_length - 6.0
 		var timed_relocation := _leg_timer >= _leg_duration
-		if leg_complete or timed_relocation:
+		if flight_mode == 2:
+			if leg_complete:
+				_leg_arrived = true
+			elif timed_relocation and not _leg_arrived:
+				_previous_target(2)
+		elif leg_complete or timed_relocation:
 			_previous_target(flight_mode if flight_mode != 0 else 0)
 	progress += _velocity.length() * delta
 	_root.set("_heli_lane_progress", progress)
