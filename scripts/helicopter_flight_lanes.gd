@@ -209,8 +209,13 @@ static func generate_path(owner: Node3D, bunker_pos: Vector3, terrain: Node3D, f
 	var end_flat := Vector2(selected_point.x - bunker_pos.x, selected_point.z - bunker_pos.z)
 	var side_sign := -1.0 if _rng.randf() < 0.5 else 1.0
 	var lateral := Vector2(- (end_flat - start_flat).y, (end_flat - start_flat).x).normalized()
-	var curve_strength := _rng.randf_range(0.12, 0.34) * start_flat.distance_to(end_flat)
-	var point_count := _rng.randi_range(2, 4)
+	var travel_direction := Vector3(selected_point.x - current.x, 0.0, selected_point.z - current.z).normalized()
+	var current_forward := -owner.global_transform.basis.z if is_instance_valid(owner) else forward_flat
+	current_forward.y = 0.0
+	current_forward = current_forward.normalized()
+	var straight_leg := current_forward.dot(travel_direction) >= cos(deg_to_rad(15.0))
+	var curve_strength := _rng.randf_range(0.015, 0.045) * start_flat.distance_to(end_flat) if straight_leg else _rng.randf_range(0.10, 0.24) * start_flat.distance_to(end_flat)
+	var point_count := 2 if straight_leg else _rng.randi_range(3, 4)
 	for i in range(1, point_count):
 		var t := float(i) / float(point_count)
 		var base := current.lerp(selected_point, t)
