@@ -35,9 +35,7 @@ var _fire_clock: float = 0.0
 var _next_left: bool = true
 var _scan_time: float = 0.0
 var _last_target_position: Vector3 = Vector3.ZERO
-var _estimated_velocity: Vector3 = Vector3.ZERO
 var _recoil: float = 0.0
-var _base_weapon_position: Vector3 = Vector3.ZERO
 var _predicted_aim: Vector3 = Vector3.ZERO
 
 func setup(p_role: String, p_yaw: float, p_sfx: Node = null) -> void:
@@ -67,7 +65,6 @@ func _build_turret() -> void:
 	_pitch_pivot.add_child(_weapon_root)
 	var weapon_id := "dual_autocannon" if role == "dual_aa" else "minigun"
 	var parts: Dictionary = WeaponMeshes.build_weapon(_weapon_root, weapon_id)
-	_base_weapon_position = parts.get("viewmodel_offset", Vector3.ZERO)
 	_dual_barrel_left = parts.get("dual_barrel_left") as Node3D
 	_dual_barrel_right = parts.get("dual_barrel_right") as Node3D
 	if is_instance_valid(_dual_barrel_left):
@@ -83,7 +80,10 @@ func _build_turret() -> void:
 	_weapon_root.add_child(_muzzle_main)
 	_muzzle_left = Marker3D.new()
 	_muzzle_left.name = "AIMuzzleLeft"
-	_muzzle_left.position = Vector3(0.0, 0.0, -1.60) if is_instance_valid(_dual_barrel_left) else parts.get("muzzle_left_pos", Vector3(-0.145, 0.03, -1.60))
+	var left_muzzle_pos: Vector3 = parts.get("muzzle_left_pos", Vector3(-0.145, 0.03, -1.60))
+	if is_instance_valid(_dual_barrel_left):
+		left_muzzle_pos = Vector3(0.0, 0.0, -1.60)
+	_muzzle_left.position = left_muzzle_pos
 	if is_instance_valid(_dual_barrel_left):
 		_dual_barrel_left.add_child(_muzzle_left)
 	else:
@@ -144,7 +144,6 @@ func _update_target(delta: float) -> void:
 	if is_instance_valid(_target):
 		_target_lock_time = randf_range(1.5, 2.5)
 		_last_target_position = _target.global_position
-		_estimated_velocity = Vector3.ZERO
 
 func _choose_target() -> Node3D:
 	var air: Array[Node3D] = []
@@ -232,7 +231,6 @@ func _update_aim(delta: float) -> void:
 		velocity = velocity_value
 	else:
 		velocity = (target_pos - _last_target_position) / maxf(delta, 0.001)
-	_estimated_velocity = velocity
 	_last_target_position = target_pos
 	var aim_pos := target_pos + velocity * clampf(dist / projectile_speed, 0.0, 1.4)
 	var direction := aim_pos - global_position
