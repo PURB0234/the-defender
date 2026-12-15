@@ -475,11 +475,14 @@ func _physics_process(delta: float) -> void:
 	if current_weapon_id == "dual_autocannon":
 		# Hipfire AABB correction is already included in _base_mount_pos.
 		# ADS independently aligns the authored left-side 3D vintage sight
-		# (AASightPoint at x=-0.50) to the camera aim axis; never reuse the
-		# hipfire correction or force the mount back to x=0.
-		var dual_ads_sight_target := Vector3(0.0, 0.0, -0.56)
-		var dual_ads_mount := dual_ads_sight_target - _dual_aa_sight_local_pos
-		weapon_mount.position = _base_mount_pos.lerp(dual_ads_mount, dual_ads_curve)
+		# to the camera aim axis; never reuse hipfire correction or force x=0.
+		if is_instance_valid(_dual_aa_sight_point):
+			var dual_ads_sight_target := Vector3(0.0, 0.0, -0.56)
+			var dual_ads_mount := dual_ads_sight_target - _dual_aa_sight_local_pos
+			weapon_mount.position = _base_mount_pos.lerp(dual_ads_mount, dual_ads_curve)
+		else:
+			# Fail safe: don't snap a sight-less model to a false centered ADS pose.
+			weapon_mount.position = _base_mount_pos
 	elif is_aa_sight_weapon:
 		# Keep the Flak sight assembly centered; recoil stays on individual barrels.
 		weapon_mount.position.x = _base_mount_pos.x + mount_zoom_offset.x
@@ -1398,6 +1401,8 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 	var dual_recoil_axis := Vector3(1.0, 0.0, 0.0) if external_model and wid == "dual_autocannon" else Vector3(0.0, 0.0, 1.0)
 	var dual_kick_amount := 0.088 if external_model and wid == "dual_autocannon" else 0.22
 	var sight_local_pos: Vector3 = _get_node_local_pos_in_root(dual_aa_sight_marker, vm_root) if is_instance_valid(dual_aa_sight_marker) else Vector3.ZERO
+	if wid == "dual_autocannon" and not is_instance_valid(dual_aa_sight_marker):
+		push_warning("[DualAA] Missing AASightPoint; keeping hipfire framing instead of applying a false centered ADS offset.")
 	var bolt_base_z := bolt_carrier.position.z if is_instance_valid(bolt_carrier) else 0.0
 	var recoil_slide_base_pos := recoil_slide.position if is_instance_valid(recoil_slide) else Vector3.ZERO
 	var bolt_carrier_base_pos := bolt_carrier.position if is_instance_valid(bolt_carrier) else Vector3.ZERO
