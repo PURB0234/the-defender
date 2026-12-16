@@ -545,6 +545,7 @@ func _start_next_wave() -> void:
 		_queue_beachhead_manifest(EnemyScript.EnemyType.SCOUT, scout_count)
 		_queue_beachhead_manifest(EnemyScript.EnemyType.JEEP, jeep_count)
 		_queue_beachhead_manifest(EnemyScript.EnemyType.TANK, tank_count)
+		print("[AmphibiousLanding] Wave %d queued %d manifest(s) for %d ground unit(s); first launch is immediate." % [current_wave, _beachhead_manifest_queue.size(), infantry_count + scout_count + jeep_count + tank_count])
 	else:
 		for i in range(infantry_count):
 			enemies_to_spawn.append(EnemyScript.EnemyType.INFANTRY)
@@ -826,14 +827,23 @@ func _launch_beachhead_manifest() -> void:
 	if craft.has_signal("attacked_bunker"):
 		craft.connect("attacked_bunker", Callable(self, "_on_bunker_damaged"))
 	var cargo := asset_id == "lcm_3"
+	var passenger_slots: Array[Node3D] = []
 	for i in range(passenger_types.size()):
-		var unit_type := int(passenger_types[i])
 		var slot: Node3D = craft.call("get_passenger_slot", i, cargo) as Node3D
 		if not is_instance_valid(slot):
-			continue
-		var passenger := _spawn_enemy_at(unit_type, slot.global_position, craft, true)
+			push_warning("[AmphibiousLanding] %s passenger slot %d is missing; manifest redirected to ground spawner." % [asset_id, i])
+			craft.queue_free()
+			_spawn_beachhead_manifest_fallback(manifest, "passenger slot tidak tersedia")
+			return
+		passenger_slots.append(slot)
+	for i in range(passenger_types.size()):
+		var unit_type := int(passenger_types[i])
+		var passenger := _spawn_enemy_at(unit_type, passenger_slots[i].global_position, craft, true)
 		if is_instance_valid(passenger):
-			craft.call("add_passenger", passenger, slot)
+			craft.call("add_passenger", passenger, passenger_slots[i])
+		else:
+			push_warning("[AmphibiousLanding] Passenger spawn failed for type %d; deploying that unit directly." % unit_type)
+			_spawn_enemy(unit_type)
 	var visible_meshes := int(craft.call("get_visible_mesh_count")) if craft.has_method("get_visible_mesh_count") else 0
 	var shore_stop_z := float(craft.call("get_shore_stop_z"))
 	print("[AmphibiousLanding] Spawned %s in_tree=%s spawn_arg=%s actual_global_position=%s -> shore_z=%.1f, passengers=%d, meshes=%d" % [
