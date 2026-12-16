@@ -53,6 +53,7 @@ static func clear_active_enemy_registry() -> void:
 	HelicopterFlightLanes.cleanup_all_lanes()
 
 enum EnemyType { INFANTRY, JEEP, TANK, HELICOPTER, SCOUT, BOSS, BOSS_JET, LANDING_CRAFT }
+enum CarrierState { NONE, EMBARKED, DISEMBARKING }
 
 signal died(enemy: Node3D, reward_coins: int, score_value: int)
 signal attacked_bunker(damage: float, source_pos: Vector3)
@@ -105,6 +106,14 @@ var _hp_bar_fill: MeshInstance3D
 var _hit_overlay_material: StandardMaterial3D
 var _hit_flash_tween: Tween
 var _is_dead: bool = false
+var _wave_ticket_resolved: bool = false
+var carrier_state: CarrierState = CarrierState.NONE
+var _carrier: Node3D
+var _carrier_slot: Node3D
+var _carrier_ramp_start: Vector3 = Vector3.ZERO
+var _carrier_exit: Vector3 = Vector3.ZERO
+var _carrier_walk_speed: float = 4.6
+var _carrier_foot_offset: float = 0.06
 var _landing_ramp: Node3D
 var _landing_gun: Node3D
 var _landing_state: int = 0 # 0 approach, 1 ramp/deploy, 2 support
@@ -123,6 +132,66 @@ var _target_ground_roll: float = 0.0
 
 func set_terrain(surface: Node3D) -> void:
 	terrain = surface
+
+func set_embarked(carrier: Node3D, slot: Node3D) -> bool:
+	if not is_inside_tree() or not is_instance_valid(carrier) or not is_instance_valid(slot):
+		return false
+	_carrier = carrier
+	_carrier_slot = slot
+	carrier_state = CarrierState.EMBARKED
+	velocity = Vector3.ZERO
+	_ground_move_intent = Vector3.ZERO
+	_ground_move_speed = 0.0
+	global_position = slot.global_position + Vector3.UP * _carrier_foot_offset
+	rotation.y = carrier.global_rotation.y
+	return true
+
+func begin_disembark(ramp_start_pos: Vector3, exit_world_pos: Vector3) -> void:
+	if _is_dead or carrier_state != CarrierState.EMBARKED:
+		return
+	_carrier_ramp_start = ramp_start_pos
+	_carrier_exit = exit_world_pos
+	carrier_state = CarrierState.DISEMBARKING
+	_carrier_slot = null
+	velocity = Vector3.ZERO
+
+func resolve_embarked_casualty() -> void:
+	if _is_dead or carrier_state == CarrierState.NONE:
+		return
+	carrier_state = CarrierState.NONE
+	_carrier = null
+	_carrier_slot = null
+	_die()
+
+func _update_carrier_motion(delta: float) -> void:
+	if carrier_state == CarrierState.EMBARKED:
+		if is_instance_valid(_carrier) and is_instance_valid(_carrier_slot):
+			global_position = _carrier_slot.global_position + Vector3.UP * _carrier_foot_offset
+			rotation.y = _carrier.global_rotation.y
+		return
+	if carrier_state != CarrierState.DISEMBARKING:
+		return
+	var target := _carrier_ramp_start if global_position.distance_to(_carrier_ramp_start) > 0.16 else _carrier_exit
+	var offset := target - global_position
+	var step := _carrier_walk_speed * delta
+	if offset.length() > step:
+		global_position += offset.normalized() * step
+	else:
+		global_position = target
+	var terrain_y := _terrain_height_at(global_position.x, global_position.z)
+	global_position.y = maxf(global_position.y, terrain_y + _carrier_foot_offset)
+	var flat_target := Vector2(target.x - global_position.x, target.z - global_position.z).length()
+	if flat_target <= 0.18 and absf(target.y - global_position.y) <= 0.25:
+		if target == _carrier_ramp_start:
+			_carrier_ramp_start = _carrier_exit
+		else:
+			carrier_state = CarrierState.NONE
+			_carrier = null
+			_carrier_slot = null
+			global_position.y = maxf(_carrier_exit.y, terrain_y + _carrier_foot_offset)
+			_ground_move_intent = Vector3.ZERO
+			_ground_move_speed = 0.0
+			rotation.y = atan2(-(bunker_position.x - global_position.x), -(bunker_position.z - global_position.z))
 
 func set_bunker_position(world_position: Vector3) -> void:
 	bunker_position = world_position
@@ -163,11 +232,16 @@ func _terrain_normal_at(x: float, z: float) -> Vector3:
 
 
 func setup(e_type: int, spawn_pos: Vector3) -> void:
+	_wave_ticket_resolved = false
+	_is_dead = false
+	carrier_state = CarrierState.NONE
+	_carrier = null
+	_carrier_slot = null
 	enemy_type = e_type
 	collision_layer = 2
 	collision_mask = 0
 	add_to_group("enemies")
-	_active_enemy_refs.append(weakref(self))
+	register_external_active_enemy(self)
 	velocity = Vector3.ZERO
 	_ai_timer = randf_range(0.0, 0.25)
 	_ground_move_intent = Vector3.ZERO
@@ -456,6 +530,10 @@ func _physics_process(delta: float) -> void:
 	if _is_dead:
 		return
 	_anim_time += delta
+	if carrier_state != CarrierState.NONE:
+		_update_carrier_motion(delta)
+		if carrier_state != CarrierState.NONE:
+			return
 	var far_visual_lod := Vector2(global_position.x - bunker_position.x, global_position.z - bunker_position.z).length_squared() > 3600.0
 	var visual_lod_tick := not far_visual_lod or Engine.get_physics_frames() % 3 == 0
 	if _visual_root != null and visual_lod_tick:
@@ -743,7 +821,13 @@ func _apply_overlay_recursive(node: Node, overlay: Material) -> void:
 		_apply_overlay_recursive(child, overlay)
 
 func _die() -> void:
+	if _is_dead or _wave_ticket_resolved:
+		return
+	_wave_ticket_resolved = true
 	_is_dead = true
+	carrier_state = CarrierState.NONE
+	_carrier = null
+	_carrier_slot = null
 	unregister_active_enemy(self)
 	if _hit_flash_tween != null and _hit_flash_tween.is_running():
 		_hit_flash_tween.kill()
