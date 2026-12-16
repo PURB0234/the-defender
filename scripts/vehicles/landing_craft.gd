@@ -185,7 +185,7 @@ func is_vehicle() -> bool:
 func get_display_name() -> String:
 	return "LCVP-24 LANDING CRAFT"
 
-func take_damage(amount: float, armor_pen: float = 0.5, hit_position: Vector3 = Vector3.ZERO) -> bool:
+func take_damage(amount: float, armor_pen: float = 0.5, _hit_position: Vector3 = Vector3.ZERO) -> bool:
 	if motion_state == MotionState.DESTROYED or motion_state == MotionState.RETREATING or _ticket_resolved:
 		return false
 	var penetration := clampf(armor_pen, 0.0, 1.0)
