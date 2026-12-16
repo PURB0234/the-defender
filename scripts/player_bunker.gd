@@ -1012,7 +1012,11 @@ func _fire_hitscan(w: Dictionary) -> void:
 			hit_supply.call("take_damage", float(w["damage"]) * damage_multiplier, float(w["armor_pen"]))
 			any_hit = true
 		elif hit_enemy != null and hit_enemy.has_method("take_damage"):
-			var killed: bool = bool(hit_enemy.call("take_damage", w["damage"] * damage_multiplier, w["armor_pen"], result.position))
+			var killed: bool
+			if hit_enemy.is_in_group("landing_craft") and hit_enemy.has_method("apply_weapon_damage"):
+				killed = bool(hit_enemy.call("apply_weapon_damage", w["damage"] * damage_multiplier, w["armor_pen"], str(w["id"]), result.position))
+			else:
+				killed = bool(hit_enemy.call("take_damage", w["damage"] * damage_multiplier, w["armor_pen"], result.position))
 			any_hit = true
 			any_kill = any_kill or killed
 	if world_root:
@@ -1089,7 +1093,7 @@ func _fire_projectile(w: Dictionary, grav: float, is_homing: bool, extra_pitch_u
 		str(w.get("id", "")) == "flakvierling_38"
 	)
 	var suppress_shake := bool(proj.get("suppress_explosion_shake"))
-	proj.connect("exploded", _on_projectile_exploded.bind(suppress_shake, str(w["id"]) == "dual_autocannon"))
+	proj.connect("exploded", _on_projectile_exploded.bind(suppress_shake, str(w["id"]) == "dual_autocannon", str(w["id"])))
 
 func _call_airstrike(w: Dictionary) -> void:
 	var cam_origin := camera.global_position
@@ -1102,7 +1106,7 @@ func _call_airstrike(w: Dictionary) -> void:
 		strike_pos = res.position
 	airstrike_requested.emit(strike_pos, w)
 
-func _on_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool, direct_target: Node, proximity_trigger: bool, suppress_explosion_shake: bool = false, is_dual_aa_projectile: bool = false) -> void:
+func _on_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool, direct_target: Node, proximity_trigger: bool, suppress_explosion_shake: bool = false, is_dual_aa_projectile: bool = false, weapon_id: String = "") -> void:
 	var active_weapon_id := str(weapons[current_index].get("id", "")) if not weapons.is_empty() else ""
 	if not suppress_explosion_shake and active_weapon_id != "flakvierling_38":
 		_shake_strength = maxf(_shake_strength, 0.09)
@@ -1112,7 +1116,7 @@ func _on_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_p
 		var terrain_node: Node = world_root.find_child("TerrainSystem", true, false)
 		if is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean")):
 			VFX.spawn_water_splash(world_root, Vector3(pos.x, 0.05, pos.z), clampf(radius / 6.0, 0.75, 1.6))
-	apply_splash_damage(pos, radius, damage, armor_pen, airburst, direct_target, proximity_trigger, is_dual_aa_projectile)
+	apply_splash_damage(pos, radius, damage, armor_pen, airburst, direct_target, proximity_trigger, is_dual_aa_projectile, weapon_id)
 
 static func resolve_enemy_node(collider: Object) -> Node:
 	var cur := collider as Node
@@ -1164,7 +1168,7 @@ func _compute_dual_aa_target_damage(enemy: Node, base_damage: float, falloff: fl
 	return base_damage * falloff
 
 
-func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool = false, direct_target: Node = null, proximity_trigger: bool = false, is_dual_aa: bool = false) -> void:
+func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool = false, direct_target: Node = null, proximity_trigger: bool = false, is_dual_aa: bool = false, weapon_id: String = "") -> void:
 	var any_hit := false
 	var any_kill := false
 	var direct_enemy: Node = direct_target if is_instance_valid(direct_target) and direct_target.has_method("take_damage") else null
@@ -1178,7 +1182,7 @@ func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: 
 			direct_damage = _compute_dual_aa_target_damage(direct_enemy, damage, 1.0, true)
 			if airburst and direct_type == 6:
 				direct_damage *= 1.35
-		var direct_killed := bool(direct_enemy.call("take_damage", direct_damage, armor_pen, pos))
+		var direct_killed := _apply_weapon_damage_to_target(direct_enemy, direct_damage, armor_pen, pos, weapon_id)
 		any_hit = true
 		any_kill = any_kill or direct_killed
 
@@ -1224,13 +1228,22 @@ func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: 
 				splash_damage = _compute_dual_aa_target_damage(enemy_node, damage, falloff, false)
 				if enemy_type == 6 and airburst:
 					splash_damage *= 1.35
-			var killed := bool(enemy_node.call("take_damage", splash_damage, armor_pen, pos))
+			var killed := _apply_weapon_damage_to_target(enemy_node, splash_damage, armor_pen, pos, weapon_id)
 			any_hit = true
 			any_kill = any_kill or killed
 	if any_hit:
 		hit_confirmed.emit(any_kill)
 		if sfx:
 			sfx.play("kill" if any_kill else "hit", -6.0, 0.06)
+
+func _apply_weapon_damage_to_target(target: Node, amount: float, armor_pen: float, hit_pos: Vector3, weapon_id: String) -> bool:
+	if not is_instance_valid(target):
+		return false
+	if target.is_in_group("landing_craft") and target.has_method("apply_weapon_damage"):
+		return bool(target.call("apply_weapon_damage", amount, armor_pen, weapon_id, hit_pos))
+	if target.has_method("take_damage"):
+		return bool(target.call("take_damage", amount, armor_pen, hit_pos))
+	return false
 
 func _find_best_homing_target() -> Node3D:
 	var cam_pos := camera.global_position
