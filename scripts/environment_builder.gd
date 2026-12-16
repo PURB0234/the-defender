@@ -238,19 +238,13 @@ func get_beachhead_enemy_spawn_position(enemy_type: int) -> Vector3:
 	match enemy_type:
 		7: # LANDING_CRAFT
 			return Vector3(randf_range(-65.0, 65.0), water_y, randf_range(115.0, 145.0))
-		2, 5: # TANK / BOSS
-			var tank_x := randf_range(-68.0, 68.0)
-			var shore_z := float(terrain_ref.call("get_beachhead_shoreline_z", tank_x)) if is_instance_valid(terrain_ref) and terrain_ref.has_method("get_beachhead_shoreline_z") else 44.0
-			var tank_z := minf(randf_range(40.0, 48.0), shore_z - 1.0)
-			var tank_y := float(terrain_ref.call("get_terrain_height", tank_x, tank_z)) if is_instance_valid(terrain_ref) else 0.0
-			return Vector3(tank_x, tank_y, tank_z)
 		3, 6: # HELICOPTER / BOSS_JET
 			return Vector3(x, 0.0, randf_range(120.0, 165.0))
-		1: # JEEP
-			var jeep_shore_z := float(terrain_ref.call("get_beachhead_shoreline_z", x)) if is_instance_valid(terrain_ref) and terrain_ref.has_method("get_beachhead_shoreline_z") else 44.0
-			var jeep_z := minf(randf_range(38.0, 46.0), jeep_shore_z - 1.0)
-			var jeep_y := float(terrain_ref.call("get_terrain_height", x, jeep_z)) if is_instance_valid(terrain_ref) else 0.0
-			return Vector3(x, jeep_y, jeep_z)
+		1: # SHERMAN (direct ground spawn on non-amphibious fallback only)
+			var sherman_shore_z := float(terrain_ref.call("get_beachhead_shoreline_z", x)) if is_instance_valid(terrain_ref) and terrain_ref.has_method("get_beachhead_shoreline_z") else 44.0
+			var sherman_z := minf(randf_range(38.0, 46.0), sherman_shore_z - 1.0)
+			var sherman_y := float(terrain_ref.call("get_terrain_height", x, sherman_z)) if is_instance_valid(terrain_ref) else 0.0
+			return Vector3(x, sherman_y, sherman_z)
 		_:
 			var infantry_shore_z := float(terrain_ref.call("get_beachhead_shoreline_z", x)) if is_instance_valid(terrain_ref) and terrain_ref.has_method("get_beachhead_shoreline_z") else 44.0
 			var infantry_z := minf(randf_range(38.0, 46.0), infantry_shore_z - 1.0)
