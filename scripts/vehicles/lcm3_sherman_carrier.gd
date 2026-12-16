@@ -10,7 +10,6 @@ signal retreated(craft: Node3D)
 enum MotionState { APPROACHING, BEACHING, RAMP_OPENING, DISEMBARKING, RETREATING, DESTROYED }
 
 const MODEL_PATH := "res://assets/models/vehicles/lcm_3.glb"
-const SHERMAN_MODEL_PATH := "res://assets/models/vehicles/Tank_M4_Sherman.glb"
 const APPROACH_SPEED := 7.0
 const RETREAT_SPEED := 10.0
 const RETREAT_END_Z := 185.0
@@ -43,6 +42,7 @@ var _shore_z: float = 52.0
 var _stop_z: float = 64.5
 var _lane_x: float = 0.0
 var _bunker_position: Vector3 = Vector3.ZERO
+var _sfx: Node
 var _wave: int = 1
 var _elapsed: float = 0.0
 var _ramp_elapsed: float = 0.0
@@ -63,7 +63,7 @@ func _ready() -> void:
 	add_to_group("enemies")
 	add_to_group("landing_craft")
 
-func launch(terrain_ref: Node3D, water_y: float, wave_number: int, lane_x: float, bunker_position: Vector3) -> bool:
+func launch(terrain_ref: Node3D, water_y: float, wave_number: int, lane_x: float, bunker_position: Vector3, sfx_ref: Node) -> bool:
 	if not is_inside_tree() or not is_instance_valid(terrain_ref):
 		return false
 	_terrain = terrain_ref
@@ -71,6 +71,7 @@ func launch(terrain_ref: Node3D, water_y: float, wave_number: int, lane_x: float
 	_wave = maxi(1, wave_number)
 	_lane_x = lane_x
 	_bunker_position = bunker_position
+	_sfx = sfx_ref
 	_shore_z = float(_terrain.call("get_beachhead_shoreline_z", _lane_x)) if _terrain.has_method("get_beachhead_shoreline_z") else 52.0
 	_stop_z = _shore_z + 12.5
 	max_hp = BASE_HULL_HP + float(_wave - 1) * HULL_HP_PER_WAVE
@@ -111,6 +112,7 @@ func _spawn_embarked_sherman() -> bool:
 	if not is_instance_valid(tank):
 		return false
 	tank.name = "LCM3_Cargo_Sherman"
+	tank.set("sfx", _sfx)
 	add_child(tank)
 	tank.call("set_terrain", _terrain)
 	tank.call("set_bunker_position", _bunker_position)
@@ -121,6 +123,8 @@ func _spawn_embarked_sherman() -> bool:
 		return false
 	# Embarked Sherman is represented by the carrier's wave ticket and must not be targetable yet.
 	EnemyScript.unregister_active_enemy(tank)
+	tank.set("collision_layer", 0)
+	tank.set("collision_mask", 0)
 	_passenger = tank
 	return true
 
@@ -188,6 +192,8 @@ func _physics_process(delta: float) -> void:
 		MotionState.DISEMBARKING:
 			if not _passenger_released and is_instance_valid(_passenger) and int(_passenger.get("carrier_state")) == 0:
 				_passenger_released = true
+				_passenger.set("collision_layer", 2)
+				_passenger.set("collision_mask", 0)
 				EnemyScript.register_external_active_enemy(_passenger)
 				passenger_spawned.emit(_passenger)
 				_hold_timer = 2.5
