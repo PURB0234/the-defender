@@ -77,6 +77,9 @@ func setup(asset_id: String, terrain_node: Node3D, spawn_position: Vector3, lane
 		_build_fallback_visual(is_lcm)
 	_resolve_markers(is_lcm)
 	var waterline_y := 0.35 if not is_lcm else 0.42
+	var waterline_marker := _find_node3d("Bow_Waterline_Point")
+	if is_instance_valid(waterline_marker):
+		waterline_y = to_local(waterline_marker.global_position).y
 	_base_y = spawn_position.y - waterline_y * _visual_scale
 	global_position = Vector3(lane_x, _base_y, spawn_position.z)
 	var hull_length := LCM3_LENGTH if is_lcm else LCVP_LENGTH
@@ -216,7 +219,7 @@ func _update_cables() -> void:
 		cable.global_position = (a + b) * 0.5
 		cable.look_at(b, Vector3.UP)
 		cable.rotate_object_local(Vector3.RIGHT, -PI * 0.5)
-		cable.scale = Vector3(1.0, cable_length, 1.0)
+		cable.scale = Vector3(1.0, cable_length / _visual_scale, 1.0)
 
 func _physics_process(delta: float) -> void:
 	_wave_time += delta
@@ -328,7 +331,7 @@ func _update_gunners(delta: float) -> void:
 			var muzzle := _gun_muzzles[i]
 			if is_instance_valid(muzzle):
 				var shot_target := target.global_position + Vector3(0.0, 1.15, 0.0)
-				for burst_index in range(3):
+				for _burst_index in range(3):
 					var burst_target := shot_target + Vector3(randf_range(-0.55, 0.55), randf_range(-0.28, 0.28), 0.0)
 					VFX.spawn_tracer(get_parent(), muzzle.global_position, burst_target, Color(1.0, 0.78, 0.42))
 				attacked_bunker.emit(1.1, muzzle.global_position)
