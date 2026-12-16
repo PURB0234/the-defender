@@ -1,14 +1,16 @@
+@tool
 extends RefCounted
 
-# Konfigurasi 6 senjata ikonik ala The Last Defender
-# Setiap senjata bisa dikustomisasi damage, fire_rate, ammo, dan tipe tembakannya.
+# Konfigurasi 8 senjata ikonik ala The Last Defender.
+# Amunisi memakai satu pool total per senjata; LMG tetap tidak terbatas.
 
 enum FireType {
 	HITSCAN,
 	CANNON_SHELL,
 	HOMING_MISSILE,
 	MORTAR_ARC,
-	AIRSTRIKE_PDA
+	AIRSTRIKE_PDA,
+	FLAK_AUTOCANNON
 }
 
 static func get_weapons() -> Array[Dictionary]:
@@ -22,10 +24,7 @@ static func get_weapons() -> Array[Dictionary]:
 			"damage": 24.0,
 			"fire_rate": 0.11,
 			"spread": 0.012,
-			"mag_size": 45,
-			"ammo_in_mag": 45,
-			"reserve_ammo": -1, # -1 = tak terbatas
-			"reload_time": 1.4,
+			"ammo": -1,
 			"recoil": 0.012,
 			"splash_radius": 0.0,
 			"projectile_speed": 0.0,
@@ -44,10 +43,7 @@ static func get_weapons() -> Array[Dictionary]:
 			"damage": 19.0,
 			"fire_rate": 0.055,
 			"spread": 0.026,
-			"mag_size": 120,
-			"ammo_in_mag": 120,
-			"reserve_ammo": 360,
-			"reload_time": 2.0,
+			"ammo": 480,
 			"recoil": 0.016,
 			"splash_radius": 0.0,
 			"projectile_speed": 0.0,
@@ -66,10 +62,7 @@ static func get_weapons() -> Array[Dictionary]:
 			"damage": 135.0,
 			"fire_rate": 0.85,
 			"spread": 0.005,
-			"mag_size": 10,
-			"ammo_in_mag": 10,
-			"reserve_ammo": 30,
-			"reload_time": 1.8,
+			"ammo": 40,
 			"recoil": 0.055,
 			"splash_radius": 7.5,
 			"projectile_speed": 95.0,
@@ -88,10 +81,7 @@ static func get_weapons() -> Array[Dictionary]:
 			"damage": 185.0,
 			"fire_rate": 1.15,
 			"spread": 0.0,
-			"mag_size": 4,
-			"ammo_in_mag": 4,
-			"reserve_ammo": 16,
-			"reload_time": 2.2,
+			"ammo": 20,
 			"recoil": 0.04,
 			"splash_radius": 9.0,
 			"projectile_speed": 62.0,
@@ -110,10 +100,7 @@ static func get_weapons() -> Array[Dictionary]:
 			"damage": 165.0,
 			"fire_rate": 1.35,
 			"spread": 0.02,
-			"mag_size": 6,
-			"ammo_in_mag": 6,
-			"reserve_ammo": 18,
-			"reload_time": 2.0,
+			"ammo": 24,
 			"recoil": 0.045,
 			"splash_radius": 14.5,
 			"projectile_speed": 48.0,
@@ -123,6 +110,7 @@ static func get_weapons() -> Array[Dictionary]:
 			"ammo_pack": 8,
 			"sfx": "mortar"
 		},
+
 		{
 			"id": "pda",
 			"key": 6,
@@ -132,10 +120,7 @@ static func get_weapons() -> Array[Dictionary]:
 			"damage": 260.0,
 			"fire_rate": 4.0,
 			"spread": 0.0,
-			"mag_size": 1,
-			"ammo_in_mag": 1,
-			"reserve_ammo": 3,
-			"reload_time": 1.0,
+			"ammo": 4,
 			"recoil": 0.01,
 			"splash_radius": 18.0,
 			"projectile_speed": 0.0,
@@ -144,5 +129,46 @@ static func get_weapons() -> Array[Dictionary]:
 			"cost_ammo": 400,
 			"ammo_pack": 1,
 			"sfx": "airstrike"
+			},
+		{
+			"id": "dual_autocannon",
+			"key": 7,
+			"name": "DUAL AA-CANNON",
+			"subtitle": "Meriam Ganda Anti-Udara & Baja",
+			"fire_type": FireType.FLAK_AUTOCANNON,
+			"damage": 165.0,
+			"fire_rate": 0.21,
+			"spread": 0.008,
+			"ammo": 200,
+			"recoil": 0.024,
+			"splash_radius": 12.0,
+			"projectile_speed": 375.0,
+			"armor_pen": 1.25,
+			"color": Color(0.30, 0.36, 0.34),
+			"cost_ammo": 240,
+			"ammo_pack": 60,
+			"sfx": "autocannon"
+		},
+		{
+			"id": "flakvierling_38",
+			"key": 8,
+			"name": "FLAKVIERLING 38",
+			"subtitle": "Meriam Otomatis Quad 20mm",
+			"fire_type": FireType.FLAK_AUTOCANNON,
+			"damage": 260.0,
+			"fire_rate": 0.105,
+			"spread": 0.010,
+			"ammo": 320,
+			"recoil": 0.0,
+			"splash_radius": 0.0,
+			"projectile_speed": 310.0,
+			"armor_pen": 2.0,
+			"projectile_type": "heavy_aa_kinetic",
+			"is_explosive": false,
+			"use_proximity_fuse": false,
+			"color": Color(0.34, 0.39, 0.32),
+			"cost_ammo": 300,
+			"ammo_pack": 80,
+			"sfx": "flakvierling"
 		}
 	]

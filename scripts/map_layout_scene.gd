@@ -1,0 +1,510 @@
+@tool
+extends Node3D
+class_name MapLayoutScene
+
+const EnvironmentBuilderScript = preload("res://scripts/environment_builder.gd")
+const MapPresetsScript = preload("res://scripts/map_presets.gd")
+const DayNightManagerScript = preload("res://scripts/day_night_manager.gd")
+const GraphicsSettingsScript = preload("res://scripts/graphics_settings.gd")
+const WeaponDataScript = preload("res://scripts/weapon_data.gd")
+const WeaponMeshesScript = preload("res://scripts/weapon_meshes.gd")
+const AssetLoaderScript = preload("res://scripts/asset_loader.gd")
+
+const PREVIEW_ROOT_NAME: StringName = &"_TransientPreviewRoot"
+const FLAK38_HIP_SIGHT_TARGET: Vector3 = Vector3(0.0, -0.15, -0.48)
+const WEAPON_OPTIONS: Array[String] = [
+	"M249 (LMG)", "Minigun", "Cannon", "Missile", "Mortar",
+	"PDA Strike", "Dual Autocannon", "Flakvierling 38"
+]
+
+@export var preview_enabled: bool = true:
+	set(value):
+		preview_enabled = value
+		if _is_ready and Engine.is_editor_hint():
+			if preview_enabled:
+				_preview_rebuild_failed = false
+				_schedule_rebuild()
+			else:
+				_clear_preview()
+
+@export var map_preset_id: String = "BEACHHEAD":
+	set(value):
+		map_preset_id = value.strip_edges().to_upper()
+		if _is_ready and Engine.is_editor_hint():
+			_schedule_rebuild()
+
+@export_enum("Day", "Dust", "Night")
+var lighting_mode_index: int = 0:
+	set(value):
+		lighting_mode_index = clampi(value, 0, 2)
+		if _is_ready and Engine.is_editor_hint():
+			_schedule_rebuild()
+
+@export var show_weapon_preview: bool = true:
+	set(value):
+		show_weapon_preview = value
+		if _is_ready and Engine.is_editor_hint():
+			_schedule_rebuild()
+
+@export_enum("M249 (LMG)", "Minigun", "Cannon", "Missile", "Mortar", "PDA Strike", "Dual Autocannon", "Flakvierling 38")
+var preview_weapon_index: int = 7:
+	set(value):
+		preview_weapon_index = clampi(value, 0, WEAPON_OPTIONS.size() - 1)
+		if _is_ready and Engine.is_editor_hint():
+			_schedule_rebuild()
+
+@export_range(-180.0, 180.0, 1.0)
+var preview_turret_yaw_deg: float = 0.0:
+	set(value):
+		preview_turret_yaw_deg = clampf(value, -180.0, 180.0)
+		if _is_ready and Engine.is_editor_hint():
+			_update_weapon_angles()
+
+@export_range(-15.0, 75.0, 1.0)
+var preview_turret_pitch_deg: float = 8.0:
+	set(value):
+		preview_turret_pitch_deg = clampf(value, -15.0, 75.0)
+		if _is_ready and Engine.is_editor_hint():
+			_update_weapon_angles()
+
+@export var auto_snap_bunker_to_terrain: bool = true:
+	set(value):
+		auto_snap_bunker_to_terrain = value
+		if _is_ready and Engine.is_editor_hint():
+			_schedule_rebuild()
+
+@export_tool_button("Rebuild Map Preview")
+var rebuild_map_preview_button: Callable = _rebuild_preview
+
+var _is_ready: bool = false
+var _rebuild_queued: bool = false
+var _is_rebuilding: bool = false
+var _preview_root: Node3D
+var _preview_rebuild_failed: bool = false
+var _preview_weapon_root: Node3D
+var _yaw_pivot: Node3D
+var _pitch_pivot: Node3D
+var _flak_elevation_pivot: Node3D
+var _terrain: Node3D
+var _last_anchor_transform: Transform3D
+var _last_dual_anchor_transform: Transform3D
+var _drag_pending: bool = false
+var _dual_drag_pending: bool = false
+var _drag_idle_time: float = 0.0
+var _dual_drag_idle_time: float = 0.0
+
+func _ready() -> void:
+	if not Engine.is_editor_hint():
+		_clear_preview()
+		set_process(false)
+		return
+	_is_ready = true
+	set_process(true)
+	_rebuild_queued = true
+	call_deferred("_rebuild_preview")
+
+func _exit_tree() -> void:
+	_is_ready = false
+	_clear_preview()
+
+func _process(delta: float) -> void:
+	if not Engine.is_editor_hint() or not preview_enabled:
+		return
+
+	# @tool scripts can be reloaded after external edits without another _ready().
+	# Restore the editor lifecycle and rebuild a lost transient preview exactly once.
+	if not _is_ready:
+		_is_ready = true
+		_rebuild_queued = false
+		_is_rebuilding = false
+		set_process(true)
+
+	if not preview_enabled:
+		return
+	var preview_missing := (
+		not is_instance_valid(_preview_root)
+		or _preview_root.get_child_count() == 0
+	)
+	if preview_missing and not _is_rebuilding and not _rebuild_queued and not _preview_rebuild_failed:
+		_rebuild_queued = true
+		call_deferred("_rebuild_preview")
+		return
+
+	var dual_anchor := get_node_or_null("DualAABunkerAnchor") as Marker3D
+	if is_instance_valid(dual_anchor):
+		if dual_anchor.transform != _last_dual_anchor_transform:
+			_last_dual_anchor_transform = dual_anchor.transform
+			_dual_drag_pending = true
+			_dual_drag_idle_time = 0.0
+			_update_dual_aa_preview_position()
+		elif _dual_drag_pending:
+			_dual_drag_idle_time += delta
+			if _dual_drag_idle_time >= 0.35:
+				_dual_drag_pending = false
+				_schedule_rebuild()
+	var anchor := _get_flak_anchor()
+	if not is_instance_valid(anchor):
+		return
+	if anchor.transform != _last_anchor_transform:
+		_last_anchor_transform = anchor.transform
+		_drag_pending = true
+		_drag_idle_time = 0.0
+		_update_preview_anchor_position()
+	elif _drag_pending:
+		_drag_idle_time += delta
+		if _drag_idle_time >= 0.35:
+			_drag_pending = false
+			_schedule_rebuild()
+
+func _schedule_rebuild() -> void:
+	if not _is_ready or not Engine.is_editor_hint() or not is_inside_tree() or _rebuild_queued:
+		return
+	_rebuild_queued = true
+	call_deferred("_rebuild_preview")
+
+func _rebuild_preview() -> void:
+	_rebuild_queued = false
+	if not Engine.is_editor_hint() or not preview_enabled or not is_inside_tree() or _is_rebuilding:
+		return
+	_is_ready = true
+	_preview_rebuild_failed = false
+	_is_rebuilding = true
+	_drag_pending = false
+	_dual_drag_pending = false
+	_drag_idle_time = 0.0
+	_dual_drag_idle_time = 0.0
+	AssetLoaderScript.clear_runtime_caches()
+	_clear_preview()
+
+	var preset_id := map_preset_id.strip_edges().to_upper()
+	if not MapPresetsScript.MAP_ORDER.has(preset_id):
+		_fail_preview_rebuild("preset lookup", "unknown map_preset_id '%s'" % map_preset_id)
+		return
+	var preset: Dictionary = MapPresetsScript.get_preset(preset_id)
+	if preset.is_empty() or str(preset.get("id", "")) != preset_id:
+		_fail_preview_rebuild("preset lookup", "preset '%s' returned empty or mismatched data" % preset_id)
+		return
+
+	var preview_root := Node3D.new()
+	preview_root.name = PREVIEW_ROOT_NAME
+	preview_root.owner = null
+	add_child(preview_root)
+	_preview_root = preview_root
+
+	var builder := EnvironmentBuilderScript.new() as Node3D
+	if not is_instance_valid(builder):
+		_fail_preview_rebuild("environment creation", "EnvironmentBuilder could not be instantiated")
+		return
+	builder.name = "LayoutPreviewEnvironment"
+	builder.set("graphics_quality", "MEDIUM")
+	preview_root.add_child(builder)
+	if not builder.has_method("build_arena"):
+		_fail_preview_rebuild("environment build", "EnvironmentBuilder is missing build_arena(String, Vector2)")
+		return
+	var extra_pads: Array[Vector2] = []
+	if has_dual_aa_bunker():
+		extra_pads.append(get_dual_aa_bunker_xz())
+	builder.call("build_arena", preset_id, get_bunker_xz(), extra_pads)
+	GraphicsSettingsScript.apply("MEDIUM", builder)
+
+	_terrain = builder.get("terrain") as Node3D
+	if not is_instance_valid(_terrain):
+		_fail_preview_rebuild("terrain build", "preset '%s' did not create TerrainSystem" % preset_id)
+		return
+	var terrain_mesh := _terrain.get_node_or_null("ClassicTerrainMesh") as MeshInstance3D
+	if not is_instance_valid(terrain_mesh) or terrain_mesh.mesh == null:
+		_fail_preview_rebuild("terrain mesh", "preset '%s' has no ClassicTerrainMesh" % preset_id)
+		return
+	var world_env := builder.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if not is_instance_valid(world_env) or world_env.environment == null:
+		_fail_preview_rebuild("environment lighting", "preset '%s' has no configured WorldEnvironment" % preset_id)
+		return
+	if not is_instance_valid(builder.get_node_or_null("Sun")):
+		_fail_preview_rebuild("environment lighting", "preset '%s' has no Sun light" % preset_id)
+		return
+	var bunker_floor := builder.get_node_or_null("BunkerFloor")
+	var bunker_floor_mesh := bunker_floor.find_child("*", true, false) as MeshInstance3D if is_instance_valid(bunker_floor) else null
+	if not is_instance_valid(bunker_floor_mesh) or bunker_floor_mesh.mesh == null:
+		_fail_preview_rebuild("bunker geometry", "preset '%s' has no renderable BunkerFloor mesh" % preset_id)
+		return
+
+	var day_manager := DayNightManagerScript.new() as Node
+	if not is_instance_valid(day_manager):
+		_fail_preview_rebuild("day/night setup", "DayNightManager could not be instantiated")
+		return
+	day_manager.name = "LayoutPreviewDayNight"
+	preview_root.add_child(day_manager)
+	day_manager.call("setup", builder, ["DAY", "DUSK", "NIGHT"][clampi(lighting_mode_index, 0, 2)])
+
+	if auto_snap_bunker_to_terrain:
+		var anchor := _get_flak_anchor()
+		if is_instance_valid(anchor):
+			anchor.position.y = float(_terrain.call("get_terrain_height", anchor.global_position.x, anchor.global_position.z))
+		var dual_anchor := get_node_or_null("DualAABunkerAnchor") as Marker3D
+		if is_instance_valid(dual_anchor):
+			dual_anchor.position.y = float(_terrain.call("get_terrain_height", dual_anchor.global_position.x, dual_anchor.global_position.z))
+	if has_dual_aa_bunker():
+		_build_dual_aa_weapon_preview(preview_root)
+
+	if show_weapon_preview and not _build_weapon_preview(preview_root):
+		_fail_preview_rebuild("bunker/weapon preview", "preset '%s' could not create the selected weapon preview" % preset_id)
+		return
+
+	_clear_generated_owners(preview_root)
+	var anchor_after := _get_flak_anchor()
+	if is_instance_valid(anchor_after):
+		_last_anchor_transform = anchor_after.transform
+	var dual_anchor_after := get_node_or_null("DualAABunkerAnchor") as Marker3D
+	if is_instance_valid(dual_anchor_after):
+		_last_dual_anchor_transform = dual_anchor_after.transform
+
+	var geometry_counts := _count_preview_geometry(preview_root)
+	var mesh_count: int = int(geometry_counts[0])
+	var multimesh_count: int = int(geometry_counts[1])
+	if mesh_count <= 0:
+		_fail_preview_rebuild("geometry validation", "preset '%s' generated zero mesh instances" % preset_id)
+		return
+	if show_weapon_preview:
+		if not is_instance_valid(_preview_weapon_root):
+			_fail_preview_rebuild("bunker/weapon preview", "preset '%s' is missing LiveBunkerWeaponPreview" % preset_id)
+			return
+		var weapon_counts := _count_preview_geometry(_preview_weapon_root)
+		if int(weapon_counts[0]) <= 0:
+			_fail_preview_rebuild("bunker/weapon preview", "preset '%s' created a weapon rig without renderable meshes" % preset_id)
+			return
+
+	_is_rebuilding = false
+	print("[MapLayoutScene] Built %s | bunker=%s meshes=%d multimeshes=%d" % [
+		preset_id, str(get_bunker_xz()), mesh_count, multimesh_count
+	])
+
+
+func _fail_preview_rebuild(step: String, detail: String) -> void:
+	push_error("[MapLayoutScene] Preview failed for preset '%s' at %s: %s" % [map_preset_id, step, detail])
+	_preview_rebuild_failed = true
+	_is_rebuilding = false
+
+
+func _count_preview_geometry(node: Node) -> Array[int]:
+	var mesh_count := 0
+	var multimesh_count := 0
+	if node is MeshInstance3D:
+		var mesh_instance := node as MeshInstance3D
+		if mesh_instance.mesh != null:
+			mesh_count += 1
+	elif node is MultiMeshInstance3D:
+		var multimesh_instance := node as MultiMeshInstance3D
+		if multimesh_instance.multimesh != null and multimesh_instance.multimesh.mesh != null:
+			mesh_count += 1
+			multimesh_count += 1
+	for child in node.get_children():
+		var child_counts := _count_preview_geometry(child)
+		mesh_count += child_counts[0]
+		multimesh_count += child_counts[1]
+	var counts: Array[int] = [mesh_count, multimesh_count]
+	return counts
+
+
+func _build_weapon_preview(parent: Node3D) -> bool:
+	var anchor := _get_flak_anchor()
+	if not is_instance_valid(anchor) or not is_instance_valid(_terrain):
+		return false
+	var xz := get_bunker_xz()
+	var ground_y := float(_terrain.call("get_terrain_height", xz.x, xz.y))
+	var bunker_base_y := ground_y if auto_snap_bunker_to_terrain else anchor.global_position.y
+	var rig := Node3D.new()
+	rig.name = "LiveBunkerWeaponPreview"
+	rig.position = Vector3(xz.x, bunker_base_y + 1.85, xz.y)
+	rig.rotation.y = anchor.global_rotation.y
+	parent.add_child(rig)
+	_preview_weapon_root = rig
+
+	_yaw_pivot = Node3D.new()
+	_yaw_pivot.name = "TurretYawPivot"
+	rig.add_child(_yaw_pivot)
+	_pitch_pivot = Node3D.new()
+	_pitch_pivot.name = "TurretPitchPivot"
+	_yaw_pivot.add_child(_pitch_pivot)
+	var mount := Node3D.new()
+	mount.name = "RuntimeWeaponMount"
+	_pitch_pivot.add_child(mount)
+
+	var weapons: Array[Dictionary] = WeaponDataScript.get_weapons()
+	if weapons.is_empty():
+		return false
+	var weapon: Dictionary = weapons[clampi(preview_weapon_index, 0, weapons.size() - 1)]
+	var weapon_id := str(weapon.get("id", ""))
+	var model_root := Node3D.new()
+	model_root.name = "Viewmodel_" + weapon_id
+	mount.add_child(model_root)
+	var mount_pos := _runtime_mount_position(weapon_id)
+	if AssetLoaderScript.try_add_model(model_root, "weapons", weapon_id, 1.0):
+		if weapon_id == "flakvierling_38":
+			AssetLoaderScript.set_flakvierling_first_person_mode(model_root, false)
+			_flak_elevation_pivot = model_root.find_child("Elevation_Pivot", true, false) as Node3D
+			if is_instance_valid(_flak_elevation_pivot):
+				mount.reparent(_yaw_pivot, true)
+			var sight := model_root.find_child("AASightPoint", true, false) as Node3D
+			if is_instance_valid(sight):
+				mount_pos = FLAK38_HIP_SIGHT_TARGET - _node_local_position(model_root, sight)
+	else:
+		var parts: Dictionary = WeaponMeshesScript.build_weapon(model_root, weapon_id)
+		mount_pos = parts.get("viewmodel_offset", mount_pos)
+	mount.position = mount_pos
+	_update_weapon_angles()
+	_clear_generated_owners(rig)
+	return true
+
+func _runtime_mount_position(weapon_id: String) -> Vector3:
+	match weapon_id:
+		"mortar": return Vector3(0.42, -0.40, -0.74)
+		"dual_autocannon": return Vector3(0.0, -0.40, -0.74)
+		"flakvierling_38": return Vector3(0.0, -0.43, -0.84)
+		"minigun": return Vector3(0.0, -0.45, -0.78)
+		"cannon": return Vector3(0.0, -0.46, -0.80)
+		_: return Vector3(0.40, -0.33, -0.66)
+
+func _node_local_position(root: Node3D, node: Node3D) -> Vector3:
+	var relative := Transform3D.IDENTITY
+	var cursor: Node = node
+	while cursor != null and cursor != root:
+		if cursor is Node3D:
+			relative = (cursor as Node3D).transform * relative
+		cursor = cursor.get_parent()
+	return relative.origin
+
+func _update_weapon_angles() -> void:
+	if not Engine.is_editor_hint() or not is_instance_valid(_yaw_pivot) or not is_instance_valid(_pitch_pivot):
+		return
+	_yaw_pivot.rotation.y = deg_to_rad(preview_turret_yaw_deg)
+	if is_instance_valid(_flak_elevation_pivot):
+		_flak_elevation_pivot.rotation.x = deg_to_rad(preview_turret_pitch_deg)
+	else:
+		_pitch_pivot.rotation.x = deg_to_rad(preview_turret_pitch_deg)
+
+func _update_preview_anchor_position() -> void:
+	if not is_instance_valid(_preview_weapon_root):
+		return
+	var anchor := _get_flak_anchor()
+	if not is_instance_valid(anchor):
+		return
+	var ground_y := anchor.global_position.y
+	if auto_snap_bunker_to_terrain and is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
+		ground_y = float(_terrain.call("get_terrain_height", anchor.global_position.x, anchor.global_position.z))
+	_preview_weapon_root.global_position = Vector3(anchor.global_position.x, ground_y + 1.85, anchor.global_position.z)
+	_preview_weapon_root.rotation.y = anchor.global_rotation.y
+
+func _clear_preview() -> void:
+	_preview_weapon_root = null
+	_yaw_pivot = null
+	_pitch_pivot = null
+	_flak_elevation_pivot = null
+	_terrain = null
+	if is_instance_valid(_preview_root):
+		var old_root := _preview_root
+		_preview_root = null
+		if old_root.get_parent() != null:
+			old_root.get_parent().remove_child(old_root)
+		old_root.free()
+
+	# The cached script field can be reset by an external @tool reload.
+	var orphaned_root := get_node_or_null("_TransientPreviewRoot")
+	if is_instance_valid(orphaned_root):
+		remove_child(orphaned_root)
+		orphaned_root.free()
+	_preview_root = null
+
+func _clear_generated_owners(node: Node) -> void:
+	node.owner = null
+	for child in node.get_children():
+		_clear_generated_owners(child)
+
+
+func has_dual_aa_bunker() -> bool:
+	return is_instance_valid(get_node_or_null("DualAABunkerAnchor"))
+
+func get_dual_aa_bunker_xz() -> Vector2:
+	var anchor := get_node_or_null("DualAABunkerAnchor") as Marker3D
+	return Vector2(anchor.global_position.x, anchor.global_position.z) if is_instance_valid(anchor) else Vector2.ZERO
+
+func get_dual_aa_bunker_world_position(terrain_ref: Node) -> Vector3:
+	var anchor := get_node_or_null("DualAABunkerAnchor") as Marker3D
+	if not is_instance_valid(anchor):
+		return Vector3.ZERO
+	var result := anchor.global_position
+	if auto_snap_bunker_to_terrain and is_instance_valid(terrain_ref) and terrain_ref.has_method("get_terrain_height"):
+		result.y = float(terrain_ref.call("get_terrain_height", result.x, result.z))
+	return result
+
+func get_dual_aa_bunker_initial_yaw() -> float:
+	var anchor := get_node_or_null("DualAABunkerAnchor") as Marker3D
+	return anchor.global_rotation.y if is_instance_valid(anchor) else 0.0
+
+func _build_dual_aa_weapon_preview(parent: Node3D) -> void:
+	var anchor := get_node_or_null("DualAABunkerAnchor") as Marker3D
+	if not is_instance_valid(anchor):
+		return
+	var rig := Node3D.new()
+	rig.name = "DualAABunkerWeaponPreview"
+	rig.position = Vector3(anchor.global_position.x, anchor.global_position.y + EnvironmentBuilderScript.DUAL_AA_WEAPON_MOUNT_Y, anchor.global_position.z)
+	rig.rotation.y = anchor.global_rotation.y
+	parent.add_child(rig)
+	var yaw := Node3D.new()
+	yaw.name = "TurretYawPivot"
+	rig.add_child(yaw)
+	var pitch := Node3D.new()
+	pitch.name = "TurretPitchPivot"
+	yaw.add_child(pitch)
+	var model := Node3D.new()
+	model.name = "DualAutocannonModel"
+	pitch.add_child(model)
+	if not AssetLoaderScript.try_add_model(model, "weapons", "dual_autocannon", 1.0):
+		WeaponMeshesScript.build_weapon(model, "dual_autocannon")
+	_clear_generated_owners(rig)
+
+func _update_dual_aa_preview_position() -> void:
+	var anchor := get_node_or_null("DualAABunkerAnchor") as Marker3D
+	if not is_instance_valid(anchor) or not is_instance_valid(_preview_root):
+		return
+	var tower := _preview_root.find_child("DualAABunkerTower", true, false) as Node3D
+	if is_instance_valid(tower):
+		var ground_y := anchor.global_position.y
+		if auto_snap_bunker_to_terrain and is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
+			ground_y = float(_terrain.call("get_terrain_height", anchor.global_position.x, anchor.global_position.z))
+		tower.global_position = Vector3(anchor.global_position.x, ground_y, anchor.global_position.z)
+	var weapon := _preview_root.find_child("DualAABunkerWeaponPreview", true, false) as Node3D
+	if is_instance_valid(weapon):
+		var weapon_ground_y := anchor.global_position.y
+		if auto_snap_bunker_to_terrain and is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
+			weapon_ground_y = float(_terrain.call("get_terrain_height", anchor.global_position.x, anchor.global_position.z))
+		weapon.global_position = Vector3(anchor.global_position.x, weapon_ground_y + EnvironmentBuilderScript.DUAL_AA_WEAPON_MOUNT_Y, anchor.global_position.z)
+		weapon.global_rotation.y = anchor.global_rotation.y
+
+func get_bunker_xz() -> Vector2:
+	var anchor := _get_flak_anchor()
+	if not is_instance_valid(anchor):
+		return Vector2.ZERO
+	return Vector2(anchor.global_position.x, anchor.global_position.z)
+
+func get_bunker_world_position(terrain_ref: Node) -> Vector3:
+	var anchor := _get_flak_anchor()
+	if not is_instance_valid(anchor):
+		return Vector3.ZERO
+	var result := anchor.global_position
+	if auto_snap_bunker_to_terrain and is_instance_valid(terrain_ref) and terrain_ref.has_method("get_terrain_height"):
+		result.y = float(terrain_ref.call("get_terrain_height", result.x, result.z))
+	return result
+
+func get_bunker_initial_yaw() -> float:
+	var anchor := _get_flak_anchor()
+	return anchor.global_rotation.y if is_instance_valid(anchor) else 0.0
+
+func _get_flak_anchor() -> Marker3D:
+	var anchor := get_node_or_null("FlakBunkerAnchor") as Marker3D
+	if not is_instance_valid(anchor):
+		anchor = get_node_or_null("BunkerAnchor") as Marker3D
+	return anchor
+
+
+func get_custom_props_container() -> Node3D:
+	return get_node_or_null("CustomProps") as Node3D
