@@ -68,6 +68,10 @@ var active_boss: Node3D = null
 
 var current_wave: int = 0
 var enemies_to_spawn: Array[int] = []
+var beachhead_boat_manifests: Array[Dictionary] = []
+var _beachhead_launch_timer: float = 0.0
+var _beachhead_lane_cursor: int = 0
+const BEACHHEAD_LANDING_LANES := [-49.0, -35.0, -21.0, -7.0, 7.0, 21.0, 35.0, 49.0]
 var active_enemies: int = 0
 var spawn_timer: float = 0.0
 var next_wave_delay: float = 0.0
@@ -492,6 +496,18 @@ func _process(delta: float) -> void:
 			active_boss = null
 			hud.update_boss_bar(false)
 
+	# Beachhead amphibious manifests launch only while the active combat loop is running.
+	if _is_beachhead_map() and not beachhead_boat_manifests.is_empty():
+		if active_enemies >= MAX_ACTIVE_ENEMIES:
+			_beachhead_launch_timer = 0.5
+		else:
+			_beachhead_launch_timer -= delta
+			if _beachhead_launch_timer <= 0.0:
+				var next_manifest: Dictionary = beachhead_boat_manifests.pop_front()
+				_launch_beachhead_lcvp_manifest(next_manifest)
+				_beachhead_launch_timer = randf_range(7.0, 10.0) if not beachhead_boat_manifests.is_empty() else 0.0
+				hud.update_wave(current_wave, _get_wave_remaining_count())
+
 	# Spawner gelombang musuh
 	if not enemies_to_spawn.is_empty():
 		if active_enemies >= MAX_ACTIVE_ENEMIES:
@@ -502,7 +518,7 @@ func _process(delta: float) -> void:
 				var next_type: int = enemies_to_spawn.pop_front()
 				_spawn_enemy(next_type)
 				spawn_timer = maxf(0.45, 1.85 - float(current_wave) * 0.1)
-	elif active_enemies <= 0:
+	elif beachhead_boat_manifests.is_empty() and active_enemies <= 0:
 		if next_wave_delay <= 0.0:
 			next_wave_delay = 3.2
 			var bonus := 150 + current_wave * 60
@@ -525,11 +541,29 @@ func _start_next_wave() -> void:
 	var jeep_count := maxi(0, current_wave - 1)
 	var tank_count := maxi(0, int(current_wave / 2))
 	var heli_count := mini(6, 2 + int(current_wave / 2))
+	var beachhead_only := _is_beachhead_map()
+	beachhead_boat_manifests.clear()
+	_beachhead_launch_timer = 1.5
+	_beachhead_lane_cursor = 0
 
-	for i in range(infantry_count):
-		enemies_to_spawn.append(EnemyScript.EnemyType.INFANTRY)
-	for i in range(scout_count):
-		enemies_to_spawn.append(EnemyScript.EnemyType.SCOUT)
+	if beachhead_only:
+		var troop_types: Array[int] = []
+		for i in range(infantry_count):
+			troop_types.append(EnemyScript.EnemyType.INFANTRY)
+		for i in range(scout_count):
+			troop_types.append(EnemyScript.EnemyType.SCOUT)
+		troop_types.shuffle()
+		for start_index in range(0, troop_types.size(), 8):
+			var troop_manifest: Array[int] = []
+			for troop_index in range(start_index, mini(start_index + 8, troop_types.size())):
+				troop_manifest.append(troop_types[troop_index])
+			beachhead_boat_manifests.append({"troops": troop_manifest})
+	else:
+		for i in range(infantry_count):
+			enemies_to_spawn.append(EnemyScript.EnemyType.INFANTRY)
+		for i in range(scout_count):
+			enemies_to_spawn.append(EnemyScript.EnemyType.SCOUT)
+
 	for i in range(jeep_count):
 		enemies_to_spawn.append(EnemyScript.EnemyType.JEEP)
 	for i in range(tank_count):
@@ -545,36 +579,72 @@ func _start_next_wave() -> void:
 
 	enemies_to_spawn.shuffle()
 	spawn_timer = 0.55
-	hud.update_wave(current_wave, enemies_to_spawn.size() + active_enemies)
-	hud.show_banner("WAVE %d DIMULAI! (%d MUSUH)" % [current_wave, enemies_to_spawn.size()], 2.4)
+	hud.update_wave(current_wave, _get_wave_remaining_count())
+	hud.show_banner("WAVE %d DIMULAI! (%d MUSUH)" % [current_wave, _get_wave_remaining_count()], 2.4)
 	sfx.play("wave", -5.0, 0.02)
-	if current_wave == 1 and MapPresetsScript.normalize_id(str(env_builder.get("current_map_id"))) == "BEACHHEAD":
-		_spawn_stage1_test_lcvp()
 
-func _spawn_stage1_test_lcvp() -> void:
+func _is_beachhead_map() -> bool:
+	return MapPresetsScript.normalize_id(str(env_builder.get("current_map_id"))) == "BEACHHEAD" if is_instance_valid(env_builder) else false
+
+func _get_wave_remaining_count() -> int:
+	var pending_troops := 0
+	for manifest in beachhead_boat_manifests:
+		var troops: Array = manifest.get("troops", [])
+		pending_troops += troops.size()
+	return enemies_to_spawn.size() + pending_troops + active_enemies
+
+func _launch_beachhead_lcvp_manifest(manifest: Dictionary) -> void:
+	var troops: Array = manifest.get("troops", [])
+	var lane_x := BEACHHEAD_LANDING_LANES[_beachhead_lane_cursor % BEACHHEAD_LANDING_LANES.size()]
+	_beachhead_lane_cursor = (_beachhead_lane_cursor + 1) % BEACHHEAD_LANDING_LANES.size()
+	var launch_manifest := manifest.duplicate(true)
+	launch_manifest["lane_x"] = lane_x
 	var terrain_ref := env_builder.get("terrain") as Node3D
 	var map_preset: Dictionary = env_builder.get("current_map_preset")
 	var water_y := float(map_preset.get("water_height", 0.0))
 	var craft_script := load("res://scripts/vehicles/landing_craft.gd") as Script
-	if craft_script == null or not craft_script.can_instantiate():
-		push_warning("[Stage1_LCVP] Could not load/instantiate landing_craft.gd; normal wave spawning remains unaffected.")
+	var craft: Node3D = null
+	if craft_script != null and craft_script.can_instantiate():
+		var craft_object: Object = craft_script.new()
+		if is_instance_valid(craft_object) and craft_object is Node3D:
+			craft = craft_object as Node3D
+	if is_instance_valid(craft):
+		craft.name = "LCVP24_Wave%d_Lane%d" % [current_wave, _beachhead_lane_cursor]
+		world_node.add_child(craft)
+		if craft.is_inside_tree() and craft.has_signal("passenger_spawned") and craft.has_signal("died") and craft.has_signal("retreated") and craft.has_method("launch_manifest"):
+			craft.connect("passenger_spawned", Callable(self, "_on_lcvp_passenger_spawned"))
+			craft.connect("died", Callable(self, "_on_enemy_died"))
+			craft.connect("retreated", Callable(self, "_on_lcvp_retreated"))
+			var setup_ok := bool(craft.call("launch_manifest", launch_manifest, terrain_ref, water_y, current_wave, get_bunker_position(), sfx))
+			if setup_ok and craft.is_inside_tree() and craft.global_position.z >= 140.0:
+				active_enemies += 1
+				hud.update_wave(current_wave, _get_wave_remaining_count())
+				print("[Stage2_LCVP] Launched lane_x=%.1f pos=%s shore_z=%.1f stop_z=%.1f troops=%d" % [
+					lane_x, str(craft.global_position),
+					float(craft.get("_shore_z")), float(craft.get("_stop_z")), troops.size()
+				])
+				return
+		push_warning("[Stage2_LCVP] LCVP setup failed validation; falling back to ground troops.")
+		if is_instance_valid(craft):
+			craft.queue_free()
+	else:
+		push_warning("[Stage2_LCVP] Could not instantiate LCVP script; falling back to ground troops.")
+	for troop_variant in troops:
+		_spawn_enemy_at(int(troop_variant), _get_enemy_spawn_position(int(troop_variant)))
+
+func _on_lcvp_passenger_spawned(enemy: Node3D) -> void:
+	if not is_instance_valid(enemy):
 		return
-	var craft_object: Object = craft_script.new()
-	if not is_instance_valid(craft_object) or not (craft_object is Node3D):
-		push_warning("[Stage1_LCVP] Script did not create a Node3D; normal wave spawning remains unaffected.")
-		return
-	var craft := craft_object as Node3D
-	craft.name = "Stage1_Test_LCVP24"
-	world_node.add_child(craft)
-	if not craft.is_inside_tree():
-		push_warning("[Stage1_LCVP] Test craft failed to enter SceneTree; normal wave spawning remains unaffected.")
-		craft.queue_free()
-		return
-	if not craft.has_method("launch_test_landing"):
-		push_warning("[Stage1_LCVP] Test craft is missing launch_test_landing(); normal wave spawning remains unaffected.")
-		craft.queue_free()
-		return
-	craft.call("launch_test_landing", terrain_ref, 12.0, water_y)
+	enemy.connect("died", Callable(self, "_on_enemy_died"))
+	enemy.connect("attacked_bunker", Callable(self, "_on_bunker_damaged"))
+	_register_director_enemy(enemy)
+	active_enemies += 1
+	hud.update_wave(current_wave, _get_wave_remaining_count())
+
+func _on_lcvp_retreated(craft: Node3D) -> void:
+	_unregister_director_enemy(craft)
+	active_enemies = maxi(0, active_enemies - 1)
+	hud.update_wave(current_wave, _get_wave_remaining_count())
 
 func _spawn_enemy(e_type: int) -> void:
 	var recommendation := TacticalData.get_recommendation(e_type)
@@ -626,7 +696,7 @@ func _spawn_enemy_at(e_type: int, spawn_pos: Vector3) -> void:
 		hud.update_boss_bar(true, str(enemy.call("get_display_name")), float(enemy.get("hp")), float(enemy.get("max_hp")))
 
 	active_enemies += 1
-	hud.update_wave(current_wave, enemies_to_spawn.size() + active_enemies)
+	hud.update_wave(current_wave, _get_wave_remaining_count())
 
 func _register_director_enemy(enemy: Node3D) -> void:
 	if not is_instance_valid(enemy):
@@ -1019,7 +1089,7 @@ func _show_main_menu_after_game_over() -> void:
 func cleanup_session() -> void:
 	# Called only at lifecycle boundaries, never from a per-frame callback.
 	_set_ai_gunners_enabled(false)
-	for group_name in ["enemies", "airdrops", "projectiles", "ai_gunner_audio", "stage1_test_landing"]:
+	for group_name in ["enemies", "landing_craft", "airdrops", "projectiles", "ai_gunner_audio", "stage1_test_landing"]:
 		for node in get_tree().get_nodes_in_group(group_name):
 			if is_instance_valid(node):
 				if node.has_method("stop_audio"):
@@ -1031,6 +1101,9 @@ func cleanup_session() -> void:
 	_director_poll_timer = 0.0
 	active_enemies = 0
 	enemies_to_spawn.clear()
+	beachhead_boat_manifests.clear()
+	_beachhead_launch_timer = 0.0
+	_beachhead_lane_cursor = 0
 	active_boss = null
 	EnemyScript.clear_active_enemy_registry()
 	ProjectileScript.clear_pool()
