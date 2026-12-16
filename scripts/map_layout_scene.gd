@@ -334,8 +334,6 @@ func _build_weapon_preview(parent: Node3D) -> bool:
 		return false
 	var weapon: Dictionary = weapons[clampi(preview_weapon_index, 0, weapons.size() - 1)]
 	var weapon_id := str(weapon.get("id", ""))
-	if weapon_id == "flakvierling_38":
-		mount.reparent(_yaw_pivot, true)
 	var model_root := Node3D.new()
 	model_root.name = "Viewmodel_" + weapon_id
 	mount.add_child(model_root)
@@ -344,6 +342,8 @@ func _build_weapon_preview(parent: Node3D) -> bool:
 		if weapon_id == "flakvierling_38":
 			AssetLoaderScript.set_flakvierling_first_person_mode(model_root, false)
 			_flak_elevation_pivot = model_root.find_child("Elevation_Pivot", true, false) as Node3D
+			if is_instance_valid(_flak_elevation_pivot):
+				mount.reparent(_yaw_pivot, true)
 			var sight := model_root.find_child("AASightPoint", true, false) as Node3D
 			if is_instance_valid(sight):
 				mount_pos = FLAK38_HIP_SIGHT_TARGET - _node_local_position(model_root, sight)
