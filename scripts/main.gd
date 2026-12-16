@@ -547,16 +547,27 @@ func _start_next_wave() -> void:
 	_beachhead_lane_cursor = 0
 
 	if beachhead_only:
+		# Beachhead infantry must arrive by LCVP only. Keep every boat load between
+		# 6 and 8 troops so no final craft arrives with an implausibly tiny squad.
 		var troop_types: Array[int] = []
-		for i in range(infantry_count):
+		var beachhead_infantry_count := maxi(infantry_count, 12)
+		for i in range(beachhead_infantry_count):
 			troop_types.append(EnemyScript.EnemyType.INFANTRY)
 		for i in range(scout_count):
 			troop_types.append(EnemyScript.EnemyType.SCOUT)
 		troop_types.shuffle()
-		for start_index in range(0, troop_types.size(), 8):
+		var boat_count := maxi(1, ceili(float(troop_types.size()) / 8.0))
+		while boat_count > 1 and int(troop_types.size() / boat_count) < 6:
+			boat_count -= 1
+		var base_load := int(troop_types.size() / boat_count)
+		var extra_troops := troop_types.size() % boat_count
+		var troop_cursor := 0
+		for boat_index in range(boat_count):
+			var load_size := base_load + (1 if boat_index < extra_troops else 0)
 			var troop_manifest: Array[int] = []
-			for troop_index in range(start_index, mini(start_index + 8, troop_types.size())):
-				troop_manifest.append(troop_types[troop_index])
+			for troop_index in range(load_size):
+				troop_manifest.append(troop_types[troop_cursor])
+				troop_cursor += 1
 			beachhead_boat_manifests.append({"troops": troop_manifest})
 	else:
 		for i in range(infantry_count):
@@ -624,13 +635,13 @@ func _launch_beachhead_lcvp_manifest(manifest: Dictionary) -> void:
 					float(craft.get("_shore_z")), float(craft.get("_stop_z")), troops.size()
 				])
 				return
-		push_warning("[Stage2_LCVP] LCVP setup failed validation; falling back to ground troops.")
+		push_warning("[Stage2_LCVP] LCVP setup failed; manifest skipped to prevent infantry spawning directly on the beach.")
 		if is_instance_valid(craft):
 			craft.queue_free()
 	else:
-		push_warning("[Stage2_LCVP] Could not instantiate LCVP script; falling back to ground troops.")
-	for troop_variant in troops:
-		_spawn_enemy_at(int(troop_variant), _get_enemy_spawn_position(int(troop_variant)))
+		push_warning("[Stage2_LCVP] LCVP script could not be instantiated; manifest skipped (no ground-spawn fallback).")
+	# A failed craft must not leave an unresolvable wave ticket or bypass the landing sequence.
+	hud.update_wave(current_wave, _get_wave_remaining_count())
 
 func _on_lcvp_passenger_spawned(enemy: Node3D) -> void:
 	if not is_instance_valid(enemy):
