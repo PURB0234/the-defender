@@ -113,7 +113,7 @@ func _spawn_embarked_sherman() -> bool:
 	add_child(tank)
 	tank.call("set_terrain", _terrain)
 	tank.call("set_bunker_position", _bunker_position)
-	tank.call("setup", EnemyScript.EnemyType.SHER​​MAN, _cargo_slot.global_position)
+	tank.call("setup", EnemyScript.EnemyType.SHERMAN, _cargo_slot.global_position)
 	if not bool(tank.call("set_embarked", self, _cargo_slot)):
 		EnemyScript.unregister_active_enemy(tank)
 		tank.queue_free()
