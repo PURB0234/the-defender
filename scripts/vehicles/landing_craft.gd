@@ -25,6 +25,8 @@ const SLOT_NAMES := [
 ]
 
 var motion_state: MotionState = MotionState.APPROACHING
+var enemy_type: int = EnemyScript.EnemyType.LANDING_CRAFT
+var _is_dead: bool = false
 var hp: float = 345.0
 var max_hp: float = 345.0
 var armor: float = 0.42
@@ -309,6 +311,7 @@ func _destroy_craft() -> void:
 	if _ticket_resolved or motion_state == MotionState.DESTROYED:
 		return
 	_ticket_resolved = true
+	_is_dead = true
 	motion_state = MotionState.DESTROYED
 	remove_from_group("enemies")
 	remove_from_group("landing_craft")
