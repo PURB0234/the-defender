@@ -770,7 +770,7 @@ func _get_available_beachhead_lane() -> float:
 		for craft_node in get_tree().get_nodes_in_group("landing_craft"):
 			if not is_instance_valid(craft_node):
 				continue
-			if absf(craft_node.global_position.x - candidate) < 10.5:
+			if absf(craft_node.global_position.x - candidate) < 11.0:
 				available = false
 				break
 		if available:
@@ -792,7 +792,17 @@ func _launch_beachhead_manifest() -> void:
 	var craft := LandingCraftScript.new()
 	craft.name = "LandingCraft_%s_Wave%d" % [asset_id, current_wave]
 	world_node.add_child(craft)
-	craft.setup(asset_id, terrain_ref, Vector3(lane_x, water_y, randf_range(118.0, 142.0)), lane_x, get_bunker_position(), current_wave)
+	var spawn_arg := Vector3(lane_x, water_y, randf_range(118.0, 142.0))
+	# Parent first, then set both local/global transforms before setup or passengers.
+	craft.position = spawn_arg
+	craft.global_position = spawn_arg
+	craft.rotation = Vector3.ZERO
+	craft.setup(asset_id, terrain_ref, spawn_arg, lane_x, get_bunker_position(), current_wave)
+	if not craft.is_inside_tree() or craft.global_position.z < 118.0:
+		push_error("[AmphibiousLanding] Invalid in-tree ocean spawn: in_tree=%s spawn_arg=%s actual=%s" % [str(craft.is_inside_tree()), str(spawn_arg), str(craft.global_position)])
+		craft.queue_free()
+		_beachhead_manifest_queue.push_front(manifest)
+		return
 	craft.destroyed.connect(_on_landing_craft_destroyed)
 	craft.attacked_bunker.connect(_on_bunker_damaged)
 	var cargo := asset_id == "lcm_3"
@@ -806,8 +816,8 @@ func _launch_beachhead_manifest() -> void:
 			craft.add_passenger(passenger, slot)
 	var visible_meshes := int(craft.call("get_visible_mesh_count")) if craft.has_method("get_visible_mesh_count") else 0
 	var shore_stop_z := float(craft.call("get_shore_stop_z"))
-	print("[AmphibiousLanding] Spawned %s at %s -> shore_z=%.1f, passengers=%d, meshes=%d" % [
-		asset_id, craft.global_position, shore_stop_z, int(craft.call("get_passenger_count")), visible_meshes
+	print("[AmphibiousLanding] Spawned %s in_tree=%s spawn_arg=%s actual_global_position=%s -> shore_z=%.1f, passengers=%d, meshes=%d" % [
+		asset_id, str(craft.is_inside_tree()), str(spawn_arg), str(craft.global_position), shore_stop_z, int(craft.call("get_passenger_count")), visible_meshes
 	])
 	if visible_meshes <= 0:
 		push_warning("[AmphibiousLanding] %s spawned with no visible mesh geometry." % asset_id)
