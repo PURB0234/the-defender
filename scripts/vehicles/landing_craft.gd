@@ -24,6 +24,24 @@ const SLOT_NAMES := [
 	"Troop_Slot_05", "Troop_Slot_06", "Troop_Slot_07", "Troop_Slot_08"
 ]
 
+# Beachhead vessel-only durability tuning. These multipliers never affect enemy units.
+const BASE_HULL_HP := 350.0
+const HULL_HP_PER_WAVE := 22.0
+const HULL_DAMAGE_MULTIPLIERS := {
+	"flakvierling_38": 0.030,
+	"cannon": 0.300,
+	"lmg": 0.012,
+	"minigun": 0.018,
+	"missile": 0.240,
+	"mortar": 0.220,
+	"pda": 0.180,
+	"dual_autocannon": 0.080
+}
+const HP_BAR_WIDTH := 4.8
+const HP_BAR_HEIGHT := 0.16
+const DAMAGE_SMOKE_THRESHOLD := 0.60
+const DAMAGE_FIRE_THRESHOLD := 0.30
+
 var motion_state: MotionState = MotionState.APPROACHING
 var enemy_type: int = EnemyScript.EnemyType.LANDING_CRAFT
 var _is_dead: bool = false
@@ -62,6 +80,11 @@ var _cable_right: MeshInstance3D
 var _slots: Array[Node3D] = []
 var _passengers: Array[Node3D] = []
 var _passenger_lateral_offsets: Array[float] = []
+var _hp_bar_fill: MeshInstance3D
+var _smoke_particles: GPUParticles3D
+var _fire_particles: GPUParticles3D
+var _smoke_started := false
+var _fire_started := false
 
 func _ready() -> void:
 	# This craft is moved by script every physics tick. Keep its Node3D transform
@@ -83,7 +106,7 @@ func launch_manifest(manifest: Dictionary, terrain_ref: Node3D, water_y: float, 
 	_approach_speed = randf_range(APPROACH_SPEED_MIN, APPROACH_SPEED_MAX)
 	_shore_z = float(_terrain.call("get_beachhead_shoreline_z", _lane_x)) if _terrain.has_method("get_beachhead_shoreline_z") else 52.0
 	_stop_z = _shore_z + BOW_FORWARD_OFFSET
-	max_hp = 320.0 + float(_wave) * 25.0
+	max_hp = BASE_HULL_HP + float(_wave - 1) * HULL_HP_PER_WAVE
 	hp = max_hp
 	var spawn_z := randf_range(155.0, 178.0)
 	global_position = Vector3(_lane_x, _water_y - 0.32, spawn_z)
@@ -137,6 +160,7 @@ func launch_manifest(manifest: Dictionary, terrain_ref: Node3D, water_y: float, 
 	if is_instance_valid(_pulley_right) and is_instance_valid(_lug_right):
 		_cable_right = _create_cable("Winch_Cable_R")
 	_build_primitive_colliders()
+	_build_hp_bar()
 
 	var troops: Array = manifest.get("troops", [])
 	if troops.size() < 6 or troops.size() > SLOT_NAMES.size():
@@ -198,16 +222,103 @@ func is_vehicle() -> bool:
 func get_display_name() -> String:
 	return "LCVP-24 LANDING CRAFT"
 
-func take_damage(amount: float, armor_pen: float = 0.5, _hit_position: Vector3 = Vector3.ZERO) -> bool:
-	if motion_state == MotionState.DESTROYED or motion_state == MotionState.RETREATING or _ticket_resolved:
+func take_damage(amount: float, armor_pen: float = 0.5, hit_position: Vector3 = Vector3.ZERO) -> bool:
+	return apply_weapon_damage(amount, armor_pen, "unknown", hit_position)
+
+func apply_weapon_damage(amount: float, armor_pen: float, weapon_id: String, _hit_position: Vector3 = Vector3.ZERO) -> bool:
+	if motion_state == MotionState.DESTROYED or motion_state == MotionState.RETREATING or _ticket_resolved or amount <= 0.0:
 		return false
 	var penetration := clampf(armor_pen, 0.0, 1.0)
-	var damage_factor := lerpf(0.42, 1.0, penetration)
-	hp -= maxf(amount * damage_factor, amount * 0.05)
+	var armor_factor := lerpf(0.42, 1.0, penetration)
+	var weapon_factor := float(HULL_DAMAGE_MULTIPLIERS.get(weapon_id, 0.12))
+	var applied_damage := amount * armor_factor * weapon_factor
+	hp = maxf(0.0, hp - applied_damage)
+	_update_hull_damage_state()
+	_update_hp_bar()
 	if hp <= 0.0:
 		_destroy_craft()
 		return true
 	return false
+
+func _update_hp_bar() -> void:
+	if not is_instance_valid(_hp_bar_fill):
+		return
+	var ratio := clampf(hp / maxf(max_hp, 1.0), 0.0, 1.0)
+	_hp_bar_fill.scale.x = maxf(ratio, 0.001)
+	_hp_bar_fill.position.x = -HP_BAR_WIDTH * (1.0 - ratio) * 0.5
+	_hp_bar_fill.visible = ratio < 0.999
+
+func _update_hull_damage_state() -> void:
+	var ratio := hp / maxf(max_hp, 1.0)
+	if ratio <= DAMAGE_SMOKE_THRESHOLD and not _smoke_started:
+		_smoke_started = true
+		_smoke_particles = _create_damage_particles("Hull_Damage_Smoke", Color(0.20, 0.22, 0.21, 0.72), 10, 2.8, 0.7, 1.4)
+	if ratio <= DAMAGE_FIRE_THRESHOLD and not _fire_started:
+		_fire_started = true
+		_fire_particles = _create_damage_particles("Hull_Damage_Fire", Color(1.0, 0.31, 0.055, 0.95), 16, 1.1, 1.5, 3.0)
+
+func _create_damage_particles(particle_name: String, particle_color: Color, particle_amount: int, particle_lifetime: float, velocity_min: float, velocity_max: float) -> GPUParticles3D:
+	var particles := GPUParticles3D.new()
+	particles.name = particle_name
+	particles.amount = particle_amount
+	particles.lifetime = particle_lifetime
+	particles.position = Vector3(0.0, 2.2, 0.0)
+	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var process_material := ParticleProcessMaterial.new()
+	process_material.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	process_material.emission_sphere_radius = 0.85
+	process_material.direction = Vector3.UP
+	process_material.spread = 32.0
+	process_material.initial_velocity_min = velocity_min
+	process_material.initial_velocity_max = velocity_max
+	process_material.gravity = Vector3(0.0, 1.5, 0.0)
+	process_material.scale_min = 0.55 if particle_name.contains("Smoke") else 0.22
+	process_material.scale_max = 1.25 if particle_name.contains("Smoke") else 0.72
+	process_material.color = particle_color
+	particles.process_material = process_material
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.8, 0.8)
+	var particle_material := StandardMaterial3D.new()
+	particle_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	particle_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	particle_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	particle_material.albedo_color = Color.WHITE
+	quad.material = particle_material
+	particles.draw_pass_1 = quad
+	add_child(particles)
+	particles.emitting = true
+	return particles
+
+func _build_hp_bar() -> void:
+	var bar_root := Node3D.new()
+	bar_root.name = "HullHPBar"
+	bar_root.position = Vector3(0.0, 4.7, 0.0)
+	add_child(bar_root)
+	var background := MeshInstance3D.new()
+	background.name = "Background"
+	var background_mesh := BoxMesh.new()
+	background_mesh.size = Vector3(HP_BAR_WIDTH, HP_BAR_HEIGHT, 0.055)
+	background.mesh = background_mesh
+	var background_material := StandardMaterial3D.new()
+	background_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	background_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	background_material.albedo_color = Color(0.035, 0.045, 0.04, 0.88)
+	background_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	background.material_override = background_material
+	bar_root.add_child(background)
+	_hp_bar_fill = MeshInstance3D.new()
+	_hp_bar_fill.name = "Fill"
+	var fill_mesh := BoxMesh.new()
+	fill_mesh.size = Vector3(HP_BAR_WIDTH, HP_BAR_HEIGHT * 0.72, 0.07)
+	_hp_bar_fill.mesh = fill_mesh
+	var fill_material := StandardMaterial3D.new()
+	fill_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fill_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	fill_material.albedo_color = Color(0.18, 0.88, 0.30, 0.96)
+	fill_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_hp_bar_fill.material_override = fill_material
+	bar_root.add_child(_hp_bar_fill)
+	_update_hp_bar()
 
 func _physics_process(delta: float) -> void:
 	_time += delta
