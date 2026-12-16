@@ -525,7 +525,7 @@ func _process(delta: float) -> void:
 			if _beachhead_lcm_launch_timer <= 0.0:
 				var lcm_manifest: Dictionary = beachhead_lcm_manifests.pop_front()
 				if _launch_beachhead_lcm_manifest(lcm_manifest):
-					_beachhead_lcm_launch_timer = 0.0
+					_beachhead_lcm_launch_timer = randf_range(7.0, 10.0) if not beachhead_lcm_manifests.is_empty() else 0.0
 				else:
 					beachhead_lcm_manifests.push_front(lcm_manifest)
 					_beachhead_lcm_launch_timer = 2.0
@@ -569,8 +569,9 @@ func _start_next_wave() -> void:
 	_beachhead_launch_timer = 1.5
 	_beachhead_lcm_launch_timer = 2.5
 	_beachhead_lane_cursor = 0
-	if beachhead_only and sherman_count > 0:
-		beachhead_lcm_manifests.append({"vehicle": "M4_SHERMAN"})
+	if beachhead_only:
+		for i in range(sherman_count):
+			beachhead_lcm_manifests.append({"vehicle": "M4_SHERMAN"})
 
 	if beachhead_only:
 		# Beachhead infantry must arrive by LCVP only. Keep every boat load between
