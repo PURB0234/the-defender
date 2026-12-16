@@ -327,7 +327,7 @@ func _destroy_craft() -> void:
 		if is_instance_valid(passenger) and int(passenger.get("carrier_state")) in [1, 2]:
 			passenger.call("resolve_embarked_casualty")
 	_destroyed_at_sea = global_position.z > _shore_z + 7.0
-	VFX.spawn_explosion(get_parent(), global_position + Vector3.UP * 0.8, 8.5)
+	VFX.spawn_explosion(get_parent(), global_position + Vector3.UP * 2.0, 8.5)
 	if _destroyed_at_sea:
 		VFX.spawn_water_splash(get_parent(), Vector3(global_position.x, _water_y, global_position.z), 1.15)
 	else:
