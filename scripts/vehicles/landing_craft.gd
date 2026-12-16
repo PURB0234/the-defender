@@ -66,9 +66,8 @@ var _passenger_lateral_offsets: Array[float] = []
 func _ready() -> void:
 	# This craft is moved by script every physics tick. Keep its Node3D transform
 	# authoritative so launch-time global_position validation reads the assigned spawn.
-	var previous_sync_to_physics := sync_to_physics
 	sync_to_physics = false
-	print("[Stage1_LCVP_DIAG] sync_to_physics before=%s after=%s" % [str(previous_sync_to_physics), str(sync_to_physics)])
+	print("[Stage1_LCVP_DIAG] legacy sync_to_physics=true -> active sync_to_physics=%s" % str(sync_to_physics))
 	collision_layer = 2
 	collision_mask = 0
 	add_to_group("enemies")
