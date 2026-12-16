@@ -35,6 +35,7 @@ var armor: float = 0.55
 var reward_coins: int = 520
 var score_value: int = 900
 var enemy_type: int = EnemyScript.EnemyType.LANDING_CRAFT
+var _is_dead: bool = false
 
 var _terrain: Node3D
 var _water_y: float = 0.0
@@ -118,6 +119,8 @@ func _spawn_embarked_sherman() -> bool:
 		EnemyScript.unregister_active_enemy(tank)
 		tank.queue_free()
 		return false
+	# Embarked Sherman is represented by the carrier's wave ticket and must not be targetable yet.
+	EnemyScript.unregister_active_enemy(tank)
 	_passenger = tank
 	return true
 
@@ -185,6 +188,7 @@ func _physics_process(delta: float) -> void:
 		MotionState.DISEMBARKING:
 			if not _passenger_released and is_instance_valid(_passenger) and int(_passenger.get("carrier_state")) == 0:
 				_passenger_released = true
+				EnemyScript.register_external_active_enemy(_passenger)
 				passenger_spawned.emit(_passenger)
 				_hold_timer = 2.5
 			if _passenger_released:
@@ -252,6 +256,7 @@ func _destroy_craft() -> void:
 	if _ticket_resolved:
 		return
 	_ticket_resolved = true
+	_is_dead = true
 	motion_state = MotionState.DESTROYED
 	remove_from_group("enemies")
 	remove_from_group("landing_craft")
