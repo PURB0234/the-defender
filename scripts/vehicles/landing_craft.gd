@@ -246,7 +246,7 @@ func _update_hp_bar() -> void:
 	var ratio := clampf(hp / maxf(max_hp, 1.0), 0.0, 1.0)
 	_hp_bar_fill.scale.x = maxf(ratio, 0.001)
 	_hp_bar_fill.position.x = -HP_BAR_WIDTH * (1.0 - ratio) * 0.5
-	_hp_bar_fill.visible = ratio < 0.999
+	_hp_bar_fill.visible = true
 
 func _update_hull_damage_state() -> void:
 	var ratio := hp / maxf(max_hp, 1.0)
