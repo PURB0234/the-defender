@@ -828,12 +828,12 @@ func _launch_beachhead_manifest() -> void:
 	var cargo := asset_id == "lcm_3"
 	for i in range(passenger_types.size()):
 		var unit_type := int(passenger_types[i])
-		var slot := craft.get_passenger_slot(i, cargo)
+		var slot: Node3D = craft.call("get_passenger_slot", i, cargo) as Node3D
 		if not is_instance_valid(slot):
 			continue
 		var passenger := _spawn_enemy_at(unit_type, slot.global_position, craft, true)
 		if is_instance_valid(passenger):
-			craft.add_passenger(passenger, slot)
+			craft.call("add_passenger", passenger, slot)
 	var visible_meshes := int(craft.call("get_visible_mesh_count")) if craft.has_method("get_visible_mesh_count") else 0
 	var shore_stop_z := float(craft.call("get_shore_stop_z"))
 	print("[AmphibiousLanding] Spawned %s in_tree=%s spawn_arg=%s actual_global_position=%s -> shore_z=%.1f, passengers=%d, meshes=%d" % [
