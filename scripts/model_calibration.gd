@@ -33,7 +33,7 @@ const CONFIG := {
 		"paratrooper": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 2.0},
 		# The AH64_APACHE_3 vertex audit maps the nose to source +Z and tail to source -Z; rotate 180 degrees to face Godot -Z.
 		"helicopter": {"rotation_degrees": Vector3(0.0, 180.0, 0.0), "position_offset": Vector3.ZERO, "target_size": 13.5, "rotor_node_hint": "rotor", "run_anim": "idle"},
-		"boss_jet": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 9.0, "run_anim": "fly"},
+		"boss_jet": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 9.0, "run_anim": "fly"}
 	},
 	"vehicles": {
 		"Tank_M4_Sherman": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 7.55, "turret_node_hint": "Turret_Pivot", "run_anim": "idle"}
