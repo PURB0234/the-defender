@@ -608,7 +608,7 @@ func _launch_beachhead_lcvp_manifest(manifest: Dictionary) -> void:
 		var craft_object: Object = craft_script.new()
 		if is_instance_valid(craft_object) and craft_object is Node3D:
 			craft = craft_object as Node3D
-	if is_instance_valid(craft):
+	if craft != null and is_instance_valid(craft):
 		craft.name = "LCVP24_Wave%d_Lane%d" % [current_wave, _beachhead_lane_cursor]
 		world_node.add_child(craft)
 		if craft.is_inside_tree() and craft.has_signal("passenger_spawned") and craft.has_signal("died") and craft.has_signal("retreated") and craft.has_method("launch_manifest"):
@@ -1089,7 +1089,7 @@ func _show_main_menu_after_game_over() -> void:
 func cleanup_session() -> void:
 	# Called only at lifecycle boundaries, never from a per-frame callback.
 	_set_ai_gunners_enabled(false)
-	for group_name in ["enemies", "landing_craft", "airdrops", "projectiles", "ai_gunner_audio", "stage1_test_landing"]:
+	for group_name in ["enemies", "airdrops", "projectiles", "ai_gunner_audio", "stage1_test_landing"]:
 		for node in get_tree().get_nodes_in_group(group_name):
 			if is_instance_valid(node):
 				if node.has_method("stop_audio"):
