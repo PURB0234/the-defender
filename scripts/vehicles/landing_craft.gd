@@ -247,14 +247,21 @@ func get_display_name() -> String:
 func take_damage(amount: float, armor_pen: float = 0.5, hit_position: Vector3 = Vector3.ZERO) -> bool:
 	return apply_weapon_damage(amount, armor_pen, "unknown", hit_position)
 
-func apply_weapon_damage(amount: float, armor_pen: float, weapon_id: String, _hit_position: Vector3 = Vector3.ZERO) -> bool:
-	if motion_state == MotionState.DESTROYED or motion_state == MotionState.RETREATING or _ticket_resolved or amount <= 0.0:
+func is_combat_targetable() -> bool:
+	return motion_state != MotionState.DESTROYED and not _ticket_resolved and is_inside_tree()
+
+func apply_weapon_damage(amount: float, armor_pen: float, weapon_id: String, hit_position: Vector3 = Vector3.ZERO) -> bool:
+	if not is_combat_targetable() or amount <= 0.0:
 		return false
 	var penetration := clampf(armor_pen, 0.0, 1.0)
 	var armor_factor := lerpf(HULL_ARMOR_FACTOR_MIN, 1.0, penetration)
 	var weapon_factor := float(HULL_DAMAGE_MULTIPLIERS.get(weapon_id, DEFAULT_HULL_DAMAGE_MULTIPLIER))
 	var applied_damage := amount * armor_factor * weapon_factor
 	hp = maxf(0.0, hp - applied_damage)
+	print("[Beachhead][ShipDamage] ID=%s State=%s Weapon=%s Damage=%.2f HP=%.1f/%.1f Registry=%s" % [
+		name, MotionState.keys()[motion_state], weapon_id, applied_damage, hp, max_hp,
+		str(EnemyScript.get_active_enemies().has(self))
+	])
 	_update_hull_damage_state()
 	_update_hp_bar()
 	if hp <= 0.0:
@@ -392,12 +399,9 @@ func _update_ramp_opening(delta: float) -> void:
 		if closing:
 			remove_meta("closing_ramp")
 			motion_state = MotionState.RETREATING
-			remove_from_group("enemies")
-			remove_from_group("landing_craft")
-			collision_layer = 0
-			collision_mask = 0
-			EnemyScript.unregister_active_enemy(self)
-			retreated.emit(self)
+			print("[Beachhead][Ship] ID=%s State=RETREATING HP=%.1f/%.1f Pos=%s Registry=%s" % [
+				name, hp, max_hp, str(global_position), str(EnemyScript.get_active_enemies().has(self))
+			])
 		else:
 			motion_state = MotionState.DISEMBARKING
 			_release_index = 0
@@ -444,7 +448,25 @@ func _update_retreating(delta: float) -> void:
 	global_position.z = move_toward(global_position.z, RETREAT_END_Z, RETREAT_SPEED * delta)
 	global_position.y = _water_y - 0.32 + sin(_time * 1.8) * 0.04
 	if global_position.z >= RETREAT_END_Z - 0.05:
-		queue_free()
+		_complete_retreat()
+
+func _complete_retreat() -> void:
+	if _ticket_resolved or motion_state != MotionState.RETREATING:
+		return
+	# Combat registration is retained until the hull has crossed the exit boundary.
+	_ticket_resolved = true
+	remove_from_group("enemies")
+	remove_from_group("landing_craft")
+	collision_layer = 0
+	collision_mask = 0
+	for collider in find_children("*", "CollisionShape3D", true, false):
+		(collider as CollisionShape3D).set_deferred("disabled", true)
+	EnemyScript.unregister_active_enemy(self)
+	print("[Beachhead][Ship] ID=%s State=LEFT_PLAYABLE_AREA HP=%.1f/%.1f Pos=%s Registry=%s" % [
+		name, hp, max_hp, str(global_position), str(EnemyScript.get_active_enemies().has(self))
+	])
+	retreated.emit(self)
+	queue_free()
 
 func _update_destroyed(delta: float) -> void:
 	_destroy_timer += delta
