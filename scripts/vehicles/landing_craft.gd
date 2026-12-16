@@ -40,7 +40,11 @@ var _cable_nodes: Array[MeshInstance3D] = []
 var _cable_pairs: Array[Array] = []
 var _base_y: float = 0.0
 var _water_y: float = 0.0
+var _draft_offset: float = 0.0
 var _bow_forward_offset: float = 0.0
+var _initial_spawn_pos: Vector3 = Vector3.ZERO
+var _setup_complete: bool = false
+var _setup_was_called_outside_tree: bool = false
 var _stop_z: float = 42.0
 var _wave_time: float = 0.0
 var _state_time: float = 0.0
@@ -51,7 +55,18 @@ var _retreat_hold: float = 0.0
 var _destroy_timer: float = 0.0
 var _visual_scale: float = 1.0
 
+func _ready() -> void:
+	# Re-apply a queued spawn transform if setup was invoked before parenting.
+	if _setup_complete and _setup_was_called_outside_tree:
+		_apply_spawn_transform()
+
+func _apply_spawn_transform() -> void:
+	position = _initial_spawn_pos
+	if is_inside_tree():
+		global_position = _initial_spawn_pos
+
 func setup(asset_id: String, terrain_node: Node3D, spawn_position: Vector3, lane_x: float, target_bunker: Vector3, wave: int) -> void:
+	_setup_was_called_outside_tree = not is_inside_tree()
 	craft_asset_id = asset_id
 	terrain = terrain_node
 	bunker_position = target_bunker
@@ -90,9 +105,11 @@ func setup(asset_id: String, terrain_node: Node3D, spawn_position: Vector3, lane
 	if is_instance_valid(waterline_marker):
 		waterline_y = to_local(waterline_marker.global_position).y
 	_water_y = spawn_position.y
-	_base_y = _water_y - waterline_y * _visual_scale
+	_draft_offset = waterline_y * _visual_scale
+	_base_y = _water_y - _draft_offset
 	rotation = Vector3.ZERO
-	global_position = Vector3(lane_x, _base_y, spawn_position.z)
+	_initial_spawn_pos = Vector3(lane_x, _base_y, spawn_position.z)
+	_apply_spawn_transform()
 	var hull_length := LCM3_LENGTH if is_lcm else LCVP_LENGTH
 	var fallback_bow_offset := hull_length * _visual_scale * 0.5
 	var ramp_local := to_local(_ramp.global_position) if is_instance_valid(_ramp) else Vector3(0.0, 0.0, -fallback_bow_offset / _visual_scale)
@@ -100,7 +117,16 @@ func setup(asset_id: String, terrain_node: Node3D, spawn_position: Vector3, lane
 	if _bow_forward_offset < hull_length * _visual_scale * 0.25:
 		_bow_forward_offset = fallback_bow_offset
 	var shoreline_z := float(terrain.call("get_beachhead_shoreline_z", lane_x)) if is_instance_valid(terrain) and terrain.has_method("get_beachhead_shoreline_z") else 44.0
-	_stop_z = shoreline_z + _bow_forward_offset + 0.65
+	_stop_z = shoreline_z + _bow_forward_offset
+	# Hard guard: never allow a craft to start at/inside the beach.
+	var minimum_ocean_z := maxf(122.0, _stop_z + 72.0)
+	if not is_inside_tree() or global_position.z < _stop_z + 30.0:
+		_initial_spawn_pos = Vector3(lane_x, _water_y - _draft_offset, maxf(122.0, minimum_ocean_z))
+		_apply_spawn_transform()
+	# Final in-tree placement is authoritative before any passenger is attached.
+	if is_inside_tree():
+		global_position = _initial_spawn_pos
+	_setup_complete = true
 	_create_winch_cables()
 
 func _build_hull_colliders(is_lcm: bool) -> void:
