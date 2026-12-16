@@ -296,7 +296,6 @@ func _rebuild_weapon_preview() -> void:
 	_weapon_pitch_pivot = null
 	_flak_elevation_pivot = null
 	_weapon_mount = null
-	_flak_elevation_pivot = null
 
 	var builder := _transient_root.get_node_or_null("PreviewEnvironment")
 	var terrain := builder.get("terrain") as Node3D if is_instance_valid(builder) else null
@@ -338,8 +337,6 @@ func _rebuild_weapon_preview() -> void:
 	var selected_index := clampi(preview_weapon_index, 0, weapons.size() - 1)
 	var weapon: Dictionary = weapons[selected_index]
 	var weapon_id := str(weapon.get("id", ""))
-	if weapon_id == "flakvierling_38":
-		_weapon_mount.reparent(_weapon_yaw_pivot, true)
 	var model_root := Node3D.new()
 	model_root.name = "Viewmodel_%s" % weapon_id
 	_weapon_mount.add_child(model_root)
@@ -351,6 +348,8 @@ func _rebuild_weapon_preview() -> void:
 		if weapon_id == "flakvierling_38":
 			AssetLoaderScript.set_flakvierling_first_person_mode(model_root, false)
 			_flak_elevation_pivot = model_root.find_child("Elevation_Pivot", true, false) as Node3D
+			if is_instance_valid(_flak_elevation_pivot):
+				_weapon_mount.reparent(_weapon_yaw_pivot, true)
 			# Runtime aligns the Flakvierling's authored sight to its hip sight target.
 			var sight := model_root.find_child("AASightPoint", true, false) as Node3D
 			if is_instance_valid(sight):
