@@ -84,6 +84,9 @@ func launch_manifest(manifest: Dictionary, terrain_ref: Node3D, water_y: float, 
 	hp = max_hp
 	global_position = Vector3(_lane_x, _water_y - 0.32, randf_range(155.0, 178.0))
 	rotation = Vector3.ZERO
+	if global_position.z < 145.0:
+		push_warning("[Stage2_LCVP] Spawn point failed the minimum ocean-distance validation.")
+		return false
 
 	var packed_model := load(MODEL_PATH) as PackedScene
 	if packed_model == null:
@@ -151,7 +154,7 @@ func launch_manifest(manifest: Dictionary, terrain_ref: Node3D, water_y: float, 
 	EnemyScript.register_external_active_enemy(self)
 	for soldier in _passengers:
 		passenger_spawned.emit(soldier)
-	return global_position.z >= 145.0
+	return true
 
 func _build_primitive_colliders() -> void:
 	var hull_shape := BoxShape3D.new()
