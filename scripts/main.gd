@@ -799,6 +799,7 @@ func _launch_beachhead_manifest() -> void:
 		return
 	var craft := craft_object as Node3D
 	if not is_instance_valid(world_node):
+		craft.queue_free()
 		_spawn_beachhead_manifest_fallback(manifest, "world_node tidak valid")
 		return
 	craft.name = "LandingCraft_%s_Wave%d" % [asset_id, current_wave]
