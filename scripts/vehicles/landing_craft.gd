@@ -77,7 +77,7 @@ func setup(asset_id: String, terrain_node: Node3D, spawn_position: Vector3, lane
 			_set_mesh_visibility(_visual_root, true)
 			if _count_mesh_instances(_visual_root) == 0:
 				push_warning("[AmphibiousLanding] %s GLB loaded without MeshInstance3D geometry; using procedural hull." % craft_asset_id)
-				_visual_root.queue_free()
+				_visual_root.free()
 				_visual_root = null
 	if not is_instance_valid(_visual_root):
 		_visual_root = Node3D.new()
@@ -146,6 +146,12 @@ func _set_mesh_visibility(root: Node, is_visible: bool) -> void:
 
 func get_visible_mesh_count() -> int:
 	return _count_mesh_instances(_visual_root) if is_instance_valid(_visual_root) else 0
+
+func get_passenger_count() -> int:
+	return _passengers.size()
+
+func get_shore_stop_z() -> float:
+	return _stop_z
 
 func get_water_height() -> float:
 	return _water_y
