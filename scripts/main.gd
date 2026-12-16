@@ -595,7 +595,7 @@ func _get_wave_remaining_count() -> int:
 
 func _launch_beachhead_lcvp_manifest(manifest: Dictionary) -> void:
 	var troops: Array = manifest.get("troops", [])
-	var lane_x := BEACHHEAD_LANDING_LANES[_beachhead_lane_cursor % BEACHHEAD_LANDING_LANES.size()]
+	var lane_x: float = float(BEACHHEAD_LANDING_LANES[_beachhead_lane_cursor % BEACHHEAD_LANDING_LANES.size()])
 	_beachhead_lane_cursor = (_beachhead_lane_cursor + 1) % BEACHHEAD_LANDING_LANES.size()
 	var launch_manifest := manifest.duplicate(true)
 	launch_manifest["lane_x"] = lane_x
