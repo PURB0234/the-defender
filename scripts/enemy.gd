@@ -52,7 +52,7 @@ static func clear_active_enemy_registry() -> void:
 	_active_enemy_refs.clear()
 	HelicopterFlightLanes.cleanup_all_lanes()
 
-enum EnemyType { INFANTRY, JEEP, TANK, HELICOPTER, SCOUT, BOSS, BOSS_JET, LANDING_CRAFT }
+enum EnemyType { INFANTRY = 0, SHERMAN = 1, HELICOPTER = 3, SCOUT = 4, BOSS_JET = 6, LANDING_CRAFT = 7 }
 enum CarrierState { NONE, EMBARKED, DISEMBARKING }
 
 signal died(enemy: Node3D, reward_coins: int, score_value: int)
@@ -209,24 +209,16 @@ func set_bunker_position(world_position: Vector3) -> void:
 	bunker_position = world_position
 
 func is_vehicle() -> bool:
-	return (
-		enemy_type == EnemyType.JEEP
-		or enemy_type == EnemyType.TANK
-		or enemy_type == EnemyType.BOSS
-		or enemy_type == EnemyType.BOSS_JET
-		or enemy_type == EnemyType.LANDING_CRAFT
-	)
+	return enemy_type in [EnemyType.SHERMAN, EnemyType.BOSS_JET, EnemyType.LANDING_CRAFT]
 
 func is_boss() -> bool:
-	return enemy_type == EnemyType.BOSS or enemy_type == EnemyType.BOSS_JET
+	return enemy_type == EnemyType.BOSS_JET
 
 func get_display_name() -> String:
 	match enemy_type:
 		EnemyType.INFANTRY: return "INFANTRY"
 		EnemyType.SCOUT: return "RECON SCOUT"
-		EnemyType.JEEP: return "ARMORED JEEP"
-		EnemyType.TANK: return "HEAVY TANK"
-		EnemyType.BOSS: return "ARMORED COMMANDER TANK"
+		EnemyType.SHERMAN: return "M4 SHERMAN"
 		EnemyType.BOSS_JET: return "STRIKE JET OVERLORD"
 		EnemyType.LANDING_CRAFT: return "ARMORED LANDING CRAFT"
 	return "HOSTILE"
@@ -277,33 +269,19 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 			attack_interval = randf_range(1.4, 2.1)
 			reward_coins = 45
 			score_value = 100
-		EnemyType.JEEP:
-			max_hp = 220.0
-			armor = 0.35
-			armor_tier = "light_armor"
-			_variant_name = "armored_jeep"
-			_variant_color = Color(0.88, 0.70, 0.30)
-			_tactic_side = -1.0 if randf() < 0.5 else 1.0
-			move_speed = randf_range(11.5, 14.0)
-			stop_distance = randf_range(22.0, 30.0)
-			attack_damage = 6.0
-			attack_interval = 1.5
-			reward_coins = 110
-			score_value = 250
-		EnemyType.TANK:
-			var siege_variant := randf() < 0.34
-			_variant_name = "heavy_siege" if siege_variant else "standard_tank"
-			_variant_color = Color(0.82, 0.43, 0.22) if siege_variant else Color(0.78, 0.72, 0.36)
-			max_hp = 620.0 if siege_variant else 460.0
-			armor = 0.84 if siege_variant else 0.76
+		EnemyType.SHERMAN:
+			max_hp = 520.0
+			armor = 0.82
 			armor_tier = "heavy_armor"
-			move_speed = 3.2 if siege_variant else 4.8
-			stop_distance = randf_range(30.0, 40.0)
-			attack_damage = 14.0 if siege_variant else 12.0
-			attack_interval = 3.2 if siege_variant else 3.0
-			reward_coins = 260 if siege_variant else 220
-			score_value = 620 if siege_variant else 500
+			_variant_name = "m4_sherman"
+			_variant_color = Color(0.72, 0.70, 0.48)
 			_tactic_side = -1.0 if randf() < 0.5 else 1.0
+			move_speed = 4.2
+			stop_distance = randf_range(30.0, 38.0)
+			attack_damage = 13.0
+			attack_interval = 3.0
+			reward_coins = 280
+			score_value = 560
 		EnemyType.SCOUT:
 			max_hp = 38.0
 			armor = 0.0
@@ -318,18 +296,6 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 			attack_interval = randf_range(0.95, 1.35)
 			reward_coins = 55
 			score_value = 130
-		EnemyType.BOSS:
-			max_hp = 1180.0
-			armor = 0.88
-			armor_tier = "heavy_armor"
-			_variant_name = "command_siege"
-			_variant_color = Color(0.92, 0.28, 0.18)
-			move_speed = 3.5
-			stop_distance = 32.0
-			attack_damage = 16.0
-			attack_interval = 2.6
-			reward_coins = 620
-			score_value = 1500
 		EnemyType.LANDING_CRAFT:
 			var armored_transport := randf() < 0.5
 			_variant_name = "armored_transport" if armored_transport else "fast_landing_craft"
@@ -366,7 +332,7 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 			_jet_pass_radius = 48.0
 
 	# Semua kendaraan tempur memiliki 5x HP dasar; infanteri/scout tetap normal.
-	if enemy_type in [EnemyType.JEEP, EnemyType.TANK, EnemyType.BOSS, EnemyType.LANDING_CRAFT, EnemyType.BOSS_JET]:
+	if enemy_type in [EnemyType.SHERMAN, EnemyType.LANDING_CRAFT, EnemyType.BOSS_JET]:
 		max_hp *= 5.0
 	hp = max_hp
 	_attack_timer = randf_range(1.2, attack_interval)
@@ -417,33 +383,20 @@ func _build_mesh_and_collider() -> void:
 				_arm_r = parts.get("arm_r") as Node3D
 			if enemy_type == EnemyType.SCOUT:
 				_visual_root.scale = Vector3.ONE * 0.90
-		EnemyType.JEEP:
+		EnemyType.SHERMAN:
 			var box := BoxShape3D.new()
-			box.size = Vector3(2.9, 2.3, 4.8)
+			box.size = Vector3(4.4, 4.3, 6.6)
 			col.shape = box
-			col.position = Vector3(0.0, 1.15, 0.0)
-			if not AssetLoader.try_add_model(_visual_root, "enemies", "jeep", 2.6):
-				var parts := EnemyMeshes.build_jeep(_visual_root)
-				var raw_wheels: Array = parts.get("wheels", [])
-				for w in raw_wheels:
-					if w is Node3D:
-						_wheels.append(w as Node3D)
-		EnemyType.TANK, EnemyType.BOSS:
-			var box := BoxShape3D.new()
-			box.size = Vector3(4.4, 3.0, 6.4) if enemy_type == EnemyType.TANK else Vector3(6.2, 4.2, 8.6)
-			col.shape = box
-			col.position = Vector3(0.0, 1.5, 0.0)
-			var tank_asset := "boss_tank" if enemy_type == EnemyType.BOSS else "tank"
-			if not AssetLoader.try_add_model(_visual_root, "enemies", tank_asset, 3.2):
-				var parts := EnemyMeshes.build_tank(_visual_root, enemy_type == EnemyType.BOSS)
+			col.position = Vector3(0.0, 2.05, 0.0)
+			if not AssetLoader.try_add_model(_visual_root, "vehicles", "Tank_M4_Sherman", 1.0):
+				push_warning("[Sherman] Tank_M4_Sherman.glb failed to load; using procedural tank fallback.")
+				var parts := EnemyMeshes.build_tank(_visual_root, false)
 				_turret_node = parts.get("turret") as Node3D
 			else:
-				for turret_name in ["TurretPivot", "Turret", "turret", "MainTurret"]:
+				for turret_name in ["Turret_Pivot", "TurretPivot", "Turret", "turret", "MainTurret"]:
 					_turret_node = _visual_root.find_child(turret_name, true, false) as Node3D
 					if is_instance_valid(_turret_node):
 						break
-			if enemy_type == EnemyType.BOSS:
-				_visual_root.scale = Vector3.ONE * 1.42
 		EnemyType.LANDING_CRAFT:
 			var box := BoxShape3D.new()
 			box.size = Vector3(9.8, 4.8, 18.5)
@@ -491,10 +444,8 @@ func _add_variant_marker() -> void:
 	_variant_marker.material_override = _variant_marker_materials[_variant_name] as StandardMaterial3D
 	_variant_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	match enemy_type:
-		EnemyType.JEEP:
-			_variant_marker.position = Vector3(0.0, 1.55, 0.0)
-		EnemyType.TANK, EnemyType.BOSS:
-			_variant_marker.position = Vector3(0.0, 2.55, 0.0)
+		EnemyType.SHERMAN:
+			_variant_marker.position = Vector3(0.0, 3.1, 0.0)
 		EnemyType.LANDING_CRAFT:
 			_variant_marker.position = Vector3(0.0, 2.25, 0.0)
 	_visual_root.add_child(_variant_marker)
@@ -508,12 +459,10 @@ func set_attack_token(allowed: bool) -> void:
 
 func _build_hp_bar() -> void:
 	var bar_y := 2.75
-	if enemy_type == EnemyType.BOSS:
-		bar_y = 5.4
-	elif enemy_type == EnemyType.BOSS_JET:
+	if enemy_type == EnemyType.BOSS_JET:
 		bar_y = 3.6
-	elif enemy_type == EnemyType.TANK:
-		bar_y = 3.6
+	elif enemy_type == EnemyType.SHERMAN:
+		bar_y = 4.6
 	elif enemy_type == EnemyType.LANDING_CRAFT:
 		bar_y = 5.0
 
@@ -632,7 +581,7 @@ func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3)
 			_ground_move_speed = move_speed * (0.42 if _reposition_timer > 0.0 and not is_infantry else (0.78 if _reposition_timer > 0.0 else 1.0))
 
 	var is_infantry_unit := enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT
-	var min_standoff := 7.5 if is_infantry_unit else (19.0 if enemy_type == EnemyType.JEEP else (25.0 if enemy_type == EnemyType.BOSS else 23.0))
+	var min_standoff := 7.5 if is_infantry_unit else 23.0
 	var movement_intent := _ground_move_intent
 	if movement_intent.length_squared() > 0.001:
 		# Never command an inward velocity through the stand-off perimeter.
@@ -645,7 +594,7 @@ func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3)
 		if movement_intent.length_squared() > 0.001:
 			movement_intent = movement_intent.normalized()
 	var desired_velocity := movement_intent * _ground_move_speed
-	var acceleration := 5.5 if is_infantry_unit else (2.1 if enemy_type == EnemyType.JEEP else 1.25)
+	var acceleration := 5.5 if is_infantry_unit else 1.25
 	velocity = velocity.lerp(desired_velocity, 1.0 - exp(-acceleration * delta))
 	global_position += velocity * delta
 	# Resolve only the tiny residual inertia at the perimeter; remove inward momentum.
@@ -670,7 +619,7 @@ func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3)
 	if horizontal_speed > 0.65:
 		var travel_dir := Vector3(velocity.x, 0.0, velocity.z).normalized()
 		var travel_yaw := atan2(-travel_dir.x, -travel_dir.z)
-		var turn_rate := 6.0 if is_infantry_unit else (1.8 if enemy_type == EnemyType.JEEP else 0.85)
+		var turn_rate := 6.0 if is_infantry_unit else 0.85
 		rotation.y = rotate_toward(rotation.y, travel_yaw, turn_rate * delta)
 	elif _has_attack_token and flat_dist > 0.5:
 		var aim_yaw := atan2(-dir_to_bunker.x, -dir_to_bunker.z)
@@ -693,7 +642,7 @@ func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3)
 			for wheel in _wheels:
 				if is_instance_valid(wheel):
 					wheel.rotation.x -= horizontal_speed * visual_delta * 1.9
-			if enemy_type in [EnemyType.JEEP, EnemyType.TANK, EnemyType.BOSS]:
+			if enemy_type == EnemyType.SHERMAN:
 				_terrain_align_timer -= visual_delta
 				if _terrain_align_timer <= 0.0:
 					_terrain_align_timer = 0.09
@@ -774,7 +723,7 @@ func _fire_at_bunker() -> void:
 	var tracer_col := Color(1.0, 0.55, 0.12) if is_boss() else Color(1.0, 0.32, 0.18)
 	VFX.spawn_tracer(get_parent(), muzzle, bunker_pos, tracer_col)
 	attacked_bunker.emit(attack_damage, global_position)
-	if enemy_type in [EnemyType.INFANTRY, EnemyType.SCOUT, EnemyType.JEEP, EnemyType.TANK, EnemyType.BOSS]:
+	if enemy_type in [EnemyType.INFANTRY, EnemyType.SCOUT, EnemyType.SHERMAN]:
 		_shots_since_reposition += 1
 		if _shots_since_reposition >= _shots_before_reposition:
 			_shots_since_reposition = 0
@@ -881,16 +830,12 @@ func get_radar_color() -> Color:
 	match enemy_type:
 		EnemyType.INFANTRY:
 			return Color(1.0, 0.22, 0.22)
-		EnemyType.JEEP:
-			return Color(1.0, 0.58, 0.18)
-		EnemyType.TANK:
-			return Color(1.0, 0.85, 0.15)
+		EnemyType.SHERMAN:
+			return Color(0.95, 0.72, 0.18)
 		EnemyType.HELICOPTER:
 			return Color(0.25, 0.88, 1.0)
 		EnemyType.SCOUT:
 			return Color(0.95, 0.35, 0.55)
-		EnemyType.BOSS:
-			return Color(1.0, 0.12, 0.08)
 		EnemyType.BOSS_JET:
 			return Color(1.0, 0.28, 0.95)
 	return Color.RED
