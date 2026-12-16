@@ -1323,6 +1323,8 @@ func _get_or_build_weapon_viewmodel(w: Dictionary) -> Dictionary:
 	var muzzle_left_pos := Vector3(-0.145, 0.03, -1.60)
 	var muzzle_right_pos := Vector3(0.145, 0.03, -1.60)
 	var external_model := AssetLoader.try_add_model(vm_root, "weapons", wid, 1.0)
+	if external_model and wid == "flakvierling_38":
+		AssetLoader.set_flakvierling_first_person_mode(vm_root, true)
 	var parts: Dictionary = {}
 	if external_model:
 		var external_muzzle := AssetLoader.find_muzzle(vm_root)
