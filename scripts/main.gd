@@ -504,8 +504,13 @@ func _process(delta: float) -> void:
 			_beachhead_launch_timer -= delta
 			if _beachhead_launch_timer <= 0.0:
 				var next_manifest: Dictionary = beachhead_boat_manifests.pop_front()
-				_launch_beachhead_lcvp_manifest(next_manifest)
-				_beachhead_launch_timer = randf_range(7.0, 10.0) if not beachhead_boat_manifests.is_empty() else 0.0
+				var launch_succeeded := _launch_beachhead_lcvp_manifest(next_manifest)
+				if launch_succeeded:
+					_beachhead_launch_timer = randf_range(7.0, 10.0) if not beachhead_boat_manifests.is_empty() else 0.0
+				else:
+					# Never discard a troop manifest: keep the wave pending and retry visibly.
+					beachhead_boat_manifests.push_front(next_manifest)
+					_beachhead_launch_timer = 2.0
 				hud.update_wave(current_wave, _get_wave_remaining_count())
 
 	# Spawner gelombang musuh
@@ -604,7 +609,7 @@ func _get_wave_remaining_count() -> int:
 		pending_troops += troops.size()
 	return enemies_to_spawn.size() + pending_troops + active_enemies
 
-func _launch_beachhead_lcvp_manifest(manifest: Dictionary) -> void:
+func _launch_beachhead_lcvp_manifest(manifest: Dictionary) -> bool:
 	var troops: Array = manifest.get("troops", [])
 	var lane_x: float = float(BEACHHEAD_LANDING_LANES[_beachhead_lane_cursor % BEACHHEAD_LANDING_LANES.size()])
 	_beachhead_lane_cursor = (_beachhead_lane_cursor + 1) % BEACHHEAD_LANDING_LANES.size()
@@ -614,34 +619,53 @@ func _launch_beachhead_lcvp_manifest(manifest: Dictionary) -> void:
 	var map_preset: Dictionary = env_builder.get("current_map_preset")
 	var water_y := float(map_preset.get("water_height", 0.0))
 	var craft_script := load("res://scripts/vehicles/landing_craft.gd") as Script
-	var craft: Node3D = null
-	if craft_script != null and craft_script.can_instantiate():
-		var craft_object: Object = craft_script.new()
-		if is_instance_valid(craft_object) and craft_object is Node3D:
-			craft = craft_object as Node3D
-	if craft != null and is_instance_valid(craft):
-		craft.name = "LCVP24_Wave%d_Lane%d" % [current_wave, _beachhead_lane_cursor]
-		world_node.add_child(craft)
-		if craft.is_inside_tree() and craft.has_signal("passenger_spawned") and craft.has_signal("died") and craft.has_signal("retreated") and craft.has_method("launch_manifest"):
-			craft.connect("passenger_spawned", Callable(self, "_on_lcvp_passenger_spawned"))
-			craft.connect("died", Callable(self, "_on_enemy_died"))
-			craft.connect("retreated", Callable(self, "_on_lcvp_retreated"))
-			var setup_ok := bool(craft.call("launch_manifest", launch_manifest, terrain_ref, water_y, current_wave, get_bunker_position(), sfx))
-			if setup_ok and craft.is_inside_tree() and craft.global_position.z >= 140.0:
-				active_enemies += 1
-				hud.update_wave(current_wave, _get_wave_remaining_count())
-				print("[Stage2_LCVP] Launched lane_x=%.1f pos=%s shore_z=%.1f stop_z=%.1f troops=%d" % [
-					lane_x, str(craft.global_position),
-					float(craft.get("_shore_z")), float(craft.get("_stop_z")), troops.size()
-				])
-				return
-		push_warning("[Stage2_LCVP] LCVP setup failed; manifest skipped to prevent infantry spawning directly on the beach.")
-		if is_instance_valid(craft):
-			craft.queue_free()
+	if craft_script == null:
+		push_error("[Beachhead][LCVP] Cannot load res://scripts/vehicles/landing_craft.gd; troop manifest will be retried.")
+		return false
+	if not craft_script.can_instantiate():
+		push_error("[Beachhead][LCVP] landing_craft.gd cannot instantiate; troop manifest will be retried.")
+		return false
+
+	var craft_object: Object = craft_script.new()
+	if not is_instance_valid(craft_object) or not (craft_object is Node3D):
+		push_error("[Beachhead][LCVP] Script.new() did not return a valid Node3D; troop manifest will be retried.")
+		return false
+	var craft := craft_object as Node3D
+	craft.name = "LCVP24_Wave%d_Lane%d" % [current_wave, _beachhead_lane_cursor]
+	world_node.add_child(craft)
+	if not craft.is_inside_tree():
+		push_error("[Beachhead][LCVP] Craft failed to enter the scene tree; troop manifest will be retried.")
+		craft.queue_free()
+		return false
+	if not (craft.has_signal("passenger_spawned") and craft.has_signal("died") and craft.has_signal("retreated") and craft.has_method("launch_manifest")):
+		push_error("[Beachhead][LCVP] Craft is missing required signals or launch_manifest(); troop manifest will be retried.")
+		craft.queue_free()
+		return false
+
+	craft.connect("passenger_spawned", Callable(self, "_on_lcvp_passenger_spawned"))
+	craft.connect("died", Callable(self, "_on_enemy_died"))
+	craft.connect("retreated", Callable(self, "_on_lcvp_retreated"))
+	var setup_ok := bool(craft.call("launch_manifest", launch_manifest, terrain_ref, water_y, current_wave, get_bunker_position(), sfx))
+	var craft_z := craft.global_position.z
+	print("[Beachhead][LCVP_DIAG] setup_ok=%s inside_tree=%s sync_to_physics=%s position=%s global_z=%.2f troop_count=%d" % [
+		str(setup_ok), str(craft.is_inside_tree()), str(craft.get("sync_to_physics")),
+		str(craft.position), craft_z, troops.size()
+	])
+	if setup_ok and craft.is_inside_tree() and craft_z >= 140.0:
+		active_enemies += 1
+		hud.update_wave(current_wave, _get_wave_remaining_count())
+		print("[Beachhead][LCVP] Launched lane_x=%.1f pos=%s shore_z=%.1f stop_z=%.1f troops=%d" % [
+			lane_x, str(craft.global_position),
+			float(craft.get("_shore_z")), float(craft.get("_stop_z")), troops.size()
+		])
+		return true
+
+	if not setup_ok:
+		push_error("[Beachhead][LCVP] launch_manifest() failed for lane_x=%.1f with %d troops; manifest will be retried. Check preceding [Stage1_LCVP_DIAG] output." % [lane_x, troops.size()])
 	else:
-		push_warning("[Stage2_LCVP] LCVP script could not be instantiated; manifest skipped (no ground-spawn fallback).")
-	# A failed craft must not leave an unresolvable wave ticket or bypass the landing sequence.
-	hud.update_wave(current_wave, _get_wave_remaining_count())
+		push_error("[Beachhead][LCVP] Post-setup validation failed: inside_tree=%s global_z=%.2f (expected >= 140); manifest will be retried." % [str(craft.is_inside_tree()), craft_z])
+	craft.queue_free()
+	return false
 
 func _on_lcvp_passenger_spawned(enemy: Node3D) -> void:
 	if not is_instance_valid(enemy):
