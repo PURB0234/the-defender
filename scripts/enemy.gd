@@ -1,13 +1,7 @@
 extends CharacterBody3D
 
-# 7 tipe musuh ala The Last Defender:
-# 0. INFANTRY  : Tentara berkamuflase berlari mendekat dan menembak
-# 1. JEEP      : Humvee lapis baja ringan dengan 4 roda berputar
-# 2. TANK      : Heavy MBT berlapis baja miring
-# 3. HELICOPTER: Helikopter tempur Apache/Hind terbang mengitari pangkalan
-# 4. SCOUT     : Pasukan pengintai cepat
-# 5. BOSS      : Tank Komandan raksasa berlaras ganda (Wave 5, 15, ...)
-# 6. BOSS_JET  : Jet Tempur Serbu berkecepatan tinggi dengan bom & strafing run (Wave 10, 20, ...)
+# Enemy roster: Infantry, M4 Sherman, Helicopter, Scout, Boss Attack Jet, and legacy LCVP target.
+# Boss Attack Jet remains the only boss enemy and is scheduled on waves 10, 20, ...
 
 const VFX = preload("res://scripts/vfx.gd")
 const AssetLoader = preload("res://scripts/asset_loader.gd")
@@ -743,8 +737,8 @@ func take_damage(raw_damage: float, armor_pen: float = 0.5, hit_position: Vector
 			# Small arms deal 20%; heavy AP weapons deal 82-100%.
 			damage_factor = 0.20 if penetration < 0.8 else lerpf(0.82, 1.0, clampf((penetration - 0.8) / 0.2, 0.0, 1.0))
 
-	# Siege tanks and armored transports have a tougher frontal plate; side/rear hits remain full-value.
-	if armor_tier == "heavy_armor" and _variant_name in ["standard_tank", "heavy_siege", "command_siege", "armored_transport"] and hit_position != Vector3.ZERO:
+	# M4 Sherman and armored transports retain a tougher frontal plate; side/rear hits remain full-value.
+	if armor_tier == "heavy_armor" and _variant_name in ["m4_sherman", "armored_transport"] and hit_position != Vector3.ZERO:
 		var incoming_direction := hit_position - global_position
 		incoming_direction.y = 0.0
 		incoming_direction = incoming_direction.normalized()
@@ -752,7 +746,7 @@ func take_damage(raw_damage: float, armor_pen: float = 0.5, hit_position: Vector
 		vehicle_forward.y = 0.0
 		vehicle_forward = vehicle_forward.normalized()
 		if vehicle_forward.dot(incoming_direction) > 0.45:
-			damage_factor *= 0.82 if _variant_name in ["heavy_siege", "command_siege", "armored_transport"] else 0.88
+			damage_factor *= 0.82 if _variant_name in ["armored_transport"] else 0.88
 
 	var final_dmg := raw_damage * damage_factor
 	hp -= maxf(final_dmg, raw_damage * 0.05)
