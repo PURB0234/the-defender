@@ -177,7 +177,7 @@ func _terrain_normal_at(x: float, z: float) -> Vector3:
 	return Vector3.UP
 
 
-func setup(e_type: int, spawn_pos: Vector3) -> void:
+func setup(e_type: int, spawn_pos: Vector3, preserve_spawn_height: bool = false) -> void:
 	enemy_type = e_type
 	collision_layer = 2
 	collision_mask = 0
@@ -310,7 +310,10 @@ func setup(e_type: int, spawn_pos: Vector3) -> void:
 		global_position.y = _landing_water_height
 	else:
 		var ground_offset := 0.05 if enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT else 0.0
-		global_position.y = _terrain_height_at(global_position.x, global_position.z) + ground_offset
+		if preserve_spawn_height:
+			global_position.y = spawn_pos.y
+		else:
+			global_position.y = _terrain_height_at(global_position.x, global_position.z) + ground_offset
 	_cached_ground_height = global_position.y - (0.05 if enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT else 0.0)
 
 	_build_mesh_and_collider()
