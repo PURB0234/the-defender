@@ -130,6 +130,7 @@ var _carrier_disembark_ramp: Vector3 = Vector3.ZERO
 var _carrier_disembark_exit: Vector3 = Vector3.ZERO
 var _carrier_disembark_progress: float = 0.0
 var _carrier_disembark_duration: float = 1.0
+var _carrier_water_y: float = 0.0
 var _wave_ticket_resolved: bool = false
 
 func set_terrain(surface: Node3D) -> void:
@@ -532,12 +533,16 @@ func _physics_process(delta: float) -> void:
 			_fire_at_bunker()
 
 
+func get_disembark_foot_offset() -> float:
+	return 0.05 if enemy_type in [EnemyType.INFANTRY, EnemyType.SCOUT] else 0.0
+
 func set_embarked(carrier: Node3D, slot: Node3D) -> void:
 	if _is_dead or not is_instance_valid(carrier) or not is_instance_valid(slot):
 		return
 	carrier_state = CarrierState.EMBARKED
 	_carrier_ref = weakref(carrier)
 	_carrier_slot = slot
+	_carrier_water_y = float(carrier.call("get_water_height")) if carrier.has_method("get_water_height") else 0.0
 	velocity = Vector3.ZERO
 	_ground_move_intent = Vector3.ZERO
 	_ground_move_speed = 0.0
@@ -575,6 +580,10 @@ func _update_disembarking(delta: float) -> void:
 		global_position = _carrier_disembark_start.lerp(_carrier_disembark_ramp, smoothstep(0.0, 0.55, t))
 	else:
 		global_position = _carrier_disembark_ramp.lerp(_carrier_disembark_exit, smoothstep(0.55, 1.0, t))
+	# Keep the whole deck -> ramp -> sand path above both the seabed/waterline and terrain.
+	var terrain_y := _terrain_height_at(global_position.x, global_position.z)
+	var safe_ground_y := maxf(_carrier_water_y, terrain_y) + get_disembark_foot_offset()
+	global_position.y = maxf(global_position.y, safe_ground_y)
 	var direction := _carrier_disembark_exit - _carrier_disembark_start
 	direction.y = 0.0
 	if direction.length_squared() > 0.001:
@@ -587,11 +596,13 @@ func _finish_disembark() -> void:
 	if is_instance_valid(carrier_obj) and carrier_obj is PhysicsBody3D:
 		remove_collision_exception_with(carrier_obj as PhysicsBody3D)
 		(carrier_obj as PhysicsBody3D).remove_collision_exception_with(self)
+	var final_ground_y := maxf(_carrier_water_y, _terrain_height_at(global_position.x, global_position.z))
+	global_position.y = final_ground_y + get_disembark_foot_offset()
+	_cached_ground_height = final_ground_y
 	carrier_state = CarrierState.NONE
 	_carrier_ref = null
 	_carrier_slot = null
-	_cached_ground_height = _terrain_height_at(global_position.x, global_position.z)
-	global_position.y = _cached_ground_height + (0.05 if enemy_type in [EnemyType.INFANTRY, EnemyType.SCOUT] else 0.0)
+	_carrier_water_y = 0.0
 	velocity = Vector3.ZERO
 
 func resolve_embarked_casualty(give_bonus_score: bool = true) -> void:
