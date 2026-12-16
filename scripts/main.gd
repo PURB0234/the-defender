@@ -23,6 +23,7 @@ const ProjectileScript = preload("res://scripts/projectile.gd")
 const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
 const MainMenuScript = preload("res://scripts/main_menu.gd")
 const AIBunkerGunnerScript = preload("res://scripts/ai_bunker_gunner.gd")
+const LandingCraftScript = preload("res://scripts/vehicles/landing_craft.gd")
 
 const MAX_ACTIVE_ENEMIES := 48
 const REPAIR_COST := 250
@@ -71,6 +72,8 @@ var enemies_to_spawn: Array[int] = []
 var active_enemies: int = 0
 var spawn_timer: float = 0.0
 var next_wave_delay: float = 0.0
+var _beachhead_manifest_queue: Array[Dictionary] = []
+var _beachhead_launch_timer: float = 0.8
 
 var is_main_menu_open: bool = true
 var is_weapon_menu_open: bool = false
@@ -492,6 +495,13 @@ func _process(delta: float) -> void:
 			active_boss = null
 			hud.update_boss_bar(false)
 
+	# Beachhead amphibious manifests are launched independently; craft themselves hold no wave ticket.
+	if str(env_builder.get("current_map_id")) == "BEACHHEAD" and not _beachhead_manifest_queue.is_empty():
+		_beachhead_launch_timer -= delta
+		if _beachhead_launch_timer <= 0.0 and active_enemies < MAX_ACTIVE_ENEMIES:
+			_launch_beachhead_manifest()
+			_beachhead_launch_timer = randf_range(8.0, 14.0)
+
 	# Spawner gelombang musuh
 	if not enemies_to_spawn.is_empty():
 		if active_enemies >= MAX_ACTIVE_ENEMIES:
@@ -502,7 +512,7 @@ func _process(delta: float) -> void:
 				var next_type: int = enemies_to_spawn.pop_front()
 				_spawn_enemy(next_type)
 				spawn_timer = maxf(0.45, 1.85 - float(current_wave) * 0.1)
-	elif active_enemies <= 0:
+	elif active_enemies <= 0 and _beachhead_manifest_queue.is_empty():
 		if next_wave_delay <= 0.0:
 			next_wave_delay = 3.2
 			var bonus := 150 + current_wave * 60
@@ -518,6 +528,9 @@ func _process(delta: float) -> void:
 func _start_next_wave() -> void:
 	current_wave += 1
 	enemies_to_spawn.clear()
+	_beachhead_manifest_queue.clear()
+	_beachhead_launch_timer = 0.8
+	var is_beachhead := str(env_builder.get("current_map_id")) == "BEACHHEAD"
 
 	# Hanya jumlah musuh yang bertambah progresif tiap wave; damage musuh ke bunker tetap konstan (adil).
 	var infantry_count := 6 + current_wave * 4
@@ -526,21 +539,23 @@ func _start_next_wave() -> void:
 	var tank_count := maxi(0, int(current_wave / 2))
 	var heli_count := mini(6, 2 + int(current_wave / 2))
 
-	for i in range(infantry_count):
-		enemies_to_spawn.append(EnemyScript.EnemyType.INFANTRY)
-	for i in range(scout_count):
-		enemies_to_spawn.append(EnemyScript.EnemyType.SCOUT)
-	for i in range(jeep_count):
-		enemies_to_spawn.append(EnemyScript.EnemyType.JEEP)
-	for i in range(tank_count):
-		enemies_to_spawn.append(EnemyScript.EnemyType.TANK)
+	if is_beachhead:
+		_queue_beachhead_manifest(EnemyScript.EnemyType.INFANTRY, infantry_count)
+		_queue_beachhead_manifest(EnemyScript.EnemyType.SCOUT, scout_count)
+		_queue_beachhead_manifest(EnemyScript.EnemyType.JEEP, jeep_count)
+		_queue_beachhead_manifest(EnemyScript.EnemyType.TANK, tank_count)
+	else:
+		for i in range(infantry_count):
+			enemies_to_spawn.append(EnemyScript.EnemyType.INFANTRY)
+		for i in range(scout_count):
+			enemies_to_spawn.append(EnemyScript.EnemyType.SCOUT)
+		for i in range(jeep_count):
+			enemies_to_spawn.append(EnemyScript.EnemyType.JEEP)
+		for i in range(tank_count):
+			enemies_to_spawn.append(EnemyScript.EnemyType.TANK)
 	for i in range(heli_count):
 		enemies_to_spawn.append(EnemyScript.EnemyType.HELICOPTER)
 
-	if str(env_builder.get("current_map_id")) == "BEACHHEAD":
-		var landing_craft_count := mini(3, 1 + int((current_wave - 1) / 5))
-		for i in range(landing_craft_count):
-			enemies_to_spawn.append(EnemyScript.EnemyType.LANDING_CRAFT)
 
 	# Boss Tank pada kelipatan Wave 5 (5, 15, ...), Boss Attack Jet pada kelipatan Wave 10 (10, 20, ...)
 	if current_wave % 10 == 0:
@@ -579,7 +594,7 @@ func _get_enemy_spawn_position(e_type: int) -> Vector3:
 	var distance := randf_range(76.0, 102.0)
 	return Vector3(cos(angle) * distance, 0.0, sin(angle) * distance)
 
-func _spawn_enemy_at(e_type: int, spawn_pos: Vector3, landing_craft: PhysicsBody3D = null) -> void:
+func _spawn_enemy_at(e_type: int, spawn_pos: Vector3, landing_craft: PhysicsBody3D = null) -> Node3D:
 	var enemy: Node3D
 	if e_type == EnemyScript.EnemyType.HELICOPTER:
 		enemy = HelicopterControllerScript.new()
@@ -609,7 +624,8 @@ func _spawn_enemy_at(e_type: int, spawn_pos: Vector3, landing_craft: PhysicsBody
 		hud.update_boss_bar(true, str(enemy.call("get_display_name")), float(enemy.get("hp")), float(enemy.get("max_hp")))
 
 	active_enemies += 1
-	hud.update_wave(current_wave, enemies_to_spawn.size() + active_enemies)
+	hud.update_wave(current_wave, _get_wave_remaining_count())
+	return enemy
 
 func _register_director_enemy(enemy: Node3D) -> void:
 	if not is_instance_valid(enemy):
@@ -726,6 +742,76 @@ func _on_landing_deploy_requested(beach_position: Vector3, infantry_count: int, 
 		if is_instance_valid(terrain_ref) and terrain_ref.has_method("get_terrain_height"):
 			spawn.y = float(terrain_ref.call("get_terrain_height", spawn.x, spawn.z)) + 0.05
 		_spawn_enemy_at(EnemyScript.EnemyType.SCOUT, spawn, landing_craft)
+
+
+func _queue_beachhead_manifest(enemy_type: int, unit_count: int) -> void:
+	var remaining := unit_count
+	while remaining > 0:
+		var capacity := 8 if enemy_type in [EnemyScript.EnemyType.INFANTRY, EnemyScript.EnemyType.SCOUT] else 1
+		var take_count := mini(capacity, remaining)
+		var passenger_types: Array[int] = []
+		for _i in range(take_count):
+			passenger_types.append(enemy_type)
+		_beachhead_manifest_queue.append({
+			"asset_id": "lcvp_24" if enemy_type in [EnemyScript.EnemyType.INFANTRY, EnemyScript.EnemyType.SCOUT] else "lcm_3",
+			"passengers": passenger_types
+		})
+		remaining -= take_count
+
+func _get_available_beachhead_lane() -> float:
+	var candidates: Array[float] = [-48.0, -36.0, -24.0, -12.0, 0.0, 12.0, 24.0, 36.0, 48.0]
+	candidates.shuffle()
+	for candidate in candidates:
+		var available := true
+		for craft_node in get_tree().get_nodes_in_group("landing_craft"):
+			if not is_instance_valid(craft_node):
+				continue
+			if absf(craft_node.global_position.x - candidate) < 10.5:
+				available = false
+				break
+		if available:
+			return candidate
+	return randf_range(-52.0, 52.0)
+
+func _launch_beachhead_manifest() -> void:
+	if _beachhead_manifest_queue.is_empty():
+		return
+	var manifest: Dictionary = _beachhead_manifest_queue.pop_front()
+	var asset_id := str(manifest.get("asset_id", "lcvp_24"))
+	var passenger_types: Array = manifest.get("passengers", [])
+	var lane_x := _get_available_beachhead_lane()
+	var terrain_ref := env_builder.get("terrain") as Node3D
+	var craft := LandingCraftScript.new()
+	craft.name = "LandingCraft_%s_Wave%d" % [asset_id, current_wave]
+	world_node.add_child(craft)
+	craft.setup(asset_id, terrain_ref, Vector3(lane_x, 0.0, randf_range(122.0, 146.0)), lane_x, get_bunker_position(), current_wave)
+	craft.destroyed.connect(_on_landing_craft_destroyed)
+	var cargo := asset_id == "lcm_3"
+	for i in range(passenger_types.size()):
+		var unit_type := int(passenger_types[i])
+		var slot := craft.get_passenger_slot(i, cargo)
+		if not is_instance_valid(slot):
+			continue
+		var passenger := _spawn_enemy_at(unit_type, slot.global_position, craft)
+		if is_instance_valid(passenger):
+			craft.add_passenger(passenger, slot)
+	hud.show_banner("AMPHIBIOUS ASSAULT: %s INBOUND" % ("LCM-3 TANK CARRIER" if cargo else "LCVP-24 TROOP CARRIER"), 2.0)
+	hud.push_killfeed("LANDING CRAFT APPROACHING FROM SEA", Color(0.58, 0.84, 1.0))
+	hud.update_wave(current_wave, _get_wave_remaining_count())
+
+func _get_wave_remaining_count() -> int:
+	var pending := enemies_to_spawn.size()
+	for manifest in _beachhead_manifest_queue:
+		var passengers: Array = manifest.get("passengers", [])
+		pending += passengers.size()
+	return pending + active_enemies
+
+func _on_landing_craft_destroyed(_craft: Node3D, reward_coins: int, score_value: int) -> void:
+	coins += reward_coins
+	score += score_value
+	hud.update_coins(coins)
+	hud.push_killfeed("+%d KOIN  LANDING CRAFT DESTROYED" % reward_coins, Color(1.0, 0.72, 0.35))
+	hud.update_wave(current_wave, _get_wave_remaining_count())
 
 func _spawn_supply_airdrop() -> void:
 	var ang := randf_range(0.0, TAU)
@@ -1030,6 +1116,8 @@ func cleanup_session() -> void:
 	_director_poll_timer = 0.0
 	active_enemies = 0
 	enemies_to_spawn.clear()
+	_beachhead_manifest_queue.clear()
+	_beachhead_launch_timer = 0.8
 	active_boss = null
 	EnemyScript.clear_active_enemy_registry()
 	ProjectileScript.clear_pool()

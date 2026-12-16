@@ -513,6 +513,8 @@ func _get_local_position_in_root(root: Node3D, node: Node3D) -> Vector3:
 
 func _on_ai_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool, direct_target: Node, proximity_trigger: bool) -> void:
 	var direct_enemy: Node = direct_target if is_instance_valid(direct_target) and direct_target.is_in_group("enemies") else null
+	if role == "dual_aa" and is_instance_valid(direct_enemy) and not _is_valid_dual_aa_ai_target(direct_enemy as Node3D):
+		direct_enemy = null
 	if is_instance_valid(direct_enemy) and _is_valid_target(direct_enemy as Node3D) and direct_enemy.has_method("take_damage"):
 		var direct_multiplier := 0.90 if proximity_trigger else 1.0
 		var direct_type: Variant = direct_enemy.get("enemy_type")
@@ -524,6 +526,8 @@ func _on_ai_projectile_exploded(pos: Vector3, radius: float, damage: float, armo
 	var safe_radius := maxf(radius, 0.001)
 	for enemy in EnemyRegistry.get_active_enemies():
 		if not is_instance_valid(enemy) or enemy == direct_enemy or not _is_valid_target(enemy):
+			continue
+		if role == "dual_aa" and not _is_valid_dual_aa_ai_target(enemy):
 			continue
 		if enemy.is_in_group("airdrops") or enemy.is_in_group("supply_airdrop"):
 			continue

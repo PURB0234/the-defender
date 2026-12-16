@@ -76,6 +76,12 @@ static func measure_bounds(root: Node3D) -> AABB:
 
 
 static func calibrate_instance(instance: Node3D, category: String, asset_id: String, requested_scale: float = 1.0) -> AABB:
+	if category == "vehicles" and asset_id in ["lcvp_24", "lcm_3"]:
+		var native_bounds := measure_bounds(instance)
+		instance.rotation = Vector3.ZERO
+		instance.position = Vector3.ZERO
+		instance.scale = Vector3.ONE * requested_scale
+		return native_bounds
 	var config := get_config(category, asset_id)
 	var rot_deg: Vector3 = config.get("rotation_degrees", Vector3.ZERO)
 	instance.rotation_degrees = rot_deg

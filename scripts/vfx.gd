@@ -9,6 +9,7 @@ static var _impact_particle_pool: Array[CPUParticles3D] = []
 static var _impact_particle_cursor: int = 0
 static var _impact_pool_parent_id: int = -1
 static var _large_burst_nodes: Array[WeakRef] = []
+static var _boat_wake_nodes: Array[WeakRef] = []
 static var _scorch_texture: Texture2D
 static var _muzzle_star_tex: Texture2D
 static var _muzzle_plume_tex: Texture2D
@@ -340,6 +341,35 @@ static func spawn_flak_burst(parent: Node, pos: Vector3, radius: float = 6.0) ->
 	if _is_valid_scorch_impact(parent, pos):
 		_add_scorch_decal(parent, pos, minf(visual_radius, 10.0))
 	_free_after(burst_root, 1.6)
+
+
+static func spawn_boat_wake_puff(parent: Node, pos: Vector3, dir: Vector3) -> void:
+	if not is_instance_valid(parent) or not (parent is Node3D):
+		return
+	var foam := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = randf_range(0.16, 0.30)
+	mesh.height = mesh.radius * 0.55
+	foam.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(0.88, 0.95, 1.0, 0.68)
+	material.roughness = 0.95
+	foam.material_override = material
+	foam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	foam.global_position = pos
+	foam.scale = Vector3.ONE * randf_range(0.65, 1.0)
+	(parent as Node3D).add_child(foam)
+	foam.add_to_group("transient_vfx")
+	_track_limited_effect(foam, _boat_wake_nodes, 48)
+	var drift := -dir.normalized() * randf_range(0.65, 1.35) + Vector3(randf_range(-0.25, 0.25), 0.08, randf_range(-0.25, 0.25))
+	var tween := foam.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(foam, "global_position", pos + drift, 0.72)
+	tween.tween_property(foam, "scale", Vector3.ONE * 1.8, 0.72)
+	tween.tween_property(material, "albedo_color:a", 0.0, 0.72)
+	tween.chain().tween_callback(foam.queue_free)
 
 static func spawn_water_splash(parent: Node, pos: Vector3, scale_mult: float = 1.0) -> void:
 	if not is_instance_valid(parent):

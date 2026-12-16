@@ -99,7 +99,8 @@ static func try_add_model(parent: Node3D, category: String, asset_id: String, mo
 		_prepare_flakvierling_viewmodel(instance)
 	if category == "weapons" and asset_id == "dual_autocannon":
 		_attach_clean_dual_aa_sights(instance)
-	_fit_parent_collision(parent, bounds, instance)
+	if category != "vehicles":
+		_fit_parent_collision(parent, bounds, instance)
 	if category == "weapons" and bounds.size.length() > 0.001:
 		var muzzle := Marker3D.new()
 		muzzle.name = "MuzzlePoint"
