@@ -235,7 +235,7 @@ func _update_ramp_opening(delta: float) -> void:
 	_ramp_time = minf(RAMP_OPEN_DURATION, _ramp_time + delta)
 	var weight := clampf(_ramp_time / RAMP_OPEN_DURATION, 0.0, 1.0)
 	var closing := bool(get_meta("closing_ramp", false))
-	_ramp.rotation_degrees.x = lerpf(0.0, -92.5 if not closing else 0.0, weight)
+	_ramp.rotation_degrees.x = lerpf(-92.5 if closing else 0.0, 0.0 if closing else -92.5, weight)
 	_update_cables()
 	if weight >= 1.0:
 		if closing:
