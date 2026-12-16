@@ -156,6 +156,14 @@ func begin_disembark(ramp_start_pos: Vector3, exit_world_pos: Vector3) -> void:
 	carrier_state = CarrierState.DISEMBARKING
 	_carrier_slot = null
 	velocity = Vector3.ZERO
+	call_deferred("_detach_from_carrier_for_disembark")
+
+func _detach_from_carrier_for_disembark() -> void:
+	if carrier_state != CarrierState.DISEMBARKING or not is_instance_valid(_carrier):
+		return
+	var destination := _carrier.get_parent()
+	if is_instance_valid(destination) and get_parent() != destination:
+		reparent(destination, true)
 
 func resolve_embarked_casualty() -> void:
 	if _is_dead or carrier_state == CarrierState.NONE:
