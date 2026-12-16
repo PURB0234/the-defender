@@ -53,7 +53,6 @@ static func clear_active_enemy_registry() -> void:
 	HelicopterFlightLanes.cleanup_all_lanes()
 
 enum EnemyType { INFANTRY, JEEP, TANK, HELICOPTER, SCOUT, BOSS, BOSS_JET, LANDING_CRAFT }
-enum CarrierState { NONE, EMBARKED, DISEMBARKING }
 
 signal died(enemy: Node3D, reward_coins: int, score_value: int)
 signal attacked_bunker(damage: float, source_pos: Vector3)
@@ -121,23 +120,9 @@ var _terrain_sample_timer: float = 0.0
 var _cached_ground_height: float = 0.0
 var _target_ground_pitch: float = 0.0
 var _target_ground_roll: float = 0.0
-var _is_beachhead_map: bool = false
-var carrier_state: CarrierState = CarrierState.NONE
-var _carrier_ref: WeakRef
-var _carrier_slot: Node3D
-var _carrier_disembark_start: Vector3 = Vector3.ZERO
-var _carrier_disembark_ramp: Vector3 = Vector3.ZERO
-var _carrier_disembark_exit: Vector3 = Vector3.ZERO
-var _carrier_disembark_progress: float = 0.0
-var _carrier_disembark_duration: float = 1.0
-var _carrier_water_y: float = 0.0
-var _wave_ticket_resolved: bool = false
 
 func set_terrain(surface: Node3D) -> void:
 	terrain = surface
-
-func set_beachhead_map(enabled: bool) -> void:
-	_is_beachhead_map = enabled
 
 func set_bunker_position(world_position: Vector3) -> void:
 	bunker_position = world_position
@@ -177,7 +162,7 @@ func _terrain_normal_at(x: float, z: float) -> Vector3:
 	return Vector3.UP
 
 
-func setup(e_type: int, spawn_pos: Vector3, preserve_spawn_height: bool = false) -> void:
+func setup(e_type: int, spawn_pos: Vector3) -> void:
 	enemy_type = e_type
 	collision_layer = 2
 	collision_mask = 0
@@ -310,10 +295,7 @@ func setup(e_type: int, spawn_pos: Vector3, preserve_spawn_height: bool = false)
 		global_position.y = _landing_water_height
 	else:
 		var ground_offset := 0.05 if enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT else 0.0
-		if preserve_spawn_height:
-			global_position.y = spawn_pos.y
-		else:
-			global_position.y = _terrain_height_at(global_position.x, global_position.z) + ground_offset
+		global_position.y = _terrain_height_at(global_position.x, global_position.z) + ground_offset
 	_cached_ground_height = global_position.y - (0.05 if enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT else 0.0)
 
 	_build_mesh_and_collider()
@@ -366,8 +348,7 @@ func _build_mesh_and_collider() -> void:
 			col.shape = box
 			col.position = Vector3(0.0, 1.5, 0.0)
 			var tank_asset := "boss_tank" if enemy_type == EnemyType.BOSS else "tank"
-			var requested_tank_scale := 1.0 if enemy_type == EnemyType.TANK and _is_beachhead_map else 3.2
-			if not AssetLoader.try_add_model(_visual_root, "enemies", tank_asset, requested_tank_scale):
+			if not AssetLoader.try_add_model(_visual_root, "enemies", tank_asset, 3.2):
 				var parts := EnemyMeshes.build_tank(_visual_root, enemy_type == EnemyType.BOSS)
 				_turret_node = parts.get("turret") as Node3D
 			else:
@@ -375,13 +356,6 @@ func _build_mesh_and_collider() -> void:
 					_turret_node = _visual_root.find_child(turret_name, true, false) as Node3D
 					if is_instance_valid(_turret_node):
 						break
-			if enemy_type == EnemyType.TANK and _is_beachhead_map:
-				# AssetLoader fits the imported model AABB and replaces this collider; restore
-				# the measured gameplay collider so it fits the scaled LCM-3 cargo well.
-				var beachhead_tank_shape := BoxShape3D.new()
-				beachhead_tank_shape.size = Vector3(4.4, 3.0, 6.4)
-				col.shape = beachhead_tank_shape
-				col.position = Vector3(0.0, 1.5, 0.0)
 			if enemy_type == EnemyType.BOSS:
 				_visual_root.scale = Vector3.ONE * 1.42
 		EnemyType.LANDING_CRAFT:
@@ -482,12 +456,6 @@ func _physics_process(delta: float) -> void:
 	if _is_dead:
 		return
 	_anim_time += delta
-	if carrier_state == CarrierState.EMBARKED:
-		_update_embarked(delta)
-		return
-	if carrier_state == CarrierState.DISEMBARKING:
-		_update_disembarking(delta)
-		return
 	var far_visual_lod := Vector2(global_position.x - bunker_position.x, global_position.z - bunker_position.z).length_squared() > 3600.0
 	var visual_lod_tick := not far_visual_lod or Engine.get_physics_frames() % 3 == 0
 	if _visual_root != null and visual_lod_tick:
@@ -534,87 +502,6 @@ func _physics_process(delta: float) -> void:
 		if _attack_timer <= 0.0:
 			_attack_timer = attack_interval
 			_fire_at_bunker()
-
-
-func get_disembark_foot_offset() -> float:
-	return 0.05 if enemy_type in [EnemyType.INFANTRY, EnemyType.SCOUT] else 0.0
-
-func set_embarked(carrier: Node3D, slot: Node3D) -> void:
-	if _is_dead or not is_instance_valid(carrier) or not is_instance_valid(slot):
-		return
-	carrier_state = CarrierState.EMBARKED
-	_carrier_ref = weakref(carrier)
-	_carrier_slot = slot
-	_carrier_water_y = float(carrier.call("get_water_height")) if carrier.has_method("get_water_height") else 0.0
-	velocity = Vector3.ZERO
-	_ground_move_intent = Vector3.ZERO
-	_ground_move_speed = 0.0
-	global_transform = slot.global_transform
-	if carrier is PhysicsBody3D:
-		add_collision_exception_with(carrier as PhysicsBody3D)
-		(carrier as PhysicsBody3D).add_collision_exception_with(self)
-
-func _update_embarked(_delta: float) -> void:
-	var carrier_obj: Object = _carrier_ref.get_ref() if _carrier_ref != null else null
-	if not is_instance_valid(carrier_obj) or not is_instance_valid(_carrier_slot):
-		resolve_embarked_casualty(false)
-		return
-	global_transform = _carrier_slot.global_transform
-	velocity = Vector3.ZERO
-
-func begin_disembark(ramp_start_pos: Vector3, exit_world_pos: Vector3) -> void:
-	if _is_dead or carrier_state != CarrierState.EMBARKED:
-		return
-	_carrier_disembark_start = global_position
-	_carrier_disembark_ramp = ramp_start_pos
-	_carrier_disembark_exit = exit_world_pos
-	var travel_distance := _carrier_disembark_start.distance_to(ramp_start_pos) + ramp_start_pos.distance_to(exit_world_pos)
-	var travel_speed := move_speed if enemy_type in [EnemyType.INFANTRY, EnemyType.SCOUT] else maxf(move_speed, 3.0)
-	_carrier_disembark_duration = maxf(0.85, travel_distance / maxf(travel_speed, 1.0))
-	_carrier_disembark_progress = 0.0
-	carrier_state = CarrierState.DISEMBARKING
-	_carrier_slot = null
-	velocity = Vector3.ZERO
-
-func _update_disembarking(delta: float) -> void:
-	_carrier_disembark_progress = minf(1.0, _carrier_disembark_progress + delta / _carrier_disembark_duration)
-	var t := _carrier_disembark_progress
-	if t < 0.55:
-		global_position = _carrier_disembark_start.lerp(_carrier_disembark_ramp, smoothstep(0.0, 0.55, t))
-	else:
-		global_position = _carrier_disembark_ramp.lerp(_carrier_disembark_exit, smoothstep(0.55, 1.0, t))
-	# Keep the whole deck -> ramp -> sand path above both the seabed/waterline and terrain.
-	var terrain_y := _terrain_height_at(global_position.x, global_position.z)
-	var safe_ground_y := maxf(_carrier_water_y, terrain_y) + get_disembark_foot_offset()
-	global_position.y = maxf(global_position.y, safe_ground_y)
-	var direction := _carrier_disembark_exit - _carrier_disembark_start
-	direction.y = 0.0
-	if direction.length_squared() > 0.001:
-		rotation.y = rotate_toward(rotation.y, atan2(-direction.x, -direction.z), delta * 4.0)
-	if _carrier_disembark_progress >= 1.0:
-		_finish_disembark()
-
-func _finish_disembark() -> void:
-	var carrier_obj: Object = _carrier_ref.get_ref() if _carrier_ref != null else null
-	if is_instance_valid(carrier_obj) and carrier_obj is PhysicsBody3D:
-		remove_collision_exception_with(carrier_obj as PhysicsBody3D)
-		(carrier_obj as PhysicsBody3D).remove_collision_exception_with(self)
-	var final_ground_y := maxf(_carrier_water_y, _terrain_height_at(global_position.x, global_position.z))
-	global_position.y = final_ground_y + get_disembark_foot_offset()
-	_cached_ground_height = final_ground_y
-	carrier_state = CarrierState.NONE
-	_carrier_ref = null
-	_carrier_slot = null
-	_carrier_water_y = 0.0
-	velocity = Vector3.ZERO
-
-func resolve_embarked_casualty(give_bonus_score: bool = true) -> void:
-	if _is_dead or carrier_state == CarrierState.NONE:
-		return
-	if give_bonus_score:
-		reward_coins += 20
-		score_value += 50
-	_die()
 
 func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3) -> void:
 	# Re-evaluate tactics at a staggered 0.20-0.30 s cadence; integrate motion every physics tick.
@@ -856,13 +743,7 @@ func _apply_overlay_recursive(node: Node, overlay: Material) -> void:
 		_apply_overlay_recursive(child, overlay)
 
 func _die() -> void:
-	if _is_dead or _wave_ticket_resolved:
-		return
-	_wave_ticket_resolved = true
 	_is_dead = true
-	carrier_state = CarrierState.NONE
-	_carrier_slot = null
-	_carrier_ref = null
 	unregister_active_enemy(self)
 	if _hit_flash_tween != null and _hit_flash_tween.is_running():
 		_hit_flash_tween.kill()
