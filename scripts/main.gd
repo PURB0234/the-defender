@@ -805,9 +805,9 @@ func _launch_beachhead_manifest() -> void:
 		if is_instance_valid(passenger):
 			craft.add_passenger(passenger, slot)
 	var visible_meshes := int(craft.call("get_visible_mesh_count")) if craft.has_method("get_visible_mesh_count") else 0
-	var shore_stop_z := float(craft.get("_stop_z"))
+	var shore_stop_z := float(craft.call("get_shore_stop_z"))
 	print("[AmphibiousLanding] Spawned %s at %s -> shore_z=%.1f, passengers=%d, meshes=%d" % [
-		asset_id, craft.global_position, shore_stop_z, craft.get("_passengers").size(), visible_meshes
+		asset_id, craft.global_position, shore_stop_z, int(craft.call("get_passenger_count")), visible_meshes
 	])
 	if visible_meshes <= 0:
 		push_warning("[AmphibiousLanding] %s spawned with no visible mesh geometry." % asset_id)
