@@ -664,6 +664,17 @@ func _launch_beachhead_lcvp_manifest(manifest: Dictionary) -> bool:
 		push_error("[Beachhead][LCVP] launch_manifest() failed for lane_x=%.1f with %d troops; manifest will be retried. Check preceding [Stage1_LCVP_DIAG] output." % [lane_x, troops.size()])
 	else:
 		push_error("[Beachhead][LCVP] Post-setup validation failed: inside_tree=%s global_z=%.2f (expected >= 140); manifest will be retried." % [str(craft.is_inside_tree()), craft_z])
+		# launch_manifest emitted passenger_spawned before this final guard. Roll
+		# those ticket counts back if the craft failed its post-setup validation.
+		var failed_passengers: Array = craft.get("_passengers")
+		for passenger_variant in failed_passengers:
+			var passenger := passenger_variant as Node3D
+			if is_instance_valid(passenger):
+				_unregister_director_enemy(passenger)
+				active_enemies = maxi(0, active_enemies - 1)
+		craft.queue_free()
+		hud.update_wave(current_wave, _get_wave_remaining_count())
+		return false
 	craft.queue_free()
 	return false
 
