@@ -39,6 +39,8 @@ var _tank_slot: Node3D
 var _cable_nodes: Array[MeshInstance3D] = []
 var _cable_pairs: Array[Array] = []
 var _base_y: float = 0.0
+var _water_y: float = 0.0
+var _bow_forward_offset: float = 0.0
 var _stop_z: float = 42.0
 var _wave_time: float = 0.0
 var _state_time: float = 0.0
@@ -70,6 +72,13 @@ func setup(asset_id: String, terrain_node: Node3D, spawn_position: Vector3, lane
 	var loaded := AssetLoader.try_add_model(self, "vehicles", craft_asset_id, 1.0)
 	if loaded:
 		_visual_root = find_child("ExternalModel_" + craft_asset_id, true, false) as Node3D
+		if is_instance_valid(_visual_root):
+			_visual_root.visible = true
+			_set_mesh_visibility(_visual_root, true)
+			if _count_mesh_instances(_visual_root) == 0:
+				push_warning("[AmphibiousLanding] %s GLB loaded without MeshInstance3D geometry; using procedural hull." % craft_asset_id)
+				_visual_root.queue_free()
+				_visual_root = null
 	if not is_instance_valid(_visual_root):
 		_visual_root = Node3D.new()
 		_visual_root.name = "LandingCraftFallback"
@@ -80,10 +89,18 @@ func setup(asset_id: String, terrain_node: Node3D, spawn_position: Vector3, lane
 	var waterline_marker := _find_node3d("Bow_Waterline_Point")
 	if is_instance_valid(waterline_marker):
 		waterline_y = to_local(waterline_marker.global_position).y
-	_base_y = spawn_position.y - waterline_y * _visual_scale
+	_water_y = spawn_position.y
+	_base_y = _water_y - waterline_y * _visual_scale
+	rotation = Vector3.ZERO
 	global_position = Vector3(lane_x, _base_y, spawn_position.z)
 	var hull_length := LCM3_LENGTH if is_lcm else LCVP_LENGTH
-	_stop_z = float(terrain.call("get_beachhead_shoreline_z", lane_x)) + hull_length * _visual_scale * 0.5 + 1.0 if is_instance_valid(terrain) and terrain.has_method("get_beachhead_shoreline_z") else 48.0
+	var fallback_bow_offset := hull_length * _visual_scale * 0.5
+	var ramp_local := to_local(_ramp.global_position) if is_instance_valid(_ramp) else Vector3(0.0, 0.0, -fallback_bow_offset / _visual_scale)
+	_bow_forward_offset = maxf(0.0, -ramp_local.z * _visual_scale)
+	if _bow_forward_offset < hull_length * _visual_scale * 0.25:
+		_bow_forward_offset = fallback_bow_offset
+	var shoreline_z := float(terrain.call("get_beachhead_shoreline_z", lane_x)) if is_instance_valid(terrain) and terrain.has_method("get_beachhead_shoreline_z") else 44.0
+	_stop_z = shoreline_z + _bow_forward_offset + 0.65
 	_create_winch_cables()
 
 func _build_hull_colliders(is_lcm: bool) -> void:
@@ -102,6 +119,7 @@ func _build_hull_colliders(is_lcm: bool) -> void:
 
 func _build_fallback_visual(is_lcm: bool) -> void:
 	var hull_mesh := MeshInstance3D.new()
+	hull_mesh.name = "ProceduralFallbackHull"
 	var box := BoxMesh.new()
 	box.size = Vector3(4.25, 1.5, 15.2) if is_lcm else Vector3(3.2, 1.25, 10.15)
 	hull_mesh.mesh = box
@@ -109,7 +127,28 @@ func _build_fallback_visual(is_lcm: bool) -> void:
 	mat.albedo_color = Color(0.22, 0.27, 0.25)
 	mat.roughness = 0.92
 	hull_mesh.material_override = mat
+	hull_mesh.position.y = 0.05
 	_visual_root.add_child(hull_mesh)
+
+func _count_mesh_instances(root: Node) -> int:
+	var count := 1 if root is MeshInstance3D and (root as MeshInstance3D).mesh != null else 0
+	for child in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := child as MeshInstance3D
+		if is_instance_valid(mesh_instance) and mesh_instance.mesh != null:
+			count += 1
+	return count
+
+func _set_mesh_visibility(root: Node, is_visible: bool) -> void:
+	if root is GeometryInstance3D:
+		(root as GeometryInstance3D).visible = is_visible
+	for child in root.get_children():
+		_set_mesh_visibility(child, is_visible)
+
+func get_visible_mesh_count() -> int:
+	return _count_mesh_instances(_visual_root) if is_instance_valid(_visual_root) else 0
+
+func get_water_height() -> float:
+	return _water_y
 
 func _resolve_markers(is_lcm: bool) -> void:
 	_ramp = _find_node3d("Bow_Ramp_Pivot")
@@ -245,7 +284,10 @@ func _physics_process(delta: float) -> void:
 			_state_time = 0.0
 	elif craft_state == CraftState.BEACHING:
 		_state_time += delta
-		global_position.y = lerpf(global_position.y, _base_y - 0.03, clampf(delta * 1.8, 0.0, 1.0))
+		var bow_z := global_position.z - _bow_forward_offset
+		var bow_terrain_y := float(terrain.call("get_terrain_height", global_position.x, bow_z)) if is_instance_valid(terrain) and terrain.has_method("get_terrain_height") else _water_y
+		var beach_target_y := maxf(_base_y, bow_terrain_y - 0.15)
+		global_position.y = move_toward(global_position.y, beach_target_y, delta * 1.15)
 		rotation_degrees.x = lerpf(rotation_degrees.x, 4.0, clampf(delta * 1.8, 0.0, 1.0))
 		if _state_time >= 0.65:
 			craft_state = CraftState.RAMP_OPENING
@@ -290,8 +332,13 @@ func _update_disembarkation(delta: float) -> void:
 			if is_instance_valid(passenger) and int(passenger.get("carrier_state")) == EnemyScript.CarrierState.EMBARKED:
 				var ramp_start := _ramp.global_position + Vector3(0.0, 0.15, -0.4)
 				var exit_pos := _ramp_exit.global_position
+				var water_floor := _water_y
+				if passenger.has_method("get_disembark_foot_offset"):
+					water_floor += float(passenger.call("get_disembark_foot_offset"))
 				if is_instance_valid(terrain) and terrain.has_method("get_terrain_height"):
-					exit_pos.y = float(terrain.call("get_terrain_height", exit_pos.x, exit_pos.z)) + 0.06
+					exit_pos.y = maxf(_water_y, float(terrain.call("get_terrain_height", exit_pos.x, exit_pos.z))) + (float(passenger.call("get_disembark_foot_offset")) if passenger.has_method("get_disembark_foot_offset") else 0.0)
+				else:
+					exit_pos.y = maxf(exit_pos.y, water_floor)
 				passenger.call("begin_disembark", ramp_start, exit_pos)
 		return
 	var passengers_clear := true
