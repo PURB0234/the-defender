@@ -234,13 +234,24 @@ func _update_beaching() -> void:
 func _update_ramp_opening(delta: float) -> void:
 	_ramp_time = minf(RAMP_OPEN_DURATION, _ramp_time + delta)
 	var weight := clampf(_ramp_time / RAMP_OPEN_DURATION, 0.0, 1.0)
-	_ramp.rotation_degrees.x = lerpf(0.0, -92.5, weight)
+	var closing := bool(get_meta("closing_ramp", false))
+	_ramp.rotation_degrees.x = lerpf(0.0, -92.5 if not closing else 0.0, weight)
 	_update_cables()
 	if weight >= 1.0:
-		motion_state = MotionState.DISEMBARKING
-		_release_index = 0
-		_release_timer = 0.0
-		_post_disembark_hold = -1.0
+		if closing:
+			remove_meta("closing_ramp")
+			motion_state = MotionState.RETREATING
+			remove_from_group("enemies")
+			remove_from_group("landing_craft")
+			collision_layer = 0
+			collision_mask = 0
+			EnemyScript.unregister_active_enemy(self)
+			retreated.emit(self)
+		else:
+			motion_state = MotionState.DISEMBARKING
+			_release_index = 0
+			_release_timer = 0.0
+			_post_disembark_hold = -1.0
 
 func _update_disembarking(delta: float) -> void:
 	if _release_index < _passengers.size():
@@ -298,7 +309,6 @@ func _destroy_craft() -> void:
 	if _ticket_resolved or motion_state == MotionState.DESTROYED:
 		return
 	_ticket_resolved = true
-	var was_retreating := motion_state == MotionState.RETREATING
 	motion_state = MotionState.DESTROYED
 	remove_from_group("enemies")
 	remove_from_group("landing_craft")
