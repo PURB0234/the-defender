@@ -125,6 +125,7 @@ var _weapon_rebuild_queued: bool = false
 var _weapon_preview_root: Node3D
 var _weapon_yaw_pivot: Node3D
 var _weapon_pitch_pivot: Node3D
+var _flak_elevation_pivot: Node3D
 var _weapon_mount: Node3D
 var _weapon_angle_tween: Tween
 var _preview_bunker_xz: Vector2 = Vector2.ZERO
@@ -165,6 +166,7 @@ func _rebuild_preview() -> void:
 	if not _is_ready or not Engine.is_editor_hint() or not is_inside_tree() or _is_rebuilding:
 		return
 	_is_rebuilding = true
+	AssetLoaderScript.clear_runtime_caches()
 	_clear_preview()
 	if not preview_enabled:
 		_is_rebuilding = false
@@ -292,7 +294,9 @@ func _rebuild_weapon_preview() -> void:
 		old_marker.free()
 	_weapon_yaw_pivot = null
 	_weapon_pitch_pivot = null
+	_flak_elevation_pivot = null
 	_weapon_mount = null
+	_flak_elevation_pivot = null
 
 	var builder := _transient_root.get_node_or_null("PreviewEnvironment")
 	var terrain := builder.get("terrain") as Node3D if is_instance_valid(builder) else null
@@ -334,6 +338,8 @@ func _rebuild_weapon_preview() -> void:
 	var selected_index := clampi(preview_weapon_index, 0, weapons.size() - 1)
 	var weapon: Dictionary = weapons[selected_index]
 	var weapon_id := str(weapon.get("id", ""))
+	if weapon_id == "flakvierling_38":
+		_weapon_mount.reparent(_weapon_yaw_pivot, true)
 	var model_root := Node3D.new()
 	model_root.name = "Viewmodel_%s" % weapon_id
 	_weapon_mount.add_child(model_root)
@@ -343,6 +349,8 @@ func _rebuild_weapon_preview() -> void:
 	var loaded_external := AssetLoaderScript.try_add_model(model_root, "weapons", weapon_id, 1.0)
 	if loaded_external:
 		if weapon_id == "flakvierling_38":
+			AssetLoaderScript.set_flakvierling_first_person_mode(model_root, false)
+			_flak_elevation_pivot = model_root.find_child("Elevation_Pivot", true, false) as Node3D
 			# Runtime aligns the Flakvierling's authored sight to its hip sight target.
 			var sight := model_root.find_child("AASightPoint", true, false) as Node3D
 			if is_instance_valid(sight):
@@ -402,8 +410,9 @@ func _apply_weapon_preview_angles() -> void:
 		map_yaw + deg_to_rad(preview_turret_yaw_deg),
 		0.16
 	)
+	var pitch_target: Object = _flak_elevation_pivot if is_instance_valid(_flak_elevation_pivot) else _weapon_pitch_pivot
 	_weapon_angle_tween.tween_property(
-		_weapon_pitch_pivot,
+		pitch_target,
 		"rotation:x",
 		deg_to_rad(preview_turret_pitch_deg),
 		0.16
