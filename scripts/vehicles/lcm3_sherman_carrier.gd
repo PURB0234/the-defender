@@ -269,7 +269,16 @@ func _destroy_craft() -> void:
 	collision_layer = 0
 	EnemyScript.unregister_active_enemy(self)
 	if is_instance_valid(_passenger) and not _passenger_released:
-		_passenger.call("resolve_embarked_casualty")
+		if int(_passenger.get("carrier_state")) == 0:
+			# The passenger may have completed its final step on this physics frame;
+			# preserve the handoff ticket rather than orphaning an uncounted Sherman.
+			_passenger.set("collision_layer", 2)
+			_passenger.set("collision_mask", 0)
+			EnemyScript.register_external_active_enemy(_passenger)
+			_passenger_released = true
+			passenger_spawned.emit(_passenger)
+		else:
+			_passenger.call("resolve_embarked_casualty")
 	VFX.spawn_explosion(get_parent(), global_position + Vector3.UP * 2.0, 9.0)
 	VFX.spawn_water_splash(get_parent(), Vector3(global_position.x, _water_y, global_position.z), 1.2)
 	died.emit(self, reward_coins, score_value)
