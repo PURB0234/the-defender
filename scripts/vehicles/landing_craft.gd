@@ -139,6 +139,8 @@ func _count_mesh_instances(root: Node) -> int:
 	return count
 
 func _set_mesh_visibility(root: Node, is_visible: bool) -> void:
+	if root is Node3D:
+		(root as Node3D).visible = is_visible
 	if root is GeometryInstance3D:
 		(root as GeometryInstance3D).visible = is_visible
 	for child in root.get_children():
