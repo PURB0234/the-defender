@@ -1,7 +1,7 @@
 extends Node3D
 
 # Pengendali utama game The Last Defender 3D:
-# Wave, Boss Tank (Wave 5/15/..) & Boss Attack Jet (Wave 10/20/..), Friendly Supply Airdrop,
+# Wave, M4 Sherman ground armor, Boss Attack Jet (Wave 10/20/..), Friendly Supply Airdrop,
 # Combo Multiplier, Killfeed, Directional Damage Indicator, Upgrade, & Multi-Map!
 
 const EnvironmentBuilder = preload("res://scripts/environment_builder.gd")
@@ -968,7 +968,7 @@ func _on_enemy_died(enemy: Node3D, reward_coins: int, score_val: int) -> void:
 		hud.show_banner("%s HANCUR! +%d KOIN" % [enemy_name, final_coins], 3.0)
 
 	hud.update_coins(coins)
-	hud.update_wave(current_wave, enemies_to_spawn.size() + active_enemies)
+	hud.update_wave(current_wave, _get_wave_remaining_count())
 
 func _on_bunker_damaged(dmg: float, source_pos: Vector3 = Vector3.ZERO) -> void:
 	if is_game_over:
@@ -1211,7 +1211,9 @@ func cleanup_session() -> void:
 	active_enemies = 0
 	enemies_to_spawn.clear()
 	beachhead_boat_manifests.clear()
+	beachhead_lcm_manifests.clear()
 	_beachhead_launch_timer = 0.0
+	_beachhead_lcm_launch_timer = 2.5
 	_beachhead_lane_cursor = 0
 	active_boss = null
 	EnemyScript.clear_active_enemy_registry()
