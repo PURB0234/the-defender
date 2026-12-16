@@ -14,7 +14,7 @@ const MODEL_SCALE := 1.2
 const BOW_FORWARD_OFFSET := 6.2
 const RAMP_OPEN_DURATION := 1.1
 const RAMP_CLOSE_DURATION := 1.1
-const TROOP_RELEASE_INTERVAL := 0.30
+const TROOP_RELEASE_INTERVAL := 0.62
 const APPROACH_SPEED_MIN := 6.5
 const APPROACH_SPEED_MAX := 7.5
 const RETREAT_SPEED := 10.0
@@ -126,8 +126,8 @@ func launch_manifest(manifest: Dictionary, terrain_ref: Node3D, water_y: float, 
 	_build_primitive_colliders()
 
 	var troops: Array = manifest.get("troops", [])
-	if troops.is_empty() or troops.size() > SLOT_NAMES.size():
-		push_warning("[Stage2_LCVP] Invalid manifest troop count: %d" % troops.size())
+	if troops.size() < 6 or troops.size() > SLOT_NAMES.size():
+		push_warning("[Stage2_LCVP] Invalid manifest troop count (expected 6-8): %d" % troops.size())
 		return false
 	var created: Array[Node3D] = []
 	var lateral_offsets: Array[float] = []
