@@ -209,7 +209,6 @@ func _physics_process(delta: float) -> void:
 			if global_position.z >= RETREAT_END_Z - 0.05:
 				_complete_retreat()
 		MotionState.DESTROYED:
-			_elapsed += delta
 			global_position.y -= delta * 0.35
 			if _elapsed > 3.0:
 				queue_free()
