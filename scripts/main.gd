@@ -646,7 +646,7 @@ func _launch_beachhead_lcm_manifest(_manifest: Dictionary) -> bool:
 	craft.connect("passenger_spawned", Callable(self, "_on_lcm3_passenger_spawned"))
 	craft.connect("died", Callable(self, "_on_enemy_died"))
 	craft.connect("retreated", Callable(self, "_on_lcm3_retreated"))
-	var setup_ok := bool(craft.call("launch", terrain_ref, water_y, current_wave, lane_x, get_bunker_position()))
+	var setup_ok := bool(craft.call("launch", terrain_ref, water_y, current_wave, lane_x, get_bunker_position(), sfx))
 	if not setup_ok:
 		craft.queue_free()
 		push_error("[Beachhead][LCM3] Launch failed; manifest will be retried.")
