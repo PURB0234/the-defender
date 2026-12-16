@@ -23,7 +23,6 @@ const ProjectileScript = preload("res://scripts/projectile.gd")
 const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
 const MainMenuScript = preload("res://scripts/main_menu.gd")
 const AIBunkerGunnerScript = preload("res://scripts/ai_bunker_gunner.gd")
-const LandingCraftScript = preload("res://scripts/vehicles/landing_craft.gd")
 
 const MAX_ACTIVE_ENEMIES := 48
 const REPAIR_COST := 250
@@ -73,7 +72,7 @@ var active_enemies: int = 0
 var spawn_timer: float = 0.0
 var next_wave_delay: float = 0.0
 var _beachhead_manifest_queue: Array[Dictionary] = []
-var _beachhead_launch_timer: float = 0.8
+var _beachhead_launch_timer: float = 0.0
 
 var is_main_menu_open: bool = true
 var is_weapon_menu_open: bool = false
@@ -531,7 +530,7 @@ func _start_next_wave() -> void:
 	current_wave += 1
 	enemies_to_spawn.clear()
 	_beachhead_manifest_queue.clear()
-	_beachhead_launch_timer = 0.8
+	_beachhead_launch_timer = 0.0
 	var is_beachhead := MapPresetsScript.normalize_id(str(env_builder.get("current_map_id"))) == "BEACHHEAD"
 
 	# Hanya jumlah musuh yang bertambah progresif tiap wave; damage musuh ke bunker tetap konstan (adil).
@@ -789,22 +788,43 @@ func _launch_beachhead_manifest() -> void:
 	var terrain_ref := env_builder.get("terrain") as Node3D
 	var map_preset: Dictionary = env_builder.get("current_map_preset")
 	var water_y := float(map_preset.get("water_height", 0.0))
-	var craft := LandingCraftScript.new()
+	var craft_script := load("res://scripts/vehicles/landing_craft.gd") as Script
+	if craft_script == null or not craft_script.can_instantiate():
+		_spawn_beachhead_manifest_fallback(manifest, "landing_craft.gd gagal dimuat atau tidak dapat di-instantiate")
+		return
+	var craft_object: Object = craft_script.new()
+	if craft_object == null or not (craft_object is Node3D):
+		_spawn_beachhead_manifest_fallback(manifest, "LandingCraftScript.new() gagal menghasilkan Node3D")
+		return
+	var craft := craft_object as Node3D
+	if not is_instance_valid(world_node):
+		_spawn_beachhead_manifest_fallback(manifest, "world_node tidak valid")
+		return
 	craft.name = "LandingCraft_%s_Wave%d" % [asset_id, current_wave]
-	world_node.add_child(craft)
 	var spawn_arg := Vector3(lane_x, water_y, randf_range(118.0, 142.0))
-	# Parent first, then set both local/global transforms before setup or passengers.
-	craft.position = spawn_arg
+	# Add to the live tree before assigning global transform or running setup.
+	world_node.add_child(craft)
+	if not craft.is_inside_tree():
+		craft.queue_free()
+		_spawn_beachhead_manifest_fallback(manifest, "kapal gagal masuk SceneTree setelah add_child")
+		return
 	craft.global_position = spawn_arg
 	craft.rotation = Vector3.ZERO
-	craft.setup(asset_id, terrain_ref, spawn_arg, lane_x, get_bunker_position(), current_wave)
-	if not craft.is_inside_tree() or craft.global_position.z < 118.0:
-		push_error("[AmphibiousLanding] Invalid in-tree ocean spawn: in_tree=%s spawn_arg=%s actual=%s" % [str(craft.is_inside_tree()), str(spawn_arg), str(craft.global_position)])
+	if not craft.has_method("setup"):
 		craft.queue_free()
-		_beachhead_manifest_queue.push_front(manifest)
+		_spawn_beachhead_manifest_fallback(manifest, "LandingCraft tidak memiliki method setup()")
 		return
-	craft.destroyed.connect(_on_landing_craft_destroyed)
-	craft.attacked_bunker.connect(_on_bunker_damaged)
+	craft.call("setup", asset_id, terrain_ref, spawn_arg, lane_x, get_bunker_position(), current_wave)
+	if not is_instance_valid(craft) or not craft.is_inside_tree() or craft.global_position.z < 100.0 or not craft.has_method("get_passenger_slot") or not craft.has_method("add_passenger"):
+		if is_instance_valid(craft):
+			push_warning("[AmphibiousLanding] Kapal %s gagal validasi setelah setup; manifest dialihkan ke ground spawner." % asset_id)
+			craft.queue_free()
+		_spawn_beachhead_manifest_fallback(manifest, "validasi transform/API kapal gagal")
+		return
+	if craft.has_signal("destroyed"):
+		craft.connect("destroyed", Callable(self, "_on_landing_craft_destroyed"))
+	if craft.has_signal("attacked_bunker"):
+		craft.connect("attacked_bunker", Callable(self, "_on_bunker_damaged"))
 	var cargo := asset_id == "lcm_3"
 	for i in range(passenger_types.size()):
 		var unit_type := int(passenger_types[i])
@@ -824,6 +844,15 @@ func _launch_beachhead_manifest() -> void:
 	hud.show_banner("AMPHIBIOUS ASSAULT: %s INBOUND" % ("LCM-3 TANK CARRIER" if cargo else "LCVP-24 TROOP CARRIER"), 2.0)
 	hud.push_killfeed("LANDING CRAFT APPROACHING FROM SEA", Color(0.58, 0.84, 1.0))
 	hud.update_wave(current_wave, _get_wave_remaining_count())
+
+func _spawn_beachhead_manifest_fallback(manifest: Dictionary, reason: String) -> void:
+	var passenger_types: Array = manifest.get("passengers", [])
+	push_warning("[AmphibiousLanding] FALLBACK GROUND SPAWN: %s; deploying %d unit(s) directly onto Beachhead." % [reason, passenger_types.size()])
+	for unit_value in passenger_types:
+		var unit_type := int(unit_value)
+		_spawn_enemy(unit_type)
+	hud.update_wave(current_wave, _get_wave_remaining_count())
+
 
 func _get_wave_remaining_count() -> int:
 	var pending := enemies_to_spawn.size()
