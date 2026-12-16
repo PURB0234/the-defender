@@ -37,16 +37,38 @@ const HULL_DAMAGE_MULTIPLIERS := {
 	"pda": 0.180,
 	"dual_autocannon": 0.080
 }
+const DEFAULT_HULL_DAMAGE_MULTIPLIER := 0.12
+const HULL_ARMOR_FACTOR_MIN := 0.42
 const HP_BAR_WIDTH := 4.8
 const HP_BAR_HEIGHT := 0.16
+const HP_BAR_OFFSET := Vector3(0.0, 4.7, 0.0)
+const HP_BAR_BACKGROUND_DEPTH := 0.055
+const HP_BAR_FILL_DEPTH := 0.07
 const DAMAGE_SMOKE_THRESHOLD := 0.60
 const DAMAGE_FIRE_THRESHOLD := 0.30
+const DAMAGE_PARTICLE_OFFSET := Vector3(0.0, 2.2, 0.0)
+const DAMAGE_PARTICLE_EMISSION_RADIUS := 0.85
+const DAMAGE_PARTICLE_SPREAD := 32.0
+const DAMAGE_PARTICLE_UPWARD_GRAVITY := 1.5
+const SMOKE_PARTICLE_AMOUNT := 10
+const SMOKE_PARTICLE_LIFETIME := 2.8
+const SMOKE_VELOCITY_MIN := 0.7
+const SMOKE_VELOCITY_MAX := 1.4
+const SMOKE_SCALE_MIN := 0.55
+const SMOKE_SCALE_MAX := 1.25
+const FIRE_PARTICLE_AMOUNT := 16
+const FIRE_PARTICLE_LIFETIME := 1.1
+const FIRE_VELOCITY_MIN := 1.5
+const FIRE_VELOCITY_MAX := 3.0
+const FIRE_SCALE_MIN := 0.22
+const FIRE_SCALE_MAX := 0.72
+const DAMAGE_PARTICLE_QUAD_SIZE := 0.8
 
 var motion_state: MotionState = MotionState.APPROACHING
 var enemy_type: int = EnemyScript.EnemyType.LANDING_CRAFT
 var _is_dead: bool = false
-var hp: float = 345.0
-var max_hp: float = 345.0
+var hp: float = BASE_HULL_HP
+var max_hp: float = BASE_HULL_HP
 var armor: float = 0.42
 var reward_coins: int = 300
 var score_value: int = 550
@@ -229,8 +251,8 @@ func apply_weapon_damage(amount: float, armor_pen: float, weapon_id: String, _hi
 	if motion_state == MotionState.DESTROYED or motion_state == MotionState.RETREATING or _ticket_resolved or amount <= 0.0:
 		return false
 	var penetration := clampf(armor_pen, 0.0, 1.0)
-	var armor_factor := lerpf(0.42, 1.0, penetration)
-	var weapon_factor := float(HULL_DAMAGE_MULTIPLIERS.get(weapon_id, 0.12))
+	var armor_factor := lerpf(HULL_ARMOR_FACTOR_MIN, 1.0, penetration)
+	var weapon_factor := float(HULL_DAMAGE_MULTIPLIERS.get(weapon_id, DEFAULT_HULL_DAMAGE_MULTIPLIER))
 	var applied_damage := amount * armor_factor * weapon_factor
 	hp = maxf(0.0, hp - applied_damage)
 	_update_hull_damage_state()
@@ -252,32 +274,32 @@ func _update_hull_damage_state() -> void:
 	var ratio := hp / maxf(max_hp, 1.0)
 	if ratio <= DAMAGE_SMOKE_THRESHOLD and not _smoke_started:
 		_smoke_started = true
-		_smoke_particles = _create_damage_particles("Hull_Damage_Smoke", Color(0.20, 0.22, 0.21, 0.72), 10, 2.8, 0.7, 1.4)
+		_smoke_particles = _create_damage_particles("Hull_Damage_Smoke", Color(0.20, 0.22, 0.21, 0.72), SMOKE_PARTICLE_AMOUNT, SMOKE_PARTICLE_LIFETIME, SMOKE_VELOCITY_MIN, SMOKE_VELOCITY_MAX)
 	if ratio <= DAMAGE_FIRE_THRESHOLD and not _fire_started:
 		_fire_started = true
-		_fire_particles = _create_damage_particles("Hull_Damage_Fire", Color(1.0, 0.31, 0.055, 0.95), 16, 1.1, 1.5, 3.0)
+		_fire_particles = _create_damage_particles("Hull_Damage_Fire", Color(1.0, 0.31, 0.055, 0.95), FIRE_PARTICLE_AMOUNT, FIRE_PARTICLE_LIFETIME, FIRE_VELOCITY_MIN, FIRE_VELOCITY_MAX)
 
 func _create_damage_particles(particle_name: String, particle_color: Color, particle_amount: int, particle_lifetime: float, velocity_min: float, velocity_max: float) -> GPUParticles3D:
 	var particles := GPUParticles3D.new()
 	particles.name = particle_name
 	particles.amount = particle_amount
 	particles.lifetime = particle_lifetime
-	particles.position = Vector3(0.0, 2.2, 0.0)
+	particles.position = DAMAGE_PARTICLE_OFFSET
 	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var process_material := ParticleProcessMaterial.new()
 	process_material.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	process_material.emission_sphere_radius = 0.85
+	process_material.emission_sphere_radius = DAMAGE_PARTICLE_EMISSION_RADIUS
 	process_material.direction = Vector3.UP
-	process_material.spread = 32.0
+	process_material.spread = DAMAGE_PARTICLE_SPREAD
 	process_material.initial_velocity_min = velocity_min
 	process_material.initial_velocity_max = velocity_max
-	process_material.gravity = Vector3(0.0, 1.5, 0.0)
-	process_material.scale_min = 0.55 if particle_name.contains("Smoke") else 0.22
-	process_material.scale_max = 1.25 if particle_name.contains("Smoke") else 0.72
+	process_material.gravity = Vector3(0.0, DAMAGE_PARTICLE_UPWARD_GRAVITY, 0.0)
+	process_material.scale_min = SMOKE_SCALE_MIN if particle_name.contains("Smoke") else FIRE_SCALE_MIN
+	process_material.scale_max = SMOKE_SCALE_MAX if particle_name.contains("Smoke") else FIRE_SCALE_MAX
 	process_material.color = particle_color
 	particles.process_material = process_material
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.8, 0.8)
+	quad.size = Vector2.ONE * DAMAGE_PARTICLE_QUAD_SIZE
 	var particle_material := StandardMaterial3D.new()
 	particle_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	particle_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -292,12 +314,12 @@ func _create_damage_particles(particle_name: String, particle_color: Color, part
 func _build_hp_bar() -> void:
 	var bar_root := Node3D.new()
 	bar_root.name = "HullHPBar"
-	bar_root.position = Vector3(0.0, 4.7, 0.0)
+	bar_root.position = HP_BAR_OFFSET
 	add_child(bar_root)
 	var background := MeshInstance3D.new()
 	background.name = "Background"
 	var background_mesh := BoxMesh.new()
-	background_mesh.size = Vector3(HP_BAR_WIDTH, HP_BAR_HEIGHT, 0.055)
+	background_mesh.size = Vector3(HP_BAR_WIDTH, HP_BAR_HEIGHT, HP_BAR_BACKGROUND_DEPTH)
 	background.mesh = background_mesh
 	var background_material := StandardMaterial3D.new()
 	background_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -309,7 +331,7 @@ func _build_hp_bar() -> void:
 	_hp_bar_fill = MeshInstance3D.new()
 	_hp_bar_fill.name = "Fill"
 	var fill_mesh := BoxMesh.new()
-	fill_mesh.size = Vector3(HP_BAR_WIDTH, HP_BAR_HEIGHT * 0.72, 0.07)
+	fill_mesh.size = Vector3(HP_BAR_WIDTH, HP_BAR_HEIGHT * 0.72, HP_BAR_FILL_DEPTH)
 	_hp_bar_fill.mesh = fill_mesh
 	var fill_material := StandardMaterial3D.new()
 	fill_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
