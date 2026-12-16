@@ -596,7 +596,7 @@ func _get_enemy_spawn_position(e_type: int) -> Vector3:
 	var distance := randf_range(76.0, 102.0)
 	return Vector3(cos(angle) * distance, 0.0, sin(angle) * distance)
 
-func _spawn_enemy_at(e_type: int, spawn_pos: Vector3, landing_craft: PhysicsBody3D = null) -> Node3D:
+func _spawn_enemy_at(e_type: int, spawn_pos: Vector3, landing_craft: PhysicsBody3D = null, preserve_spawn_height: bool = false) -> Node3D:
 	var enemy: Node3D
 	if e_type == EnemyScript.EnemyType.HELICOPTER:
 		enemy = HelicopterControllerScript.new()
@@ -613,7 +613,7 @@ func _spawn_enemy_at(e_type: int, spawn_pos: Vector3, landing_craft: PhysicsBody
 	if e_type == EnemyScript.EnemyType.HELICOPTER:
 		enemy.call("setup", spawn_pos)
 	else:
-		enemy.call("setup", e_type, spawn_pos)
+		enemy.call("setup", e_type, spawn_pos, preserve_spawn_height)
 	_register_director_enemy(enemy)
 	if is_instance_valid(landing_craft) and enemy is PhysicsBody3D:
 		(enemy as PhysicsBody3D).add_collision_exception_with(landing_craft)
@@ -801,7 +801,7 @@ func _launch_beachhead_manifest() -> void:
 		var slot := craft.get_passenger_slot(i, cargo)
 		if not is_instance_valid(slot):
 			continue
-		var passenger := _spawn_enemy_at(unit_type, slot.global_position, craft)
+		var passenger := _spawn_enemy_at(unit_type, slot.global_position, craft, true)
 		if is_instance_valid(passenger):
 			craft.add_passenger(passenger, slot)
 	var visible_meshes := int(craft.call("get_visible_mesh_count")) if craft.has_method("get_visible_mesh_count") else 0
