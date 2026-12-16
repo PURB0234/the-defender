@@ -148,6 +148,7 @@ func _build_hp_bar() -> void:
 	bg.mesh = bg_mesh
 	var bg_mat := StandardMaterial3D.new()
 	bg_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bg_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	bg_mat.albedo_color = Color(0.025, 0.035, 0.03, 0.88)
 	bg_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	bg.material_override = bg_mat
@@ -158,6 +159,7 @@ func _build_hp_bar() -> void:
 	_hp_bar_fill.mesh = fill_mesh
 	var fill_mat := StandardMaterial3D.new()
 	fill_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fill_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	fill_mat.albedo_color = Color(0.18, 0.88, 0.30, 0.96)
 	fill_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_hp_bar_fill.material_override = fill_mat
