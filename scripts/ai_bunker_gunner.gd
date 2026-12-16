@@ -22,6 +22,7 @@ var sfx: Node
 var _yaw_pivot: Node3D
 var _pitch_pivot: Node3D
 var _weapon_root: Node3D
+var _flak_elevation_pivot: Node3D
 var _muzzle_left: Marker3D
 var _muzzle_right: Marker3D
 var _muzzle_main: Node3D
@@ -76,9 +77,11 @@ func _build_turret() -> void:
 	_yaw_pivot.add_child(_pitch_pivot)
 	_weapon_root = Node3D.new()
 	_weapon_root.name = "AIGunnerWeapon"
-	_pitch_pivot.add_child(_weapon_root)
-
 	var weapon_id := "dual_autocannon" if role == "dual_aa" else "flakvierling_38"
+	if role == "dual_aa":
+		_pitch_pivot.add_child(_weapon_root)
+	else:
+		_yaw_pivot.add_child(_weapon_root)
 	_weapon_config.clear()
 	for weapon_entry in WeaponData.get_weapons():
 		if str(weapon_entry.get("id", "")) == weapon_id:
@@ -89,6 +92,9 @@ func _build_turret() -> void:
 	var parts: Dictionary = {}
 	var external_model_loaded := AssetLoader.try_add_model(_weapon_root, "weapons", weapon_id, 1.0)
 	if external_model_loaded:
+		if role == "main_bunker":
+			AssetLoader.set_flakvierling_first_person_mode(_weapon_root, false)
+			_flak_elevation_pivot = _weapon_root.find_child("Elevation_Pivot", true, false) as Node3D
 		_dual_barrel_left = _weapon_root.find_child("DualBarrelLeft", true, false) as Node3D
 		_dual_barrel_right = _weapon_root.find_child("DualBarrelRight", true, false) as Node3D
 		_minigun_barrel = _weapon_root.find_child("MinigunBarrel", true, false) as Node3D
@@ -166,7 +172,11 @@ func set_active_ai(enabled: bool, yaw: float, pitch: float) -> void:
 	active_ai = enabled
 	if is_instance_valid(_yaw_pivot):
 		_yaw_pivot.rotation.y = yaw
-	if is_instance_valid(_pitch_pivot):
+	if role == "dual_aa" and is_instance_valid(_pitch_pivot):
+		_pitch_pivot.rotation.x = pitch
+	elif is_instance_valid(_flak_elevation_pivot):
+		_flak_elevation_pivot.rotation.x = pitch
+	elif is_instance_valid(_pitch_pivot):
 		_pitch_pivot.rotation.x = pitch
 	if enabled:
 		_burst_left = 0.0
@@ -191,6 +201,8 @@ func get_turret_yaw() -> float:
 	return _yaw_pivot.rotation.y if is_instance_valid(_yaw_pivot) else initial_yaw
 
 func get_turret_pitch() -> float:
+	if is_instance_valid(_flak_elevation_pivot):
+		return _flak_elevation_pivot.rotation.x
 	return _pitch_pivot.rotation.x if is_instance_valid(_pitch_pivot) else 0.0
 
 func _process(delta: float) -> void:
@@ -352,7 +364,9 @@ func _update_aim(delta: float) -> void:
 		else:
 			if is_instance_valid(_yaw_pivot):
 				_yaw_pivot.rotation.y = initial_yaw + sin(_scan_time * 0.32) * deg_to_rad(24.0)
-			if is_instance_valid(_pitch_pivot):
+			if is_instance_valid(_flak_elevation_pivot):
+				_flak_elevation_pivot.rotation.x = sin(_scan_time * 0.48) * deg_to_rad(4.0)
+			elif is_instance_valid(_pitch_pivot):
 				_pitch_pivot.rotation.x = sin(_scan_time * 0.48) * deg_to_rad(4.0)
 		return
 	var target_pos := _target.global_position + Vector3(0.0, 0.8, 0.0)
@@ -382,7 +396,10 @@ func _update_aim(delta: float) -> void:
 	var turn_speed := 115.0 if role == "dual_aa" else 135.0
 	var yaw_step := deg_to_rad(turn_speed) * delta
 	_yaw_pivot.rotation.y = rotate_toward(_yaw_pivot.rotation.y, desired_yaw, yaw_step)
-	_pitch_pivot.rotation.x = move_toward(_pitch_pivot.rotation.x, desired_pitch, yaw_step)
+	if role == "main_bunker" and is_instance_valid(_flak_elevation_pivot):
+		_flak_elevation_pivot.rotation.x = move_toward(_flak_elevation_pivot.rotation.x, desired_pitch, yaw_step)
+	else:
+		_pitch_pivot.rotation.x = move_toward(_pitch_pivot.rotation.x, desired_pitch, yaw_step)
 	_predicted_aim = aim_pos
 
 func _update_burst(delta: float) -> void:
@@ -396,8 +413,9 @@ func _update_burst(delta: float) -> void:
 		_fire_clock -= delta
 		if _fire_clock <= 0.0 and is_instance_valid(_target):
 			var aim_pos: Vector3 = _predicted_aim if _predicted_aim != Vector3.ZERO else _target.global_position
-			var forward := -_pitch_pivot.global_transform.basis.z
-			var aim_origin := _muzzle_main.global_position if role == "dual_aa" else _pitch_pivot.global_position
+			var aim_basis := _flak_elevation_pivot.global_transform.basis if role == "main_bunker" and is_instance_valid(_flak_elevation_pivot) else _pitch_pivot.global_transform.basis
+			var forward := -aim_basis.z
+			var aim_origin := _muzzle_main.global_position if role == "dual_aa" else (_weapon_root.global_position if is_instance_valid(_weapon_root) else _pitch_pivot.global_position)
 			var desired := (aim_pos - aim_origin).normalized()
 			var error := rad_to_deg(acos(clampf(forward.normalized().dot(desired), -1.0, 1.0)))
 			var fire_tolerance := 7.0 if role == "dual_aa" else 9.5
@@ -436,7 +454,7 @@ func _fire_round(aim_pos: Vector3) -> void:
 	var muzzle_origin := muzzle.global_position
 	var direction := (aim_pos - muzzle_origin).normalized()
 	var spread := deg_to_rad(1.0)
-	direction = (direction + _yaw_pivot.global_transform.basis.x * randf_range(-spread, spread) + _pitch_pivot.global_transform.basis.y * randf_range(-spread, spread)).normalized()
+	direction = (direction + _yaw_pivot.global_transform.basis.x * randf_range(-spread, spread) + ( _flak_elevation_pivot.global_transform.basis.y if role == "main_bunker" and is_instance_valid(_flak_elevation_pivot) else _pitch_pivot.global_transform.basis.y) * randf_range(-spread, spread)).normalized()
 	var is_dual := role == "dual_aa"
 	var damage_value := float(_weapon_config.get("damage", 165.0 if is_dual else 260.0)) * damage_scale
 	var projectile_origin := muzzle_origin
