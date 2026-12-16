@@ -23,6 +23,7 @@ const ProjectileScript = preload("res://scripts/projectile.gd")
 const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
 const MainMenuScript = preload("res://scripts/main_menu.gd")
 const AIBunkerGunnerScript = preload("res://scripts/ai_bunker_gunner.gd")
+const LCM3CarrierScript = preload("res://scripts/vehicles/lcm3_sherman_carrier.gd")
 
 const MAX_ACTIVE_ENEMIES := 48
 const REPAIR_COST := 250
@@ -69,7 +70,9 @@ var active_boss: Node3D = null
 var current_wave: int = 0
 var enemies_to_spawn: Array[int] = []
 var beachhead_boat_manifests: Array[Dictionary] = []
+var beachhead_lcm_manifests: Array[Dictionary] = []
 var _beachhead_launch_timer: float = 0.0
+var _beachhead_lcm_launch_timer: float = 2.5
 var _beachhead_lane_cursor: int = 0
 const BEACHHEAD_LANDING_LANES := [-49.0, -35.0, -21.0, -7.0, 7.0, 21.0, 35.0, 49.0]
 var active_enemies: int = 0
@@ -513,6 +516,21 @@ func _process(delta: float) -> void:
 					_beachhead_launch_timer = 2.0
 				hud.update_wave(current_wave, _get_wave_remaining_count())
 
+	# Dedicated LCM-3 schedule: exactly one Sherman carrier ticket per Beachhead wave.
+	if _is_beachhead_map() and not beachhead_lcm_manifests.is_empty():
+		if active_enemies >= MAX_ACTIVE_ENEMIES:
+			_beachhead_lcm_launch_timer = 0.5
+		else:
+			_beachhead_lcm_launch_timer -= delta
+			if _beachhead_lcm_launch_timer <= 0.0:
+				var lcm_manifest: Dictionary = beachhead_lcm_manifests.pop_front()
+				if _launch_beachhead_lcm_manifest(lcm_manifest):
+					_beachhead_lcm_launch_timer = 0.0
+				else:
+					beachhead_lcm_manifests.push_front(lcm_manifest)
+					_beachhead_lcm_launch_timer = 2.0
+				hud.update_wave(current_wave, _get_wave_remaining_count())
+
 	# Spawner gelombang musuh
 	if not enemies_to_spawn.is_empty():
 		if active_enemies >= MAX_ACTIVE_ENEMIES:
@@ -523,7 +541,7 @@ func _process(delta: float) -> void:
 				var next_type: int = enemies_to_spawn.pop_front()
 				_spawn_enemy(next_type)
 				spawn_timer = maxf(0.45, 1.85 - float(current_wave) * 0.1)
-	elif beachhead_boat_manifests.is_empty() and active_enemies <= 0:
+	elif beachhead_boat_manifests.is_empty() and beachhead_lcm_manifests.is_empty() and active_enemies <= 0:
 		if next_wave_delay <= 0.0:
 			next_wave_delay = 3.2
 			var bonus := 150 + current_wave * 60
@@ -543,13 +561,16 @@ func _start_next_wave() -> void:
 	# Hanya jumlah musuh yang bertambah progresif tiap wave; damage musuh ke bunker tetap konstan (adil).
 	var infantry_count := 6 + current_wave * 4
 	var scout_count := maxi(0, (current_wave - 1) * 2)
-	var jeep_count := maxi(0, current_wave - 1)
-	var tank_count := maxi(0, int(current_wave / 2))
+	var sherman_count := maxi(0, int(current_wave / 2))
 	var heli_count := mini(6, 2 + int(current_wave / 2))
 	var beachhead_only := _is_beachhead_map()
 	beachhead_boat_manifests.clear()
+	beachhead_lcm_manifests.clear()
 	_beachhead_launch_timer = 1.5
+	_beachhead_lcm_launch_timer = 2.5
 	_beachhead_lane_cursor = 0
+	if beachhead_only:
+		beachhead_lcm_manifests.append({"vehicle": "M4_SHERMAN"})
 
 	if beachhead_only:
 		# Beachhead infantry must arrive by LCVP only. Keep every boat load between
@@ -580,18 +601,15 @@ func _start_next_wave() -> void:
 		for i in range(scout_count):
 			enemies_to_spawn.append(EnemyScript.EnemyType.SCOUT)
 
-	for i in range(jeep_count):
-		enemies_to_spawn.append(EnemyScript.EnemyType.JEEP)
-	for i in range(tank_count):
-		enemies_to_spawn.append(EnemyScript.EnemyType.TANK)
+	if not beachhead_only:
+		for i in range(sherman_count):
+			enemies_to_spawn.append(EnemyScript.EnemyType.SHERMAN)
 	for i in range(heli_count):
 		enemies_to_spawn.append(EnemyScript.EnemyType.HELICOPTER)
 
-	# Boss Tank pada kelipatan Wave 5 (5, 15, ...), Boss Attack Jet pada kelipatan Wave 10 (10, 20, ...)
+	# Boss Attack Jet tetap muncul pada kelipatan Wave 10; Boss Tank dihapus.
 	if current_wave % 10 == 0:
 		enemies_to_spawn.append(EnemyScript.EnemyType.BOSS_JET)
-	elif current_wave % 5 == 0:
-		enemies_to_spawn.append(EnemyScript.EnemyType.BOSS)
 
 	enemies_to_spawn.shuffle()
 	spawn_timer = 0.55
@@ -607,7 +625,54 @@ func _get_wave_remaining_count() -> int:
 	for manifest in beachhead_boat_manifests:
 		var troops: Array = manifest.get("troops", [])
 		pending_troops += troops.size()
-	return enemies_to_spawn.size() + pending_troops + active_enemies
+	var pending_lcm := beachhead_lcm_manifests.size()
+	return enemies_to_spawn.size() + pending_troops + pending_lcm + active_enemies
+
+func _launch_beachhead_lcm_manifest(_manifest: Dictionary) -> bool:
+	var lane_x := float(BEACHHEAD_LANDING_LANES[_beachhead_lane_cursor % BEACHHEAD_LANDING_LANES.size()])
+	_beachhead_lane_cursor = (_beachhead_lane_cursor + 1) % BEACHHEAD_LANDING_LANES.size()
+	var terrain_ref := env_builder.get("terrain") as Node3D
+	var map_preset: Dictionary = env_builder.get("current_map_preset")
+	var water_y := float(map_preset.get("water_height", 0.0))
+	var craft := LCM3CarrierScript.new() as Node3D
+	if not is_instance_valid(craft):
+		return false
+	craft.name = "LCM3_Wave%d_Sherman" % current_wave
+	world_node.add_child(craft)
+	if not craft.has_signal("passenger_spawned") or not craft.has_signal("died") or not craft.has_signal("retreated") or not craft.has_method("launch"):
+		craft.queue_free()
+		push_error("[Beachhead][LCM3] Controller is missing required signals or launch().")
+		return false
+	craft.connect("passenger_spawned", Callable(self, "_on_lcm3_passenger_spawned"))
+	craft.connect("died", Callable(self, "_on_enemy_died"))
+	craft.connect("retreated", Callable(self, "_on_lcm3_retreated"))
+	var setup_ok := bool(craft.call("launch", terrain_ref, water_y, current_wave, lane_x, get_bunker_position()))
+	if not setup_ok:
+		craft.queue_free()
+		push_error("[Beachhead][LCM3] Launch failed; manifest will be retried.")
+		return false
+	_register_director_enemy(craft)
+	active_enemies += 1
+	hud.update_wave(current_wave, _get_wave_remaining_count())
+	print("[Beachhead][LCM3] Launched one Sherman carrier for wave %d at lane %.1f." % [current_wave, lane_x])
+	return true
+
+
+func _on_lcm3_passenger_spawned(enemy: Node3D) -> void:
+	if not is_instance_valid(enemy):
+		return
+	enemy.connect("died", Callable(self, "_on_enemy_died"))
+	enemy.connect("attacked_bunker", Callable(self, "_on_bunker_damaged"))
+	_register_director_enemy(enemy)
+	active_enemies += 1
+	hud.update_wave(current_wave, _get_wave_remaining_count())
+
+
+func _on_lcm3_retreated(craft: Node3D) -> void:
+	_unregister_director_enemy(craft)
+	active_enemies = maxi(0, active_enemies - 1)
+	hud.update_wave(current_wave, _get_wave_remaining_count())
+
 
 func _launch_beachhead_lcvp_manifest(manifest: Dictionary) -> bool:
 	var troops: Array = manifest.get("troops", [])
@@ -695,9 +760,7 @@ func _on_lcvp_retreated(_craft: Node3D) -> void:
 func _spawn_enemy(e_type: int) -> void:
 	var recommendation := TacticalData.get_recommendation(e_type)
 	hud.update_tactical_hint("ANCAMAN TERDETEKSI | REKOMENDASI: %s" % recommendation)
-	if e_type == EnemyScript.EnemyType.BOSS:
-		hud.show_banner("WARNING: ARMORED COMMANDER TANK INCOMING!", 3.6)
-	elif e_type == EnemyScript.EnemyType.BOSS_JET:
+	if e_type == EnemyScript.EnemyType.BOSS_JET:
 		hud.show_banner("WARNING: STRIKE JET OVERLORD INBOUND!", 3.6)
 		sfx.play("jet_flyby", -4.0, 0.05)
 
@@ -794,7 +857,7 @@ func _update_engagement_director(delta: float) -> void:
 		var enemy_type_value: Variant = enemy.get("enemy_type")
 		var category := "infantry"
 		match int(enemy_type_value):
-			EnemyScript.EnemyType.JEEP, EnemyScript.EnemyType.TANK, EnemyScript.EnemyType.BOSS:
+			EnemyScript.EnemyType.SHERMAN:
 				category = "ground"
 			EnemyScript.EnemyType.HELICOPTER, EnemyScript.EnemyType.BOSS_JET:
 				category = "air"
