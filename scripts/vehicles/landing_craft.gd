@@ -64,7 +64,11 @@ var _passengers: Array[Node3D] = []
 var _passenger_lateral_offsets: Array[float] = []
 
 func _ready() -> void:
-	sync_to_physics = true
+	# This craft is moved by script every physics tick. Keep its Node3D transform
+	# authoritative so launch-time global_position validation reads the assigned spawn.
+	var previous_sync_to_physics := sync_to_physics
+	sync_to_physics = false
+	print("[Stage1_LCVP_DIAG] sync_to_physics before=%s after=%s" % [str(previous_sync_to_physics), str(sync_to_physics)])
 	collision_layer = 2
 	collision_mask = 0
 	add_to_group("enemies")
@@ -82,10 +86,20 @@ func launch_manifest(manifest: Dictionary, terrain_ref: Node3D, water_y: float, 
 	_stop_z = _shore_z + BOW_FORWARD_OFFSET
 	max_hp = 320.0 + float(_wave) * 25.0
 	hp = max_hp
-	global_position = Vector3(_lane_x, _water_y - 0.32, randf_range(155.0, 178.0))
+	var spawn_z := randf_range(155.0, 178.0)
+	global_position = Vector3(_lane_x, _water_y - 0.32, spawn_z)
 	rotation = Vector3.ZERO
-	if global_position.z < 145.0:
-		push_warning("[Stage2_LCVP] Spawn point failed the minimum ocean-distance validation.")
+	var spawn_readback := global_position
+	print("[Stage1_LCVP_DIAG] spawn assigned_z=%.2f local_z=%.2f global_z=%.2f sync_to_physics=%s lane_x=%.1f" % [
+		spawn_z, position.z, spawn_readback.z, str(sync_to_physics), _lane_x
+	])
+	if not is_equal_approx(spawn_readback.z, spawn_z):
+		push_error("[Stage1_LCVP] Spawn transform did not apply immediately: assigned Z %.2f but global Z read back %.2f (sync_to_physics=%s)." % [
+			spawn_z, spawn_readback.z, str(sync_to_physics)
+		])
+		return false
+	if spawn_readback.z < 145.0:
+		push_error("[Stage1_LCVP] Spawn point failed ocean-distance validation: global Z %.2f (expected >= 145)." % spawn_readback.z)
 		return false
 
 	var packed_model := load(MODEL_PATH) as PackedScene
