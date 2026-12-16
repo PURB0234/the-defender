@@ -103,6 +103,8 @@ func _build_turret() -> void:
 		_dual_barrel_left = parts.get("dual_barrel_left") as Node3D
 		_dual_barrel_right = parts.get("dual_barrel_right") as Node3D
 		_minigun_barrel = parts.get("minigun_barrel") as Node3D
+	if role == "main_bunker" and not is_instance_valid(_flak_elevation_pivot):
+		_weapon_root.reparent(_pitch_pivot, true)
 	if is_instance_valid(_dual_barrel_left):
 		_dual_barrel_left_base = _dual_barrel_left.position
 	if is_instance_valid(_dual_barrel_right):
