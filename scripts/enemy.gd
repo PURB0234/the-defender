@@ -113,6 +113,7 @@ var _carrier_slot: Node3D
 var _carrier_ramp_start: Vector3 = Vector3.ZERO
 var _carrier_exit: Vector3 = Vector3.ZERO
 var _carrier_walk_speed: float = 4.6
+var _carrier_disembark_segment: int = 0
 var _carrier_foot_offset: float = 0.06
 var _landing_ramp: Node3D
 var _landing_gun: Node3D
@@ -151,6 +152,7 @@ func begin_disembark(ramp_start_pos: Vector3, exit_world_pos: Vector3) -> void:
 		return
 	_carrier_ramp_start = ramp_start_pos
 	_carrier_exit = exit_world_pos
+	_carrier_disembark_segment = 0
 	carrier_state = CarrierState.DISEMBARKING
 	_carrier_slot = null
 	velocity = Vector3.ZERO
@@ -171,7 +173,7 @@ func _update_carrier_motion(delta: float) -> void:
 		return
 	if carrier_state != CarrierState.DISEMBARKING:
 		return
-	var target := _carrier_ramp_start if global_position.distance_to(_carrier_ramp_start) > 0.16 else _carrier_exit
+	var target := _carrier_ramp_start if _carrier_disembark_segment == 0 else _carrier_exit
 	var offset := target - global_position
 	var step := _carrier_walk_speed * delta
 	if offset.length() > step:
@@ -180,10 +182,9 @@ func _update_carrier_motion(delta: float) -> void:
 		global_position = target
 	var terrain_y := _terrain_height_at(global_position.x, global_position.z)
 	global_position.y = maxf(global_position.y, terrain_y + _carrier_foot_offset)
-	var flat_target := Vector2(target.x - global_position.x, target.z - global_position.z).length()
-	if flat_target <= 0.18 and absf(target.y - global_position.y) <= 0.25:
-		if target == _carrier_ramp_start:
-			_carrier_ramp_start = _carrier_exit
+	if global_position.distance_to(target) <= 0.20:
+		if _carrier_disembark_segment == 0:
+			_carrier_disembark_segment = 1
 		else:
 			carrier_state = CarrierState.NONE
 			_carrier = null
@@ -191,7 +192,10 @@ func _update_carrier_motion(delta: float) -> void:
 			global_position.y = maxf(_carrier_exit.y, terrain_y + _carrier_foot_offset)
 			_ground_move_intent = Vector3.ZERO
 			_ground_move_speed = 0.0
-			rotation.y = atan2(-(bunker_position.x - global_position.x), -(bunker_position.z - global_position.z))
+			var to_bunker := bunker_position - global_position
+			to_bunker.y = 0.0
+			if to_bunker.length_squared() > 0.001:
+				rotation.y = atan2(-to_bunker.x, -to_bunker.z)
 
 func set_bunker_position(world_position: Vector3) -> void:
 	bunker_position = world_position
