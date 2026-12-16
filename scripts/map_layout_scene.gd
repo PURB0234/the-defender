@@ -84,6 +84,7 @@ var _preview_rebuild_failed: bool = false
 var _preview_weapon_root: Node3D
 var _yaw_pivot: Node3D
 var _pitch_pivot: Node3D
+var _flak_elevation_pivot: Node3D
 var _terrain: Node3D
 var _last_anchor_transform: Transform3D
 var _last_dual_anchor_transform: Transform3D
@@ -172,6 +173,7 @@ func _rebuild_preview() -> void:
 	_dual_drag_pending = false
 	_drag_idle_time = 0.0
 	_dual_drag_idle_time = 0.0
+	AssetLoaderScript.clear_runtime_caches()
 	_clear_preview()
 
 	var preset_id := map_preset_id.strip_edges().to_upper()
@@ -332,12 +334,16 @@ func _build_weapon_preview(parent: Node3D) -> bool:
 		return false
 	var weapon: Dictionary = weapons[clampi(preview_weapon_index, 0, weapons.size() - 1)]
 	var weapon_id := str(weapon.get("id", ""))
+	if weapon_id == "flakvierling_38":
+		mount.reparent(_yaw_pivot, true)
 	var model_root := Node3D.new()
 	model_root.name = "Viewmodel_" + weapon_id
 	mount.add_child(model_root)
 	var mount_pos := _runtime_mount_position(weapon_id)
 	if AssetLoaderScript.try_add_model(model_root, "weapons", weapon_id, 1.0):
 		if weapon_id == "flakvierling_38":
+			AssetLoaderScript.set_flakvierling_first_person_mode(model_root, false)
+			_flak_elevation_pivot = model_root.find_child("Elevation_Pivot", true, false) as Node3D
 			var sight := model_root.find_child("AASightPoint", true, false) as Node3D
 			if is_instance_valid(sight):
 				mount_pos = FLAK38_HIP_SIGHT_TARGET - _node_local_position(model_root, sight)
@@ -371,7 +377,10 @@ func _update_weapon_angles() -> void:
 	if not Engine.is_editor_hint() or not is_instance_valid(_yaw_pivot) or not is_instance_valid(_pitch_pivot):
 		return
 	_yaw_pivot.rotation.y = deg_to_rad(preview_turret_yaw_deg)
-	_pitch_pivot.rotation.x = deg_to_rad(preview_turret_pitch_deg)
+	if is_instance_valid(_flak_elevation_pivot):
+		_flak_elevation_pivot.rotation.x = deg_to_rad(preview_turret_pitch_deg)
+	else:
+		_pitch_pivot.rotation.x = deg_to_rad(preview_turret_pitch_deg)
 
 func _update_preview_anchor_position() -> void:
 	if not is_instance_valid(_preview_weapon_root):
@@ -389,6 +398,7 @@ func _clear_preview() -> void:
 	_preview_weapon_root = null
 	_yaw_pivot = null
 	_pitch_pivot = null
+	_flak_elevation_pivot = null
 	_terrain = null
 	if is_instance_valid(_preview_root):
 		var old_root := _preview_root
