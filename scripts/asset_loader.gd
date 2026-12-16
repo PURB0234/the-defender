@@ -6,6 +6,7 @@ const DEBUG_LOGS: bool = false
 const Calibration = preload("res://scripts/model_calibration.gd")
 
 static var _packed_scene_cache: Dictionary = {}
+static var _packed_scene_mtime_cache: Dictionary = {}
 static var _weapon_mesh_cache: Dictionary = {}
 static var _dual_autocannon_mesh_cache: Dictionary = {}
 static var _enhanced_material_cache: Dictionary = {}
@@ -15,6 +16,7 @@ static var _dual_sight_texture: Texture2D
 
 static func clear_runtime_caches() -> void:
 	_packed_scene_cache.clear()
+	_packed_scene_mtime_cache.clear()
 	_weapon_mesh_cache.clear()
 	_dual_autocannon_mesh_cache.clear()
 	_enhanced_material_cache.clear()
@@ -124,14 +126,31 @@ static func try_add_model(parent: Node3D, category: String, asset_id: String, mo
 
 
 static func _get_cached_packed_scene(path: String) -> PackedScene:
-	if _packed_scene_cache.has(path):
-		return _packed_scene_cache[path] as PackedScene
 	if not ResourceLoader.exists(path):
+		_packed_scene_cache.erase(path)
+		_packed_scene_mtime_cache.erase(path)
 		return null
-	var loaded_resource: Resource = load(path)
+
+	var current_mtime: int = FileAccess.get_modified_time(path)
+	var cached := _packed_scene_cache.get(path) as PackedScene
+	if cached != null:
+		if not Engine.is_editor_hint():
+			return cached
+		var cached_mtime := int(_packed_scene_mtime_cache.get(path, -1))
+		if cached_mtime == current_mtime and current_mtime > 0:
+			return cached
+		_packed_scene_cache.erase(path)
+		_packed_scene_mtime_cache.erase(path)
+
+	var loaded_resource: Resource = ResourceLoader.load(
+		path, "", ResourceLoader.CACHE_MODE_REPLACE
+	)
+	if loaded_resource == null:
+		loaded_resource = ResourceLoader.load(path)
 	var packed := loaded_resource as PackedScene
 	if packed != null:
 		_packed_scene_cache[path] = packed
+		_packed_scene_mtime_cache[path] = current_mtime
 	return packed
 
 
@@ -188,28 +207,50 @@ static func _prepare_flakvierling_viewmodel(root: Node3D) -> void:
 	var elevation_pivot := root.find_child("Elevation_Pivot", true, false) as Node3D
 	var pedestal_group := root.find_child("Pedestal_Group", true, false) as Node3D
 	var deck_group := root.find_child("Turret_Deck_Group", true, false) as Node3D
+	var gunner_mesh := root.find_child("Gunner_Operator_Mesh", true, false) as Node3D
+	var stray_rotor := root.find_child("MainRotor_Pivot", true, false)
 
-	# Keep the live gun assembly outside any static group that will be hidden.
+	# Reparent while preserving the complete global transform. Do not zero the
+	# authored rotation: the GLB's trunnion placement/orientation is authoritative.
 	if is_instance_valid(elevation_pivot):
 		if is_instance_valid(pedestal_group) and pedestal_group.is_ancestor_of(elevation_pivot):
 			elevation_pivot.reparent(root, true)
 		elif is_instance_valid(deck_group) and deck_group.is_ancestor_of(elevation_pivot):
 			elevation_pivot.reparent(root, true)
-		elevation_pivot.rotation = Vector3.ZERO
 		elevation_pivot.visible = true
 	else:
 		push_warning("[AssetLoader] Flakvierling38: Elevation_Pivot node not found.")
 
 	if is_instance_valid(pedestal_group):
-		pedestal_group.visible = false
-	else:
-		push_warning("[AssetLoader] Flakvierling38: Pedestal_Group node not found.")
+		pedestal_group.visible = true
 	if is_instance_valid(deck_group):
-		deck_group.visible = false
-	else:
-		push_warning("[AssetLoader] Flakvierling38: Turret_Deck_Group node not found.")
+		deck_group.visible = true
+	if is_instance_valid(gunner_mesh):
+		gunner_mesh.visible = true
+	if is_instance_valid(stray_rotor):
+		stray_rotor.visible = false
 
 	_disable_weapon_mesh_shadows(root)
+
+
+static func set_flakvierling_first_person_mode(model_root: Node, is_first_person: bool) -> void:
+	if not is_instance_valid(model_root):
+		return
+	var pedestal_group := model_root.find_child("Pedestal_Group", true, false) as Node3D
+	var deck_group := model_root.find_child("Turret_Deck_Group", true, false) as Node3D
+	var gunner_mesh := model_root.find_child("Gunner_Operator_Mesh", true, false) as Node3D
+	var elevation_pivot := model_root.find_child("Elevation_Pivot", true, false) as Node3D
+	var stray_rotor := model_root.find_child("MainRotor_Pivot", true, false)
+	if is_instance_valid(pedestal_group):
+		pedestal_group.visible = not is_first_person
+	if is_instance_valid(deck_group):
+		deck_group.visible = not is_first_person
+	if is_instance_valid(gunner_mesh):
+		gunner_mesh.visible = not is_first_person
+	if is_instance_valid(elevation_pivot):
+		elevation_pivot.visible = true
+	if is_instance_valid(stray_rotor):
+		stray_rotor.visible = false
 
 
 static func _ensure_weapon_mesh_tangents(root: Node, source_path: String, strip_dual_sights: bool = false) -> void:
