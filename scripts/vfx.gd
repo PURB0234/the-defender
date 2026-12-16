@@ -9,7 +9,9 @@ static var _impact_particle_pool: Array[CPUParticles3D] = []
 static var _impact_particle_cursor: int = 0
 static var _impact_pool_parent_id: int = -1
 static var _large_burst_nodes: Array[WeakRef] = []
-static var _boat_wake_nodes: Array[WeakRef] = []
+static var _boat_wake_nodes: Array[MeshInstance3D] = []
+static var _boat_wake_cursor: int = 0
+static var _boat_wake_parent_id: int = -1
 static var _scorch_texture: Texture2D
 static var _muzzle_star_tex: Texture2D
 static var _muzzle_plume_tex: Texture2D
@@ -346,30 +348,59 @@ static func spawn_flak_burst(parent: Node, pos: Vector3, radius: float = 6.0) ->
 static func spawn_boat_wake_puff(parent: Node, pos: Vector3, dir: Vector3) -> void:
 	if not is_instance_valid(parent) or not (parent is Node3D):
 		return
-	var foam := MeshInstance3D.new()
-	var mesh := SphereMesh.new()
-	mesh.radius = randf_range(0.16, 0.30)
-	mesh.height = mesh.radius * 0.55
-	foam.mesh = mesh
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.albedo_color = Color(0.88, 0.95, 1.0, 0.68)
-	material.roughness = 0.95
-	foam.material_override = material
-	foam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	foam.global_position = pos
-	foam.scale = Vector3.ONE * randf_range(0.65, 1.0)
-	(parent as Node3D).add_child(foam)
-	foam.add_to_group("transient_vfx")
-	_track_limited_effect(foam, _boat_wake_nodes, 48)
-	var drift := -dir.normalized() * randf_range(0.65, 1.35) + Vector3(randf_range(-0.25, 0.25), 0.08, randf_range(-0.25, 0.25))
-	var tween := foam.create_tween()
+	var parent_id := parent.get_instance_id()
+	if _boat_wake_parent_id != parent_id or _boat_wake_nodes.is_empty() or not is_instance_valid(_boat_wake_nodes[0]):
+		_boat_wake_nodes.clear()
+		_boat_wake_cursor = 0
+		_boat_wake_parent_id = parent_id
+		var foam_mesh := SphereMesh.new()
+		foam_mesh.radius = 0.25
+		foam_mesh.height = 0.14
+		foam_mesh.radial_segments = 8
+		foam_mesh.rings = 4
+		for i in range(18):
+			var puff := MeshInstance3D.new()
+			puff.name = "BoatWakePuff_%02d" % i
+			puff.mesh = foam_mesh
+			puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var material := StandardMaterial3D.new()
+			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			material.albedo_color = Color(0.88, 0.96, 1.0, 0.0)
+			material.roughness = 1.0
+			puff.material_override = material
+			puff.visible = false
+			(parent as Node3D).add_child(puff)
+			puff.add_to_group("transient_vfx")
+			_boat_wake_nodes.append(puff)
+	var index := _boat_wake_cursor % _boat_wake_nodes.size()
+	_boat_wake_cursor = (_boat_wake_cursor + 1) % _boat_wake_nodes.size()
+	var puff := _boat_wake_nodes[index]
+	if not is_instance_valid(puff):
+		return
+	if puff.has_meta("wake_tween"):
+		var previous_tween := puff.get_meta("wake_tween") as Tween
+		if is_instance_valid(previous_tween) and previous_tween.is_running():
+			previous_tween.kill()
+	var material := puff.material_override as StandardMaterial3D
+	if not is_instance_valid(material):
+		return
+	var drift_dir := dir.normalized() if dir.length_squared() > 0.001 else Vector3.BACK
+	puff.global_position = pos
+	puff.global_rotation = Vector3.ZERO
+	puff.scale = Vector3(0.62, 0.16, 0.82)
+	puff.visible = true
+	material.albedo_color.a = 0.62
+	var tween := puff.create_tween()
+	puff.set_meta("wake_tween", tween)
 	tween.set_parallel(true)
-	tween.tween_property(foam, "global_position", pos + drift, 0.72)
-	tween.tween_property(foam, "scale", Vector3.ONE * 1.8, 0.72)
-	tween.tween_property(material, "albedo_color:a", 0.0, 0.72)
-	tween.chain().tween_callback(foam.queue_free)
+	tween.tween_property(puff, "global_position", pos + drift_dir * 1.7 + Vector3.UP * 0.08, 0.82)
+	tween.tween_property(puff, "scale", Vector3(1.8, 0.12, 2.0), 0.82)
+	tween.tween_property(material, "albedo_color:a", 0.0, 0.82)
+	tween.chain().tween_callback(func() -> void:
+		if is_instance_valid(puff):
+			puff.visible = false
+	)
 
 static func spawn_water_splash(parent: Node, pos: Vector3, scale_mult: float = 1.0) -> void:
 	if not is_instance_valid(parent):
@@ -1204,6 +1235,9 @@ static func clear_transient_effects(parent: Node) -> void:
 	_impact_particle_cursor = 0
 	_impact_pool_parent_id = -1
 	_large_burst_nodes.clear()
+	_boat_wake_nodes.clear()
+	_boat_wake_cursor = 0
+	_boat_wake_parent_id = -1
 	_heli_smoke_nodes.clear()
 	_heli_fire_nodes.clear()
 	_heli_debris_nodes.clear()
