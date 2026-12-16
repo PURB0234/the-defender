@@ -569,7 +569,7 @@ func _start_next_wave() -> void:
 	_beachhead_launch_timer = 1.5
 	_beachhead_lcm_launch_timer = 2.5
 	_beachhead_lane_cursor = 0
-	if beachhead_only:
+	if beachhead_only and sherman_count > 0:
 		beachhead_lcm_manifests.append({"vehicle": "M4_SHERMAN"})
 
 	if beachhead_only:
