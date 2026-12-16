@@ -396,6 +396,8 @@ func _start_new_game() -> void:
 	_auto_repair_cooldown = 0.0
 	_auto_repair_warning_timer = 0.0
 	current_wave = 0
+	_beachhead_manifest_queue.clear()
+	_beachhead_launch_timer = 0.8
 	is_game_over = false
 	is_paused = false
 	player.controls_enabled = true
@@ -565,8 +567,8 @@ func _start_next_wave() -> void:
 
 	enemies_to_spawn.shuffle()
 	spawn_timer = 0.55
-	hud.update_wave(current_wave, enemies_to_spawn.size() + active_enemies)
-	hud.show_banner("WAVE %d DIMULAI! (%d MUSUH)" % [current_wave, enemies_to_spawn.size()], 2.4)
+	hud.update_wave(current_wave, _get_wave_remaining_count())
+	hud.show_banner("WAVE %d DIMULAI! (%d MUSUH)" % [current_wave, _get_wave_remaining_count()], 2.4)
 	sfx.play("wave", -5.0, 0.02)
 
 func _spawn_enemy(e_type: int) -> void:
@@ -604,6 +606,8 @@ func _spawn_enemy_at(e_type: int, spawn_pos: Vector3, landing_craft: PhysicsBody
 	enemy.set("sfx", sfx)
 	if enemy.has_method("set_terrain"):
 		enemy.call("set_terrain", env_builder.get("terrain") as Node3D)
+	if enemy.has_method("set_beachhead_map"):
+		enemy.call("set_beachhead_map", str(env_builder.get("current_map_id")) == "BEACHHEAD")
 	if enemy.has_method("set_bunker_position"):
 		enemy.call("set_bunker_position", get_bunker_position())
 	if e_type == EnemyScript.EnemyType.HELICOPTER:
@@ -771,21 +775,26 @@ func _get_available_beachhead_lane() -> float:
 				break
 		if available:
 			return candidate
-	return randf_range(-52.0, 52.0)
+	return INF
 
 func _launch_beachhead_manifest() -> void:
 	if _beachhead_manifest_queue.is_empty():
 		return
+	var lane_x := _get_available_beachhead_lane()
+	if lane_x > 1000.0:
+		return
 	var manifest: Dictionary = _beachhead_manifest_queue.pop_front()
 	var asset_id := str(manifest.get("asset_id", "lcvp_24"))
 	var passenger_types: Array = manifest.get("passengers", [])
-	var lane_x := _get_available_beachhead_lane()
 	var terrain_ref := env_builder.get("terrain") as Node3D
+	var map_preset: Dictionary = env_builder.get("current_map_preset")
+	var water_y := float(map_preset.get("water_height", 0.0))
 	var craft := LandingCraftScript.new()
 	craft.name = "LandingCraft_%s_Wave%d" % [asset_id, current_wave]
 	world_node.add_child(craft)
-	craft.setup(asset_id, terrain_ref, Vector3(lane_x, 0.0, randf_range(122.0, 146.0)), lane_x, get_bunker_position(), current_wave)
+	craft.setup(asset_id, terrain_ref, Vector3(lane_x, water_y, randf_range(122.0, 146.0)), lane_x, get_bunker_position(), current_wave)
 	craft.destroyed.connect(_on_landing_craft_destroyed)
+	craft.attacked_bunker.connect(_on_bunker_damaged)
 	var cargo := asset_id == "lcm_3"
 	for i in range(passenger_types.size()):
 		var unit_type := int(passenger_types[i])
@@ -874,7 +883,7 @@ func _on_enemy_died(enemy: Node3D, reward_coins: int, score_val: int) -> void:
 		hud.show_banner("%s HANCUR! +%d KOIN" % [enemy_name, final_coins], 3.0)
 
 	hud.update_coins(coins)
-	hud.update_wave(current_wave, enemies_to_spawn.size() + active_enemies)
+	hud.update_wave(current_wave, _get_wave_remaining_count())
 
 func _on_bunker_damaged(dmg: float, source_pos: Vector3 = Vector3.ZERO) -> void:
 	if is_game_over:

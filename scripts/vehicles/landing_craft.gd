@@ -13,7 +13,9 @@ const LCM3_LENGTH: float = 15.20
 enum CraftState { APPROACHING, BEACHING, RAMP_OPENING, DISEMBARKING, RETREATING, DESTROYED }
 
 signal destroyed(craft: Node3D, reward_coins: int, score_value: int)
+signal attacked_bunker(damage: float, source_pos: Vector3)
 
+var enemy_type: int = 7
 var craft_asset_id: String = "lcvp_24"
 var craft_state: CraftState = CraftState.APPROACHING
 var terrain: Node3D
@@ -29,6 +31,8 @@ var _ramp: Node3D
 var _ramp_exit: Node3D
 var _explosion_center: Node3D
 var _turrets: Array[Node3D] = []
+var _gun_muzzles: Array[Node3D] = []
+var _gun_fire_timers: Array[float] = [0.9, 1.7]
 var _passengers: Array[Node3D] = []
 var _troop_slots: Array[Node3D] = []
 var _tank_slot: Node3D
@@ -73,7 +77,7 @@ func setup(asset_id: String, terrain_node: Node3D, spawn_position: Vector3, lane
 		_build_fallback_visual(is_lcm)
 	_resolve_markers(is_lcm)
 	var waterline_y := 0.35 if not is_lcm else 0.42
-	_base_y = -waterline_y * _visual_scale
+	_base_y = spawn_position.y - waterline_y * _visual_scale
 	global_position = Vector3(lane_x, _base_y, spawn_position.z)
 	var hull_length := LCM3_LENGTH if is_lcm else LCVP_LENGTH
 	_stop_z = float(terrain.call("get_beachhead_shoreline_z", lane_x)) + hull_length * _visual_scale * 0.5 + 1.0 if is_instance_valid(terrain) and terrain.has_method("get_beachhead_shoreline_z") else 48.0
@@ -117,6 +121,19 @@ func _resolve_markers(is_lcm: bool) -> void:
 		var turret := _find_node3d(turret_name)
 		if is_instance_valid(turret):
 			_turrets.append(turret)
+	for muzzle_name in ["Muzzle_MG_Left", "Muzzle_MG_Right"]:
+		var muzzle := _find_node3d(muzzle_name)
+		if not is_instance_valid(muzzle):
+			var fallback_muzzle := Marker3D.new()
+			fallback_muzzle.name = muzzle_name + "_Fallback"
+			fallback_muzzle.position = Vector3(0.0, 0.0, -1.85)
+			var turret_index := _gun_muzzles.size()
+			if turret_index < _turrets.size():
+				_turrets[turret_index].add_child(fallback_muzzle)
+			else:
+				_visual_root.add_child(fallback_muzzle)
+			muzzle = fallback_muzzle
+		_gun_muzzles.append(muzzle)
 	if not is_instance_valid(_ramp):
 		_ramp = Node3D.new()
 		_ramp.name = "Bow_Ramp_Pivot_Fallback"
@@ -205,12 +222,17 @@ func _physics_process(delta: float) -> void:
 	_wave_time += delta
 	if craft_state == CraftState.DESTROYED:
 		_destroy_timer -= delta
+		if not _beached:
+			global_position.y -= delta * 0.48
+			rotation_degrees.z = move_toward(rotation_degrees.z, 7.0, delta * 4.0)
 		if _destroy_timer <= 0.0:
 			queue_free()
 		return
 	if craft_state == CraftState.APPROACHING:
-		var speed := 6.7 if craft_asset_id == "lcm_3" else 8.2
-		global_position.z = move_toward(global_position.z, _stop_z, speed * delta)
+		var cruise_speed := 6.7 if craft_asset_id == "lcm_3" else 8.2
+		var distance_to_stop := maxf(0.0, global_position.z - _stop_z)
+		var approach_speed := cruise_speed * clampf(distance_to_stop / 14.0, 0.28, 1.0)
+		global_position.z = move_toward(global_position.z, _stop_z, approach_speed * delta)
 		_wake_timer -= delta
 		if _wake_timer <= 0.0:
 			_wake_timer = 0.16
@@ -229,8 +251,9 @@ func _physics_process(delta: float) -> void:
 		_state_time += delta
 		var t := clampf(_state_time / 1.05, 0.0, 1.0)
 		var eased := 1.0 - pow(1.0 - t, 3.0)
+		var bounce := sin(t * PI * 3.0) * (1.0 - t) * 1.6
 		if is_instance_valid(_ramp):
-			_ramp.rotation_degrees.x = lerpf(0.0, -92.5, eased)
+			_ramp.rotation_degrees.x = lerpf(0.0, -92.5, eased) + bounce
 		if t >= 1.0:
 			_beached = true
 			VFX.spawn_water_splash(get_parent(), _ramp_exit.global_position, 0.72)
@@ -247,11 +270,12 @@ func _physics_process(delta: float) -> void:
 			remove_from_group("landing_craft")
 			queue_free()
 	_update_cables()
-	if craft_state in [CraftState.APPROACHING, CraftState.BEACHING, CraftState.RAMP_OPENING, CraftState.DISEMBARKING] and craft_state == CraftState.APPROACHING:
+	if craft_state == CraftState.APPROACHING:
 		global_position.y = _base_y + sin(_wave_time * 2.1) * 0.11
 		rotation_degrees.x = sin(_wave_time * 1.6) * 1.1
 		rotation_degrees.z = cos(_wave_time * 1.3) * 1.8
-	_update_gunners(delta)
+	if craft_state in [CraftState.APPROACHING, CraftState.BEACHING, CraftState.DISEMBARKING]:
+		_update_gunners(delta)
 
 func _update_disembarkation(delta: float) -> void:
 	if _next_passenger < _passengers.size():
@@ -287,7 +311,8 @@ func _update_gunners(delta: float) -> void:
 	var target := get_tree().get_first_node_in_group("player_bunker") as Node3D
 	if not is_instance_valid(target):
 		return
-	for turret in _turrets:
+	for i in range(_turrets.size()):
+		var turret := _turrets[i]
 		if not is_instance_valid(turret):
 			continue
 		var to_target := target.global_position - turret.global_position
@@ -295,6 +320,18 @@ func _update_gunners(delta: float) -> void:
 		if to_target.length_squared() > 0.01:
 			var local_dir := global_transform.basis.inverse() * to_target.normalized()
 			turret.rotation.y = rotate_toward(turret.rotation.y, atan2(-local_dir.x, -local_dir.z), delta * 0.8)
+		if i >= _gun_muzzles.size():
+			continue
+		_gun_fire_timers[i] -= delta
+		if _gun_fire_timers[i] <= 0.0:
+			_gun_fire_timers[i] = randf_range(2.4, 3.2)
+			var muzzle := _gun_muzzles[i]
+			if is_instance_valid(muzzle):
+				var shot_target := target.global_position + Vector3(0.0, 1.15, 0.0)
+				for burst_index in range(3):
+					var burst_target := shot_target + Vector3(randf_range(-0.55, 0.55), randf_range(-0.28, 0.28), 0.0)
+					VFX.spawn_tracer(get_parent(), muzzle.global_position, burst_target, Color(1.0, 0.78, 0.42))
+				attacked_bunker.emit(1.1, muzzle.global_position)
 
 func take_damage(raw_damage: float, armor_pen: float = 0.5, _hit_position: Vector3 = Vector3.ZERO) -> bool:
 	if _is_dead or craft_state == CraftState.DESTROYED:

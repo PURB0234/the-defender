@@ -121,6 +121,7 @@ var _terrain_sample_timer: float = 0.0
 var _cached_ground_height: float = 0.0
 var _target_ground_pitch: float = 0.0
 var _target_ground_roll: float = 0.0
+var _is_beachhead_map: bool = false
 var carrier_state: CarrierState = CarrierState.NONE
 var _carrier_ref: WeakRef
 var _carrier_slot: Node3D
@@ -133,6 +134,9 @@ var _wave_ticket_resolved: bool = false
 
 func set_terrain(surface: Node3D) -> void:
 	terrain = surface
+
+func set_beachhead_map(enabled: bool) -> void:
+	_is_beachhead_map = enabled
 
 func set_bunker_position(world_position: Vector3) -> void:
 	bunker_position = world_position
@@ -358,7 +362,7 @@ func _build_mesh_and_collider() -> void:
 			col.shape = box
 			col.position = Vector3(0.0, 1.5, 0.0)
 			var tank_asset := "boss_tank" if enemy_type == EnemyType.BOSS else "tank"
-			var requested_tank_scale := 1.0 if enemy_type == EnemyType.TANK and is_instance_valid(terrain) and str(terrain.get("current_map_id")) == "BEACHHEAD" else 3.2
+			var requested_tank_scale := 1.0 if enemy_type == EnemyType.TANK and _is_beachhead_map else 3.2
 			if not AssetLoader.try_add_model(_visual_root, "enemies", tank_asset, requested_tank_scale):
 				var parts := EnemyMeshes.build_tank(_visual_root, enemy_type == EnemyType.BOSS)
 				_turret_node = parts.get("turret") as Node3D
@@ -367,6 +371,13 @@ func _build_mesh_and_collider() -> void:
 					_turret_node = _visual_root.find_child(turret_name, true, false) as Node3D
 					if is_instance_valid(_turret_node):
 						break
+			if enemy_type == EnemyType.TANK and _is_beachhead_map:
+				# AssetLoader fits the imported model AABB and replaces this collider; restore
+				# the measured gameplay collider so it fits the scaled LCM-3 cargo well.
+				var beachhead_tank_shape := BoxShape3D.new()
+				beachhead_tank_shape.size = Vector3(4.4, 3.0, 6.4)
+				col.shape = beachhead_tank_shape
+				col.position = Vector3(0.0, 1.5, 0.0)
 			if enemy_type == EnemyType.BOSS:
 				_visual_root.scale = Vector3.ONE * 1.42
 		EnemyType.LANDING_CRAFT:
@@ -572,6 +583,10 @@ func _update_disembarking(delta: float) -> void:
 		_finish_disembark()
 
 func _finish_disembark() -> void:
+	var carrier_obj: Object = _carrier_ref.get_ref() if _carrier_ref != null else null
+	if is_instance_valid(carrier_obj) and carrier_obj is PhysicsBody3D:
+		remove_collision_exception_with(carrier_obj as PhysicsBody3D)
+		(carrier_obj as PhysicsBody3D).remove_collision_exception_with(self)
 	carrier_state = CarrierState.NONE
 	_carrier_ref = null
 	_carrier_slot = null
