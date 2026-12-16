@@ -498,7 +498,7 @@ func _process(delta: float) -> void:
 			hud.update_boss_bar(false)
 
 	# Beachhead amphibious manifests are launched independently; craft themselves hold no wave ticket.
-	if str(env_builder.get("current_map_id")) == "BEACHHEAD" and not _beachhead_manifest_queue.is_empty():
+	if MapPresetsScript.normalize_id(str(env_builder.get("current_map_id"))) == "BEACHHEAD" and not _beachhead_manifest_queue.is_empty():
 		_beachhead_launch_timer -= delta
 		if _beachhead_launch_timer <= 0.0 and active_enemies < MAX_ACTIVE_ENEMIES:
 			_launch_beachhead_manifest()
@@ -532,7 +532,7 @@ func _start_next_wave() -> void:
 	enemies_to_spawn.clear()
 	_beachhead_manifest_queue.clear()
 	_beachhead_launch_timer = 0.8
-	var is_beachhead := str(env_builder.get("current_map_id")) == "BEACHHEAD"
+	var is_beachhead := MapPresetsScript.normalize_id(str(env_builder.get("current_map_id"))) == "BEACHHEAD"
 
 	# Hanya jumlah musuh yang bertambah progresif tiap wave; damage musuh ke bunker tetap konstan (adil).
 	var infantry_count := 6 + current_wave * 4
@@ -589,7 +589,7 @@ func _get_enemy_spawn_position(e_type: int) -> Vector3:
 		var bunker_world := get_bunker_position()
 		var heli_forward := Vector3(-sin(bunker_initial_yaw), 0.0, -cos(bunker_initial_yaw)).normalized()
 		return HelicopterFlightLanes.generate_spawn(bunker_world, heli_terrain, heli_forward)
-	if str(env_builder.get("current_map_id")) == "BEACHHEAD":
+	if MapPresetsScript.normalize_id(str(env_builder.get("current_map_id"))) == "BEACHHEAD":
 		var beachhead_spawn: Vector3 = env_builder.call("get_beachhead_enemy_spawn_position", e_type)
 		return beachhead_spawn
 	var angle := randf_range(0.0, TAU)
@@ -607,7 +607,7 @@ func _spawn_enemy_at(e_type: int, spawn_pos: Vector3, landing_craft: PhysicsBody
 	if enemy.has_method("set_terrain"):
 		enemy.call("set_terrain", env_builder.get("terrain") as Node3D)
 	if enemy.has_method("set_beachhead_map"):
-		enemy.call("set_beachhead_map", str(env_builder.get("current_map_id")) == "BEACHHEAD")
+		enemy.call("set_beachhead_map", MapPresetsScript.normalize_id(str(env_builder.get("current_map_id"))) == "BEACHHEAD")
 	if enemy.has_method("set_bunker_position"):
 		enemy.call("set_bunker_position", get_bunker_position())
 	if e_type == EnemyScript.EnemyType.HELICOPTER:
@@ -792,7 +792,7 @@ func _launch_beachhead_manifest() -> void:
 	var craft := LandingCraftScript.new()
 	craft.name = "LandingCraft_%s_Wave%d" % [asset_id, current_wave]
 	world_node.add_child(craft)
-	craft.setup(asset_id, terrain_ref, Vector3(lane_x, water_y, randf_range(122.0, 146.0)), lane_x, get_bunker_position(), current_wave)
+	craft.setup(asset_id, terrain_ref, Vector3(lane_x, water_y, randf_range(118.0, 142.0)), lane_x, get_bunker_position(), current_wave)
 	craft.destroyed.connect(_on_landing_craft_destroyed)
 	craft.attacked_bunker.connect(_on_bunker_damaged)
 	var cargo := asset_id == "lcm_3"
@@ -804,6 +804,13 @@ func _launch_beachhead_manifest() -> void:
 		var passenger := _spawn_enemy_at(unit_type, slot.global_position, craft)
 		if is_instance_valid(passenger):
 			craft.add_passenger(passenger, slot)
+	var visible_meshes := int(craft.call("get_visible_mesh_count")) if craft.has_method("get_visible_mesh_count") else 0
+	var shore_stop_z := float(craft.get("_stop_z"))
+	print("[AmphibiousLanding] Spawned %s at %s -> shore_z=%.1f, passengers=%d, meshes=%d" % [
+		asset_id, craft.global_position, shore_stop_z, craft.get("_passengers").size(), visible_meshes
+	])
+	if visible_meshes <= 0:
+		push_warning("[AmphibiousLanding] %s spawned with no visible mesh geometry." % asset_id)
 	hud.show_banner("AMPHIBIOUS ASSAULT: %s INBOUND" % ("LCM-3 TANK CARRIER" if cargo else "LCVP-24 TROOP CARRIER"), 2.0)
 	hud.push_killfeed("LANDING CRAFT APPROACHING FROM SEA", Color(0.58, 0.84, 1.0))
 	hud.update_wave(current_wave, _get_wave_remaining_count())
