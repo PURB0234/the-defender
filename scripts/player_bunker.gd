@@ -199,6 +199,8 @@ func configure_dual_aa_station(world_position: Vector3, initial_yaw: float, enab
 	dual_aa_station_position = world_position
 	dual_aa_station_yaw = initial_yaw
 	_station_is_dual = false
+	_station_is_flak88 = false
+	_station_target_id = "main"
 	station_changed.emit(false, false)
 
 func configure_flak88_station(world_position: Vector3, initial_yaw: float, enabled: bool = true) -> void:
