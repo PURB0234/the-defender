@@ -554,7 +554,7 @@ func _build_weapon_grid_menu() -> void:
 	grid.add_theme_constant_override("v_separation", 10)
 	vbox.add_child(grid)
 
-	 # 9 Slot Senjata
+	# 9 Slot Senjata
 	for i in range(9):
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(148, 96)
