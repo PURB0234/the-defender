@@ -814,7 +814,7 @@ func select_weapon(index: int) -> void:
 	var selected_id := str(weapons[current_index].get("id", ""))
 	if has_dual_aa_station or has_flak88_station:
 		var station_target := "main"
-		if selected_id == "dual_autocannon":
+		if selected_id == "dual_autocannon" and has_dual_aa_station:
 			station_target = "dual"
 		elif selected_id == "flak88_station":
 			station_target = "flak88"
