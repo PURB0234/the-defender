@@ -234,7 +234,7 @@ func _process(delta: float) -> void:
 	if is_instance_valid(elevation_pivot):
 		elevation_pivot.rotation = _elevation_base_rotation + Vector3(_pitch_current, 0.0, 0.0)
 		# Optical camera sits under Turret_Pivot, so mirror gun elevation for scope aim.
-		if is_instance_valid(camera) and camera.get_parent() == turret_pivot:
+		if is_instance_valid(camera) and turret_pivot.is_ancestor_of(camera) and not elevation_pivot.is_ancestor_of(camera):
 			camera.rotation.x = _scope_camera_base_rotation.x + _pitch_current
 	# Keep the normal player camera aligned with the mounted gun while hip-firing.
 	# RMB switches to the authored optical camera for the scoped view.
