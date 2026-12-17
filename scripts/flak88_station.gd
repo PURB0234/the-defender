@@ -1,0 +1,282 @@
+extends Node3D
+
+const ProjectileScript = preload("res://scripts/projectile.gd")
+
+const AIM_SENSITIVITY := 0.0021
+const MAX_AMMO := 32
+const FIRE_INTERVAL := 1.85
+const PROJECTILE_SPEED := 185.0
+const PROJECTILE_DAMAGE := 245.0
+const ARMOR_PENETRATION := 1.0
+
+var player: Node3D
+var world_root: Node3D
+var sfx: Node
+var camera: Camera3D
+var turret_pivot: Node3D
+var elevation_pivot: Node3D
+var recoil_pivot: Node3D
+var muzzle_marker: Node3D
+var _turret_base_rotation := Vector3.ZERO
+var _elevation_base_rotation := Vector3.ZERO
+var _recoil_base_position := Vector3.ZERO
+var _yaw_target := 0.0
+var _pitch_target := 0.0
+var _yaw_current := 0.0
+var _pitch_current := 0.0
+var _reticle_offset := Vector2.ZERO
+var _fire_cooldown := 0.0
+var _ammo := MAX_AMMO
+var _reload_timer := 0.0
+var _recoil_amount := 0.0
+var _active := false
+var _ready_for_use := false
+var _scope_layer: CanvasLayer
+var _scope_overlay: ScopeOverlay
+
+class ScopeOverlay extends Control:
+	var reticle_offset := Vector2.ZERO
+	var ammo_count := 32
+	var reload_remaining := 0.0
+
+	func _draw() -> void:
+		var center := size * 0.5
+		var radius := minf(size.x, size.y) * 0.43
+		var green := Color(0.72, 0.94, 0.70, 0.92)
+		var dim_green := Color(0.55, 0.76, 0.56, 0.78)
+		draw_arc(center, radius, 0.0, TAU, 128, Color(0.68, 0.82, 0.68, 0.9), 2.0, true)
+		draw_arc(center, radius - 5.0, 0.0, TAU, 128, Color(0.36, 0.48, 0.38, 0.48), 1.0, true)
+		# Fixed central reference cross.
+		draw_line(center + Vector2(-26, 0), center + Vector2(-7, 0), green, 1.5, true)
+		draw_line(center + Vector2(7, 0), center + Vector2(26, 0), green, 1.5, true)
+		draw_line(center + Vector2(0, -26), center + Vector2(0, -7), green, 1.5, true)
+		draw_line(center + Vector2(0, 7), center + Vector2(0, 26), green, 1.5, true)
+		draw_circle(center, 2.0, green)
+		# Independent lagging sight circle.
+		var moving_center := center + reticle_offset
+		draw_arc(moving_center, 13.0, 0.0, TAU, 48, dim_green, 1.4, true)
+		draw_line(moving_center + Vector2(-19, 0), moving_center + Vector2(-14, 0), dim_green, 1.0, true)
+		draw_line(moving_center + Vector2(14, 0), moving_center + Vector2(19, 0), dim_green, 1.0, true)
+		draw_line(moving_center + Vector2(0, -19), moving_center + Vector2(0, -14), dim_green, 1.0, true)
+		draw_line(moving_center + Vector2(0, 14), moving_center + Vector2(0, 19), dim_green, 1.0, true)
+		var font := ThemeDB.fallback_font
+		if font != null:
+			draw_string(font, Vector2(34, size.y - 34), "FLAK 88  |  88mm", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, green)
+			var ammo_text := "RELOADING..." if reload_remaining > 0.0 else "SHELLS  %02d / %02d" % [ammo_count, MAX_AMMO]
+			draw_string(font, Vector2(34, size.y - 12), ammo_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, dim_green)
+			draw_string(font, Vector2(size.x - 250, size.y - 34), "LMB FIRE   R RELOAD   9 / ESC EXIT", HORIZONTAL_ALIGNMENT_LEFT, 220, 13, dim_green)
+
+func configure(player_ref: Node3D, world_ref: Node3D, sfx_ref: Node) -> void:
+	player = player_ref
+	world_root = world_ref
+	sfx = sfx_ref
+
+func _ready() -> void:
+	_resolve_model_nodes()
+	_build_camera_and_scope()
+	_ready_for_use = is_instance_valid(turret_pivot) and is_instance_valid(elevation_pivot) and is_instance_valid(muzzle_marker) and is_instance_valid(player) and is_instance_valid(player.get("camera"))
+	if not _ready_for_use:
+		push_warning("[Flak88] Station setup incomplete; check imported pivot and muzzle node names.")
+	set_process(true)
+	set_physics_process(true)
+
+func _resolve_model_nodes() -> void:
+	var emplacement := get_parent() as Node3D
+	if not is_instance_valid(emplacement):
+		return
+	var model_root := emplacement.find_child("Flak88ModelRoot", true, false) as Node3D
+	if not is_instance_valid(model_root):
+		return
+	turret_pivot = model_root.find_child("Turret_Pivot", true, false) as Node3D
+	elevation_pivot = model_root.find_child("Gun_Elevation_Pivot", true, false) as Node3D
+	recoil_pivot = model_root.find_child("Barrel_Recoil_Pivot", true, false) as Node3D
+	muzzle_marker = model_root.find_child("Muzzle_88mm", true, false) as Node3D
+	if is_instance_valid(turret_pivot):
+		_turret_base_rotation = turret_pivot.rotation
+	if is_instance_valid(elevation_pivot):
+		_elevation_base_rotation = elevation_pivot.rotation
+	if is_instance_valid(recoil_pivot):
+		_recoil_base_position = recoil_pivot.position
+
+func _build_camera_and_scope() -> void:
+	camera = Camera3D.new()
+	camera.name = "Flak88OpticalCamera"
+	camera.position = Vector3(0.0, 2.85, 4.15)
+	camera.fov = 34.0
+	camera.near = 0.12
+	camera.far = 900.0
+	add_child(camera)
+	_scope_layer = CanvasLayer.new()
+	_scope_layer.name = "Flak88OpticalScope"
+	_scope_layer.layer = 40
+	add_child(_scope_layer)
+	var mask := ColorRect.new()
+	mask.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mask_shader := Shader.new()
+	mask_shader.code = """
+shader_type canvas_item;
+uniform float aspect_ratio = 1.777;
+void fragment() {
+	vec2 p = UV - vec2(0.5);
+	p.x *= aspect_ratio;
+	float d = length(p);
+	if (d > 0.43) {
+		COLOR = vec4(0.0, 0.0, 0.0, 1.0);
+	} else {
+		COLOR = vec4(0.008, 0.016, 0.010, 0.12);
+	}
+}
+"""
+	var mask_material := ShaderMaterial.new()
+	mask_material.shader = mask_shader
+	var viewport_size := get_viewport().get_visible_rect().size
+	mask_material.set_shader_parameter("aspect_ratio", viewport_size.x / maxf(viewport_size.y, 1.0))
+	mask.material = mask_material
+	_scope_layer.add_child(mask)
+	_scope_overlay = ScopeOverlay.new()
+	_scope_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_scope_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scope_layer.add_child(_scope_overlay)
+	_scope_layer.visible = false
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _ready_for_use:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_9 or (event.keycode == KEY_ESCAPE and _active):
+			if _active:
+				deactivate()
+			else:
+				activate()
+			get_viewport().set_input_as_handled()
+			return
+		if _active and event.keycode == KEY_R:
+			_begin_reload()
+			get_viewport().set_input_as_handled()
+			return
+	if not _active:
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var motion := event as InputEventMouseMotion
+		_yaw_target = wrapf(_yaw_target - motion.relative.x * AIM_SENSITIVITY, -PI, PI)
+		_pitch_target = clampf(_pitch_target - motion.relative.y * AIM_SENSITIVITY, deg_to_rad(-7.0), deg_to_rad(76.0))
+		_reticle_offset += Vector2(-motion.relative.x * 0.20, -motion.relative.y * 0.20)
+		_reticle_offset.x = clampf(_reticle_offset.x, -38.0, 38.0)
+		_reticle_offset.y = clampf(_reticle_offset.y, -38.0, 38.0)
+	elif event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			_fire_shell()
+			get_viewport().set_input_as_handled()
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			# The sight is always optically active; RMB is intentionally reserved.
+			get_viewport().set_input_as_handled()
+
+func _process(delta: float) -> void:
+	if not _active:
+		return
+	_fire_cooldown = maxf(0.0, _fire_cooldown - delta)
+	if _reload_timer > 0.0:
+		_reload_timer = maxf(0.0, _reload_timer - delta)
+		if _reload_timer <= 0.0:
+			_ammo = MAX_AMMO
+	_reticle_offset = _reticle_offset.lerp(Vector2.ZERO, 1.0 - exp(-5.8 * delta))
+	if is_instance_valid(_scope_overlay):
+		_scope_overlay.reticle_offset = _reticle_offset
+		_scope_overlay.ammo_count = _ammo
+		_scope_overlay.reload_remaining = _reload_timer
+		_scope_overlay.queue_redraw()
+	_yaw_current = lerp_angle(_yaw_current, _yaw_target, 1.0 - exp(-13.0 * delta))
+	_pitch_current = lerpf(_pitch_current, _pitch_target, 1.0 - exp(-13.0 * delta))
+	camera.rotation = Vector3(_pitch_current, _yaw_current, 0.0)
+	if is_instance_valid(turret_pivot):
+		turret_pivot.rotation = _turret_base_rotation + Vector3(0.0, _yaw_current, 0.0)
+	if is_instance_valid(elevation_pivot):
+		elevation_pivot.rotation = _elevation_base_rotation + Vector3(_pitch_current, 0.0, 0.0)
+	if is_instance_valid(recoil_pivot):
+		_recoil_amount = lerpf(_recoil_amount, 0.0, 1.0 - exp(-10.0 * delta))
+		recoil_pivot.position = _recoil_base_position + Vector3(0.0, 0.0, _recoil_amount)
+
+func _physics_process(delta: float) -> void:
+	if not _active:
+		return
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _fire_cooldown <= 0.0:
+		_fire_shell()
+
+func activate() -> void:
+	if not _ready_for_use or _active:
+		return
+	_active = true
+	_yaw_target = 0.0
+	_pitch_target = 0.0
+	_yaw_current = 0.0
+	_pitch_current = 0.0
+	_reticle_offset = Vector2.ZERO
+	player.set("controls_enabled", false)
+	var player_camera := player.get("camera") as Camera3D
+	if is_instance_valid(player_camera):
+		player_camera.current = false
+	camera.make_current()
+	_scope_layer.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func deactivate() -> void:
+	if not _active:
+		return
+	_active = false
+	_scope_layer.visible = false
+	var player_camera := player.get("camera") as Camera3D if is_instance_valid(player) else null
+	if is_instance_valid(player_camera):
+		player_camera.make_current()
+	if is_instance_valid(player):
+		player.set("controls_enabled", true)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _begin_reload() -> void:
+	if _reload_timer > 0.0 or _ammo >= MAX_AMMO:
+		return
+	_reload_timer = 3.8
+
+func _fire_shell() -> void:
+	if not _active or _reload_timer > 0.0 or _fire_cooldown > 0.0:
+		return
+	if _ammo <= 0:
+		_begin_reload()
+		return
+	if not is_instance_valid(muzzle_marker) or not is_instance_valid(world_root):
+		return
+	var direction := -muzzle_marker.global_transform.basis.z.normalized()
+	if direction.length_squared() < 0.5:
+		return
+	var projectile := ProjectileScript.acquire(world_root, false, true)
+	if not is_instance_valid(projectile):
+		return
+	projectile.call(
+		"setup",
+		muzzle_marker.global_position,
+		direction,
+		PROJECTILE_SPEED,
+		PROJECTILE_DAMAGE,
+		0.0,
+		ARMOR_PENETRATION,
+		0.0,
+		null,
+		Color(1.0, 0.84, 0.50),
+		false,
+		0.0,
+		true
+	)
+	var shot_callback := Callable(self, "_on_projectile_exploded")
+	if projectile.has_signal("exploded") and not projectile.is_connected("exploded", shot_callback):
+		projectile.connect("exploded", shot_callback)
+	_ammo -= 1
+	_fire_cooldown = FIRE_INTERVAL
+	_recoil_amount = 0.19
+	if is_instance_valid(sfx) and sfx.has_method("play"):
+		sfx.call("play", "cannon", -3.5, 0.025)
+
+func _on_projectile_exploded(_impact_pos: Vector3, _radius: float, damage: float, armor_pen: float, _airburst: bool, direct_target: Node, _proximity: bool) -> void:
+	if not is_instance_valid(direct_target) or not direct_target.is_in_group("enemies"):
+		return
+	if direct_target.has_method("take_damage"):
+		direct_target.call("take_damage", damage, armor_pen, _impact_pos)
