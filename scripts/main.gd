@@ -40,6 +40,11 @@ var dual_aa_origin_xz: Vector2 = Vector2.ZERO
 var dual_aa_initial_yaw: float = 0.0
 var dual_aa_anchor_y: float = 0.0
 var dual_aa_ground_y: float = 0.0
+var has_flak88_bunker: bool = false
+var flak88_origin_xz: Vector2 = Vector2.ZERO
+var flak88_initial_yaw: float = 0.0
+var flak88_anchor_y: float = 0.0
+var flak88_emplacement: Node3D
 var ai_main_gunner: Node3D
 var ai_dual_gunner: Node3D
 var player: Node3D
@@ -138,6 +143,12 @@ func _setup_scene() -> void:
 	if has_dual_aa_bunker:
 		extra_pads.append(dual_aa_origin_xz)
 	env_builder.build_arena(selected_map_id, bunker_origin_xz, extra_pads)
+	if has_flak88_bunker and is_instance_valid(env_builder):
+		var terrain_for_flak88 := env_builder.get("terrain") as Node3D
+		var flak88_ground_y := flak88_anchor_y
+		if auto_snap_bunker_to_terrain and is_instance_valid(terrain_for_flak88) and terrain_for_flak88.has_method("get_terrain_height"):
+			flak88_ground_y = float(terrain_for_flak88.call("get_terrain_height", flak88_origin_xz.x, flak88_origin_xz.y))
+		flak88_emplacement = env_builder.call("build_flak88_emplacement", Vector3(flak88_origin_xz.x, flak88_ground_y, flak88_origin_xz.y), flak88_initial_yaw) as Node3D
 	_mount_layout_custom_props()
 	GraphicsSettings.apply(str(save_data.get("graphics_quality", "MEDIUM")), env_builder)
 
@@ -198,6 +209,11 @@ func _load_map_layout(map_id: String) -> void:
 	dual_aa_initial_yaw = 0.0
 	dual_aa_anchor_y = 0.0
 	dual_aa_ground_y = 0.0
+	has_flak88_bunker = false
+	flak88_origin_xz = Vector2.ZERO
+	flak88_initial_yaw = 0.0
+	flak88_anchor_y = 0.0
+	flak88_emplacement = null
 	auto_snap_bunker_to_terrain = true
 	var preset: Dictionary = MapPresetsScript.get_preset(normalized_map_id)
 	var layout_path := str(preset.get("layout_scene", ""))
