@@ -238,6 +238,13 @@ func _load_map_layout(map_id: String) -> void:
 		bunker_origin_xz = layout_origin
 	if map_layout.has_method("get_bunker_initial_yaw"):
 		bunker_initial_yaw = float(map_layout.call("get_bunker_initial_yaw"))
+	if map_layout.has_method("has_flak88_bunker"):
+		has_flak88_bunker = bool(map_layout.call("has_flak88_bunker"))
+	if has_flak88_bunker:
+		flak88_origin_xz = map_layout.call("get_flak88_bunker_xz") as Vector2
+		flak88_initial_yaw = float(map_layout.call("get_flak88_bunker_initial_yaw"))
+		var flak88_world_pos: Vector3 = map_layout.call("get_flak88_bunker_world_position", null)
+		flak88_anchor_y = flak88_world_pos.y
 	if map_layout.has_method("has_dual_aa_bunker"):
 		has_dual_aa_bunker = bool(map_layout.call("has_dual_aa_bunker"))
 	if has_dual_aa_bunker:
