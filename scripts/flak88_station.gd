@@ -36,6 +36,7 @@ var _ready_for_use := false
 var _scope_layer: CanvasLayer
 var _scope_overlay: ScopeOverlay
 var _player_camera_original_cull_mask: int = 1
+var _scope_camera_base_rotation: Vector3 = Vector3.ZERO
 
 class ScopeOverlay extends Control:
 	const MAX_AMMO := 32
@@ -66,7 +67,7 @@ class ScopeOverlay extends Control:
 		var font := ThemeDB.fallback_font
 		if font != null:
 			draw_string(font, Vector2(34, size.y - 34), "FLAK 88  |  88mm", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, green)
-			var ammo_text := "RELOADING..." if reload_remaining > 0.0 else "SHELLS  %02d / %02d" % [ammo_count, MAX_AMMO]
+			var ammo_text := "RELOADING..." if reload_remaining > 0.0 else ("OUT OF AMMO  |  PRESS R TO RELOAD" if ammo_count <= 0 else "SHELLS  %02d / %02d" % [ammo_count, MAX_AMMO])
 			draw_string(font, Vector2(34, size.y - 12), ammo_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, dim_green)
 			draw_string(font, Vector2(size.x - 300, size.y - 34), "LMB FIRE   RMB UNSCOPE   R RELOAD", HORIZONTAL_ALIGNMENT_LEFT, 280, 13, dim_green)
 
@@ -121,6 +122,7 @@ func _resolve_model_nodes() -> void:
 		camera.far = 900.0
 		# Scope renders the world only; the Flak 88's own geometry is excluded.
 		camera.cull_mask = 1
+		_scope_camera_base_rotation = camera.rotation
 	# Keep Flak 88 meshes on layer 2: the operator camera includes it, while
 	# the optical scope camera uses layer 1 only so the gun cannot occlude its view.
 	for mesh_node in model_root.find_children("*", "MeshInstance3D", true, false):
@@ -228,6 +230,9 @@ func _process(delta: float) -> void:
 		turret_pivot.rotation = _turret_base_rotation + Vector3(0.0, _yaw_current, 0.0)
 	if is_instance_valid(elevation_pivot):
 		elevation_pivot.rotation = _elevation_base_rotation + Vector3(_pitch_current, 0.0, 0.0)
+		# Optical camera sits under Turret_Pivot, so mirror gun elevation for scope aim.
+		if is_instance_valid(camera) and camera.get_parent() == turret_pivot:
+			camera.rotation.x = _scope_camera_base_rotation.x + _pitch_current
 	# Keep the normal player camera aligned with the mounted gun while hip-firing.
 	# RMB switches to the authored optical camera for the scoped view.
 	if is_instance_valid(player) and is_instance_valid(turret_pivot):
@@ -305,7 +310,6 @@ func _fire_shell() -> void:
 	if not _active or _reload_timer > 0.0 or _fire_cooldown > 0.0:
 		return
 	if _ammo <= 0:
-		_begin_reload()
 		return
 	if not is_instance_valid(muzzle_marker) or not is_instance_valid(world_root):
 		return
