@@ -779,7 +779,17 @@ func select_weapon(index: int) -> void:
 		var switch_tween := create_tween()
 		switch_tween.tween_property(weapon_mount, "rotation:z", 0.12, 0.08)
 		switch_tween.tween_property(weapon_mount, "rotation:z", 0.0, 0.16)
-	_rebuild_weapon_viewmodel(weapons[current_index])
+	if selected_id == "flak88_station":
+		if not _active_viewmodel_id.is_empty() and _viewmodel_cache.has(_active_viewmodel_id):
+			var previous_entry: Dictionary = _viewmodel_cache[_active_viewmodel_id]
+			var previous_root := previous_entry.get("root") as Node3D
+			if is_instance_valid(previous_root):
+				previous_root.visible = false
+		_active_viewmodel_id = ""
+		weapon_mount.visible = false
+	else:
+		weapon_mount.visible = true
+		_rebuild_weapon_viewmodel(weapons[current_index])
 	weapon_changed.emit(weapons[current_index], current_index)
 	ammo_changed.emit(weapons[current_index])
 
