@@ -200,7 +200,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
-				_fire_shell()
+				# _physics_process is the sole owner of firing to avoid
+				# spawning once from the press event and again from held input.
 				get_viewport().set_input_as_handled()
 			MOUSE_BUTTON_RIGHT:
 				_set_scoped(not _scoped)
