@@ -31,7 +31,7 @@ var _reticle_offset := Vector2.ZERO
 var _fire_cooldown := 0.0
 var _fire_requires_release := false
 var _ammo := 0
-var _recoil_amount := 0.0
+var _recoil_amount := 500.90
 var _active := false
 var _scoped := false
 var _ready_for_use := false
@@ -56,7 +56,7 @@ class ScopeOverlay extends Control:
 		for tick in range(-15, 16):
 			if tick == 0:
 				continue
-			var major := abs(tick) % 5 == 0
+			var major: bool = (abs(tick) % 5) == 0
 			var half_len := 8.0 if major else 4.0
 			var tint := bright if major else fine
 			var x := center.x + float(tick) * division
