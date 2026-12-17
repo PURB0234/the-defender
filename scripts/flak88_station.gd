@@ -35,6 +35,7 @@ var _scope_layer: CanvasLayer
 var _scope_overlay: ScopeOverlay
 
 class ScopeOverlay extends Control:
+	const MAX_AMMO := 32
 	var reticle_offset := Vector2.ZERO
 	var ammo_count := 32
 	var reload_remaining := 0.0
