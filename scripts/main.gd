@@ -918,7 +918,7 @@ func _on_lcvp_passenger_spawned(enemy: Node3D) -> void:
 	hud.update_wave(current_wave, _get_wave_remaining_count())
 
 func _on_lcvp_retreated(craft: Node3D) -> void:
-	_unregister_director_enemy(_craft)
+	_unregister_director_enemy(craft)
 	_resolve_wave_ticket(craft, "retreated")
 	hud.update_wave(current_wave, _get_wave_remaining_count())
 
