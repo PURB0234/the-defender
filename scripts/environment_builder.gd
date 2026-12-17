@@ -98,6 +98,44 @@ func build_arena(map_id: String = "", bunker_origin: Vector2 = Vector2.ZERO, ext
 	else:
 		_build_military_base_props()
 
+func build_flak88_emplacement(world_position: Vector3, initial_yaw: float = 0.0) -> Node3D:
+	# Low, raised concrete pad (design A). Kept separate from both existing AA bunkers.
+	var root := Node3D.new()
+	root.name = "Flak88IndependentBunker"
+	root.position = world_position
+	root.rotation.y = initial_yaw
+	var concrete := PBRMaterials.get_material("concrete", Color(0.53, 0.54, 0.51))
+	var edge_concrete := PBRMaterials.get_material("concrete", Color(0.34, 0.36, 0.34))
+	var steel := PBRMaterials.get_material("gunmetal", Color(0.30, 0.33, 0.32))
+	# Main slab: broad enough for the cruciform carriage, but deliberately low-profile.
+	_add_box(root, Vector3(14.4, 0.42, 9.2), Vector3(0.0, 0.21, 0.0), concrete)
+	_add_box(root, Vector3(14.55, 0.12, 9.35), Vector3(0.0, 0.05, 0.0), edge_concrete)
+	# Four compact steel tie-down plates visually anchor the slab without enclosing the gun.
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_add_box(root, Vector3(0.52, 0.10, 0.52), Vector3(sx * 6.55, 0.47, sz * 3.95), steel)
+	var weapon_mount := Node3D.new()
+	weapon_mount.name = "Flak88WeaponMount"
+	weapon_mount.position.y = 0.42
+	root.add_child(weapon_mount)
+	var model_root := Node3D.new()
+	model_root.name = "Flak88ModelRoot"
+	weapon_mount.add_child(model_root)
+	if not AssetLoader.try_add_model(model_root, "weapons", "flak_88", 1.0):
+		push_warning("[Flak88] assets/models/weapons/flak_88.glb could not be loaded; emplacement platform remains visible.")
+	else:
+		var turret_pivot := model_root.find_child("Turret_Pivot", true, false) as Node3D
+		var elevation_pivot := model_root.find_child("Gun_Elevation_Pivot", true, false) as Node3D
+		var recoil_pivot := model_root.find_child("Barrel_Recoil_Pivot", true, false) as Node3D
+		var muzzle_marker := model_root.find_child("Muzzle_88mm", true, false) as Node3D
+		if not is_instance_valid(turret_pivot) or not is_instance_valid(elevation_pivot) or not is_instance_valid(recoil_pivot) or not is_instance_valid(muzzle_marker):
+			push_warning("[Flak88] Imported model is missing one or more authored control markers.")
+	for mesh_node in root.find_children("*", "MeshInstance3D", true, false):
+		(mesh_node as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(root)
+	return root
+
+
 func _build_lighting_and_sky() -> void:
 	_sky_textures["DAY"] = _load_tex(str(current_map_preset.get("sky_day", "res://assets/textures/terrain/sky_airfield_day.png")))
 	_sky_textures["DUSK"] = _load_tex("res://assets/textures/terrain/sky_clouds_dusk.png")
