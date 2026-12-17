@@ -179,6 +179,9 @@ func _return_to_pool() -> void:
 	ray_collision_mask = 3
 	ignore_supply_drops = false
 	is_flakvierling_round = false
+	is_flak88_round = false
+	is_flak_shell = false
+	is_flak_round = false
 	homing_target = null
 	set_physics_process(false)
 	visible = false
@@ -562,7 +565,10 @@ func _physics_process(delta: float) -> void:
 		_flame_material.emission_energy_multiplier = 4.0 + flicker * 1.8
 	lifetime -= delta
 	if lifetime <= 0.0:
-		_detonate(global_position)
+		if is_flak88_round:
+			_return_to_pool()
+		else:
+			_detonate(global_position)
 		return
 
 	if is_instance_valid(homing_target):
@@ -621,6 +627,9 @@ func _physics_process(delta: float) -> void:
 
 	# Retain the swept raycast for direct hits and world geometry.
 	var query := PhysicsRayQueryParameters3D.create(prev_pos, next_pos, ray_collision_mask)
+	if is_flak88_round:
+		query.collide_with_areas = true
+		query.collide_with_bodies = true
 	if owner_exclude.is_valid():
 		query.exclude = [owner_exclude]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
@@ -637,7 +646,15 @@ func _physics_process(delta: float) -> void:
 			_detonate(hit.position, is_flak_shell, hit_enemy, false)
 		return
 
-	if next_pos.y <= 0.05:
+	if is_flak88_round:
+		var terrain_node := get_parent().find_child("TerrainSystem", true, false) if is_instance_valid(get_parent()) else null
+		var ground_y := 0.05
+		if is_instance_valid(terrain_node) and terrain_node.has_method("get_terrain_height"):
+			ground_y = maxf(ground_y, float(terrain_node.call("get_terrain_height", next_pos.x, next_pos.z)))
+		if next_pos.y <= ground_y:
+			_detonate(Vector3(next_pos.x, ground_y, next_pos.z))
+			return
+	elif next_pos.y <= 0.05:
 		_detonate(Vector3(next_pos.x, 0.1, next_pos.z), is_flak_shell)
 		return
 

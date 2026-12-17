@@ -14,7 +14,7 @@ const PREVIEW_ROOT_NAME: StringName = &"_TransientPreviewRoot"
 const FLAK38_HIP_SIGHT_TARGET: Vector3 = Vector3(0.0, -0.15, -0.48)
 const WEAPON_OPTIONS: Array[String] = [
 	"M249 (LMG)", "Minigun", "Cannon", "Missile", "Mortar",
-	"PDA Strike", "Dual Autocannon", "Flakvierling 38"
+	"PDA Strike", "Dual Autocannon", "Flakvierling 38", "Flak 88 Station"
 ]
 
 @export var preview_enabled: bool = true:
@@ -46,7 +46,7 @@ var lighting_mode_index: int = 0:
 		if _is_ready and Engine.is_editor_hint():
 			_schedule_rebuild()
 
-@export_enum("M249 (LMG)", "Minigun", "Cannon", "Missile", "Mortar", "PDA Strike", "Dual Autocannon", "Flakvierling 38")
+@export_enum("M249 (LMG)", "Minigun", "Cannon", "Missile", "Mortar", "PDA Strike", "Dual Autocannon", "Flakvierling 38", "Flak 88 Station")
 var preview_weapon_index: int = 7:
 	set(value):
 		preview_weapon_index = clampi(value, 0, WEAPON_OPTIONS.size() - 1)
@@ -85,6 +85,9 @@ var _preview_weapon_root: Node3D
 var _yaw_pivot: Node3D
 var _pitch_pivot: Node3D
 var _flak_elevation_pivot: Node3D
+var _flak88_preview: bool = false
+var _flak88_turret_base_rotation: Vector3 = Vector3.ZERO
+var _flak88_elevation_base_rotation: Vector3 = Vector3.ZERO
 var _terrain: Node3D
 var _last_anchor_transform: Transform3D
 var _last_dual_anchor_transform: Transform3D
@@ -314,10 +317,33 @@ func _build_weapon_preview(parent: Node3D) -> bool:
 	var bunker_base_y := ground_y if auto_snap_bunker_to_terrain else anchor.global_position.y
 	var rig := Node3D.new()
 	rig.name = "LiveBunkerWeaponPreview"
-	rig.position = Vector3(xz.x, bunker_base_y + 1.85, xz.y)
+	rig.position = Vector3(xz.x, bunker_base_y, xz.y) if preview_weapon_index == WEAPON_OPTIONS.size() - 1 else Vector3(xz.x, bunker_base_y + 1.85, xz.y)
 	rig.rotation.y = anchor.global_rotation.y
 	parent.add_child(rig)
 	_preview_weapon_root = rig
+
+	if preview_weapon_index == WEAPON_OPTIONS.size() - 1:
+		var flak88_model_root := Node3D.new()
+		flak88_model_root.name = "Flak88StationModelPreview"
+		flak88_model_root.position.y = 0.42
+		rig.add_child(flak88_model_root)
+		if not AssetLoaderScript.try_add_model(flak88_model_root, "weapons", "flak_88", 1.0):
+			push_warning("[MapLayoutScene] Could not load flak_88.glb for the Flak 88 editor preview.")
+			return false
+		var turret := flak88_model_root.find_child("Turret_Pivot", true, false) as Node3D
+		var elevation := flak88_model_root.find_child("Gun_Elevation_Pivot", true, false) as Node3D
+		if not is_instance_valid(turret) or not is_instance_valid(elevation):
+			push_warning("[MapLayoutScene] Flak 88 preview is missing Turret_Pivot or Gun_Elevation_Pivot.")
+			return false
+		_flak88_preview = true
+		_yaw_pivot = turret
+		_pitch_pivot = elevation
+		_flak_elevation_pivot = elevation
+		_flak88_turret_base_rotation = turret.rotation
+		_flak88_elevation_base_rotation = elevation.rotation
+		_update_weapon_angles()
+		_clear_generated_owners(rig)
+		return true
 
 	_yaw_pivot = Node3D.new()
 	_yaw_pivot.name = "TurretYawPivot"
@@ -376,11 +402,15 @@ func _node_local_position(root: Node3D, node: Node3D) -> Vector3:
 func _update_weapon_angles() -> void:
 	if not Engine.is_editor_hint() or not is_instance_valid(_yaw_pivot) or not is_instance_valid(_pitch_pivot):
 		return
-	_yaw_pivot.rotation.y = deg_to_rad(preview_turret_yaw_deg)
-	if is_instance_valid(_flak_elevation_pivot):
-		_flak_elevation_pivot.rotation.x = deg_to_rad(preview_turret_pitch_deg)
+	if _flak88_preview:
+		_yaw_pivot.rotation = _flak88_turret_base_rotation + Vector3(0.0, deg_to_rad(preview_turret_yaw_deg), 0.0)
+		_flak_elevation_pivot.rotation = _flak88_elevation_base_rotation + Vector3(deg_to_rad(preview_turret_pitch_deg), 0.0, 0.0)
 	else:
-		_pitch_pivot.rotation.x = deg_to_rad(preview_turret_pitch_deg)
+		_yaw_pivot.rotation.y = deg_to_rad(preview_turret_yaw_deg)
+		if is_instance_valid(_flak_elevation_pivot):
+			_flak_elevation_pivot.rotation.x = deg_to_rad(preview_turret_pitch_deg)
+		else:
+			_pitch_pivot.rotation.x = deg_to_rad(preview_turret_pitch_deg)
 
 func _update_preview_anchor_position() -> void:
 	if not is_instance_valid(_preview_weapon_root):
@@ -391,7 +421,8 @@ func _update_preview_anchor_position() -> void:
 	var ground_y := anchor.global_position.y
 	if auto_snap_bunker_to_terrain and is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
 		ground_y = float(_terrain.call("get_terrain_height", anchor.global_position.x, anchor.global_position.z))
-	_preview_weapon_root.global_position = Vector3(anchor.global_position.x, ground_y + 1.85, anchor.global_position.z)
+	var preview_height_offset := 0.0 if _flak88_preview else 1.85
+	_preview_weapon_root.global_position = Vector3(anchor.global_position.x, ground_y + preview_height_offset, anchor.global_position.z)
 	_preview_weapon_root.rotation.y = anchor.global_rotation.y
 
 func _clear_preview() -> void:
@@ -399,6 +430,9 @@ func _clear_preview() -> void:
 	_yaw_pivot = null
 	_pitch_pivot = null
 	_flak_elevation_pivot = null
+	_flak88_preview = false
+	_flak88_turret_base_rotation = Vector3.ZERO
+	_flak88_elevation_base_rotation = Vector3.ZERO
 	_terrain = null
 	if is_instance_valid(_preview_root):
 		var old_root := _preview_root

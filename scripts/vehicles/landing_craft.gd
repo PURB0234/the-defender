@@ -35,7 +35,8 @@ const HULL_DAMAGE_MULTIPLIERS := {
 	"missile": 0.240,
 	"mortar": 0.220,
 	"pda": 0.180,
-	"dual_autocannon": 0.080
+	"dual_autocannon": 0.080,
+	"flak88_station": 0.300
 }
 const DEFAULT_HULL_DAMAGE_MULTIPLIER := 0.12
 const HULL_ARMOR_FACTOR_MIN := 0.42

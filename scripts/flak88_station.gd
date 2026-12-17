@@ -7,6 +7,9 @@ const FIRE_INTERVAL := 1.85
 const PROJECTILE_SPEED := 900.0
 const PROJECTILE_DAMAGE := 245.0
 const ARMOR_PENETRATION := 1.0
+const FLAK88_SPLASH_RADIUS := 12.0
+
+@export var scope_eye_offset: Vector3 = Vector3(0.0, 0.0, -0.55)
 
 var player: Node3D
 var world_root: Node3D
@@ -44,29 +47,46 @@ class ScopeOverlay extends Control:
 	func _draw() -> void:
 		var center := size * 0.5
 		var radius := minf(size.x, size.y) * 0.43
-		var green := Color(0.72, 0.94, 0.70, 0.92)
-		var dim_green := Color(0.55, 0.76, 0.56, 0.78)
-		draw_arc(center, radius, 0.0, TAU, 128, Color(0.68, 0.82, 0.68, 0.9), 2.0, true)
-		draw_arc(center, radius - 5.0, 0.0, TAU, 128, Color(0.36, 0.48, 0.38, 0.48), 1.0, true)
-		# Fixed central reference cross.
-		draw_line(center + Vector2(-26, 0), center + Vector2(-7, 0), green, 1.5, true)
-		draw_line(center + Vector2(7, 0), center + Vector2(26, 0), green, 1.5, true)
-		draw_line(center + Vector2(0, -26), center + Vector2(0, -7), green, 1.5, true)
-		draw_line(center + Vector2(0, 7), center + Vector2(0, 26), green, 1.5, true)
-		draw_circle(center, 2.0, green)
-		# Independent lagging sight circle.
-		var moving_center := center + reticle_offset
-		draw_arc(moving_center, 13.0, 0.0, TAU, 48, dim_green, 1.4, true)
-		draw_line(moving_center + Vector2(-19, 0), moving_center + Vector2(-14, 0), dim_green, 1.0, true)
-		draw_line(moving_center + Vector2(14, 0), moving_center + Vector2(19, 0), dim_green, 1.0, true)
-		draw_line(moving_center + Vector2(0, -19), moving_center + Vector2(0, -14), dim_green, 1.0, true)
-		draw_line(moving_center + Vector2(0, 14), moving_center + Vector2(0, 19), dim_green, 1.0, true)
+		var bright := Color(0.91, 0.94, 0.88, 0.88)
+		var fine := Color(0.82, 0.87, 0.81, 0.68)
+		var dim := Color(0.76, 0.82, 0.75, 0.48)
+		draw_arc(center, radius, 0.0, TAU, 128, dim, 1.5, true)
+		draw_arc(center, radius - 5.0, 0.0, TAU, 128, dim, 1.0, true)
+		var division := 12.0
+		for tick in range(-15, 16):
+			if tick == 0:
+				continue
+			var major := abs(tick) % 5 == 0
+			var half_len := 8.0 if major else 4.0
+			var tint := bright if major else fine
+			var x := center.x + float(tick) * division
+			var y := center.y + float(tick) * division
+			if absf(x - center.x) < radius - 14.0:
+				draw_line(Vector2(x, center.y - half_len), Vector2(x, center.y + half_len), tint, 1.0, true)
+			if absf(y - center.y) < radius - 14.0:
+				draw_line(Vector2(center.x - half_len, y), Vector2(center.x + half_len, y), tint, 1.0, true)
+		draw_line(center + Vector2(-42, 0), center + Vector2(-9, 0), bright, 1.35, true)
+		draw_line(center + Vector2(9, 0), center + Vector2(42, 0), bright, 1.35, true)
+		draw_line(center + Vector2(0, -42), center + Vector2(0, -9), bright, 1.35, true)
+		draw_line(center + Vector2(0, 9), center + Vector2(0, 42), bright, 1.35, true)
+		draw_arc(center, 6.0, 0.0, TAU, 48, bright, 1.1, true)
+		draw_circle(center, 1.5, bright)
 		var font := ThemeDB.fallback_font
 		if font != null:
-			draw_string(font, Vector2(34, size.y - 34), "FLAK 88  |  88mm", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, green)
+			for label_index in range(1, 4):
+				var label_x := center.x + float(label_index * 5) * division
+				var label_y := center.y - float(label_index * 5) * division
+				if label_x < size.x - 24.0:
+					draw_string(font, Vector2(label_x - 3.0, center.y + 24.0), str(label_index * 5), HORIZONTAL_ALIGNMENT_CENTER, 24.0, 10, fine)
+				if label_y > 24.0:
+					draw_string(font, Vector2(center.x + 17.0, label_y + 4.0), str(label_index * 5), HORIZONTAL_ALIGNMENT_LEFT, 24.0, 10, fine)
+		var moving_center := center + reticle_offset
+		draw_arc(moving_center, 13.0, 0.0, TAU, 48, dim, 1.0, true)
+		if font != null:
+			draw_string(font, Vector2(34, size.y - 34), "FLAK 88  |  88mm", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, bright)
 			var ammo_text := "OUT OF AMMO  |  BUY AMMO IN INVENTORY" if ammo_count <= 0 else "SHELLS AVAILABLE: %02d" % ammo_count
-			draw_string(font, Vector2(34, size.y - 12), ammo_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, dim_green)
-			draw_string(font, Vector2(size.x - 300, size.y - 34), "LMB FIRE   RMB UNSCOPE", HORIZONTAL_ALIGNMENT_LEFT, 280, 13, dim_green)
+			draw_string(font, Vector2(34, size.y - 12), ammo_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, fine)
+			draw_string(font, Vector2(size.x - 300, size.y - 34), "LMB FIRE   RMB UNSCOPE", HORIZONTAL_ALIGNMENT_LEFT, 280, 13, fine)
 
 func configure(player_ref: Node3D, world_ref: Node3D, sfx_ref: Node) -> void:
 	player = player_ref
@@ -105,14 +125,14 @@ func _resolve_model_nodes() -> void:
 	muzzle_marker = model_root.find_child("Muzzle_88mm", true, false) as Node3D
 	sight_anchor = model_root.find_child("Aim_Sight_Camera", true, false) as Node3D
 	if is_instance_valid(sight_anchor):
+		if is_instance_valid(elevation_pivot) and not elevation_pivot.is_ancestor_of(sight_anchor):
+			sight_anchor.reparent(elevation_pivot, true)
 		camera = sight_anchor as Camera3D
 		if not is_instance_valid(camera):
 			camera = Camera3D.new()
 			camera.name = "Flak88OpticalCamera"
 			sight_anchor.add_child(camera)
-		# Move the optical eye forward of the authored sight mount. The GLB's
-		# carriage/shield must not sit between the eye and the battlefield.
-		camera.position += Vector3(0.0, 0.0, -0.55)
+		camera.position += scope_eye_offset
 		camera.current = false
 		camera.fov = 19.0
 		camera.near = 0.12
@@ -334,7 +354,7 @@ func _fire_shell() -> void:
 		direction,
 		PROJECTILE_SPEED,
 		PROJECTILE_DAMAGE,
-		0.0,
+		FLAK88_SPLASH_RADIUS,
 		ARMOR_PENETRATION,
 		0.0,
 		null,
@@ -361,10 +381,27 @@ func _get_shared_ammo() -> int:
 	var flak_weapon: Dictionary = weapon_list[8]
 	return maxi(0, int(flak_weapon.get("ammo", 0)))
 
-func _on_projectile_exploded(_impact_pos: Vector3, _radius: float, damage: float, armor_pen: float, _airburst: bool, direct_target: Node, _proximity: bool) -> void:
-	if not is_instance_valid(direct_target) or not direct_target.is_in_group("enemies"):
-		return
-	if direct_target.has_method("apply_weapon_damage"):
-		direct_target.call("apply_weapon_damage", damage, armor_pen, "flak88_station", _impact_pos)
-	elif direct_target.has_method("take_damage"):
-		direct_target.call("take_damage", damage, armor_pen, _impact_pos)
+func _on_projectile_exploded(impact_pos: Vector3, radius: float, damage: float, armor_pen: float, _airburst: bool, direct_target: Node, _proximity: bool) -> void:
+	var blast_radius := maxf(radius, FLAK88_SPLASH_RADIUS)
+	for candidate in get_tree().get_nodes_in_group("enemies"):
+		if not is_instance_valid(candidate) or not candidate is Node3D:
+			continue
+		var target := candidate as Node3D
+		if not target.is_inside_tree() or target.is_queued_for_deletion():
+			continue
+		if target.has_method("is_combat_targetable") and not bool(target.call("is_combat_targetable")):
+			continue
+		var hp_value: Variant = target.get("hp")
+		if hp_value != null and float(hp_value) <= 0.0:
+			continue
+		var is_direct := target == direct_target
+		var target_center := target.global_position + Vector3(0.0, 1.0, 0.0)
+		var distance := 0.0 if is_direct else target_center.distance_to(impact_pos)
+		if not is_direct and distance > blast_radius:
+			continue
+		var falloff := 1.0 if is_direct else lerpf(0.20, 0.78, 1.0 - clampf(distance / blast_radius, 0.0, 1.0))
+		var applied_damage := damage * falloff
+		if target.has_method("apply_weapon_damage"):
+			target.call("apply_weapon_damage", applied_damage, armor_pen, "flak88_station", impact_pos)
+		elif target.has_method("take_damage"):
+			target.call("take_damage", applied_damage, armor_pen, impact_pos)
