@@ -198,7 +198,7 @@ func _process(delta: float) -> void:
 		_recoil_amount = lerpf(_recoil_amount, 0.0, 1.0 - exp(-10.0 * delta))
 		recoil_pivot.position = _recoil_base_position + Vector3(0.0, 0.0, _recoil_amount)
 
-func _physics_process(delta: float) -> void:
+func _physics_process(_delta: float) -> void:
 	if not _active:
 		return
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _fire_cooldown <= 0.0:
