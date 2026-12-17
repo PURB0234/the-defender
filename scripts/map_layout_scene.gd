@@ -480,6 +480,27 @@ func _update_dual_aa_preview_position() -> void:
 		weapon.global_position = Vector3(anchor.global_position.x, weapon_ground_y + EnvironmentBuilderScript.DUAL_AA_WEAPON_MOUNT_Y, anchor.global_position.z)
 		weapon.global_rotation.y = anchor.global_rotation.y
 
+func has_flak88_bunker() -> bool:
+	return is_instance_valid(get_node_or_null("Flak88BunkerAnchor"))
+
+func get_flak88_bunker_xz() -> Vector2:
+	var anchor := get_node_or_null("Flak88BunkerAnchor") as Marker3D
+	return Vector2(anchor.global_position.x, anchor.global_position.z) if is_instance_valid(anchor) else Vector2.ZERO
+
+func get_flak88_bunker_world_position(terrain_ref: Node) -> Vector3:
+	var anchor := get_node_or_null("Flak88BunkerAnchor") as Marker3D
+	if not is_instance_valid(anchor):
+		return Vector3.ZERO
+	var result := anchor.global_position
+	if auto_snap_bunker_to_terrain and is_instance_valid(terrain_ref) and terrain_ref.has_method("get_terrain_height"):
+		result.y = float(terrain_ref.call("get_terrain_height", result.x, result.z))
+	return result
+
+func get_flak88_bunker_initial_yaw() -> float:
+	var anchor := get_node_or_null("Flak88BunkerAnchor") as Marker3D
+	return anchor.global_rotation.y if is_instance_valid(anchor) else 0.0
+
+
 func get_bunker_xz() -> Vector2:
 	var anchor := _get_flak_anchor()
 	if not is_instance_valid(anchor):
