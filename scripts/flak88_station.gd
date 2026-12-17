@@ -4,7 +4,7 @@ const ProjectileScript = preload("res://scripts/projectile.gd")
 
 const AIM_SENSITIVITY := 0.0021
 const FIRE_INTERVAL := 1.85
-const PROJECTILE_SPEED := 520.0
+const PROJECTILE_SPEED := 900.0
 const PROJECTILE_DAMAGE := 245.0
 const ARMOR_PENETRATION := 1.0
 
@@ -318,7 +318,7 @@ func _fire_shell() -> void:
 		_fire_requires_release = true
 	_fire_cooldown = FIRE_INTERVAL
 
-	var projectile := ProjectileScript.acquire(world_root, false, false)
+	var projectile := ProjectileScript.acquire(world_root, false, false, false, true)
 	if not is_instance_valid(projectile):
 		if player.has_method("add_ammo"):
 			player.call("add_ammo", 8, 1)
@@ -344,7 +344,8 @@ func _fire_shell() -> void:
 		false,
 		false,
 		false,
-		false
+		false,
+		true
 	)
 	_recoil_amount = 0.19
 	if is_instance_valid(sfx) and sfx.has_method("play"):
@@ -363,5 +364,7 @@ func _get_shared_ammo() -> int:
 func _on_projectile_exploded(_impact_pos: Vector3, _radius: float, damage: float, armor_pen: float, _airburst: bool, direct_target: Node, _proximity: bool) -> void:
 	if not is_instance_valid(direct_target) or not direct_target.is_in_group("enemies"):
 		return
-	if direct_target.has_method("take_damage"):
+	if direct_target.has_method("apply_weapon_damage"):
+		direct_target.call("apply_weapon_damage", damage, armor_pen, "flak88_station", _impact_pos)
+	elif direct_target.has_method("take_damage"):
 		direct_target.call("take_damage", damage, armor_pen, _impact_pos)
