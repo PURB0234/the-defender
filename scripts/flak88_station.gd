@@ -13,6 +13,7 @@ var player: Node3D
 var world_root: Node3D
 var sfx: Node
 var camera: Camera3D
+var sight_anchor: Node3D
 var turret_pivot: Node3D
 var elevation_pivot: Node3D
 var recoil_pivot: Node3D
@@ -30,6 +31,7 @@ var _ammo := MAX_AMMO
 var _reload_timer := 0.0
 var _recoil_amount := 0.0
 var _active := false
+var _scoped := false
 var _ready_for_use := false
 var _scope_layer: CanvasLayer
 var _scope_overlay: ScopeOverlay
@@ -65,7 +67,7 @@ class ScopeOverlay extends Control:
 			draw_string(font, Vector2(34, size.y - 34), "FLAK 88  |  88mm", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, green)
 			var ammo_text := "RELOADING..." if reload_remaining > 0.0 else "SHELLS  %02d / %02d" % [ammo_count, MAX_AMMO]
 			draw_string(font, Vector2(34, size.y - 12), ammo_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, dim_green)
-			draw_string(font, Vector2(size.x - 250, size.y - 34), "LMB FIRE   R RELOAD   9 / ESC EXIT", HORIZONTAL_ALIGNMENT_LEFT, 220, 13, dim_green)
+			draw_string(font, Vector2(size.x - 300, size.y - 34), "LMB FIRE   RMB SCOPE   R RELOAD", HORIZONTAL_ALIGNMENT_LEFT, 280, 13, dim_green)
 
 func configure(player_ref: Node3D, world_ref: Node3D, sfx_ref: Node) -> void:
 	player = player_ref
@@ -76,8 +78,14 @@ func _ready() -> void:
 	_resolve_model_nodes()
 	_build_camera_and_scope()
 	_ready_for_use = is_instance_valid(turret_pivot) and is_instance_valid(elevation_pivot) and is_instance_valid(muzzle_marker) and is_instance_valid(player) and is_instance_valid(player.get("camera"))
+	if is_instance_valid(player) and player.has_signal("weapon_changed"):
+		var weapon_callback := Callable(self, "_on_player_weapon_changed")
+		if not player.is_connected("weapon_changed", weapon_callback):
+			player.connect("weapon_changed", weapon_callback)
 	if not _ready_for_use:
-		push_warning("[Flak88] Station setup incomplete; check imported pivot and muzzle node names.")
+		push_warning("[Flak88] Station setup incomplete; check imported pivot, sight camera and muzzle node names.")
+	elif int(player.get("current_index")) == 8:
+		activate()
 	set_process(true)
 	set_physics_process(true)
 
@@ -92,6 +100,17 @@ func _resolve_model_nodes() -> void:
 	elevation_pivot = model_root.find_child("Gun_Elevation_Pivot", true, false) as Node3D
 	recoil_pivot = model_root.find_child("Barrel_Recoil_Pivot", true, false) as Node3D
 	muzzle_marker = model_root.find_child("Muzzle_88mm", true, false) as Node3D
+	sight_anchor = model_root.find_child("Aim_Sight_Camera", true, false) as Node3D
+	if is_instance_valid(sight_anchor):
+		camera = sight_anchor as Camera3D
+		if not is_instance_valid(camera):
+			camera = Camera3D.new()
+			camera.name = "Flak88OpticalCamera"
+			sight_anchor.add_child(camera)
+		camera.current = false
+		camera.fov = 19.0
+		camera.near = 0.08
+		camera.far = 900.0
 	if is_instance_valid(turret_pivot):
 		_turret_base_rotation = turret_pivot.rotation
 	if is_instance_valid(elevation_pivot):
@@ -100,13 +119,18 @@ func _resolve_model_nodes() -> void:
 		_recoil_base_position = recoil_pivot.position
 
 func _build_camera_and_scope() -> void:
-	camera = Camera3D.new()
-	camera.name = "Flak88OpticalCamera"
-	camera.position = Vector3(0.0, 2.85, 4.15)
-	camera.fov = 34.0
-	camera.near = 0.12
-	camera.far = 900.0
-	add_child(camera)
+	# Prefer the authored Aim_Sight_Camera in the GLB; fallback stays forward of the shield.
+	if not is_instance_valid(camera) and is_instance_valid(turret_pivot):
+		camera = Camera3D.new()
+		camera.name = "Flak88OpticalCameraFallback"
+		camera.position = Vector3(0.0, 2.1, -2.2)
+		camera.rotation = Vector3(0.0, PI, 0.0)
+		camera.fov = 19.0
+		camera.near = 0.08
+		camera.far = 900.0
+		turret_pivot.add_child(camera)
+	if is_instance_valid(camera):
+		camera.current = false
 	_scope_layer = CanvasLayer.new()
 	_scope_layer.name = "Flak88OpticalScope"
 	_scope_layer.layer = 40
@@ -141,25 +165,14 @@ void fragment() {
 	_scope_layer.add_child(_scope_overlay)
 	_scope_layer.visible = false
 
+func _on_player_weapon_changed(_weapon: Dictionary, index: int) -> void:
+	if index == 8:
+		activate()
+	elif _active:
+		deactivate()
+
 func _unhandled_input(event: InputEvent) -> void:
-	if not _ready_for_use:
-		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_9 or (event.keycode == KEY_ESCAPE and _active):
-			if _active:
-				deactivate()
-			else:
-				activate()
-			get_viewport().set_input_as_handled()
-			return
-		if _active and event.keycode in [KEY_TAB, KEY_Q]:
-			get_viewport().set_input_as_handled()
-			return
-		if _active and event.keycode == KEY_R:
-			_begin_reload()
-			get_viewport().set_input_as_handled()
-			return
-	if not _active:
+	if not _ready_for_use or not _active:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var motion := event as InputEventMouseMotion
@@ -169,12 +182,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		_reticle_offset.x = clampf(_reticle_offset.x, -38.0, 38.0)
 		_reticle_offset.y = clampf(_reticle_offset.y, -38.0, 38.0)
 	elif event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			_fire_shell()
-			get_viewport().set_input_as_handled()
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			# The sight is always optically active; RMB is intentionally reserved.
-			get_viewport().set_input_as_handled()
+		match event.button_index:
+			MOUSE_BUTTON_LEFT:
+				_fire_shell()
+				get_viewport().set_input_as_handled()
+			MOUSE_BUTTON_RIGHT:
+				_set_scoped(not _scoped)
+				get_viewport().set_input_as_handled()
+			MOUSE_BUTTON_WHEEL_UP:
+				player.call("select_weapon", (int(player.get("current_index")) - 1 + 9) % 9)
+				get_viewport().set_input_as_handled()
+			MOUSE_BUTTON_WHEEL_DOWN:
+				player.call("select_weapon", (int(player.get("current_index")) + 1) % 9)
+				get_viewport().set_input_as_handled()
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:
+		_begin_reload()
+		get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
 	if not _active:
@@ -192,7 +215,6 @@ func _process(delta: float) -> void:
 		_scope_overlay.queue_redraw()
 	_yaw_current = lerp_angle(_yaw_current, _yaw_target, 1.0 - exp(-13.0 * delta))
 	_pitch_current = lerpf(_pitch_current, _pitch_target, 1.0 - exp(-13.0 * delta))
-	camera.rotation = Vector3(_pitch_current, _yaw_current, 0.0)
 	if is_instance_valid(turret_pivot):
 		turret_pivot.rotation = _turret_base_rotation + Vector3(0.0, _yaw_current, 0.0)
 	if is_instance_valid(elevation_pivot):
@@ -211,6 +233,7 @@ func activate() -> void:
 	if not _ready_for_use or _active:
 		return
 	_active = true
+	_scoped = false
 	_yaw_target = 0.0
 	_pitch_target = 0.0
 	_yaw_current = 0.0
@@ -219,15 +242,28 @@ func activate() -> void:
 	player.set("controls_enabled", false)
 	var player_camera := player.get("camera") as Camera3D
 	if is_instance_valid(player_camera):
-		player_camera.current = false
-	camera.make_current()
-	_scope_layer.visible = true
+		player_camera.make_current()
+	_scope_layer.visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _set_scoped(value: bool) -> void:
+	if not _active or _scoped == value:
+		return
+	_scoped = value
+	_scope_layer.visible = _scoped
+	if _scoped:
+		if is_instance_valid(camera):
+			camera.make_current()
+	else:
+		var player_camera := player.get("camera") as Camera3D if is_instance_valid(player) else null
+		if is_instance_valid(player_camera):
+			player_camera.make_current()
 
 func deactivate() -> void:
 	if not _active:
 		return
 	_active = false
+	_scoped = false
 	_scope_layer.visible = false
 	var player_camera := player.get("camera") as Camera3D if is_instance_valid(player) else null
 	if is_instance_valid(player_camera):
@@ -277,7 +313,7 @@ func _fire_shell() -> void:
 	_fire_cooldown = FIRE_INTERVAL
 	_recoil_amount = 0.19
 	if is_instance_valid(sfx) and sfx.has_method("play"):
-		sfx.call("play", "cannon", -3.5, 0.025)
+		sfx.call("play", "flak88", -1.0, 0.012)
 
 func _on_projectile_exploded(_impact_pos: Vector3, _radius: float, damage: float, armor_pen: float, _airburst: bool, direct_target: Node, _proximity: bool) -> void:
 	if not is_instance_valid(direct_target) or not direct_target.is_in_group("enemies"):
