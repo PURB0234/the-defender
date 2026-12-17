@@ -143,9 +143,7 @@ func _setup_scene() -> void:
 	var extra_pads: Array[Vector2] = []
 	if has_dual_aa_bunker:
 		extra_pads.append(dual_aa_origin_xz)
-	if has_flak88_bunker:
-		extra_pads.append(flak88_origin_xz)
-	env_builder.build_arena(selected_map_id, bunker_origin_xz, extra_pads)
+	env_builder.build_arena(selected_map_id, bunker_origin_xz, extra_pads, flak88_origin_xz if has_flak88_bunker else Vector2(-99999.0, -99999.0))
 	if has_flak88_bunker and is_instance_valid(env_builder):
 		var terrain_for_flak88 := env_builder.get("terrain") as Node3D
 		var flak88_ground_y := flak88_anchor_y
@@ -173,6 +171,10 @@ func _setup_scene() -> void:
 	world_node.add_child(player)
 	player.add_to_group("player_bunker")
 	player.sync_aim_targets()
+	if is_instance_valid(flak88_emplacement):
+		var flak88_operator := flak88_emplacement.get_node_or_null("Flak88OperatorStand") as Marker3D
+		if is_instance_valid(flak88_operator):
+			player.call("configure_flak88_station", flak88_operator.global_position + Vector3(0.0, 1.85, 0.0), flak88_operator.global_rotation.y, true)
 	if is_instance_valid(flak88_emplacement):
 		var flak88_station := Flak88StationScript.new() as Node3D
 		flak88_station.name = "Flak88StationController"
