@@ -936,6 +936,10 @@ func consume_weapon_ammo(index: int, amount: int = 1) -> bool:
 func _try_fire() -> void:
 	if _station_transitioning:
 		return
+	# Flak 88 has its own station controller and muzzle. Never fire the
+	# generic first-person weapon projectile while that station is selected.
+	if not weapons.is_empty() and str(weapons[current_index].get("id", "")) == "flak88_station":
+		return
 	var w: Dictionary = weapons[current_index]
 	if int(w["ammo"]) == 0:
 		_fire_cooldown = 0.25
