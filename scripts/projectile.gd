@@ -9,7 +9,7 @@ const HelicopterControllerScript = preload("res://scripts/enemies/heli_controlle
 
 static var _heavy_aa_tracer_mesh: CylinderMesh
 static var _heavy_aa_tracer_material: StandardMaterial3D
-static var _projectile_pools: Dictionary = {0: [], 1: [], 2: [], 3: []}
+static var _projectile_pools: Dictionary = {0: [], 1: [], 2: [], 3: [], 4: []}
 const MAX_POOL_PER_TYPE: int = 24
 
 signal exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool, direct_target: Node, proximity_trigger: bool)
@@ -23,6 +23,7 @@ var is_flak_shell: bool = false
 var is_flak_round: bool = false
 var is_heavy_aa_kinetic: bool = false
 var is_flakvierling_round: bool = false
+var is_flak88_round: bool = false
 var is_chain_gun: bool = false
 var ignore_supply_drops: bool = false
 var _heavy_aa_tracer: MeshInstance3D = null
@@ -65,7 +66,8 @@ func setup(
 	p_heavy_aa_kinetic: bool = false,
 	p_is_chain_gun: bool = false,
 	p_ignore_supply_drops: bool = false,
-	p_is_flakvierling_round: bool = false
+	p_is_flakvierling_round: bool = false,
+	p_is_flak88_round: bool = false
 ) -> void:
 	if is_in_group("projectile_pool"):
 		remove_from_group("projectile_pool")
@@ -84,6 +86,7 @@ func setup(
 	armor_pen = p_armor_pen
 	is_heavy_aa_kinetic = p_heavy_aa_kinetic
 	is_flakvierling_round = p_is_flakvierling_round and p_heavy_aa_kinetic
+	is_flak88_round = p_is_flak88_round
 	is_chain_gun = p_is_chain_gun
 	ignore_supply_drops = p_ignore_supply_drops
 	is_flak_shell = p_is_flak and not is_heavy_aa_kinetic
@@ -117,7 +120,7 @@ func setup(
 
 
 static func clear_pool() -> void:
-	for pool_key in [0, 1, 2, 3]:
+	for pool_key in [0, 1, 2, 3, 4]:
 		var pool: Array = _projectile_pools.get(pool_key, [])
 		for projectile in pool:
 			if is_instance_valid(projectile) and projectile is Node:
@@ -126,10 +129,10 @@ static func clear_pool() -> void:
 		_projectile_pools[pool_key] = pool
 
 
-static func acquire(parent: Node, p_is_flak: bool = false, p_is_heavy_kinetic: bool = false, p_is_chain_gun: bool = false) -> Node3D:
+static func acquire(parent: Node, p_is_flak: bool = false, p_is_heavy_kinetic: bool = false, p_is_chain_gun: bool = false, p_is_flak88: bool = false) -> Node3D:
 	if not is_instance_valid(parent):
 		return null
-	var pool_key := 3 if p_is_chain_gun else (2 if p_is_heavy_kinetic else (1 if p_is_flak else 0))
+	var pool_key := 4 if p_is_flak88 else (3 if p_is_chain_gun else (2 if p_is_heavy_kinetic else (1 if p_is_flak else 0)))
 	var pool: Array = _projectile_pools.get(pool_key, [])
 	var projectile: Node3D = null
 	while not pool.is_empty():
@@ -196,6 +199,87 @@ func _return_to_pool() -> void:
 		queue_free()
 
 
+func _build_flak88_visual(color: Color) -> void:
+	# Dedicated 88 mm cannon shell: solid casing, pointed explosive nose,
+	# driving band and four tail fins. No rocket motor or player-viewmodel mesh.
+	var casing_material := StandardMaterial3D.new()
+	casing_material.albedo_color = Color(0.34, 0.38, 0.32)
+	casing_material.metallic = 0.82
+	casing_material.roughness = 0.28
+	var nose_material := StandardMaterial3D.new()
+	nose_material.albedo_color = Color(0.22, 0.25, 0.21)
+	nose_material.metallic = 0.74
+	nose_material.roughness = 0.30
+	var band_material := StandardMaterial3D.new()
+	band_material.albedo_color = Color(0.62, 0.48, 0.22)
+	band_material.metallic = 0.88
+	band_material.roughness = 0.24
+
+	var casing := MeshInstance3D.new()
+	casing.name = "Flak88_Shell_Casing"
+	var casing_mesh := CylinderMesh.new()
+	casing_mesh.top_radius = 0.060
+	casing_mesh.bottom_radius = 0.060
+	casing_mesh.height = 0.42
+	casing_mesh.radial_segments = 16
+	casing.mesh = casing_mesh
+	casing.rotation_degrees.x = 90.0
+	casing.material_override = casing_material
+	add_child(casing)
+
+	var warhead := MeshInstance3D.new()
+	warhead.name = "Flak88_Explosive_Warhead"
+	var warhead_mesh := CylinderMesh.new()
+	warhead_mesh.top_radius = 0.0
+	warhead_mesh.bottom_radius = 0.060
+	warhead_mesh.height = 0.18
+	warhead_mesh.radial_segments = 16
+	warhead.mesh = warhead_mesh
+	warhead.rotation_degrees.x = -90.0
+	warhead.position.z = -0.29
+	warhead.material_override = nose_material
+	add_child(warhead)
+
+	var driving_band := MeshInstance3D.new()
+	var band_mesh := CylinderMesh.new()
+	band_mesh.top_radius = 0.064
+	band_mesh.bottom_radius = 0.064
+	band_mesh.height = 0.045
+	band_mesh.radial_segments = 16
+	driving_band.mesh = band_mesh
+	driving_band.rotation_degrees.x = 90.0
+	driving_band.position.z = 0.10
+	driving_band.material_override = band_material
+	add_child(driving_band)
+
+	for fin_index in range(4):
+		var fin := MeshInstance3D.new()
+		fin.name = "Flak88_TailFin_%d" % fin_index
+		var fin_mesh := BoxMesh.new()
+		fin_mesh.size = Vector3(0.018, 0.15, 0.15)
+		fin.mesh = fin_mesh
+		fin.position = Vector3(0.0, 0.0, 0.24)
+		fin.rotation.z = float(fin_index) * PI * 0.5
+		fin.material_override = nose_material
+		add_child(fin)
+
+	var tracer := MeshInstance3D.new()
+	tracer.name = "Flak88_Tracer"
+	var tracer_mesh := SphereMesh.new()
+	tracer_mesh.radius = 0.022
+	tracer_mesh.height = 0.044
+	tracer.mesh = tracer_mesh
+	tracer.position.z = 0.30
+	var tracer_material := StandardMaterial3D.new()
+	tracer_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	tracer_material.albedo_color = color
+	tracer_material.emission_enabled = true
+	tracer_material.emission = color
+	tracer_material.emission_energy_multiplier = 3.0
+	tracer.material_override = tracer_material
+	add_child(tracer)
+
+
 func _build_chain_gun_visual(color: Color) -> void:
 	var bullet_body := MeshInstance3D.new()
 	bullet_body.name = "M230_30mm_TracerRound"
@@ -241,6 +325,9 @@ func _build_chain_gun_visual(color: Color) -> void:
 
 
 func _build_visual(color: Color) -> void:
+	if is_flak88_round:
+		_build_flak88_visual(color)
+		return
 	if is_chain_gun:
 		_build_chain_gun_visual(color)
 		return
@@ -494,6 +581,14 @@ func _physics_process(delta: float) -> void:
 	var prev_pos: Vector3 = global_position
 	var next_pos: Vector3 = prev_pos + velocity * delta
 
+	# Flak 88 uses a swept enemy test so its fast shell cannot tunnel through
+	# enemy colliders on layers that are outside the generic projectile mask.
+	if is_flak88_round:
+		var flak88_hit := _find_flak88_swept_hit(prev_pos, next_pos)
+		if not flak88_hit.is_empty():
+			_detonate(flak88_hit["position"], false, flak88_hit["enemy"], false)
+			return
+
 	# Flak proximity scans use the central weak-reference registry at 20 Hz,
 	# testing the complete swept segment accumulated since the previous scan.
 	if is_flak_shell and airburst_radius > 0.0 and not _exploded:
@@ -552,6 +647,46 @@ func _physics_process(delta: float) -> void:
 		if absf(velocity.normalized().dot(Vector3.UP)) < 0.99:
 			look_at(look_target, Vector3.UP)
 	_smoke_timer -= delta
+
+func _find_flak88_swept_hit(from_pos: Vector3, to_pos: Vector3) -> Dictionary:
+	var segment := to_pos - from_pos
+	var segment_length_sq := segment.length_squared()
+	if segment_length_sq <= 0.000001:
+		return {}
+	var best_enemy: Node3D = null
+	var best_point := Vector3.ZERO
+	var best_distance_sq := INF
+	for candidate in EnemyScript.get_active_enemies():
+		if not is_instance_valid(candidate) or not candidate.is_inside_tree() or candidate.is_queued_for_deletion():
+			continue
+		if not candidate.is_in_group("enemies") or bool(candidate.get("_is_dead")):
+			continue
+		var hp_value: Variant = candidate.get("hp")
+		if hp_value != null and float(hp_value) <= 0.0:
+			continue
+		var enemy_type_value: Variant = candidate.get("enemy_type")
+		var enemy_type := int(enemy_type_value) if enemy_type_value != null else -1
+		var target_center := candidate.global_position
+		if enemy_type not in [3, 6]:
+			target_center += Vector3(0.0, 1.25, 0.0)
+		var t := clampf((target_center - from_pos).dot(segment) / segment_length_sq, 0.0, 1.0)
+		var closest_point := from_pos + segment * t
+		var hit_radius := 1.35
+		if enemy_type == 1:
+			hit_radius = 2.65
+		elif enemy_type == 7:
+			hit_radius = 4.0
+		elif enemy_type in [3, 6]:
+			hit_radius = 2.2
+		var distance_sq := closest_point.distance_squared_to(target_center)
+		if distance_sq <= hit_radius * hit_radius and distance_sq < best_distance_sq:
+			best_distance_sq = distance_sq
+			best_enemy = candidate
+			best_point = closest_point
+	if not is_instance_valid(best_enemy):
+		return {}
+	return {"enemy": best_enemy, "position": best_point}
+
 
 static func resolve_enemy_node(collider: Object) -> Node:
 	var cur := collider as Node
