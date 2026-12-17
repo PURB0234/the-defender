@@ -341,8 +341,10 @@ func _on_player_station_changed(is_dual_station: bool, transitioning: bool) -> v
 		elif not transitioning and is_dual_station:
 			main_yaw = player_yaw
 			main_pitch = player_pitch
-		ai_main_gunner.call("set_active_ai", not transitioning and is_dual_station, main_yaw, main_pitch)
-		ai_main_gunner.call("set_turret_visible", transitioning or is_dual_station)
+		var player_on_flak88 := bool(player.get("_station_is_flak88")) if is_instance_valid(player) else false
+		var main_gunner_is_ai := is_dual_station or player_on_flak88
+		ai_main_gunner.call("set_active_ai", not transitioning and main_gunner_is_ai, main_yaw, main_pitch)
+		ai_main_gunner.call("set_turret_visible", transitioning or main_gunner_is_ai)
 	if is_instance_valid(ai_dual_gunner):
 		var dual_yaw := float(ai_dual_gunner.call("get_turret_yaw"))
 		var dual_pitch := float(ai_dual_gunner.call("get_turret_pitch"))
