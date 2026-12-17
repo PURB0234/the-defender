@@ -27,6 +27,7 @@ var _yaw_current := 0.0
 var _pitch_current := 0.0
 var _reticle_offset := Vector2.ZERO
 var _fire_cooldown := 0.0
+var _fire_requires_release := false
 var _ammo := MAX_AMMO
 var _reload_timer := 0.0
 var _recoil_amount := 0.0
@@ -191,6 +192,8 @@ func _on_player_weapon_changed(_weapon: Dictionary, index: int) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not _ready_for_use or not _active:
 		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		_fire_requires_release = false
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var motion := event as InputEventMouseMotion
 		_yaw_target = wrapf(_yaw_target - motion.relative.x * AIM_SENSITIVITY, -PI, PI)
@@ -256,12 +259,13 @@ func _process(delta: float) -> void:
 func _physics_process(_delta: float) -> void:
 	if not _active:
 		return
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _fire_cooldown <= 0.0:
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _fire_cooldown <= 0.0 and not _fire_requires_release:
 		_fire_shell()
 
 func activate() -> void:
 	if not _ready_for_use or _active:
 		return
+	_fire_requires_release = false
 	_active = true
 	_scoped = false
 	_yaw_target = 0.0
@@ -310,6 +314,7 @@ func _fire_shell() -> void:
 	if not _active or _reload_timer > 0.0 or _fire_cooldown > 0.0:
 		return
 	if _ammo <= 0:
+		_fire_requires_release = true
 		return
 	if not is_instance_valid(muzzle_marker) or not is_instance_valid(world_root):
 		return
@@ -338,6 +343,8 @@ func _fire_shell() -> void:
 	if projectile.has_signal("exploded") and not projectile.is_connected("exploded", shot_callback):
 		projectile.connect("exploded", shot_callback)
 	_ammo -= 1
+	if _ammo <= 0:
+		_fire_requires_release = true
 	_fire_cooldown = FIRE_INTERVAL
 	_recoil_amount = 0.19
 	if is_instance_valid(sfx) and sfx.has_method("play"):
