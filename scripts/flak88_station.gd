@@ -1,6 +1,7 @@
 extends Node3D
 
 const ProjectileScript = preload("res://scripts/projectile.gd")
+const VFX = preload("res://scripts/vfx.gd")
 
 const AIM_SENSITIVITY := 0.0021
 const FIRE_INTERVAL := 1.85
