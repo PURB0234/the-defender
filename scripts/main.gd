@@ -1106,13 +1106,27 @@ func _on_map_selected(map_id: String) -> void:
 	var extra_pads: Array[Vector2] = []
 	if has_dual_aa_bunker:
 		extra_pads.append(dual_aa_origin_xz)
-	env_builder.build_arena(map_id, bunker_origin_xz, extra_pads)
+	env_builder.build_arena(map_id, bunker_origin_xz, extra_pads, flak88_origin_xz if has_flak88_bunker else Vector2(-99999.0, -99999.0))
+	if has_flak88_bunker:
+		var terrain_for_flak88 := env_builder.get("terrain") as Node3D
+		var flak88_ground_y := flak88_anchor_y
+		if auto_snap_bunker_to_terrain and is_instance_valid(terrain_for_flak88) and terrain_for_flak88.has_method("get_terrain_height"):
+			flak88_ground_y = float(terrain_for_flak88.call("get_terrain_height", flak88_origin_xz.x, flak88_origin_xz.y))
+		flak88_emplacement = env_builder.call("build_flak88_emplacement", Vector3(flak88_origin_xz.x, flak88_ground_y, flak88_origin_xz.y), flak88_initial_yaw) as Node3D
 	_mount_layout_custom_props()
 	if is_instance_valid(player):
 		player.call("set_bunker_anchor", bunker_origin_xz, bunker_initial_yaw, bunker_anchor_y, auto_snap_bunker_to_terrain)
 		player.sync_ground_height()
 		_configure_dual_bunker_system()
-		if has_dual_aa_bunker and player.current_index == 6:
+		if is_instance_valid(flak88_emplacement):
+			var flak88_operator := flak88_emplacement.get_node_or_null("Flak88OperatorStand") as Marker3D
+			if is_instance_valid(flak88_operator):
+				player.call("configure_flak88_station", flak88_operator.global_position + Vector3(0.0, 1.85, 0.0), flak88_operator.global_rotation.y, true)
+			var flak88_station := Flak88StationScript.new() as Node3D
+			flak88_station.name = "Flak88StationController"
+			flak88_station.call("configure", player, world_node, sfx)
+			flak88_emplacement.add_child(flak88_station)
+		if (has_dual_aa_bunker and player.current_index == 6) or player.current_index == 8:
 			player.select_weapon(0)
 		_on_player_station_changed(false, false)
 		hud.radar.set("bunker_position", player.call("get_bunker_position"))
