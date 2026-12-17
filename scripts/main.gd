@@ -24,6 +24,7 @@ const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
 const MainMenuScript = preload("res://scripts/main_menu.gd")
 const AIBunkerGunnerScript = preload("res://scripts/ai_bunker_gunner.gd")
 const LCM3CarrierScript = preload("res://scripts/vehicles/lcm3_sherman_carrier.gd")
+const Flak88StationScript = preload("res://scripts/flak88_station.gd")
 
 const MAX_ACTIVE_ENEMIES := 48
 const REPAIR_COST := 250
@@ -142,6 +143,8 @@ func _setup_scene() -> void:
 	var extra_pads: Array[Vector2] = []
 	if has_dual_aa_bunker:
 		extra_pads.append(dual_aa_origin_xz)
+	if has_flak88_bunker:
+		extra_pads.append(flak88_origin_xz)
 	env_builder.build_arena(selected_map_id, bunker_origin_xz, extra_pads)
 	if has_flak88_bunker and is_instance_valid(env_builder):
 		var terrain_for_flak88 := env_builder.get("terrain") as Node3D
@@ -170,6 +173,11 @@ func _setup_scene() -> void:
 	world_node.add_child(player)
 	player.add_to_group("player_bunker")
 	player.sync_aim_targets()
+	if is_instance_valid(flak88_emplacement):
+		var flak88_station := Flak88StationScript.new() as Node3D
+		flak88_station.name = "Flak88StationController"
+		flak88_station.call("configure", player, world_node, sfx)
+		flak88_emplacement.add_child(flak88_station)
 	player.station_changed.connect(_on_player_station_changed)
 	_configure_dual_bunker_system()
 
