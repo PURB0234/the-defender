@@ -67,7 +67,7 @@ class ScopeOverlay extends Control:
 			draw_string(font, Vector2(34, size.y - 34), "FLAK 88  |  88mm", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, green)
 			var ammo_text := "RELOADING..." if reload_remaining > 0.0 else "SHELLS  %02d / %02d" % [ammo_count, MAX_AMMO]
 			draw_string(font, Vector2(34, size.y - 12), ammo_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, dim_green)
-			draw_string(font, Vector2(size.x - 300, size.y - 34), "LMB FIRE   RMB SCOPE   R RELOAD", HORIZONTAL_ALIGNMENT_LEFT, 280, 13, dim_green)
+			draw_string(font, Vector2(size.x - 300, size.y - 34), "LMB FIRE   RMB UNSCOPE   R RELOAD", HORIZONTAL_ALIGNMENT_LEFT, 280, 13, dim_green)
 
 func configure(player_ref: Node3D, world_ref: Node3D, sfx_ref: Node) -> void:
 	player = player_ref
