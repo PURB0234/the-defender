@@ -82,6 +82,9 @@ var _beachhead_lcm_launch_timer: float = 2.5
 var _beachhead_lane_cursor: int = 0
 const BEACHHEAD_LANDING_LANES := [-49.0, -35.0, -21.0, -7.0, 7.0, 21.0, 35.0, 49.0]
 var active_enemies: int = 0
+var active_wave_tickets: Dictionary = {}
+var _wave_watchdog_timer: float = 0.0
+var _wave_watchdog_reported: bool = false
 var spawn_timer: float = 0.0
 var next_wave_delay: float = 0.0
 
@@ -497,6 +500,7 @@ func _process(delta: float) -> void:
 		return
 
 	_update_engagement_director(delta)
+	_reconcile_wave_tickets(delta)
 	elapsed_time += delta
 	var elapsed_second := int(elapsed_time)
 	if elapsed_second != _last_timer_second:
@@ -592,6 +596,7 @@ func _process(delta: float) -> void:
 
 func _start_next_wave() -> void:
 	current_wave += 1
+	_mark_wave_progress()
 	enemies_to_spawn.clear()
 
 	# Hanya jumlah musuh yang bertambah progresif tiap wave; damage musuh ke bunker tetap konstan (adil).
@@ -665,6 +670,110 @@ func _get_wave_remaining_count() -> int:
 	var pending_lcm := beachhead_lcm_manifests.size()
 	return enemies_to_spawn.size() + pending_troops + pending_lcm + active_enemies
 
+
+func _register_wave_ticket(node: Node3D, kind: String, source: String) -> void:
+	if not is_instance_valid(node):
+		return
+	var ticket_id := node.get_instance_id()
+	if active_wave_tickets.has(ticket_id):
+		return
+	active_wave_tickets[ticket_id] = {
+		"kind": kind,
+		"node_ref": weakref(node),
+		"spawn_wave": current_wave,
+		"source": source,
+		"registered_at": elapsed_time
+	}
+	_sync_active_enemy_count()
+	_mark_wave_progress()
+	print("[WaveTicket][REGISTER] id=%d kind=%s wave=%d source=%s node=%s" % [
+		ticket_id, kind, current_wave, source, node.name
+	])
+
+
+func _resolve_wave_ticket(node: Node3D, reason: String) -> void:
+	if not is_instance_valid(node):
+		return
+	var ticket_id := node.get_instance_id()
+	if not active_wave_tickets.has(ticket_id):
+		return
+	var metadata: Dictionary = active_wave_tickets[ticket_id]
+	active_wave_tickets.erase(ticket_id)
+	_sync_active_enemy_count()
+	_mark_wave_progress()
+	print("[WaveTicket][RESOLVE] id=%d kind=%s wave=%d reason=%s" % [
+		ticket_id, str(metadata.get("kind", "unknown")),
+		int(metadata.get("spawn_wave", current_wave)), reason
+	])
+
+
+func _sync_active_enemy_count() -> void:
+	active_enemies = active_wave_tickets.size()
+
+
+func _mark_wave_progress() -> void:
+	_wave_watchdog_timer = 0.0
+	_wave_watchdog_reported = false
+
+
+func _reconcile_wave_tickets(delta: float) -> void:
+	_wave_watchdog_timer += delta
+	var stale_ids: Array[int] = []
+	for ticket_id_variant in active_wave_tickets.keys():
+		var ticket_id := int(ticket_id_variant)
+		var metadata: Dictionary = active_wave_tickets[ticket_id]
+		var node_ref: WeakRef = metadata.get("node_ref") as WeakRef
+		var node_obj: Object = node_ref.get_ref() if is_instance_valid(node_ref) else null
+		if not is_instance_valid(node_obj):
+			push_warning("[WaveTicket][STALE] id=%d kind=%s wave=%d source=%s registered_at=%.2f node_ref=freed_or_invalid; removing stale ticket." % [
+				ticket_id, str(metadata.get("kind", "unknown")),
+				int(metadata.get("spawn_wave", -1)), str(metadata.get("source", "unknown")),
+				float(metadata.get("registered_at", 0.0))
+			])
+			stale_ids.append(ticket_id)
+	for stale_id in stale_ids:
+		active_wave_tickets.erase(stale_id)
+	if not stale_ids.is_empty():
+		_sync_active_enemy_count()
+		_mark_wave_progress()
+		return
+
+	if _wave_watchdog_reported or _wave_watchdog_timer < 12.0:
+		return
+	var has_pending_manifests := not beachhead_boat_manifests.is_empty() or not beachhead_lcm_manifests.is_empty()
+	var has_pending_work := not enemies_to_spawn.is_empty() or has_pending_manifests or not active_wave_tickets.is_empty()
+	if not has_pending_work:
+		return
+	_wave_watchdog_reported = true
+	var ticket_details: Array[String] = []
+	for ticket_id_variant in active_wave_tickets.keys():
+		var ticket_id := int(ticket_id_variant)
+		var metadata: Dictionary = active_wave_tickets[ticket_id]
+		var node_ref: WeakRef = metadata.get("node_ref") as WeakRef
+		var node_obj: Object = node_ref.get_ref() if is_instance_valid(node_ref) else null
+		var validity := "freed"
+		var position_text := "n/a"
+		var state_text := "n/a"
+		if is_instance_valid(node_obj) and node_obj is Node3D:
+			var ticket_node := node_obj as Node3D
+			validity = "valid"
+			position_text = str(ticket_node.global_position)
+			var state_value: Variant = ticket_node.get("motion_state")
+			if state_value == null:
+				state_value = ticket_node.get("state")
+			if state_value == null:
+				state_value = ticket_node.get("carrier_state")
+			state_text = str(state_value) if state_value != null else "active"
+		ticket_details.append("id=%d kind=%s %s pos=%s state=%s source=%s" % [
+			ticket_id, str(metadata.get("kind", "unknown")), validity,
+			position_text, state_text, str(metadata.get("source", "unknown"))
+		])
+	print("[WaveWatchdog] wave=%d enemies_to_spawn=%d lcvp_manifests=%d lcm_manifests=%d active_tickets=%d tickets=[%s]" % [
+		current_wave, enemies_to_spawn.size(), beachhead_boat_manifests.size(),
+		beachhead_lcm_manifests.size(), active_wave_tickets.size(),
+		"; ".join(ticket_details)
+	])
+
 func _launch_beachhead_lcm_manifest(_manifest: Dictionary) -> bool:
 	var lane_x := float(BEACHHEAD_LANDING_LANES[_beachhead_lane_cursor % BEACHHEAD_LANDING_LANES.size()])
 	_beachhead_lane_cursor = (_beachhead_lane_cursor + 1) % BEACHHEAD_LANDING_LANES.size()
@@ -689,7 +798,7 @@ func _launch_beachhead_lcm_manifest(_manifest: Dictionary) -> bool:
 		push_error("[Beachhead][LCM3] Launch failed; manifest will be retried.")
 		return false
 	_register_director_enemy(craft)
-	active_enemies += 1
+	_register_wave_ticket(craft, "lcm3_carrier", "beachhead_lcm_manifest")
 	hud.update_wave(current_wave, _get_wave_remaining_count())
 	print("[Beachhead][LCM3] Launched one Sherman carrier for wave %d at lane %.1f." % [current_wave, lane_x])
 	return true
@@ -701,13 +810,13 @@ func _on_lcm3_passenger_spawned(enemy: Node3D) -> void:
 	enemy.connect("died", Callable(self, "_on_enemy_died"))
 	enemy.connect("attacked_bunker", Callable(self, "_on_bunker_damaged"))
 	_register_director_enemy(enemy)
-	active_enemies += 1
+	_register_wave_ticket(enemy, "lcm3_passenger", "lcm3_passenger_spawned")
 	hud.update_wave(current_wave, _get_wave_remaining_count())
 
 
 func _on_lcm3_retreated(craft: Node3D) -> void:
 	_unregister_director_enemy(craft)
-	active_enemies = maxi(0, active_enemies - 1)
+	_resolve_wave_ticket(craft, "retreated")
 	hud.update_wave(current_wave, _get_wave_remaining_count())
 
 
@@ -754,7 +863,7 @@ func _launch_beachhead_lcvp_manifest(manifest: Dictionary) -> bool:
 		str(craft.position), craft_z, troops.size()
 	])
 	if setup_ok and craft.is_inside_tree() and craft_z >= 140.0:
-		active_enemies += 1
+		_register_wave_ticket(craft, "lcvp_craft", "beachhead_boat_manifest")
 		hud.update_wave(current_wave, _get_wave_remaining_count())
 		print("[Beachhead][LCVP] Launched lane_x=%.1f pos=%s shore_z=%.1f stop_z=%.1f troops=%d" % [
 			lane_x, str(craft.global_position),
@@ -773,7 +882,7 @@ func _launch_beachhead_lcvp_manifest(manifest: Dictionary) -> bool:
 			var passenger := passenger_variant as Node3D
 			if is_instance_valid(passenger):
 				_unregister_director_enemy(passenger)
-				active_enemies = maxi(0, active_enemies - 1)
+				_resolve_wave_ticket(passenger, "lcvp_launch_validation_failed")
 		craft.queue_free()
 		hud.update_wave(current_wave, _get_wave_remaining_count())
 		return false
@@ -786,12 +895,12 @@ func _on_lcvp_passenger_spawned(enemy: Node3D) -> void:
 	enemy.connect("died", Callable(self, "_on_enemy_died"))
 	enemy.connect("attacked_bunker", Callable(self, "_on_bunker_damaged"))
 	_register_director_enemy(enemy)
-	active_enemies += 1
+	_register_wave_ticket(enemy, "lcvp_passenger", "lcvp_passenger_spawned")
 	hud.update_wave(current_wave, _get_wave_remaining_count())
 
-func _on_lcvp_retreated(_craft: Node3D) -> void:
+func _on_lcvp_retreated(craft: Node3D) -> void:
 	_unregister_director_enemy(_craft)
-	active_enemies = maxi(0, active_enemies - 1)
+	_resolve_wave_ticket(craft, "retreated")
 	hud.update_wave(current_wave, _get_wave_remaining_count())
 
 func _spawn_enemy(e_type: int) -> void:
@@ -834,6 +943,7 @@ func _spawn_enemy_at(e_type: int, spawn_pos: Vector3) -> void:
 	else:
 		enemy.call("setup", e_type, spawn_pos)
 	_register_director_enemy(enemy)
+	_register_wave_ticket(enemy, "enemy", "wave_spawn")
 	enemy.connect("died", Callable(self, "_on_enemy_died"))
 	enemy.connect("attacked_bunker", Callable(self, "_on_bunker_damaged"))
 
@@ -841,7 +951,6 @@ func _spawn_enemy_at(e_type: int, spawn_pos: Vector3) -> void:
 		active_boss = enemy
 		hud.update_boss_bar(true, str(enemy.call("get_display_name")), float(enemy.get("hp")), float(enemy.get("max_hp")))
 
-	active_enemies += 1
 	hud.update_wave(current_wave, _get_wave_remaining_count())
 
 func _register_director_enemy(enemy: Node3D) -> void:
@@ -978,7 +1087,7 @@ func _on_airdrop_claimed(reward_type: String, amount: int, label_text: String) -
 
 func _on_enemy_died(enemy: Node3D, reward_coins: int, score_val: int) -> void:
 	_unregister_director_enemy(enemy)
-	active_enemies = maxi(0, active_enemies - 1)
+	_resolve_wave_ticket(enemy, "died")
 	total_kills += 1
 
 	# Combo multiplier (kill beruntun dalam 4.2 detik -> x2..x5 + bonus koin!)
@@ -1259,7 +1368,10 @@ func cleanup_session() -> void:
 	_director_cursors.clear()
 	_director_rotation_timer = 0.0
 	_director_poll_timer = 0.0
+	active_wave_tickets.clear()
 	active_enemies = 0
+	_wave_watchdog_timer = 0.0
+	_wave_watchdog_reported = false
 	enemies_to_spawn.clear()
 	beachhead_boat_manifests.clear()
 	beachhead_lcm_manifests.clear()
