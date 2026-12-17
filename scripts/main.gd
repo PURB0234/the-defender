@@ -310,7 +310,7 @@ func _configure_dual_bunker_system() -> void:
 		return
 	ai_main_gunner = AIBunkerGunnerScript.new()
 	ai_main_gunner.name = "AIMainBunkerGunner"
-	ai_main_gunner.position = player.global_position
+	ai_main_gunner.position = player.global_position - Vector3(0.0, 1.85, 0.0)
 	ai_main_gunner.call("setup", "main_bunker", bunker_initial_yaw, sfx)
 	world_node.add_child(ai_main_gunner)
 	ai_dual_gunner = AIBunkerGunnerScript.new()
