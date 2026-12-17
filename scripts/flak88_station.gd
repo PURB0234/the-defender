@@ -35,6 +35,7 @@ var _scoped := false
 var _ready_for_use := false
 var _scope_layer: CanvasLayer
 var _scope_overlay: ScopeOverlay
+var _player_camera_original_cull_mask: int = 1
 
 class ScopeOverlay extends Control:
 	const MAX_AMMO := 32
@@ -78,6 +79,10 @@ func _ready() -> void:
 	_resolve_model_nodes()
 	_build_camera_and_scope()
 	_ready_for_use = is_instance_valid(turret_pivot) and is_instance_valid(elevation_pivot) and is_instance_valid(muzzle_marker) and is_instance_valid(player) and is_instance_valid(player.get("camera"))
+	if is_instance_valid(player):
+		var initial_player_camera := player.get("camera") as Camera3D
+		if is_instance_valid(initial_player_camera):
+			_player_camera_original_cull_mask = initial_player_camera.cull_mask
 	if is_instance_valid(player) and player.has_signal("weapon_changed"):
 		var weapon_callback := Callable(self, "_on_player_weapon_changed")
 		if not player.is_connected("weapon_changed", weapon_callback):
@@ -116,12 +121,8 @@ func _resolve_model_nodes() -> void:
 		camera.far = 900.0
 		# Scope renders the world only; the Flak 88's own geometry is excluded.
 		camera.cull_mask = 1
-	# The authored carriage/shield is the solid wall-like plate blocking the
-	# operator's sightline. Remove that mesh from the emplacement entirely.
-	var shield_mesh := model_root.find_child("Turret_Carriage_And_Shield_Mesh", true, false) as Node3D
-	if is_instance_valid(shield_mesh):
-		shield_mesh.visible = false
-	# Keep every remaining Flak 88 mesh on layer 2, outside the scope camera mask.
+	# Keep Flak 88 meshes on layer 2: the operator camera includes it, while
+	# the optical scope camera uses layer 1 only so the gun cannot occlude its view.
 	for mesh_node in model_root.find_children("*", "MeshInstance3D", true, false):
 		(mesh_node as MeshInstance3D).layers = 2
 	if is_instance_valid(turret_pivot):
@@ -265,6 +266,7 @@ func activate() -> void:
 	_reticle_offset = Vector2.ZERO
 	var player_camera := player.get("camera") as Camera3D
 	if is_instance_valid(player_camera):
+		player_camera.cull_mask = _player_camera_original_cull_mask | 2
 		player_camera.make_current()
 	_scope_layer.visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -290,6 +292,7 @@ func deactivate() -> void:
 	_scope_layer.visible = false
 	var player_camera := player.get("camera") as Camera3D if is_instance_valid(player) else null
 	if is_instance_valid(player_camera):
+		player_camera.cull_mask = _player_camera_original_cull_mask
 		player_camera.make_current()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
