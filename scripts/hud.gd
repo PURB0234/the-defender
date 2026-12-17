@@ -18,7 +18,8 @@ const WEAPON_ICON_FILES := {
 	"mortar": "icon_mortar.png",
 	"pda": "icon_pda.png",
 	"dual_autocannon": "icon_dual_autocannon.png",
-	"flakvierling_38": "icon_dual_autocannon.png"
+	"flakvierling_38": "icon_dual_autocannon.png",
+	"flak88_station": "icon_cannon.png"
 }
 
 signal weapon_button_selected(index: int)
