@@ -65,6 +65,7 @@ var weapon_menu_buttons: Array[Button] = []
 var weapon_menu_icons: Array[TextureRect] = []
 var weapon_menu_names: Array[Label] = []
 var weapon_menu_ammo: Array[Label] = []
+var weapon_menu_fallbacks: Array[Label] = []
 var active_weapon_icon: TextureRect
 var active_weapon_fallback: Label
 var weapon_strip_icons: Array[TextureRect] = []
@@ -468,7 +469,7 @@ func _build_controls_hint() -> void:
 	hint.offset_top = -24
 	hint.offset_right = 880
 	hint.offset_bottom = -4
-	hint.text = "[Mouse] Bidik 360°  |  [Klik Kiri] Tembak  |  [Klik Kanan] Zoom  |  [1-8 / Scroll] Senjata  |  [TAB] Menu Senjata & Toko  |  [ESC] Pause"
+	hint.text = "[Mouse] Bidik 360°  |  [Klik Kiri] Tembak  |  [Klik Kanan] Zoom  |  [1-9 / Scroll] Senjata  |  [TAB] Menu Senjata & Toko  |  [ESC] Pause"
 	hint.add_theme_font_size_override("font_size", 13)
 	hint.add_theme_color_override("font_color", Color(0.86, 0.94, 0.86, 0.85))
 	hint.add_theme_constant_override("outline_size", 2)
@@ -477,9 +478,9 @@ func _build_controls_hint() -> void:
 
 	var strip_backing := PanelContainer.new()
 	strip_backing.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	strip_backing.offset_left = -260
+	strip_backing.offset_left = -286
 	strip_backing.offset_top = -106
-	strip_backing.offset_right = 260
+	strip_backing.offset_right = 286
 	strip_backing.offset_bottom = -28
 	strip_backing.add_theme_stylebox_override("panel", _make_box_style(Color(0.05, 0.08, 0.06, 0.58), Color(0.22, 0.30, 0.24, 0.42), 1, 6))
 	strip_backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -487,14 +488,14 @@ func _build_controls_hint() -> void:
 
 	var strip := HBoxContainer.new()
 	strip.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	strip.offset_left = -248
+	strip.offset_left = -274
 	strip.offset_top = -98
-	strip.offset_right = 248
+	strip.offset_right = 274
 	strip.offset_bottom = -36
 	strip.add_theme_constant_override("separation", 6)
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(strip)
-	var strip_ids := ["lmg", "minigun", "cannon", "missile", "mortar", "pda", "dual_autocannon", "flakvierling_38"]
+	var strip_ids := ["lmg", "minigun", "cannon", "missile", "mortar", "pda", "dual_autocannon", "flakvierling_38", "flak88_station"]
 	for i in range(strip_ids.size()):
 		var cell := VBoxContainer.new()
 		cell.add_theme_constant_override("separation", 1)
@@ -516,7 +517,7 @@ func _build_controls_hint() -> void:
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell.add_child(icon)
 		var fallback_label := Label.new()
-		fallback_label.text = ""
+		fallback_label.text = "88" if strip_ids[i] == "flak88_station" else ""
 		fallback_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		fallback_label.add_theme_font_size_override("font_size", 8)
 		fallback_label.add_theme_color_override("font_color", Color(0.82, 0.92, 0.84, 0.72))
@@ -553,8 +554,8 @@ func _build_weapon_grid_menu() -> void:
 	grid.add_theme_constant_override("v_separation", 10)
 	vbox.add_child(grid)
 
-	# 8 Slot Senjata
-	for i in range(8):
+	 # 9 Slot Senjata
+	for i in range(9):
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(148, 96)
 		btn.text = ""
@@ -584,9 +585,23 @@ func _build_weapon_grid_menu() -> void:
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		icon.texture = _load_weapon_icon(str(["lmg", "minigun", "cannon", "missile", "mortar", "pda", "dual_autocannon", "flakvierling_38"][idx]))
+		icon.texture = _load_weapon_icon(str(["lmg", "minigun", "cannon", "missile", "mortar", "pda", "dual_autocannon", "flakvierling_38", "flak88_station"][idx]))
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(icon)
+		var fallback := Label.new()
+		fallback.text = "88" if idx == 8 else ""
+		fallback.set_anchors_preset(Control.PRESET_CENTER)
+		fallback.offset_left = -24
+		fallback.offset_top = -26
+		fallback.offset_right = 24
+		fallback.offset_bottom = 12
+		fallback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		fallback.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		fallback.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fallback.add_theme_font_size_override("font_size", 23)
+		fallback.add_theme_color_override("font_color", Color(0.82, 0.92, 0.84, 0.9))
+		fallback.visible = icon.texture == null
+		card.add_child(fallback)
 		var weapon_title := Label.new()
 		weapon_title.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 		weapon_title.offset_left = 5
@@ -616,6 +631,7 @@ func _build_weapon_grid_menu() -> void:
 		weapon_menu_icons.append(icon)
 		weapon_menu_names.append(weapon_title)
 		weapon_menu_ammo.append(weapon_ammo)
+		weapon_menu_fallbacks.append(fallback)
 
 	# Slot aksi setelah sembilan senjata: Perbaiki Bunker (+35 HP)
 	var repair_btn := Button.new()
@@ -826,6 +842,8 @@ func refresh_weapon_grid(weapons: Array[Dictionary], active_idx: int) -> void:
 		weapon_menu_names[i].text = str(w["name"])
 		weapon_menu_ammo[i].text = "%s  |  %s" % [ammo_str, cost_str]
 		weapon_menu_icons[i].texture = _load_weapon_icon(str(w.get("id", "")))
+		weapon_menu_fallbacks[i].text = "88" if str(w.get("id", "")) == "flak88_station" else ""
+		weapon_menu_fallbacks[i].visible = weapon_menu_icons[i].texture == null
 		if i == active_idx:
 			weapon_menu_buttons[i].add_theme_stylebox_override("normal", _make_box_style(Color(0.18, 0.42, 0.32, 0.96), Color(0.55, 1.0, 0.72), 3, 8))
 		else:
