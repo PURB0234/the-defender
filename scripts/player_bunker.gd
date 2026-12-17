@@ -918,6 +918,21 @@ func add_ammo(index: int, amount: int) -> void:
 	if index == current_index:
 		ammo_changed.emit(weapon)
 
+
+func consume_weapon_ammo(index: int, amount: int = 1) -> bool:
+	if index < 0 or index >= weapons.size() or amount <= 0:
+		return false
+	var weapon: Dictionary = weapons[index]
+	var current_ammo := int(weapon.get("ammo", 0))
+	if current_ammo == 0:
+		return false
+	if current_ammo > 0:
+		weapon["ammo"] = maxi(0, current_ammo - amount)
+		weapons[index] = weapon
+	if index == current_index:
+		ammo_changed.emit(weapon)
+	return true
+
 func _try_fire() -> void:
 	if _station_transitioning:
 		return
