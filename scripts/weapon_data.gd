@@ -186,8 +186,8 @@ static func get_weapons() -> Array[Dictionary]:
 			"projectile_speed": 185.0,
 			"armor_pen": 1.0,
 			"color": Color(0.42, 0.46, 0.36),
-			"cost_ammo": 0,
-			"ammo_pack": 0,
+			"cost_ammo": 350,
+			"ammo_pack": 8,
 			"sfx": "flak88"
 		}
 	]
