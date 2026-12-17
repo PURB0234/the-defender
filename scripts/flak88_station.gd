@@ -152,6 +152,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				activate()
 			get_viewport().set_input_as_handled()
 			return
+		if _active and event.keycode in [KEY_TAB, KEY_Q]:
+			get_viewport().set_input_as_handled()
+			return
 		if _active and event.keycode == KEY_R:
 			_begin_reload()
 			get_viewport().set_input_as_handled()
