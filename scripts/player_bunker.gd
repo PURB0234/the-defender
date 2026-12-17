@@ -310,6 +310,18 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not controls_enabled:
 		return
 
+	# Flak 88 station owns aiming/firing/scope; player keeps the shared weapon wheel.
+	var selected_weapon_id := str(weapons[current_index].get("id", "")) if not weapons.is_empty() else ""
+	if selected_weapon_id == "flak88_station":
+		if event is InputEventMouseButton and event.pressed:
+			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+				select_weapon((current_index - 1 + weapons.size()) % weapons.size())
+				get_viewport().set_input_as_handled()
+			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				select_weapon((current_index + 1) % weapons.size())
+				get_viewport().set_input_as_handled()
+		return
+
 	# Hentikan loop otomatis pada event release, tidak menunggu physics tick.
 	# Jika salah satu sumber input (mouse/space) masih ditahan, loop tetap aktif.
 	if event is InputEventMouseButton:
