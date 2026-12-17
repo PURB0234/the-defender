@@ -170,5 +170,24 @@ static func get_weapons() -> Array[Dictionary]:
 			"cost_ammo": 300,
 			"ammo_pack": 80,
 			"sfx": "flakvierling"
+		},
+		{
+			"id": "flak88_station",
+			"key": 9,
+			"name": "FLAK 88",
+			"subtitle": "Meriam Anti-Pesawat 88 mm",
+			"fire_type": FireType.CANNON_SHELL,
+			"damage": 245.0,
+			"fire_rate": 1.85,
+			"spread": 0.0,
+			"ammo": 32,
+			"recoil": 0.19,
+			"splash_radius": 0.0,
+			"projectile_speed": 185.0,
+			"armor_pen": 1.0,
+			"color": Color(0.42, 0.46, 0.36),
+			"cost_ammo": 0,
+			"ammo_pack": 0,
+			"sfx": "flak88"
 		}
 	]
