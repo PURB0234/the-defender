@@ -189,12 +189,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_RIGHT:
 				_set_scoped(not _scoped)
 				get_viewport().set_input_as_handled()
-			MOUSE_BUTTON_WHEEL_UP:
-				player.call("select_weapon", (int(player.get("current_index")) - 1 + 9) % 9)
-				get_viewport().set_input_as_handled()
-			MOUSE_BUTTON_WHEEL_DOWN:
-				player.call("select_weapon", (int(player.get("current_index")) + 1) % 9)
-				get_viewport().set_input_as_handled()
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:
 		_begin_reload()
 		get_viewport().set_input_as_handled()
@@ -239,7 +233,6 @@ func activate() -> void:
 	_yaw_current = 0.0
 	_pitch_current = 0.0
 	_reticle_offset = Vector2.ZERO
-	player.set("controls_enabled", false)
 	var player_camera := player.get("camera") as Camera3D
 	if is_instance_valid(player_camera):
 		player_camera.make_current()
@@ -268,8 +261,6 @@ func deactivate() -> void:
 	var player_camera := player.get("camera") as Camera3D if is_instance_valid(player) else null
 	if is_instance_valid(player_camera):
 		player_camera.make_current()
-	if is_instance_valid(player):
-		player.set("controls_enabled", true)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _begin_reload() -> void:
