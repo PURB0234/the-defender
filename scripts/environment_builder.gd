@@ -21,6 +21,8 @@ var current_map_id: String = "AIRFIELD"
 var current_map_preset: Dictionary = {}
 var bunker_origin_xz: Vector2 = Vector2.ZERO
 var extra_bunker_pads: Array[Vector2] = []
+var flak88_exclusion_xz: Vector2 = Vector2(-99999.0, -99999.0)
+var has_flak88_exclusion: bool = false
 var _searchlight_pivots: Array[Node3D] = []
 var _radar_pivot: Node3D
 var _is_night: bool = false
@@ -61,9 +63,11 @@ func get_map_preset() -> Dictionary:
 		current_map_preset = MapPresets.get_preset(current_map_id)
 	return current_map_preset
 
-func build_arena(map_id: String = "", bunker_origin: Vector2 = Vector2.ZERO, extra_pads: Array[Vector2] = []) -> void:
+func build_arena(map_id: String = "", bunker_origin: Vector2 = Vector2.ZERO, extra_pads: Array[Vector2] = [], flak88_pad: Vector2 = Vector2(-99999.0, -99999.0)) -> void:
 	bunker_origin_xz = bunker_origin
 	extra_bunker_pads = extra_pads.duplicate()
+	flak88_exclusion_xz = flak88_pad
+	has_flak88_exclusion = flak88_pad.x > -1000.0
 	if map_id != "":
 		current_map_id = MapPresets.normalize_id(map_id)
 	current_map_preset = MapPresets.get_preset(current_map_id)
@@ -114,6 +118,10 @@ func build_flak88_emplacement(world_position: Vector3, initial_yaw: float = 0.0)
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			_add_box(root, Vector3(0.52, 0.10, 0.52), Vector3(sx * 6.55, 0.47, sz * 3.95), steel)
+	var operator_stand := Marker3D.new()
+	operator_stand.name = "Flak88OperatorStand"
+	operator_stand.position = Vector3(0.0, 0.42, 5.35)
+	root.add_child(operator_stand)
 	var weapon_mount := Node3D.new()
 	weapon_mount.name = "Flak88WeaponMount"
 	weapon_mount.position.y = 0.42
@@ -431,6 +439,10 @@ func _is_inside_bunker_exclusion(world_xz: Vector2, extra_radius: float = 0.0) -
 	for pad in extra_bunker_pads:
 		if world_xz.distance_to(pad) < 12.5 + maxf(extra_radius, 0.0):
 			return true
+	# Flak 88 needs a completely open firing/operating lane. Unlike extra_bunker_pads,
+	# this exclusion does not spawn a Dual AA tower.
+	if has_flak88_exclusion and world_xz.distance_to(flak88_exclusion_xz) < 34.0 + maxf(extra_radius, 0.0):
+		return true
 	return false
 
 
