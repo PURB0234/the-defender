@@ -148,10 +148,12 @@ func _build_turret() -> void:
 		if _flak_muzzles.size() != 4:
 			push_error("[AIBunkerGunner] Flakvierling must expose four muzzle points.")
 
-	# The imported GLB and procedural fallback both use their measured lower AABB as mount origin.
-	var weapon_bounds := ModelCalibration.measure_bounds(_weapon_root)
-	if weapon_bounds.size.length() > 0.001:
-		_weapon_root.position.y = -weapon_bounds.position.y
+	# Imported Flakvierling GLB keeps its authored origin/transform, matching the 3D preview.
+	# Only procedural fallback geometry needs runtime AABB grounding.
+	if not external_model_loaded:
+		var weapon_bounds := ModelCalibration.measure_bounds(_weapon_root)
+		if weapon_bounds.size.length() > 0.001:
+			_weapon_root.position.y = -weapon_bounds.position.y
 
 	_ai_audio_player = AudioStreamPlayer3D.new()
 	_ai_audio_player.name = "AIGunnerReusableGunfire3D"
