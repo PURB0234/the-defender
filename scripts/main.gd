@@ -241,7 +241,8 @@ func _load_map_layout(map_id: String) -> void:
 	if map_layout.has_method("has_flak88_bunker"):
 		has_flak88_bunker = bool(map_layout.call("has_flak88_bunker"))
 	if has_flak88_bunker:
-		flak88_origin_xz = map_layout.call("get_flak88_bunker_xz") as Vector2
+		var flak88_layout_xz: Vector2 = map_layout.call("get_flak88_bunker_xz")
+		flak88_origin_xz = flak88_layout_xz
 		flak88_initial_yaw = float(map_layout.call("get_flak88_bunker_initial_yaw"))
 		var flak88_world_pos: Vector3 = map_layout.call("get_flak88_bunker_world_position", null)
 		flak88_anchor_y = flak88_world_pos.y
