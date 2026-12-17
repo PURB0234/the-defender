@@ -43,6 +43,8 @@ var _scope_layer: CanvasLayer
 var _scope_overlay: ScopeOverlay
 var _player_camera_original_cull_mask: int = 1
 var _scope_camera_base_rotation: Vector3 = Vector3.ZERO
+var _scope_recoil_offset: Vector2 = Vector2.ZERO
+var _scope_recoil_velocity: Vector2 = Vector2.ZERO
 
 class ScopeOverlay extends Control:
 	var reticle_offset := Vector2.ZERO
@@ -241,15 +243,29 @@ func _process(delta: float) -> void:
 		_scope_overlay.reticle_offset = _reticle_offset
 		_scope_overlay.ammo_count = _ammo
 		_scope_overlay.queue_redraw()
+	# A damped spring drives the optical camera recoil back to its resting aim.
+	var scope_recoil_acceleration := -_scope_recoil_offset * 100.0 - _scope_recoil_velocity * 18.0
+	_scope_recoil_velocity += scope_recoil_acceleration * delta
+	_scope_recoil_offset += _scope_recoil_velocity * delta
+	if _scope_recoil_offset.length_squared() < 0.000001 and _scope_recoil_velocity.length_squared() < 0.0001:
+		_scope_recoil_offset = Vector2.ZERO
+		_scope_recoil_velocity = Vector2.ZERO
 	_yaw_current = lerp_angle(_yaw_current, _yaw_target, 1.0 - exp(-13.0 * delta))
 	_pitch_current = lerpf(_pitch_current, _pitch_target, 1.0 - exp(-13.0 * delta))
 	if is_instance_valid(turret_pivot):
 		turret_pivot.rotation = _turret_base_rotation + Vector3(0.0, _yaw_current, 0.0)
 	if is_instance_valid(elevation_pivot):
 		elevation_pivot.rotation = _elevation_base_rotation + Vector3(_pitch_current, 0.0, 0.0)
-		# Optical camera sits under Turret_Pivot, so mirror gun elevation for scope aim.
-		if is_instance_valid(camera) and turret_pivot.is_ancestor_of(camera) and not elevation_pivot.is_ancestor_of(camera):
-			camera.rotation.x = _scope_camera_base_rotation.x + _pitch_current
+	# Keep the scope camera aligned with the gun while adding independent spring recoil.
+	if is_instance_valid(camera):
+		var camera_pitch_base := _scope_camera_base_rotation.x
+		if is_instance_valid(turret_pivot) and turret_pivot.is_ancestor_of(camera) and not elevation_pivot.is_ancestor_of(camera):
+			camera_pitch_base += _pitch_current
+		camera.rotation = Vector3(
+			camera_pitch_base + _scope_recoil_offset.x,
+			_scope_camera_base_rotation.y + _scope_recoil_offset.y,
+			_scope_camera_base_rotation.z
+		)
 	# Keep the normal player camera aligned with the mounted gun while hip-firing.
 	# RMB switches to the authored optical camera for the scoped view.
 	if is_instance_valid(player) and is_instance_valid(turret_pivot):
@@ -378,15 +394,21 @@ func _fire_shell() -> void:
 
 
 func _play_recoil() -> void:
-	if not is_instance_valid(recoil_pivot):
-		return
-	if _recoil_tween != null and _recoil_tween.is_running():
-		_recoil_tween.kill()
-	var start_amount := _recoil_amount
-	_recoil_tween = create_tween()
-	_recoil_tween.tween_method(Callable(self, "_set_recoil_amount"), start_amount, 0.29, 0.085).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_recoil_tween.tween_interval(0.045)
-	_recoil_tween.tween_method(Callable(self, "_set_recoil_amount"), 0.29, 0.0, 0.39).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if is_instance_valid(recoil_pivot):
+		if _recoil_tween != null and _recoil_tween.is_running():
+			_recoil_tween.kill()
+		var start_amount := _recoil_amount
+		_recoil_tween = create_tween()
+		_recoil_tween.tween_method(Callable(self, "_set_recoil_amount"), start_amount, 0.29, 0.085).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_recoil_tween.tween_interval(0.045)
+		_recoil_tween.tween_method(Callable(self, "_set_recoil_amount"), 0.29, 0.0, 0.39).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if _scoped:
+		# The optic kicks vertically and sideways, then settles through the spring above.
+		_scope_recoil_velocity += Vector2(
+			deg_to_rad(randf_range(1.0, 1.4)) * 1.8,
+			deg_to_rad(randf_range(-0.8, 0.8)) * 1.8
+		)
+		_reticle_offset += Vector2(randf_range(-9.0, 9.0), randf_range(7.0, 12.0))
 
 
 func _set_recoil_amount(value: float) -> void:
@@ -432,10 +454,14 @@ func _on_projectile_exploded(impact_pos: Vector3, radius: float, damage: float, 
 
 		var applied_damage := damage * falloff
 		var enemy_type_value: Variant = target.get("enemy_type")
-		if is_direct and enemy_type_value != null and int(enemy_type_value) in [1, 3]:
-			# A direct 88 mm hit is lethal to the M4 Sherman and helicopter.
-			# This stays on the Flak 88 path and still uses each target's existing death handler.
-			applied_damage = maxf(applied_damage, float(hp_value) * 1.30)
+		if is_direct and enemy_type_value != null:
+			if int(enemy_type_value) == 3:
+				# Helicopters use the aircraft_armor damage factor (0.18), even at full penetration.
+				# Compensate for that reduction so one direct 88 mm hit is genuinely lethal.
+				applied_damage = maxf(applied_damage, float(hp_value) * 6.0)
+			elif int(enemy_type_value) == 1:
+				# A direct 88 mm hit is lethal to the M4 Sherman through its armor calculation.
+				applied_damage = maxf(applied_damage, float(hp_value) * 1.30)
 		if target.has_method("apply_weapon_damage"):
 			target.call("apply_weapon_damage", applied_damage, armor_pen, "flak88_station", impact_pos)
 		elif target.has_method("take_damage"):
