@@ -758,12 +758,7 @@ func _reconcile_wave_tickets(delta: float) -> void:
 			var ticket_node := node_obj as Node3D
 			validity = "valid"
 			position_text = str(ticket_node.global_position)
-			var state_value: Variant = ticket_node.get("motion_state")
-			if state_value == null:
-				state_value = ticket_node.get("state")
-			if state_value == null:
-				state_value = ticket_node.get("carrier_state")
-			state_text = str(state_value) if state_value != null else "active"
+			state_text = _get_wave_ticket_state(ticket_node, str(metadata.get("kind", "unknown")))
 		ticket_details.append("id=%d kind=%s %s pos=%s state=%s source=%s" % [
 			ticket_id, str(metadata.get("kind", "unknown")), validity,
 			position_text, state_text, str(metadata.get("source", "unknown"))
@@ -773,6 +768,30 @@ func _reconcile_wave_tickets(delta: float) -> void:
 		beachhead_lcm_manifests.size(), active_wave_tickets.size(),
 		"; ".join(ticket_details)
 	])
+
+
+func _get_wave_ticket_state(node: Node3D, kind: String) -> String:
+	if kind in ["lcvp_craft", "lcm3_carrier"]:
+		match int(node.get("motion_state")):
+			0: return "approaching"
+			1: return "beaching"
+			2: return "ramp_opening"
+			3: return "disembarking"
+			4: return "retreating"
+			5: return "destroyed"
+	if kind in ["lcvp_passenger", "lcm3_passenger"]:
+		match int(node.get("carrier_state")):
+			1: return "embarked"
+			2: return "disembarking"
+		return "ground_combat"
+	if kind == "helicopter":
+		match int(node.get("state")):
+			7: return "crashing"
+			8: return "destroyed"
+			_: return "flying"
+	if kind == "boss_jet":
+		return "flying_or_attacking"
+	return "active"
 
 func _launch_beachhead_lcm_manifest(_manifest: Dictionary) -> bool:
 	var lane_x := float(BEACHHEAD_LANDING_LANES[_beachhead_lane_cursor % BEACHHEAD_LANDING_LANES.size()])
@@ -943,7 +962,8 @@ func _spawn_enemy_at(e_type: int, spawn_pos: Vector3) -> void:
 	else:
 		enemy.call("setup", e_type, spawn_pos)
 	_register_director_enemy(enemy)
-	_register_wave_ticket(enemy, "enemy", "wave_spawn")
+	var ticket_kind := "helicopter" if e_type == EnemyScript.EnemyType.HELICOPTER else ("boss_jet" if e_type == EnemyScript.EnemyType.BOSS_JET else "enemy")
+	_register_wave_ticket(enemy, ticket_kind, "wave_spawn")
 	enemy.connect("died", Callable(self, "_on_enemy_died"))
 	enemy.connect("attacked_bunker", Callable(self, "_on_bunker_damaged"))
 
