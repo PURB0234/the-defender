@@ -49,8 +49,12 @@ var auto_snap_bunker_to_terrain: bool = true
 var dual_aa_station_position: Vector3 = Vector3.ZERO
 var dual_aa_station_yaw: float = 0.0
 var has_dual_aa_station: bool = false
+var flak88_station_position: Vector3 = Vector3.ZERO
+var flak88_station_yaw: float = 0.0
+var has_flak88_station: bool = false
 var _station_is_dual: bool = false
-var _station_target_dual: bool = false
+var _station_is_flak88: bool = false
+var _station_target_id: String = "main"
 var _station_transition_tween: Tween
 var _station_transitioning: bool = false
 
@@ -195,19 +199,31 @@ func configure_dual_aa_station(world_position: Vector3, initial_yaw: float, enab
 	dual_aa_station_position = world_position
 	dual_aa_station_yaw = initial_yaw
 	_station_is_dual = false
-	_station_target_dual = false
 	station_changed.emit(false, false)
 
-func _start_station_glide(to_dual: bool) -> void:
-	if not has_dual_aa_station:
+func configure_flak88_station(world_position: Vector3, initial_yaw: float, enabled: bool = true) -> void:
+	has_flak88_station = enabled
+	flak88_station_position = world_position
+	flak88_station_yaw = initial_yaw
+	_station_is_flak88 = false
+
+func _start_station_glide(target_id: String) -> void:
+	if target_id == "dual" and not has_dual_aa_station:
 		return
-	if _station_transitioning and _station_target_dual == to_dual:
+	if target_id == "flak88" and not has_flak88_station:
 		return
-	if not _station_transitioning and _station_is_dual == to_dual:
+	if _station_transitioning and _station_target_id == target_id:
 		return
+	if not _station_transitioning:
+		if target_id == "dual" and _station_is_dual:
+			return
+		if target_id == "flak88" and _station_is_flak88:
+			return
+		if target_id == "main" and not _station_is_dual and not _station_is_flak88:
+			return
 	if is_instance_valid(_station_transition_tween):
 		_station_transition_tween.kill()
-	_station_target_dual = to_dual
+	_station_target_id = target_id
 	_station_transitioning = true
 	_fire_input_lock = true
 	_fire_cooldown = maxf(_fire_cooldown, 0.18)
@@ -216,28 +232,39 @@ func _start_station_glide(to_dual: bool) -> void:
 		sfx.call("stop_weapon_audio")
 	station_changed.emit(_station_is_dual, true)
 	var start_position := global_position
+	var start_yaw := yaw_rad
 	var destination := Vector3(bunker_origin_xz.x, bunker_anchor_y + 1.85, bunker_origin_xz.y)
+	var destination_yaw := bunker_initial_yaw
 	var terrain_ref := world_root.find_child("TerrainSystem", true, false) if is_instance_valid(world_root) else null
 	if auto_snap_bunker_to_terrain and is_instance_valid(terrain_ref) and terrain_ref.has_method("get_terrain_height"):
 		destination.y = float(terrain_ref.call("get_terrain_height", destination.x, destination.z)) + 1.85
-	if to_dual:
+	if target_id == "dual":
 		destination = dual_aa_station_position
+		destination_yaw = dual_aa_station_yaw
+	elif target_id == "flak88":
+		destination = flak88_station_position
+		destination_yaw = flak88_station_yaw
 	var distance := start_position.distance_to(destination)
 	var arc_lift := 1.8 + clampf(distance * 0.025, 0.0, 0.9)
 	_station_transition_tween = create_tween()
 	_station_transition_tween.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	_station_transition_tween.tween_method(Callable(self, "_apply_station_glide").bind(start_position, destination, arc_lift), 0.0, 1.0, 0.42)
+	_station_transition_tween.tween_method(Callable(self, "_apply_station_glide").bind(start_position, destination, arc_lift, start_yaw, destination_yaw), 0.0, 1.0, 0.55)
 	_station_transition_tween.tween_callback(func() -> void:
-		_station_is_dual = to_dual
+		_station_is_dual = target_id == "dual"
+		_station_is_flak88 = target_id == "flak88"
 		_station_transitioning = false
 		_station_transition_tween = null
 		station_changed.emit(_station_is_dual, false)
 	)
 
-func _apply_station_glide(t: float, start_position: Vector3, destination: Vector3, arc_lift: float) -> void:
+func _apply_station_glide(t: float, start_position: Vector3, destination: Vector3, arc_lift: float, start_yaw: float, destination_yaw: float) -> void:
 	var eased := t * t * (3.0 - 2.0 * t)
 	global_position = start_position.lerp(destination, eased)
 	global_position.y += sin(t * PI) * arc_lift
+	yaw_rad = lerp_angle(start_yaw, destination_yaw, eased)
+	_aim_target_yaw = yaw_rad
+	if is_instance_valid(yaw_pivot):
+		yaw_pivot.rotation.y = yaw_rad
 
 func _ready() -> void:
 	var terrain_node := world_root.find_child("TerrainSystem", true, false) if is_instance_valid(world_root) else null
@@ -432,6 +459,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_6: select_weapon(5)
 			KEY_7: select_weapon(6)
 			KEY_8: select_weapon(7)
+			KEY_9: select_weapon(8)
 
 func _physics_process(delta: float) -> void:
 	# Recover capture automatically if gameplay unexpectedly lost the cursor.
@@ -782,8 +810,13 @@ func select_weapon(index: int) -> void:
 	var was_mortar := is_mortar_active()
 	current_index = index
 	var selected_id := str(weapons[current_index].get("id", ""))
-	if has_dual_aa_station:
-		_start_station_glide(selected_id == "dual_autocannon")
+	if has_dual_aa_station or has_flak88_station:
+		var station_target := "main"
+		if selected_id == "dual_autocannon":
+			station_target = "dual"
+		elif selected_id == "flak88_station":
+			station_target = "flak88"
+		_start_station_glide(station_target)
 	_aim_target_yaw = yaw_rad
 	_aim_target_pitch = pitch_rad
 	_aim_yaw_velocity = 0.0
