@@ -3,7 +3,6 @@ extends Node3D
 const ProjectileScript = preload("res://scripts/projectile.gd")
 
 const AIM_SENSITIVITY := 0.0021
-const MAX_AMMO := 32
 const FIRE_INTERVAL := 1.85
 const PROJECTILE_SPEED := 185.0
 const PROJECTILE_DAMAGE := 245.0
@@ -28,8 +27,7 @@ var _pitch_current := 0.0
 var _reticle_offset := Vector2.ZERO
 var _fire_cooldown := 0.0
 var _fire_requires_release := false
-var _ammo := MAX_AMMO
-var _reload_timer := 0.0
+var _ammo := 0
 var _recoil_amount := 0.0
 var _active := false
 var _scoped := false
@@ -40,10 +38,8 @@ var _player_camera_original_cull_mask: int = 1
 var _scope_camera_base_rotation: Vector3 = Vector3.ZERO
 
 class ScopeOverlay extends Control:
-	const MAX_AMMO := 32
 	var reticle_offset := Vector2.ZERO
-	var ammo_count := 32
-	var reload_remaining := 0.0
+	var ammo_count := 0
 
 	func _draw() -> void:
 		var center := size * 0.5
@@ -68,9 +64,9 @@ class ScopeOverlay extends Control:
 		var font := ThemeDB.fallback_font
 		if font != null:
 			draw_string(font, Vector2(34, size.y - 34), "FLAK 88  |  88mm", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, green)
-			var ammo_text := "RELOADING..." if reload_remaining > 0.0 else ("OUT OF AMMO  |  PRESS R TO RELOAD" if ammo_count <= 0 else "SHELLS  %02d / %02d" % [ammo_count, MAX_AMMO])
+			var ammo_text := "OUT OF AMMO  |  BUY AMMO IN INVENTORY" if ammo_count <= 0 else "SHELLS AVAILABLE: %02d" % ammo_count
 			draw_string(font, Vector2(34, size.y - 12), ammo_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, dim_green)
-			draw_string(font, Vector2(size.x - 300, size.y - 34), "LMB FIRE   RMB UNSCOPE   R RELOAD", HORIZONTAL_ALIGNMENT_LEFT, 280, 13, dim_green)
+			draw_string(font, Vector2(size.x - 300, size.y - 34), "LMB FIRE   RMB UNSCOPE", HORIZONTAL_ALIGNMENT_LEFT, 280, 13, dim_green)
 
 func configure(player_ref: Node3D, world_ref: Node3D, sfx_ref: Node) -> void:
 	player = player_ref
@@ -209,23 +205,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_RIGHT:
 				_set_scoped(not _scoped)
 				get_viewport().set_input_as_handled()
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:
-		_begin_reload()
-		get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
 	if not _active:
 		return
 	_fire_cooldown = maxf(0.0, _fire_cooldown - delta)
-	if _reload_timer > 0.0:
-		_reload_timer = maxf(0.0, _reload_timer - delta)
-		if _reload_timer <= 0.0:
-			_ammo = MAX_AMMO
+	_ammo = _get_shared_ammo()
 	_reticle_offset = _reticle_offset.lerp(Vector2.ZERO, 1.0 - exp(-5.8 * delta))
 	if is_instance_valid(_scope_overlay):
 		_scope_overlay.reticle_offset = _reticle_offset
 		_scope_overlay.ammo_count = _ammo
-		_scope_overlay.reload_remaining = _reload_timer
 		_scope_overlay.queue_redraw()
 	_yaw_current = lerp_angle(_yaw_current, _yaw_target, 1.0 - exp(-13.0 * delta))
 	_pitch_current = lerpf(_pitch_current, _pitch_target, 1.0 - exp(-13.0 * delta))
@@ -305,14 +294,10 @@ func deactivate() -> void:
 		player_camera.make_current()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
-func _begin_reload() -> void:
-	if _reload_timer > 0.0 or _ammo >= MAX_AMMO:
-		return
-	_reload_timer = 3.8
-
 func _fire_shell() -> void:
-	if not _active or _reload_timer > 0.0 or _fire_cooldown > 0.0:
+	if not _active or _fire_cooldown > 0.0:
 		return
+	_ammo = _get_shared_ammo()
 	if _ammo <= 0:
 		_fire_requires_release = true
 		return
@@ -342,13 +327,27 @@ func _fire_shell() -> void:
 	var shot_callback := Callable(self, "_on_projectile_exploded")
 	if projectile.has_signal("exploded") and not projectile.is_connected("exploded", shot_callback):
 		projectile.connect("exploded", shot_callback)
-	_ammo -= 1
+	if not player.has_method("consume_weapon_ammo") or not bool(player.call("consume_weapon_ammo", 8, 1)):
+		_ammo = _get_shared_ammo()
+		_fire_requires_release = true
+		return
+	_ammo = _get_shared_ammo()
 	if _ammo <= 0:
 		_fire_requires_release = true
 	_fire_cooldown = FIRE_INTERVAL
 	_recoil_amount = 0.19
 	if is_instance_valid(sfx) and sfx.has_method("play"):
 		sfx.call("play", "flak88", -1.0, 0.012)
+
+
+func _get_shared_ammo() -> int:
+	if not is_instance_valid(player):
+		return 0
+	var weapon_list: Array = player.get("weapons")
+	if weapon_list.size() <= 8 or typeof(weapon_list[8]) != TYPE_DICTIONARY:
+		return 0
+	var flak_weapon: Dictionary = weapon_list[8]
+	return maxi(0, int(flak_weapon.get("ammo", 0)))
 
 func _on_projectile_exploded(_impact_pos: Vector3, _radius: float, damage: float, armor_pen: float, _airburst: bool, direct_target: Node, _proximity: bool) -> void:
 	if not is_instance_valid(direct_target) or not direct_target.is_in_group("enemies"):
