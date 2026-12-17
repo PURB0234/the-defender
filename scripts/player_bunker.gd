@@ -306,20 +306,45 @@ func sync_ground_height() -> void:
 	if is_instance_valid(yaw_pivot):
 		yaw_pivot.rotation.y = bunker_initial_yaw
 
+func _input(event: InputEvent) -> void:
+	# The Flak 88 station has its own scope/fire handler. Capture the weapon wheel
+	# early in the input pipeline so HUD Controls cannot swallow it while mounted.
+	if not controls_enabled or weapons.is_empty():
+		return
+	if str(weapons[current_index].get("id", "")) != "flak88_station":
+		return
+	if event is InputEventMouseButton and event.pressed and not event.is_echo():
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			select_weapon((current_index - 1 + weapons.size()) % weapons.size())
+			get_viewport().set_input_as_handled()
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			select_weapon((current_index + 1) % weapons.size())
+			get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo:
+		var key_index := -1
+		match event.keycode:
+			KEY_1: key_index = 0
+			KEY_2: key_index = 1
+			KEY_3: key_index = 2
+			KEY_4: key_index = 3
+			KEY_5: key_index = 4
+			KEY_6: key_index = 5
+			KEY_7: key_index = 6
+			KEY_8: key_index = 7
+		if key_index >= 0 and key_index < weapons.size():
+			select_weapon(key_index)
+			get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not controls_enabled:
 		return
 
-	# Flak 88 station owns aiming/firing/scope; player keeps the shared weapon wheel.
+	# Aiming, firing and scope input are owned by Flak88StationController.
+	# Do not consume all input here: the normal player handler must resume
+	# immediately after the station changes the selected weapon.
 	var selected_weapon_id := str(weapons[current_index].get("id", "")) if not weapons.is_empty() else ""
 	if selected_weapon_id == "flak88_station":
-		if event is InputEventMouseButton and event.pressed:
-			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-				select_weapon((current_index - 1 + weapons.size()) % weapons.size())
-				get_viewport().set_input_as_handled()
-			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-				select_weapon((current_index + 1) % weapons.size())
-				get_viewport().set_input_as_handled()
 		return
 
 	# Hentikan loop otomatis pada event release, tidak menunggu physics tick.
