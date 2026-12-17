@@ -4,7 +4,7 @@ const ProjectileScript = preload("res://scripts/projectile.gd")
 
 const AIM_SENSITIVITY := 0.0021
 const FIRE_INTERVAL := 1.85
-const PROJECTILE_SPEED := 185.0
+const PROJECTILE_SPEED := 520.0
 const PROJECTILE_DAMAGE := 245.0
 const ARMOR_PENETRATION := 1.0
 
@@ -306,9 +306,27 @@ func _fire_shell() -> void:
 	var direction := -muzzle_marker.global_transform.basis.z.normalized()
 	if direction.length_squared() < 0.5:
 		return
-	var projectile := ProjectileScript.acquire(world_root, false, true)
-	if not is_instance_valid(projectile):
+	# Reserve one shared shell before spawning anything. The Flak 88 uses
+	# the standard cannon-shell path, not the Flakvierling heavy-AA kinetic path.
+	if not player.has_method("consume_weapon_ammo") or not bool(player.call("consume_weapon_ammo", 8, 1)):
+		_ammo = _get_shared_ammo()
+		_fire_requires_release = true
 		return
+	_ammo = _get_shared_ammo()
+	if _ammo <= 0:
+		_fire_requires_release = true
+	_fire_cooldown = FIRE_INTERVAL
+
+	var projectile := ProjectileScript.acquire(world_root, false, false)
+	if not is_instance_valid(projectile):
+		if player.has_method("add_ammo"):
+			player.call("add_ammo", 8, 1)
+		_ammo = _get_shared_ammo()
+		_fire_cooldown = 0.0
+		return
+	var shot_callback := Callable(self, "_on_projectile_exploded")
+	if projectile.has_signal("exploded") and not projectile.is_connected("exploded", shot_callback):
+		projectile.connect("exploded", shot_callback)
 	projectile.call(
 		"setup",
 		muzzle_marker.global_position,
@@ -322,19 +340,11 @@ func _fire_shell() -> void:
 		Color(1.0, 0.84, 0.50),
 		false,
 		0.0,
-		true
+		false,
+		false,
+		false,
+		false
 	)
-	var shot_callback := Callable(self, "_on_projectile_exploded")
-	if projectile.has_signal("exploded") and not projectile.is_connected("exploded", shot_callback):
-		projectile.connect("exploded", shot_callback)
-	if not player.has_method("consume_weapon_ammo") or not bool(player.call("consume_weapon_ammo", 8, 1)):
-		_ammo = _get_shared_ammo()
-		_fire_requires_release = true
-		return
-	_ammo = _get_shared_ammo()
-	if _ammo <= 0:
-		_fire_requires_release = true
-	_fire_cooldown = FIRE_INTERVAL
 	_recoil_amount = 0.19
 	if is_instance_valid(sfx) and sfx.has_method("play"):
 		sfx.call("play", "flak88", -1.0, 0.012)
