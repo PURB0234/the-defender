@@ -227,6 +227,22 @@ func _process(delta: float) -> void:
 		turret_pivot.rotation = _turret_base_rotation + Vector3(0.0, _yaw_current, 0.0)
 	if is_instance_valid(elevation_pivot):
 		elevation_pivot.rotation = _elevation_base_rotation + Vector3(_pitch_current, 0.0, 0.0)
+	# Keep the normal player camera aligned with the mounted gun while hip-firing.
+	# RMB switches to the authored optical camera for the scoped view.
+	if is_instance_valid(player) and is_instance_valid(turret_pivot):
+		var player_yaw := turret_pivot.global_rotation.y
+		player.set("yaw_rad", player_yaw)
+		player.set("_aim_target_yaw", player_yaw)
+		var player_yaw_pivot := player.get("yaw_pivot") as Node3D
+		if is_instance_valid(player_yaw_pivot):
+			player_yaw_pivot.rotation.y = player_yaw
+		if is_instance_valid(elevation_pivot):
+			var player_pitch := elevation_pivot.global_rotation.x
+			player.set("pitch_rad", player_pitch)
+			player.set("_aim_target_pitch", player_pitch)
+			var player_pitch_pivot := player.get("pitch_pivot") as Node3D
+			if is_instance_valid(player_pitch_pivot):
+				player_pitch_pivot.rotation.x = player_pitch
 	if is_instance_valid(recoil_pivot):
 		_recoil_amount = lerpf(_recoil_amount, 0.0, 1.0 - exp(-10.0 * delta))
 		recoil_pivot.position = _recoil_base_position + Vector3(0.0, 0.0, _recoil_amount)
