@@ -313,7 +313,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if str(weapons[current_index].get("id", "")) != "flak88_station":
 		return
-	if event is InputEventMouseButton and event.pressed and not event.is_echo():
+	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			select_weapon((current_index - 1 + weapons.size()) % weapons.size())
 			get_viewport().set_input_as_handled()
