@@ -8,6 +8,7 @@ const PROJECTILE_SPEED := 900.0
 const PROJECTILE_DAMAGE := 245.0
 const ARMOR_PENETRATION := 1.0
 const FLAK88_SPLASH_RADIUS := 12.0
+const FLAK88_EFFECTIVE_SPLASH_FALLOFF := 0.34
 
 @export var scope_eye_offset: Vector3 = Vector3(0.0, 0.0, -0.55)
 
@@ -31,7 +32,9 @@ var _reticle_offset := Vector2.ZERO
 var _fire_cooldown := 0.0
 var _fire_requires_release := false
 var _ammo := 0
-var _recoil_amount := 500.90
+var _recoil_amount := 0.0
+var _recoil_tween: Tween
+var _shot_sequence: int = 0
 var _active := false
 var _scoped := false
 var _ready_for_use := false
@@ -262,9 +265,6 @@ func _process(delta: float) -> void:
 			var player_pitch_pivot := player.get("pitch_pivot") as Node3D
 			if is_instance_valid(player_pitch_pivot):
 				player_pitch_pivot.rotation.x = player_pitch
-	if is_instance_valid(recoil_pivot):
-		_recoil_amount = lerpf(_recoil_amount, 0.0, 1.0 - exp(-10.0 * delta))
-		recoil_pivot.position = _recoil_base_position + Vector3(0.0, 0.0, _recoil_amount)
 
 func _physics_process(_delta: float) -> void:
 	if not _active:
@@ -345,7 +345,9 @@ func _fire_shell() -> void:
 		_ammo = _get_shared_ammo()
 		_fire_cooldown = 0.0
 		return
-	var shot_callback := Callable(self, "_on_projectile_exploded")
+	_shot_sequence += 1
+	var shot_token := "%d:%d" % [get_instance_id(), _shot_sequence]
+	var shot_callback := Callable(self, "_on_projectile_exploded").bind(shot_token)
 	if projectile.has_signal("exploded") and not projectile.is_connected("exploded", shot_callback):
 		projectile.connect("exploded", shot_callback)
 	projectile.call(
@@ -367,9 +369,29 @@ func _fire_shell() -> void:
 		false,
 		true
 	)
-	_recoil_amount = 0.19
+	_play_recoil()
+	VFX.spawn_muzzle_sparks(world_root, muzzle_marker.global_position, direction, "cannon")
+	VFX.spawn_muzzle_smoke(world_root, muzzle_marker.global_position)
 	if is_instance_valid(sfx) and sfx.has_method("play"):
 		sfx.call("play", "flak88", -1.0, 0.012)
+
+
+func _play_recoil() -> void:
+	if not is_instance_valid(recoil_pivot):
+		return
+	if _recoil_tween != null and _recoil_tween.is_running():
+		_recoil_tween.kill()
+	var start_amount := _recoil_amount
+	_recoil_tween = create_tween()
+	_recoil_tween.tween_method(Callable(self, "_set_recoil_amount"), start_amount, 0.29, 0.085).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_recoil_tween.tween_interval(0.045)
+	_recoil_tween.tween_method(Callable(self, "_set_recoil_amount"), 0.29, 0.0, 0.39).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
+func _set_recoil_amount(value: float) -> void:
+	_recoil_amount = value
+	if is_instance_valid(recoil_pivot):
+		recoil_pivot.position = _recoil_base_position + Vector3(0.0, 0.0, _recoil_amount)
 
 
 func _get_shared_ammo() -> int:
@@ -381,7 +403,7 @@ func _get_shared_ammo() -> int:
 	var flak_weapon: Dictionary = weapon_list[8]
 	return maxi(0, int(flak_weapon.get("ammo", 0)))
 
-func _on_projectile_exploded(impact_pos: Vector3, radius: float, damage: float, armor_pen: float, _airburst: bool, direct_target: Node, _proximity: bool) -> void:
+func _on_projectile_exploded(impact_pos: Vector3, radius: float, damage: float, armor_pen: float, _airburst: bool, direct_target: Node, _proximity: bool, shot_token: String) -> void:
 	var blast_radius := maxf(radius, FLAK88_SPLASH_RADIUS)
 	for candidate in get_tree().get_nodes_in_group("enemies"):
 		if not is_instance_valid(candidate) or not candidate is Node3D:
@@ -400,7 +422,19 @@ func _on_projectile_exploded(impact_pos: Vector3, radius: float, damage: float, 
 		if not is_direct and distance > blast_radius:
 			continue
 		var falloff := 1.0 if is_direct else lerpf(0.20, 0.78, 1.0 - clampf(distance / blast_radius, 0.0, 1.0))
+
+		# Landing craft count one unique Flak 88 shell as one effective hit.
+		if target.has_method("apply_flak88_hit"):
+			if is_direct or falloff >= FLAK88_EFFECTIVE_SPLASH_FALLOFF:
+				target.call("apply_flak88_hit", shot_token, impact_pos)
+			continue
+
 		var applied_damage := damage * falloff
+		var enemy_type_value: Variant = target.get("enemy_type")
+		if is_direct and enemy_type_value != null and int(enemy_type_value) in [1, 3]:
+			# A direct 88 mm hit is lethal to the M4 Sherman and helicopter.
+			# This stays on the Flak 88 path and still uses each target's existing death handler.
+			applied_damage = maxf(applied_damage, float(hp_value) * 1.30)
 		if target.has_method("apply_weapon_damage"):
 			target.call("apply_weapon_damage", applied_damage, armor_pen, "flak88_station", impact_pos)
 		elif target.has_method("take_damage"):

@@ -866,7 +866,9 @@ func _detonate(pos: Vector3, airburst: bool = false, direct_target: Node = null,
 	_exploded = true
 	var effect_parent := get_parent()
 	if is_instance_valid(effect_parent):
-		if is_flak_shell:
+		if is_flak88_round:
+			VFX.spawn_flak88_explosion(effect_parent, pos, splash_radius)
+		elif is_flak_shell:
 			VFX.spawn_flak_burst(effect_parent, pos, splash_radius)
 		elif splash_radius > 0.1:
 			VFX.spawn_explosion(effect_parent, pos, splash_radius)

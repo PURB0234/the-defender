@@ -56,6 +56,9 @@ var _ramp: Node3D
 var _cargo_slot: Node3D
 var _ramp_exit: Node3D
 var _hp_bar_fill: MeshInstance3D
+var _flak88_hits_taken: int = 0
+var _flak88_required_hits: int = 2
+var _flak88_hit_events: Array[String] = []
 
 func _ready() -> void:
 	sync_to_physics = false
@@ -77,6 +80,9 @@ func launch(terrain_ref: Node3D, water_y: float, wave_number: int, lane_x: float
 	_stop_z = _shore_z + 12.5
 	max_hp = BASE_HULL_HP + float(_wave - 1) * HULL_HP_PER_WAVE
 	hp = max_hp
+	_flak88_hits_taken = 0
+	_flak88_required_hits = randi_range(2, 3)
+	_flak88_hit_events.clear()
 	global_position = Vector3(_lane_x, _water_y - 0.30, randf_range(160.0, 176.0))
 	rotation = Vector3.ZERO
 
@@ -248,6 +254,21 @@ func is_combat_targetable() -> bool:
 
 func take_damage(amount: float, armor_pen: float = 0.5, hit_position: Vector3 = Vector3.ZERO) -> bool:
 	return apply_weapon_damage(amount, armor_pen, "unknown", hit_position)
+
+func apply_flak88_hit(shot_token: String, _hit_position: Vector3 = Vector3.ZERO) -> bool:
+	if not is_combat_targetable() or shot_token.is_empty() or _flak88_hit_events.has(shot_token):
+		return false
+	_flak88_hit_events.append(shot_token)
+	if _flak88_hit_events.size() > 64:
+		_flak88_hit_events.remove_at(0)
+	_flak88_hits_taken += 1
+	hp = max_hp * (1.0 - float(_flak88_hits_taken) / float(_flak88_required_hits))
+	_update_hp_bar()
+	if _flak88_hits_taken >= _flak88_required_hits:
+		_destroy_craft()
+		return true
+	return false
+
 
 func apply_weapon_damage(amount: float, armor_pen: float, weapon_id: String, hit_position: Vector3 = Vector3.ZERO) -> bool:
 	if not is_combat_targetable() or amount <= 0.0:

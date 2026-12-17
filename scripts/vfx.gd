@@ -9,6 +9,9 @@ static var _impact_particle_pool: Array[CPUParticles3D] = []
 static var _impact_particle_cursor: int = 0
 static var _impact_pool_parent_id: int = -1
 static var _large_burst_nodes: Array[WeakRef] = []
+static var _flak88_fire_texture: Texture2D
+static var _flak88_smoke_texture: Texture2D
+static var _flak88_dust_texture: Texture2D
 static var _boat_wake_nodes: Array[MeshInstance3D] = []
 static var _boat_wake_cursor: int = 0
 static var _boat_wake_parent_id: int = -1
@@ -58,6 +61,201 @@ static func _track_limited_effect(node: Node, refs: Array[WeakRef], capacity: in
 		if is_instance_valid(old_node) and old_node is Node:
 			(old_node as Node).queue_free()
 	refs.append(weakref(node))
+
+static func _get_flak88_radial_texture(kind: String) -> Texture2D:
+	var cached: Texture2D = _flak88_fire_texture if kind == "fire" else (_flak88_smoke_texture if kind == "smoke" else _flak88_dust_texture)
+	if cached != null:
+		return cached
+	var gradient := Gradient.new()
+	match kind:
+		"fire":
+			gradient.set_color(0, Color(1.0, 0.96, 0.72, 0.98))
+			gradient.set_color(1, Color(0.82, 0.16, 0.025, 0.0))
+		"smoke":
+			gradient.set_color(0, Color(0.10, 0.105, 0.11, 0.72))
+			gradient.set_color(1, Color(0.10, 0.105, 0.11, 0.0))
+		_:
+			gradient.set_color(0, Color(0.48, 0.39, 0.28, 0.54))
+			gradient.set_color(1, Color(0.48, 0.39, 0.28, 0.0))
+	var texture := GradientTexture2D.new()
+	texture.width = 64
+	texture.height = 64
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(0.5, 0.0)
+	texture.gradient = gradient
+	if kind == "fire":
+		_flak88_fire_texture = texture
+	elif kind == "smoke":
+		_flak88_smoke_texture = texture
+	else:
+		_flak88_dust_texture = texture
+	return texture
+
+
+static func _add_flak88_particle_layer(
+	parent: Node3D,
+	count: int,
+	life: float,
+	tint: Color,
+	velocity_min: float,
+	velocity_max: float,
+	scale_min: float,
+	scale_max: float,
+	sphere_radius: float,
+	spread_degrees: float,
+	gravity: Vector3,
+	texture: Texture2D,
+	additive: bool = false,
+	direction: Vector3 = Vector3.UP,
+	quad_size: Vector2 = Vector2(1.8, 1.8)
+) -> void:
+	var particles := GPUParticles3D.new()
+	particles.amount = GraphicsSettings.scale_particle_count(count)
+	particles.set_meta("base_amount", count)
+	particles.add_to_group("performance_particles")
+	particles.lifetime = life
+	particles.one_shot = true
+	particles.explosiveness = 0.96
+	particles.emitting = true
+	particles.draw_order = GPUParticles3D.DRAW_ORDER_LIFETIME
+	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var process := ParticleProcessMaterial.new()
+	process.direction = direction
+	process.spread = spread_degrees
+	process.initial_velocity_min = velocity_min
+	process.initial_velocity_max = velocity_max
+	process.gravity = gravity
+	process.scale_min = scale_min
+	process.scale_max = scale_max
+	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	process.emission_sphere_radius = sphere_radius
+	process.color = tint
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1.0, 1.0, 1.0, 1.0))
+	fade.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+	var fade_texture := GradientTexture1D.new()
+	fade_texture.gradient = fade
+	process.color_ramp = fade_texture
+	particles.process_material = process
+
+	var quad := QuadMesh.new()
+	quad.size = quad_size
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if additive else BaseMaterial3D.BLEND_MODE_MIX
+	material.albedo_texture = texture
+	material.albedo_color = Color.WHITE
+	quad.material = material
+	particles.draw_pass_1 = quad
+	parent.add_child(particles)
+
+
+static func spawn_flak88_explosion(parent: Node, pos: Vector3, radius: float = 12.0) -> void:
+	if not is_instance_valid(parent) or not (parent is Node3D):
+		return
+	var terrain_node := parent.find_child("TerrainSystem", true, false)
+	var has_ocean := is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean"))
+	var water_level := float(terrain_node.get("_water_level")) if has_ocean else -INF
+	var water_impact := has_ocean and pos.z > 44.0 and absf(pos.y - water_level) < 1.5
+	if water_impact:
+		spawn_water_splash(parent, Vector3(pos.x, water_level, pos.z), clampf(radius / 6.0, 0.75, 1.6))
+
+	var root := Node3D.new()
+	root.name = "Flak88_HE_Detonation"
+	parent.add_child(root)
+	root.add_to_group("transient_vfx")
+	_track_limited_effect(root, _large_burst_nodes, 6)
+	root.global_position = pos
+
+	var visual_radius := clampf(radius * 0.30, 2.4, 4.2)
+	var outer_fire := MeshInstance3D.new()
+	var outer_mesh := SphereMesh.new()
+	outer_mesh.radius = 0.82
+	outer_mesh.height = 1.64
+	outer_mesh.radial_segments = 16
+	outer_mesh.rings = 10
+	outer_fire.mesh = outer_mesh
+	var outer_material := StandardMaterial3D.new()
+	outer_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	outer_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	outer_material.albedo_color = Color(1.0, 0.34, 0.055, 0.92)
+	outer_material.emission_enabled = true
+	outer_material.emission = Color(1.0, 0.19, 0.025)
+	outer_material.emission_energy_multiplier = 3.2
+	outer_fire.material_override = outer_material
+	outer_fire.scale = Vector3.ONE * 0.12
+	root.add_child(outer_fire)
+
+	var hot_core := MeshInstance3D.new()
+	var core_mesh := SphereMesh.new()
+	core_mesh.radius = 0.48
+	core_mesh.height = 0.96
+	core_mesh.radial_segments = 16
+	core_mesh.rings = 10
+	hot_core.mesh = core_mesh
+	var core_material := StandardMaterial3D.new()
+	core_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	core_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	core_material.albedo_color = Color(1.0, 0.91, 0.66, 0.96)
+	core_material.emission_enabled = true
+	core_material.emission = Color(1.0, 0.73, 0.30)
+	core_material.emission_energy_multiplier = 7.0
+	hot_core.material_override = core_material
+	hot_core.scale = Vector3.ONE * 0.08
+	root.add_child(hot_core)
+
+	_add_flak88_particle_layer(root, 28, 0.58, Color(1.0, 0.48, 0.12, 0.98), 3.0, 10.0, 0.42, 1.18, 0.35, 180.0, Vector3(0.0, -6.5, 0.0), _get_flak88_radial_texture("fire"), true)
+	_add_flak88_particle_layer(root, 26, 3.2, Color(0.12, 0.125, 0.13, 0.78), 0.75, 2.6, 0.72, 1.55, visual_radius * 0.22, 34.0, Vector3(0.0, -0.28, 0.0), _get_flak88_radial_texture("smoke"), false, Vector3.UP, Vector2(2.4, 2.4))
+	_add_flak88_particle_layer(root, 18, 0.82, Color(1.0, 0.76, 0.36, 0.98), 7.0, 16.0, 0.045, 0.14, 0.25, 180.0, Vector3(0.0, -12.0, 0.0), _get_flak88_radial_texture("fire"), true, Vector3.UP, Vector2(0.16, 0.42))
+
+	var ground_impact := _is_valid_scorch_impact(parent, pos)
+	if ground_impact:
+		_add_flak88_particle_layer(root, 20, 1.55, Color(0.52, 0.43, 0.32, 0.66), 1.0, 4.2, 0.58, 1.35, visual_radius * 0.20, 72.0, Vector3(0.0, -1.8, 0.0), _get_flak88_radial_texture("dust"), false, Vector3.UP, Vector2(2.2, 2.2))
+		_add_scorch_decal(parent, pos, minf(radius, 10.0))
+
+	var shockwave := MeshInstance3D.new()
+	var shock_mesh := TorusMesh.new()
+	shock_mesh.inner_radius = 0.44
+	shock_mesh.outer_radius = 0.62
+	shock_mesh.rings = 6
+	shock_mesh.ring_segments = 36
+	shockwave.mesh = shock_mesh
+	shockwave.rotation_degrees.x = 90.0
+	shockwave.scale = Vector3.ONE * 0.08
+	var shock_material := StandardMaterial3D.new()
+	shock_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shock_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shock_material.albedo_color = Color(1.0, 0.73, 0.42, 0.72)
+	shock_material.emission_enabled = true
+	shock_material.emission = Color(1.0, 0.38, 0.12)
+	shock_material.emission_energy_multiplier = 1.4
+	shockwave.material_override = shock_material
+	shockwave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(shockwave)
+
+	var flash_light := OmniLight3D.new()
+	flash_light.light_color = Color(1.0, 0.58, 0.28)
+	flash_light.light_energy = 3.0
+	flash_light.omni_range = visual_radius * 2.4
+	flash_light.shadow_enabled = false
+	root.add_child(flash_light)
+
+	var tween := root.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(outer_fire, "scale", Vector3.ONE * visual_radius, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(outer_material, "albedo_color:a", 0.0, 0.42)
+	tween.tween_property(hot_core, "scale", Vector3.ONE * (visual_radius * 0.68), 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(core_material, "albedo_color:a", 0.0, 0.14)
+	tween.tween_property(shockwave, "scale", Vector3.ONE * (visual_radius * 1.65), 0.52).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(shock_material, "albedo_color:a", 0.0, 0.52)
+	tween.tween_property(flash_light, "light_energy", 0.0, 0.36)
+	_free_after(root, 3.8)
+
 
 static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> void:
 	# Any explosion over Beachhead water also creates a separate, short-lived water column.

@@ -108,6 +108,8 @@ var _smoke_particles: GPUParticles3D
 var _fire_particles: GPUParticles3D
 var _smoke_started := false
 var _fire_started := false
+var _flak88_hits_taken: int = 0
+var _flak88_hit_events: Array[String] = []
 
 func _ready() -> void:
 	# This craft is moved by script every physics tick. Keep its Node3D transform
@@ -131,6 +133,8 @@ func launch_manifest(manifest: Dictionary, terrain_ref: Node3D, water_y: float, 
 	_stop_z = _shore_z + BOW_FORWARD_OFFSET
 	max_hp = BASE_HULL_HP + float(_wave - 1) * HULL_HP_PER_WAVE
 	hp = max_hp
+	_flak88_hits_taken = 0
+	_flak88_hit_events.clear()
 	var spawn_z := randf_range(155.0, 178.0)
 	global_position = Vector3(_lane_x, _water_y - 0.32, spawn_z)
 	rotation = Vector3.ZERO
@@ -250,6 +254,22 @@ func take_damage(amount: float, armor_pen: float = 0.5, hit_position: Vector3 = 
 
 func is_combat_targetable() -> bool:
 	return motion_state != MotionState.DESTROYED and not _ticket_resolved and is_inside_tree()
+
+func apply_flak88_hit(shot_token: String, _hit_position: Vector3 = Vector3.ZERO) -> bool:
+	if not is_combat_targetable() or shot_token.is_empty() or _flak88_hit_events.has(shot_token):
+		return false
+	_flak88_hit_events.append(shot_token)
+	if _flak88_hit_events.size() > 64:
+		_flak88_hit_events.remove_at(0)
+	_flak88_hits_taken += 1
+	hp = max_hp * (1.0 - float(_flak88_hits_taken) / 2.0)
+	_update_hull_damage_state()
+	_update_hp_bar()
+	if _flak88_hits_taken >= 2:
+		_destroy_craft()
+		return true
+	return false
+
 
 func apply_weapon_damage(amount: float, armor_pen: float, weapon_id: String, hit_position: Vector3 = Vector3.ZERO) -> bool:
 	if not is_combat_targetable() or amount <= 0.0:
