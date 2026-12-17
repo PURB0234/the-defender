@@ -582,7 +582,7 @@ func update_minigun_motor(spin_ratio: float) -> void:
 func _build_all_sounds() -> void:
 	var fallback_ids: Array[String] = [
 		"lmg", "minigun", "cannon", "missile", "mortar", "airstrike",
-		"autocannon", "flakvierling", "explosion", "enemy_fire", "bunker_hit",
+		"autocannon", "flakvierling", "flak88", "explosion", "enemy_fire", "bunker_hit",
 		"empty", "switch", "jet_flyby"
 	]
 	var file_stems: Dictionary = _audio_file_stems()
