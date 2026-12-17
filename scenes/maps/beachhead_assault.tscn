@@ -13,6 +13,5 @@ transform = Transform3D(-1, 0, -1.509958e-07, 0, 1, 0, 1.509958e-07, 0, -1, 26.8
 [node name="DualAABunkerAnchor" type="Marker3D" parent="." unique_id=1760523913]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 5.7454796, 5.45708, -56.52002)
 
-[node name="Flak88BunkerAnchor" type="Marker3D" parent="."]
-position = Vector3(46.0, 4.6, -58.0)
-rotation = Vector3(0, 3.1415927, 0)
+[node name="Flak88BunkerAnchor" type="Marker3D" parent="." unique_id=1875116721]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 46, 4.6, -58)
