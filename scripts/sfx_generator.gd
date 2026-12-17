@@ -22,6 +22,7 @@ const ONE_SHOT_START_OFFSET: Dictionary = {"cannon": 0.08}
 # memblokir tembakan berikutnya atau terus berbunyi terlalu lama setelah satu tembakan.
 const MAX_ONE_SHOT_DURATION: Dictionary = {
 	"flakvierling": 0.38,
+	"flak88": 1.25,
 	"cannon": 1.55,
 	"missile": 1.85,
 	"mortar": 1.45,
@@ -40,6 +41,7 @@ const SOUND_GAIN_DB: Dictionary = {
 	"airstrike": -5.0,
 	"autocannon": -3.8,
 	"flakvierling": -1.8,
+	"flak88": -0.8,
 	"explosion": -5.0,
 	"enemy_fire": -4.0,
 	"bunker_hit": -4.0,
@@ -63,6 +65,7 @@ const DEFAULT_PITCH_VARIATION: Dictionary = {
 	"mortar": 0.022,
 	"autocannon": 0.025,
 	"flakvierling": 0.05,
+	"flak88": 0.012,
 	"explosion": 0.035,
 	"enemy_fire": 0.025,
 	"bunker_hit": 0.025,
@@ -240,7 +243,7 @@ func _ready() -> void:
 
 	# Setiap senjata berat/one-shot punya voice pool (round-robin) agar tembakan berikutnya
 	# selalu langsung berbunyi tanpa harus menunggu audio sebelumnya selesai.
-	for sound_id in ["cannon", "missile", "mortar", "autocannon", "flakvierling", "airstrike"]:
+	for sound_id in ["cannon", "missile", "mortar", "autocannon", "flakvierling", "flak88", "airstrike"]:
 		var voices: Array[AudioStreamPlayer] = []
 		var voice_count := 4 if sound_id == "flakvierling" else ONE_SHOT_VOICES_PER_WEAPON
 		for _v in range(voice_count):
@@ -609,6 +612,12 @@ func _build_all_sounds() -> void:
 		_make_flakvierling_clip(0),
 		_make_flakvierling_clip(1)
 	]
+	# Dedicated heavy 88 mm artillery report; separate from the 20 mm Flakvierling.
+	_variants["flak88"] = [
+		_make_flak88_clip(0),
+		_make_flak88_clip(1),
+		_make_flak88_clip(2)
+	]
 
 	# Deck melakukan loop manual, jadi stream otomatis harus non-loop.
 	for automatic_id in ["lmg", "minigun"]:
@@ -864,6 +873,48 @@ func _make_flakvierling_clip(variant_index: int) -> AudioStreamWAV:
 		var outdoor_tail := (tail_noise * 0.24 + sin(TAU * 142.0 * t + 0.4) * 0.13) * tail_env
 		samples[i] = tanh((sub_layer + crack + roar + metallic + outdoor_tail) * 1.55)
 	return _create_wav_normalized(samples, 0.82)
+
+
+func _make_flak88_clip(variant_index: int) -> AudioStreamWAV:
+	var duration := 1.28
+	var count := int(duration * SAMPLE_RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("flak88_88mm_artillery_%d" % variant_index)
+	var sub_phase := rng.randf_range(0.0, TAU)
+	var body_phase := rng.randf_range(0.0, TAU)
+	var metallic_phase := rng.randf_range(0.0, TAU)
+	var low_noise := 0.0
+	var mid_noise := 0.0
+	var tail_noise := 0.0
+	var pitch_shift := rng.randf_range(-0.035, 0.035)
+	for i in range(count):
+		var t := float(i) / float(SAMPLE_RATE)
+		var sub_freq := lerpf(76.0, 38.0, clampf(t / 0.34, 0.0, 1.0))
+		sub_phase += TAU * sub_freq * (1.0 + pitch_shift) / float(SAMPLE_RATE)
+		var body_freq := lerpf(245.0, 92.0, clampf(t / 0.62, 0.0, 1.0))
+		body_phase += TAU * body_freq / float(SAMPLE_RATE)
+		var noise := rng.randf_range(-1.0, 1.0)
+		low_noise = lerpf(low_noise, noise, 0.018)
+		mid_noise = lerpf(mid_noise, noise, 0.16)
+		tail_noise = lerpf(tail_noise, noise, 0.010)
+		var crack_env := exp(-t * 34.0) * clampf(t * 300.0, 0.0, 1.0)
+		var boom_env := exp(-t * 3.8) * (1.0 - exp(-t * 95.0))
+		var body_env := exp(-t * 2.6)
+		var tail_env := clampf((t - 0.16) / 0.12, 0.0, 1.0) * exp(-maxf(0.0, t - 0.16) * 2.35)
+		var crack := (noise - mid_noise) * crack_env * 0.74
+		var sub_boom := sin(sub_phase) * boom_env * 0.94
+		var cannon_body := (sin(body_phase) * 0.46 + low_noise * 0.38 + mid_noise * 0.24) * body_env
+		var report := (noise * 0.34 + (noise - low_noise) * 0.22) * boom_env
+		var metal_freq := lerpf(2350.0, 1180.0, clampf(t / 0.11, 0.0, 1.0))
+		metallic_phase += TAU * metal_freq / float(SAMPLE_RATE)
+		var metal_env := exp(-maxf(0.0, t - 0.012) * 34.0) * clampf((t - 0.008) * 190.0, 0.0, 1.0) * (1.0 if t < 0.19 else 0.0)
+		var metallic := sin(metallic_phase) * metal_env * 0.17
+		var distant_roll := (tail_noise * 0.38 + sin(TAU * 54.0 * t + 0.7) * 0.18 + sin(TAU * 83.0 * t + 1.1) * 0.12) * tail_env
+		var harsh_air := (noise - mid_noise) * tail_env * 0.14
+		samples[i] = tanh((crack + sub_boom + cannon_body + report + metallic + distant_roll + harsh_air) * 1.48)
+	return _create_wav_normalized(samples, 0.86)
 
 
 func _get_sound_spec(sound_id: String) -> Dictionary:
