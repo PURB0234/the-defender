@@ -107,10 +107,23 @@ func _resolve_model_nodes() -> void:
 			camera = Camera3D.new()
 			camera.name = "Flak88OpticalCamera"
 			sight_anchor.add_child(camera)
+		# Move the optical eye forward of the authored sight mount. The GLB's
+		# carriage/shield must not sit between the eye and the battlefield.
+		camera.position += Vector3(0.0, 0.0, -0.55)
 		camera.current = false
 		camera.fov = 19.0
-		camera.near = 0.08
+		camera.near = 0.12
 		camera.far = 900.0
+		# Scope renders the world only; the Flak 88's own geometry is excluded.
+		camera.cull_mask = 1
+	# The authored carriage/shield is the solid wall-like plate blocking the
+	# operator's sightline. Remove that mesh from the emplacement entirely.
+	var shield_mesh := model_root.find_child("Turret_Carriage_And_Shield_Mesh", true, false) as Node3D
+	if is_instance_valid(shield_mesh):
+		shield_mesh.visible = false
+	# Keep every remaining Flak 88 mesh on layer 2, outside the scope camera mask.
+	for mesh_node in model_root.find_children("*", "MeshInstance3D", true, false):
+		(mesh_node as MeshInstance3D).layers = 2
 	if is_instance_valid(turret_pivot):
 		_turret_base_rotation = turret_pivot.rotation
 	if is_instance_valid(elevation_pivot):
@@ -128,6 +141,7 @@ func _build_camera_and_scope() -> void:
 		camera.fov = 19.0
 		camera.near = 0.08
 		camera.far = 900.0
+		camera.cull_mask = 1
 		turret_pivot.add_child(camera)
 	if is_instance_valid(camera):
 		camera.current = false
