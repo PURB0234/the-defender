@@ -81,6 +81,12 @@ func _apply_phase() -> void:
 		env.fog_light_color = fog_colors[current_phase]
 		var active_map_id: String = str(environment_root.get("current_map_id"))
 		var fog_range: Vector2 = MapPresetsScript.get_fog_depth_range(active_map_id, current_phase)
+		var active_quality: String = str(environment_root.get("graphics_quality")).to_lower()
+		var keep_inland_quality_offset: bool = active_map_id != "BEACHHEAD" and not MapPresetsScript.APPLY_BEACHHEAD_VISIBILITY_TO_ALL_MAPS and current_phase == Phase.DAY
+		if keep_inland_quality_offset and active_quality == "low":
+			fog_range = Vector2(98.0, 275.0)
+		elif keep_inland_quality_offset and active_quality == "medium":
+			fog_range = Vector2(90.0, 265.0)
 		env.fog_depth_begin = fog_range.x
 		env.fog_depth_end = fog_range.y
 		environment_root.set("active_fog_phase", current_phase)
