@@ -178,6 +178,10 @@ func launch_manifest(manifest: Dictionary, terrain_ref: Node3D, water_y: float, 
 	var bow_local: Vector3 = to_local(bow_marker.global_position)
 	var bow_tip_offset: float = maxf(7.9, -bow_local.z)
 	_stop_z = _shore_z + bow_tip_offset
+	var uses_glb_beachhead: bool = _terrain.get("_uses_glb_beachhead") == true
+	print("[Beachhead][LaunchDiag] craft_type=LCVP lane_x=%.2f uses_glb_beachhead=%s shore_z=%.3f bow_tip_offset=%.3f stop_z=%.3f" % [
+		_lane_x, str(uses_glb_beachhead), _shore_z, bow_tip_offset, _stop_z
+	])
 
 	for slot_name in SLOT_NAMES:
 		var slot := _model.find_child(slot_name, true, false) as Node3D

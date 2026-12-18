@@ -33,6 +33,7 @@ const BEACHHEAD_GRID_RESOLUTION_X: int = 512
 const BEACHHEAD_GRID_RESOLUTION_Z: int = 256
 
 var _uses_glb_beachhead: bool = false
+var _warned_legacy_beachhead_shoreline: bool = false
 var _height_grid: PackedFloat32Array = PackedFloat32Array()
 var _shoreline_grid: PackedFloat32Array = PackedFloat32Array()
 var _glb_min_x: float = 0.0
@@ -178,6 +179,12 @@ func _build_glb_beachhead(existing_instance: Node3D) -> bool:
 	if not _uses_glb_beachhead:
 		return false
 	_bake_beachhead_shoreline()
+	print("[Beachhead GLB] Bake OK bounds=X[%.2f..%.2f] Z[%.2f..%.2f] shore_z(x=-49/0/+49)=%.2f/%.2f/%.2f" % [
+		_glb_min_x, _glb_max_x, _glb_min_z, _glb_max_z,
+		_sample_beachhead_shoreline(-49.0),
+		_sample_beachhead_shoreline(0.0),
+		_sample_beachhead_shoreline(49.0)
+	])
 	_print_beachhead_layout_samples(terrain_root)
 	return true
 
@@ -236,6 +243,8 @@ func _ensure_mesh_collision(mesh_instance: MeshInstance3D) -> void:
 func _bake_beachhead_height_grid(walkable_mesh: MeshInstance3D) -> bool:
 	var resolution_x: int = BEACHHEAD_GRID_RESOLUTION_X
 	var resolution_z: int = BEACHHEAD_GRID_RESOLUTION_Z
+	var total_samples: int = resolution_x * resolution_z
+	var triangle_count: int = 0
 	var local_bounds: AABB = walkable_mesh.get_aabb()
 	var local_min: Vector3 = local_bounds.position
 	var local_max: Vector3 = local_bounds.position + local_bounds.size
@@ -254,8 +263,10 @@ func _bake_beachhead_height_grid(walkable_mesh: MeshInstance3D) -> bool:
 				_glb_min_z = minf(_glb_min_z, world_corner.z)
 				_glb_max_z = maxf(_glb_max_z, world_corner.z)
 	if not is_finite(_glb_min_x) or not is_finite(_glb_max_x) or not is_finite(_glb_min_z) or not is_finite(_glb_max_z):
+		_push_beachhead_bake_error(triangle_count, 0, total_samples)
 		return false
 	if _glb_max_x - _glb_min_x < 0.01 or _glb_max_z - _glb_min_z < 0.01:
+		_push_beachhead_bake_error(triangle_count, 0, total_samples)
 		return false
 	_grid_step_x = (_glb_max_x - _glb_min_x) / float(resolution_x - 1)
 	_grid_step_z = (_glb_max_z - _glb_min_z) / float(resolution_z - 1)
@@ -263,7 +274,6 @@ func _bake_beachhead_height_grid(walkable_mesh: MeshInstance3D) -> bool:
 	_height_grid.resize(resolution_x * resolution_z)
 	_height_grid.fill(INF)
 	var source_mesh: Mesh = walkable_mesh.mesh
-	var triangle_count: int = 0
 	for surface_index in range(source_mesh.get_surface_count()):
 		var arrays: Array = source_mesh.surface_get_arrays(surface_index)
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -286,8 +296,12 @@ func _bake_beachhead_height_grid(walkable_mesh: MeshInstance3D) -> bool:
 	for sample_height in _height_grid:
 		if not is_inf(sample_height):
 			valid_samples += 1
+	var bake_success: bool = triangle_count > 0 and valid_samples > total_samples / 3
+	if not bake_success:
+		_push_beachhead_bake_error(triangle_count, valid_samples, total_samples)
+		return false
 	print("[TerrainSystem] Beachhead GLB sampler bounds X[%.2f..%.2f] Z[%.2f..%.2f], grid=%dx%d, step=%.2f/%.2f" % [_glb_min_x, _glb_max_x, _glb_min_z, _glb_max_z, resolution_x, resolution_z, _grid_step_x, _grid_step_z])
-	return triangle_count > 0 and valid_samples > resolution_x * resolution_z / 3
+	return true
 
 
 func _rasterize_height_triangle(a: Vector3, b: Vector3, c: Vector3) -> void:
@@ -319,6 +333,11 @@ func _rasterize_height_triangle(a: Vector3, b: Vector3, c: Vector3) -> void:
 				_height_grid[grid_index] = sample_y
 
 
+func _push_beachhead_bake_error(triangle_count: int, valid_samples: int, total_samples: int) -> void:
+	push_error("[TerrainSystem] Beachhead GLB height-grid bake FAILED: triangle_count=%d valid_samples=%d total_samples=%d bounds=X[%.3f..%.3f] Z[%.3f..%.3f]" % [
+		triangle_count, valid_samples, total_samples, _glb_min_x, _glb_max_x, _glb_min_z, _glb_max_z
+	])
+
 func _bake_beachhead_shoreline() -> void:
 	_shoreline_grid.resize(BEACHHEAD_GRID_RESOLUTION_X)
 	_shoreline_grid.fill(_glb_max_z)
@@ -329,13 +348,13 @@ func _bake_beachhead_shoreline() -> void:
 		for iz in range(BEACHHEAD_GRID_RESOLUTION_Z):
 			var sample_height: float = _height_grid[iz * BEACHHEAD_GRID_RESOLUTION_X + ix]
 			if is_inf(sample_height):
+				has_previous = false
 				continue
 			var sample_z: float = _glb_min_z + float(iz) * _grid_step_z
 			if has_previous and previous_height > _water_level and sample_height <= _water_level:
 				var denominator: float = previous_height - sample_height
 				var blend: float = 0.0 if absf(denominator) < 0.00001 else (previous_height - _water_level) / denominator
 				_shoreline_grid[ix] = lerpf(previous_z, sample_z, clampf(blend, 0.0, 1.0))
-				break
 			previous_height = sample_height
 			previous_z = sample_z
 			has_previous = true
@@ -506,6 +525,9 @@ func _get_base_terrain_height(x: float, z: float) -> float:
 func get_beachhead_shoreline_z(x: float) -> float:
 	if _uses_glb_beachhead:
 		return _sample_beachhead_shoreline(x)
+	if str(_preset.get("id", "")).to_upper() == "BEACHHEAD" and not _warned_legacy_beachhead_shoreline:
+		_warned_legacy_beachhead_shoreline = true
+		push_warning("[TerrainSystem] BEACHHEAD is using the legacy shoreline fallback (42.0 +/- wave); GLB shoreline bake is unavailable.")
 	return 42.0 + sin(x * 0.018) * 5.5 + cos(x * 0.043) * 2.2
 
 func get_terrain_normal(x: float, z: float) -> Vector3:

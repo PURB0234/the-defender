@@ -108,6 +108,10 @@ func launch(terrain_ref: Node3D, water_y: float, wave_number: int, lane_x: float
 	var ramp_exit_local: Vector3 = to_local(_ramp_exit.global_position)
 	var bow_tip_offset: float = maxf(12.5, -ramp_exit_local.z)
 	_stop_z = _shore_z + bow_tip_offset
+	var uses_glb_beachhead: bool = _terrain.get("_uses_glb_beachhead") == true
+	print("[Beachhead][LaunchDiag] craft_type=LCM-3 lane_x=%.2f uses_glb_beachhead=%s shore_z=%.3f bow_tip_offset=%.3f stop_z=%.3f" % [
+		_lane_x, str(uses_glb_beachhead), _shore_z, bow_tip_offset, _stop_z
+	])
 	_ramp.rotation_degrees.x = 0.0
 	_build_hull_collider()
 	_build_hp_bar()
