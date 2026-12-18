@@ -90,7 +90,7 @@ func build_arena(map_id: String = "", bunker_origin: Vector2 = Vector2.ZERO, ext
 	_build_lighting_and_sky()
 	_build_terrain(terrain_instance)
 	_build_natural_terrain_dressing()
-	if bool(current_map_preset.get("has_ocean", false)):
+	if current_map_preset.get("has_ocean", false) == true:
 		_build_beachhead_coast()
 	_build_sandbag_bunker()
 	for pad in extra_bunker_pads:
@@ -173,7 +173,7 @@ func _build_lighting_and_sky() -> void:
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_light_color = current_map_preset.get("fog_color", Color(0.58, 0.64, 0.70))
-	var has_ocean: bool = bool(current_map_preset.get("has_ocean", false))
+	var has_ocean: bool = current_map_preset.get("has_ocean", false) == true
 	env.fog_light_energy = 0.78 if has_ocean else 0.92
 	var initial_fog_range: Vector2 = MapPresets.get_fog_depth_range(current_map_id, active_fog_phase)
 	env.fog_depth_begin = initial_fog_range.x
@@ -255,7 +255,7 @@ func apply_graphics_quality(level: String) -> void:
 				sun.directional_shadow_max_distance = 170.0
 	env.fog_depth_begin = fog_range.x
 	env.fog_depth_end = fog_range.y
-	if bool(current_map_preset.get("has_ocean", false)):
+	if current_map_preset.get("has_ocean", false) == true:
 		env.fog_enabled = true
 		env.fog_light_energy = 0.78
 		env.fog_aerial_perspective = 0.0
