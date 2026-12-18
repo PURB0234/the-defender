@@ -8,6 +8,7 @@ extends Node3D
 
 const PBRMaterials = preload("res://scripts/pbr_materials.gd")
 const AssetLoader = preload("res://scripts/asset_loader.gd")
+const ModelCalibration = preload("res://scripts/model_calibration.gd")
 const TerrainSystemScript = preload("res://scripts/terrain_system.gd")
 const MapPresets = preload("res://scripts/map_presets.gd")
 const DUAL_AA_DECK_HEIGHT: float = 5.0
@@ -143,15 +144,44 @@ func build_flak88_emplacement(world_position: Vector3, initial_yaw: float = 0.0)
 	var model_root := Node3D.new()
 	model_root.name = "Flak88ModelRoot"
 	weapon_mount.add_child(model_root)
-	if not AssetLoader.try_add_model(model_root, "weapons", "flak_88", 1.0):
-		push_warning("[Flak88] assets/models/weapons/flak_88.glb could not be loaded; emplacement platform remains visible.")
+	# Editor preview must instantiate the authored GLB directly. The general
+	# AssetLoader rewrites weapon mesh tangents/materials for runtime viewmodels;
+	# that processing can make this large multi-part station disappear in the
+	# editor preview. Keep this preview path isolated from runtime weapon loading.
+	var flak_scene := ResourceLoader.load("res://assets/models/weapons/flak_88.glb") as PackedScene
+	if flak_scene == null:
+		push_error("[Flak88Preview] Could not load flak_88.glb as an imported PackedScene.")
 	else:
-		var turret_pivot := model_root.find_child("Turret_Pivot", true, false) as Node3D
-		var elevation_pivot := model_root.find_child("Gun_Elevation_Pivot", true, false) as Node3D
-		var recoil_pivot := model_root.find_child("Barrel_Recoil_Pivot", true, false) as Node3D
-		var muzzle_marker := model_root.find_child("Muzzle_88mm", true, false) as Node3D
-		if not is_instance_valid(turret_pivot) or not is_instance_valid(elevation_pivot) or not is_instance_valid(recoil_pivot) or not is_instance_valid(muzzle_marker):
-			push_warning("[Flak88] Imported model is missing one or more authored control markers.")
+		var imported_model := flak_scene.instantiate() as Node3D
+		if imported_model == null:
+			push_error("[Flak88Preview] flak_88.glb root is not a Node3D.")
+		else:
+			imported_model.name = "ExternalModel_flak_88"
+			model_root.add_child(imported_model)
+			var model_bounds: AABB = ModelCalibration.calibrate_instance(imported_model, "weapons", "flak_88", 1.0)
+			var preview_mesh_count := 0
+			for mesh_node in imported_model.find_children("*", "MeshInstance3D", true, false):
+				var mesh_instance := mesh_node as MeshInstance3D
+				if mesh_instance.mesh == null:
+					continue
+				mesh_instance.visible = true
+				mesh_instance.layers = 1
+				mesh_instance.visibility_range_begin = 0.0
+				mesh_instance.visibility_range_end = 0.0
+				mesh_instance.visibility_parent = NodePath()
+				mesh_instance.extra_cull_margin = 1000.0
+				mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				preview_mesh_count += 1
+			if model_bounds.size.length() <= 0.001 or preview_mesh_count < 5:
+				push_error("[Flak88Preview] GLB instantiated but has invalid bounds or too few renderable meshes. bounds=%s meshes=%d" % [str(model_bounds), preview_mesh_count])
+			else:
+				print("[Flak88Preview] Direct GLB preview ready: meshes=%d bounds=%s scale=%s" % [preview_mesh_count, str(model_bounds.size), str(imported_model.scale)])
+				var turret_pivot := model_root.find_child("Turret_Pivot", true, false) as Node3D
+				var elevation_pivot := model_root.find_child("Gun_Elevation_Pivot", true, false) as Node3D
+				var recoil_pivot := model_root.find_child("Barrel_Recoil_Pivot", true, false) as Node3D
+				var muzzle_marker := model_root.find_child("Muzzle_88mm", true, false) as Node3D
+				if not is_instance_valid(turret_pivot) or not is_instance_valid(elevation_pivot) or not is_instance_valid(recoil_pivot) or not is_instance_valid(muzzle_marker):
+					push_warning("[Flak88] Imported model is missing one or more authored control markers.")
 	for mesh_node in root.find_children("*", "MeshInstance3D", true, false):
 		(mesh_node as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(root)
