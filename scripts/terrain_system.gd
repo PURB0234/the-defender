@@ -28,6 +28,15 @@ var _mountain_ridge_sharpness: float = 1.25
 var bunker_origin_xz: Vector2 = Vector2.ZERO
 var extra_bunker_pads: Array[Vector2] = []
 
+const BEACHHEAD_GLB_PATH: String = "res://assets/models/maps/beachhead_terrain.glb"
+const BEACHHEAD_GRID_RESOLUTION: int = 256
+const BEACHHEAD_HALF_EXTENT: float = 235.0
+
+var _uses_glb_beachhead: bool = false
+var _height_grid: PackedFloat32Array = PackedFloat32Array()
+var _shoreline_grid: PackedFloat32Array = PackedFloat32Array()
+var _grid_step: float = 0.0
+
 func _init() -> void:
 	_setup_noises(4217)
 
@@ -60,15 +69,6 @@ func _setup_noises(base_seed: int) -> void:
 	_crater_noise.noise_type = FastNoiseLite.TYPE_PERLIN
 	_crater_noise.frequency = 0.045
 	_crater_noise.fractal_octaves = 2
-
-const BEACHHEAD_GLB_PATH: String = "res://assets/models/maps/beachhead_terrain.glb"
-const BEACHHEAD_GRID_RESOLUTION: int = 256
-const BEACHHEAD_HALF_EXTENT: float = 235.0
-
-var _uses_glb_beachhead: bool = false
-var _height_grid: PackedFloat32Array = PackedFloat32Array()
-var _shoreline_grid: PackedFloat32Array = PackedFloat32Array()
-var _grid_step: float = 0.0
 
 func build(map_preset: Dictionary = {}, bunker_origin: Vector2 = Vector2.ZERO, extra_pads: Array[Vector2] = [], terrain_instance: Node3D = null) -> void:
 	bunker_origin_xz = bunker_origin
@@ -287,6 +287,8 @@ func _bake_beachhead_shoreline() -> void:
 
 func _sample_beachhead_grid(x: float, z: float) -> float:
 	if _height_grid.is_empty():
+		return _get_base_terrain_height(x, z)
+	if absf(x) > BEACHHEAD_HALF_EXTENT or absf(z) > BEACHHEAD_HALF_EXTENT:
 		return _get_base_terrain_height(x, z)
 	var clamped_x: float = clampf(x, -BEACHHEAD_HALF_EXTENT, BEACHHEAD_HALF_EXTENT)
 	var clamped_z: float = clampf(z, -BEACHHEAD_HALF_EXTENT, BEACHHEAD_HALF_EXTENT)
