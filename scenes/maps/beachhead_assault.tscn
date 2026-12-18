@@ -1,46 +1,47 @@
 [gd_scene format=3 uid="uid://bp53vurhtr3c4"]
 
 [ext_resource type="Script" uid="uid://b8y7ifne0tnnx" path="res://scripts/map_layout_scene.gd" id="1_layout"]
-[ext_resource type="PackedScene" path="res://assets/models/maps/beachhead_terrain.glb" id="2_terrain"]
+[ext_resource type="PackedScene" uid="uid://jm5fw1vbgy8e" path="res://assets/models/maps/beachhead_terrain.glb" id="2_terrain"]
 
 [node name="BeachheadAssaultLayout" type="Node3D" unique_id=1201963194]
 script = ExtResource("1_layout")
+auto_snap_bunker_to_terrain = false
 
 [node name="FlakBunkerAnchor" type="Marker3D" parent="." unique_id=63071257]
-transform = Transform3D(-1, 0, -1.509958e-07, 0, 1, 0, 1.509958e-07, 0, -1, 26.829895, 4.6, -32.80503)
+transform = Transform3D(-1, 0, -1.509958e-07, 0, 1, 0, 1.509958e-07, 0, -1, 26.829895, 15.48694, -60.63662)
 
 [node name="CustomProps" type="Node3D" parent="." unique_id=493880152]
 
 [node name="DualAABunkerAnchor" type="Marker3D" parent="." unique_id=1760523913]
-transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 5.7454796, 5.45708, -56.52002)
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 5.7454796, 16.683485, -71.00377)
 
 [node name="Flak88BunkerAnchor" type="Marker3D" parent="." unique_id=1875116721]
-transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 46, 4.6, -58)
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 7.110054, 14.556959, -2047.079)
 
-[node name="BeachheadTerrain" parent="." instance=ExtResource("2_terrain")]
+[node name="BeachheadTerrain" parent="." unique_id=1052939213 instance=ExtResource("2_terrain")]
 
-[node name="LandingLanes" type="Node3D" parent="."]
+[node name="LandingLanes" type="Node3D" parent="." unique_id=1627149902]
 
-[node name="LandingLane_01" type="Marker3D" parent="LandingLanes"]
-position = Vector3(-49.0, 0.0, 36.630008)
+[node name="LandingLane_01" type="Marker3D" parent="LandingLanes" unique_id=838240389]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -49, 0, 36.63001)
 
-[node name="LandingLane_02" type="Marker3D" parent="LandingLanes"]
-position = Vector3(-35.0, 0.0, 38.904351)
+[node name="LandingLane_02" type="Marker3D" parent="LandingLanes" unique_id=942479936]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -35, 0, 38.90435)
 
-[node name="LandingLane_03" type="Marker3D" parent="LandingLanes"]
-position = Vector3(-21.0, 0.0, 41.332523)
+[node name="LandingLane_03" type="Marker3D" parent="LandingLanes" unique_id=701946115]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -21, 0, 41.332523)
 
-[node name="LandingLane_04" type="Marker3D" parent="LandingLanes"]
-position = Vector3(-7.0, 0.0, 43.409921)
+[node name="LandingLane_04" type="Marker3D" parent="LandingLanes" unique_id=1852493315]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 0, 43.40992)
 
-[node name="LandingLane_05" type="Marker3D" parent="LandingLanes"]
-position = Vector3(7.0, 0.0, 44.792257)
+[node name="LandingLane_05" type="Marker3D" parent="LandingLanes" unique_id=551101313]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 44.792255)
 
-[node name="LandingLane_06" type="Marker3D" parent="LandingLanes"]
-position = Vector3(21.0, 0.0, 45.392209)
+[node name="LandingLane_06" type="Marker3D" parent="LandingLanes" unique_id=1640799646]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 21, 0, 45.39221)
 
-[node name="LandingLane_07" type="Marker3D" parent="LandingLanes"]
-position = Vector3(35.0, 0.0, 45.384944)
+[node name="LandingLane_07" type="Marker3D" parent="LandingLanes" unique_id=900306027]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 0, 45.384945)
 
-[node name="LandingLane_08" type="Marker3D" parent="LandingLanes"]
-position = Vector3(49.0, 0.0, 45.122136)
+[node name="LandingLane_08" type="Marker3D" parent="LandingLanes" unique_id=97931643]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 0, 45.122135)
