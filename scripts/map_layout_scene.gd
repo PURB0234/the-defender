@@ -372,6 +372,14 @@ func _build_flak88_emplacement_preview(parent: Node3D) -> bool:
 	if not is_instance_valid(emplacement):
 		push_error("[MapLayoutScene] EnvironmentBuilder returned no Flak 88 emplacement.")
 		return false
+
+	# build_flak88_emplacement() is called on a nested preview builder, while
+	# flak88_position is already in world space. Re-apply the anchor transform
+	# globally after the emplacement has been parented so a transformed map
+	# root / preview root cannot offset the entire GLB outside the editor view.
+	emplacement.global_position = flak88_position
+	emplacement.global_rotation = Vector3(0.0, flak88_anchor.global_rotation.y, 0.0)
+	emplacement.visible = true
 	emplacement.name = "Flak88IndependentBunkerPreview"
 	_flak88_emplacement_preview = emplacement
 	var model_root := emplacement.get_node_or_null("Flak88WeaponMount/Flak88ModelRoot") as Node3D
