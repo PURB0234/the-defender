@@ -5,6 +5,7 @@
 
 [node name="BeachheadAssaultLayout" type="Node3D" unique_id=1201963194]
 script = ExtResource("1_layout")
+preview_weapon_index = 7
 auto_snap_bunker_to_terrain = false
 
 [node name="FlakBunkerAnchor" type="Marker3D" parent="." unique_id=63071257]
@@ -16,7 +17,7 @@ transform = Transform3D(-1, 0, -1.509958e-07, 0, 1, 0, 1.509958e-07, 0, -1, 26.8
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 5.7454796, 16.683485, -71.00377)
 
 [node name="Flak88BunkerAnchor" type="Marker3D" parent="." unique_id=1875116721]
-transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 7.110054, 14.556959, -2047.079)
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, -22.477108, 21.76262, -99.424126)
 
 [node name="BeachheadTerrain" parent="." unique_id=1052939213 instance=ExtResource("2_terrain")]
 
