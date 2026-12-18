@@ -47,7 +47,7 @@ var lighting_mode_index: int = 0:
 			_schedule_rebuild()
 
 @export_enum("M249 (LMG)", "Minigun", "Cannon", "Missile", "Mortar", "PDA Strike", "Dual Autocannon", "Flakvierling 38", "Flak 88 Station")
-var preview_weapon_index: int = 7:
+var preview_weapon_index: int = 8:
 	set(value):
 		preview_weapon_index = clampi(value, 0, WEAPON_OPTIONS.size() - 1)
 		if _is_ready and Engine.is_editor_hint():
@@ -82,6 +82,7 @@ var _is_rebuilding: bool = false
 var _preview_root: Node3D
 var _preview_rebuild_failed: bool = false
 var _preview_weapon_root: Node3D
+var _flak88_emplacement_preview: Node3D
 var _yaw_pivot: Node3D
 var _pitch_pivot: Node3D
 var _flak_elevation_pivot: Node3D
@@ -270,6 +271,11 @@ func _rebuild_preview() -> void:
 	if has_dual_aa_bunker():
 		_build_dual_aa_weapon_preview(preview_root)
 
+	if show_weapon_preview and preset_id == "BEACHHEAD" and has_flak88_bunker():
+		if not _build_flak88_emplacement_preview(preview_root):
+			_fail_preview_rebuild("Flak 88 emplacement preview", "could not create visible Flak 88 model at Flak88BunkerAnchor")
+			return
+
 	if show_weapon_preview and not _build_weapon_preview(preview_root):
 		_fail_preview_rebuild("bunker/weapon preview", "preset '%s' could not create the selected weapon preview" % preset_id)
 		return
@@ -355,41 +361,59 @@ func _force_preview_model_visible(model_root: Node3D) -> int:
 	return visible_mesh_count
 
 
+func _build_flak88_emplacement_preview(parent: Node3D) -> bool:
+	var flak88_anchor := get_node_or_null("Flak88BunkerAnchor") as Marker3D
+	var builder := parent.get_node_or_null("LayoutPreviewEnvironment") as Node3D
+	if not is_instance_valid(flak88_anchor) or not is_instance_valid(builder) or not builder.has_method("build_flak88_emplacement"):
+		push_error("[MapLayoutScene] Cannot build Flak 88 preview: anchor or EnvironmentBuilder method is missing.")
+		return false
+	var flak88_position := Vector3(flak88_anchor.global_position.x, _resolve_anchor_ground_y(flak88_anchor), flak88_anchor.global_position.z)
+	var emplacement := builder.call("build_flak88_emplacement", flak88_position, flak88_anchor.global_rotation.y) as Node3D
+	if not is_instance_valid(emplacement):
+		push_error("[MapLayoutScene] EnvironmentBuilder returned no Flak 88 emplacement.")
+		return false
+	emplacement.name = "Flak88IndependentBunkerPreview"
+	_flak88_emplacement_preview = emplacement
+	var model_root := emplacement.get_node_or_null("Flak88WeaponMount/Flak88ModelRoot") as Node3D
+	if not is_instance_valid(model_root):
+		push_error("[MapLayoutScene] Flak 88 emplacement exists but Flak88ModelRoot is missing.")
+		return false
+	var visible_mesh_count: int = _force_preview_model_visible(model_root)
+	if visible_mesh_count < 5:
+		push_error("[MapLayoutScene] Flak 88 GLB preview has only %d visible mesh instances; expected at least 5 from flak_88.glb." % visible_mesh_count)
+		return false
+	print("[MapLayoutScene] Flak 88 preview loaded: %d visible GLB meshes at %s." % [visible_mesh_count, str(flak88_position)])
+	_clear_generated_owners(emplacement)
+	return true
+
+
+func _configure_flak88_weapon_preview() -> bool:
+	if not is_instance_valid(_flak88_emplacement_preview):
+		return false
+	var model_root := _flak88_emplacement_preview.get_node_or_null("Flak88WeaponMount/Flak88ModelRoot") as Node3D
+	if not is_instance_valid(model_root):
+		return false
+	var turret := model_root.find_child("Turret_Pivot", true, false) as Node3D
+	var elevation := model_root.find_child("Gun_Elevation_Pivot", true, false) as Node3D
+	if not is_instance_valid(turret) or not is_instance_valid(elevation):
+		push_error("[MapLayoutScene] flak_88.glb is missing Turret_Pivot or Gun_Elevation_Pivot.")
+		return false
+	_preview_weapon_root = _flak88_emplacement_preview
+	_flak88_preview = true
+	_yaw_pivot = turret
+	_pitch_pivot = elevation
+	_flak_elevation_pivot = elevation
+	_flak88_turret_base_rotation = turret.rotation
+	_flak88_elevation_base_rotation = elevation.rotation
+	_update_weapon_angles()
+	return true
+
+
 func _build_weapon_preview(parent: Node3D) -> bool:
 	if not is_instance_valid(_terrain):
 		return false
 	if preview_weapon_index == WEAPON_OPTIONS.size() - 1 and map_preset_id.strip_edges().to_upper() == "BEACHHEAD":
-		var flak88_anchor := get_node_or_null("Flak88BunkerAnchor") as Marker3D
-		var builder := parent.get_node_or_null("LayoutPreviewEnvironment") as Node3D
-		if not is_instance_valid(flak88_anchor) or not is_instance_valid(builder) or not builder.has_method("build_flak88_emplacement"):
-			return false
-		var flak88_position := Vector3(flak88_anchor.global_position.x, _resolve_anchor_ground_y(flak88_anchor), flak88_anchor.global_position.z)
-		var emplacement := builder.call("build_flak88_emplacement", flak88_position, flak88_anchor.global_rotation.y) as Node3D
-		if not is_instance_valid(emplacement):
-			return false
-		emplacement.name = "Flak88IndependentBunkerPreview"
-		_preview_weapon_root = emplacement
-		var model_root := emplacement.get_node_or_null("Flak88WeaponMount/Flak88ModelRoot") as Node3D
-		if not is_instance_valid(model_root):
-			push_warning("[MapLayoutScene] Flak 88 emplacement was created, but Flak88ModelRoot is missing.")
-			return false
-		var visible_mesh_count: int = _force_preview_model_visible(model_root)
-		if visible_mesh_count == 0:
-			push_warning("[MapLayoutScene] Flak 88 model loaded without visible MeshInstance3D geometry. Check the imported flak_88.glb scene and mesh visibility.")
-		var turret := model_root.find_child("Turret_Pivot", true, false) as Node3D
-		var elevation := model_root.find_child("Gun_Elevation_Pivot", true, false) as Node3D
-		if not is_instance_valid(turret) or not is_instance_valid(elevation):
-			push_warning("[MapLayoutScene] Flak 88 preview is missing Turret_Pivot or Gun_Elevation_Pivot.")
-			return false
-		_flak88_preview = true
-		_yaw_pivot = turret
-		_pitch_pivot = elevation
-		_flak_elevation_pivot = elevation
-		_flak88_turret_base_rotation = turret.rotation
-		_flak88_elevation_base_rotation = elevation.rotation
-		_update_weapon_angles()
-		_clear_generated_owners(emplacement)
-		return true
+		return _configure_flak88_weapon_preview()
 
 	var anchor := _get_flak_anchor()
 	if not is_instance_valid(anchor):
@@ -527,16 +551,17 @@ func _update_preview_anchor_position() -> void:
 
 
 func _update_flak88_preview_position() -> void:
-	if not _flak88_preview or map_preset_id.strip_edges().to_upper() != "BEACHHEAD" or not is_instance_valid(_preview_weapon_root):
+	if map_preset_id.strip_edges().to_upper() != "BEACHHEAD" or not is_instance_valid(_flak88_emplacement_preview):
 		return
 	var anchor := get_node_or_null("Flak88BunkerAnchor") as Marker3D
 	if not is_instance_valid(anchor):
 		return
-	_preview_weapon_root.global_position = Vector3(anchor.global_position.x, _resolve_anchor_ground_y(anchor), anchor.global_position.z)
-	_preview_weapon_root.global_rotation.y = anchor.global_rotation.y
+	_flak88_emplacement_preview.global_position = Vector3(anchor.global_position.x, _resolve_anchor_ground_y(anchor), anchor.global_position.z)
+	_flak88_emplacement_preview.global_rotation.y = anchor.global_rotation.y
 
 func _clear_preview() -> void:
 	_preview_weapon_root = null
+	_flak88_emplacement_preview = null
 	_yaw_pivot = null
 	_pitch_pivot = null
 	_flak_elevation_pivot = null
