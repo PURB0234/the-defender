@@ -91,10 +91,13 @@ var _flak88_elevation_base_rotation: Vector3 = Vector3.ZERO
 var _terrain: Node3D
 var _last_anchor_transform: Transform3D
 var _last_dual_anchor_transform: Transform3D
+var _last_flak88_anchor_transform: Transform3D
 var _drag_pending: bool = false
 var _dual_drag_pending: bool = false
+var _flak88_drag_pending: bool = false
 var _drag_idle_time: float = 0.0
 var _dual_drag_idle_time: float = 0.0
+var _flak88_drag_idle_time: float = 0.0
 
 func _ready() -> void:
 	if not Engine.is_editor_hint():
@@ -145,6 +148,18 @@ func _process(delta: float) -> void:
 			if _dual_drag_idle_time >= 0.35:
 				_dual_drag_pending = false
 				_schedule_rebuild()
+	var flak88_anchor := get_node_or_null("Flak88BunkerAnchor") as Marker3D
+	if is_instance_valid(flak88_anchor):
+		if flak88_anchor.transform != _last_flak88_anchor_transform:
+			_last_flak88_anchor_transform = flak88_anchor.transform
+			_flak88_drag_pending = true
+			_flak88_drag_idle_time = 0.0
+			_update_flak88_preview_position()
+		elif _flak88_drag_pending:
+			_flak88_drag_idle_time += delta
+			if _flak88_drag_idle_time >= 0.35:
+				_flak88_drag_pending = false
+				_schedule_rebuild()
 	var anchor := _get_flak_anchor()
 	if not is_instance_valid(anchor):
 		return
@@ -174,8 +189,10 @@ func _rebuild_preview() -> void:
 	_is_rebuilding = true
 	_drag_pending = false
 	_dual_drag_pending = false
+	_flak88_drag_pending = false
 	_drag_idle_time = 0.0
 	_dual_drag_idle_time = 0.0
+	_flak88_drag_idle_time = 0.0
 	AssetLoaderScript.clear_runtime_caches()
 	_clear_preview()
 
@@ -205,10 +222,17 @@ func _rebuild_preview() -> void:
 		_fail_preview_rebuild("environment build", "EnvironmentBuilder is missing build_arena(String, Vector2)")
 		return
 	var extra_pads: Array[Vector2] = []
+	var extra_pad_ground_y: Array[float] = []
+	var extra_pad_yaw: Array[float] = []
 	if has_dual_aa_bunker():
 		extra_pads.append(get_dual_aa_bunker_xz())
+		var dual_anchor_for_build := get_node_or_null("DualAABunkerAnchor") as Marker3D
+		extra_pad_ground_y.append(dual_anchor_for_build.global_position.y if is_instance_valid(dual_anchor_for_build) else 0.0)
+		extra_pad_yaw.append(get_dual_aa_bunker_initial_yaw())
+	var main_anchor_for_build := _get_flak_anchor()
+	var main_anchor_y: float = main_anchor_for_build.global_position.y if is_instance_valid(main_anchor_for_build) else 0.0
 	var terrain_instance: Node3D = get_terrain_instance() if preset_id == "BEACHHEAD" else null
-	builder.call("build_arena", preset_id, get_bunker_xz(), extra_pads, Vector2(-99999.0, -99999.0), terrain_instance)
+	builder.call("build_arena", preset_id, get_bunker_xz(), extra_pads, Vector2(-99999.0, -99999.0), terrain_instance, main_anchor_y, auto_snap_bunker_to_terrain, extra_pad_ground_y, extra_pad_yaw)
 	GraphicsSettingsScript.apply("MEDIUM", builder)
 
 	_terrain = builder.get("terrain") as Node3D
@@ -243,17 +267,6 @@ func _rebuild_preview() -> void:
 	preview_root.add_child(day_manager)
 	day_manager.call("setup", builder, ["DAY", "DUSK", "NIGHT"][clampi(lighting_mode_index, 0, 2)])
 
-	if auto_snap_bunker_to_terrain:
-		var anchor := _get_flak_anchor()
-		if is_instance_valid(anchor):
-			var anchor_world: Vector3 = anchor.global_position
-			anchor_world.y = float(_terrain.call("get_terrain_height", anchor_world.x, anchor_world.z))
-			anchor.global_position = anchor_world
-		var dual_anchor := get_node_or_null("DualAABunkerAnchor") as Marker3D
-		if is_instance_valid(dual_anchor):
-			var dual_world: Vector3 = dual_anchor.global_position
-			dual_world.y = float(_terrain.call("get_terrain_height", dual_world.x, dual_world.z))
-			dual_anchor.global_position = dual_world
 	if has_dual_aa_bunker():
 		_build_dual_aa_weapon_preview(preview_root)
 
@@ -268,6 +281,9 @@ func _rebuild_preview() -> void:
 	var dual_anchor_after := get_node_or_null("DualAABunkerAnchor") as Marker3D
 	if is_instance_valid(dual_anchor_after):
 		_last_dual_anchor_transform = dual_anchor_after.transform
+	var flak88_anchor_after := get_node_or_null("Flak88BunkerAnchor") as Marker3D
+	if is_instance_valid(flak88_anchor_after):
+		_last_flak88_anchor_transform = flak88_anchor_after.transform
 
 	var geometry_counts := _count_preview_geometry(preview_root)
 	var mesh_count: int = int(geometry_counts[0])
@@ -317,29 +333,24 @@ func _count_preview_geometry(node: Node) -> Array[int]:
 
 
 func _build_weapon_preview(parent: Node3D) -> bool:
-	var anchor := _get_flak_anchor()
-	if not is_instance_valid(anchor) or not is_instance_valid(_terrain):
+	if not is_instance_valid(_terrain):
 		return false
-	var xz := get_bunker_xz()
-	var ground_y := float(_terrain.call("get_terrain_height", xz.x, xz.y))
-	var bunker_base_y := ground_y if auto_snap_bunker_to_terrain else anchor.global_position.y
-	var rig := Node3D.new()
-	rig.name = "LiveBunkerWeaponPreview"
-	rig.position = Vector3(xz.x, bunker_base_y, xz.y) if preview_weapon_index == WEAPON_OPTIONS.size() - 1 else Vector3(xz.x, bunker_base_y + 1.85, xz.y)
-	rig.rotation.y = anchor.global_rotation.y
-	parent.add_child(rig)
-	_preview_weapon_root = rig
-
 	if preview_weapon_index == WEAPON_OPTIONS.size() - 1:
-		var flak88_model_root := Node3D.new()
-		flak88_model_root.name = "Flak88StationModelPreview"
-		flak88_model_root.position.y = 0.42
-		rig.add_child(flak88_model_root)
-		if not AssetLoaderScript.try_add_model(flak88_model_root, "weapons", "flak_88", 1.0):
-			push_warning("[MapLayoutScene] Could not load flak_88.glb for the Flak 88 editor preview.")
+		var flak88_anchor := get_node_or_null("Flak88BunkerAnchor") as Marker3D
+		var builder := parent.get_node_or_null("LayoutPreviewEnvironment") as Node3D
+		if not is_instance_valid(flak88_anchor) or not is_instance_valid(builder) or not builder.has_method("build_flak88_emplacement"):
 			return false
-		var turret := flak88_model_root.find_child("Turret_Pivot", true, false) as Node3D
-		var elevation := flak88_model_root.find_child("Gun_Elevation_Pivot", true, false) as Node3D
+		var flak88_position := Vector3(flak88_anchor.global_position.x, _resolve_anchor_ground_y(flak88_anchor), flak88_anchor.global_position.z)
+		var emplacement := builder.call("build_flak88_emplacement", flak88_position, flak88_anchor.global_rotation.y) as Node3D
+		if not is_instance_valid(emplacement):
+			return false
+		emplacement.name = "Flak88IndependentBunkerPreview"
+		_preview_weapon_root = emplacement
+		var model_root := emplacement.get_node_or_null("Flak88WeaponMount/Flak88ModelRoot") as Node3D
+		if not is_instance_valid(model_root):
+			return false
+		var turret := model_root.find_child("Turret_Pivot", true, false) as Node3D
+		var elevation := model_root.find_child("Gun_Elevation_Pivot", true, false) as Node3D
 		if not is_instance_valid(turret) or not is_instance_valid(elevation):
 			push_warning("[MapLayoutScene] Flak 88 preview is missing Turret_Pivot or Gun_Elevation_Pivot.")
 			return false
@@ -350,8 +361,20 @@ func _build_weapon_preview(parent: Node3D) -> bool:
 		_flak88_turret_base_rotation = turret.rotation
 		_flak88_elevation_base_rotation = elevation.rotation
 		_update_weapon_angles()
-		_clear_generated_owners(rig)
+		_clear_generated_owners(emplacement)
 		return true
+
+	var anchor := _get_flak_anchor()
+	if not is_instance_valid(anchor):
+		return false
+	var xz := get_bunker_xz()
+	var bunker_base_y := _resolve_anchor_ground_y(anchor)
+	var rig := Node3D.new()
+	rig.name = "LiveBunkerWeaponPreview"
+	rig.position = Vector3(xz.x, bunker_base_y + 1.85, xz.y)
+	rig.rotation.y = anchor.global_rotation.y
+	parent.add_child(rig)
+	_preview_weapon_root = rig
 
 	_yaw_pivot = Node3D.new()
 	_yaw_pivot.name = "TurretYawPivot"
@@ -420,18 +443,33 @@ func _update_weapon_angles() -> void:
 		else:
 			_pitch_pivot.rotation.x = deg_to_rad(preview_turret_pitch_deg)
 
+func _resolve_anchor_ground_y(anchor: Node3D) -> float:
+	if not is_instance_valid(anchor):
+		return 0.0
+	if auto_snap_bunker_to_terrain and is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
+		return float(_terrain.call("get_terrain_height", anchor.global_position.x, anchor.global_position.z))
+	return anchor.global_position.y
+
+
 func _update_preview_anchor_position() -> void:
-	if not is_instance_valid(_preview_weapon_root):
+	if not is_instance_valid(_preview_weapon_root) or _flak88_preview:
 		return
 	var anchor := _get_flak_anchor()
 	if not is_instance_valid(anchor):
 		return
-	var ground_y := anchor.global_position.y
-	if auto_snap_bunker_to_terrain and is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
-		ground_y = float(_terrain.call("get_terrain_height", anchor.global_position.x, anchor.global_position.z))
-	var preview_height_offset := 0.0 if _flak88_preview else 1.85
-	_preview_weapon_root.global_position = Vector3(anchor.global_position.x, ground_y + preview_height_offset, anchor.global_position.z)
-	_preview_weapon_root.rotation.y = anchor.global_rotation.y
+	var ground_y := _resolve_anchor_ground_y(anchor)
+	_preview_weapon_root.global_position = Vector3(anchor.global_position.x, ground_y + 1.85, anchor.global_position.z)
+	_preview_weapon_root.global_rotation.y = anchor.global_rotation.y
+
+
+func _update_flak88_preview_position() -> void:
+	if not _flak88_preview or not is_instance_valid(_preview_weapon_root):
+		return
+	var anchor := get_node_or_null("Flak88BunkerAnchor") as Marker3D
+	if not is_instance_valid(anchor):
+		return
+	_preview_weapon_root.global_position = Vector3(anchor.global_position.x, _resolve_anchor_ground_y(anchor), anchor.global_position.z)
+	_preview_weapon_root.global_rotation.y = anchor.global_rotation.y
 
 func _clear_preview() -> void:
 	_preview_weapon_root = null
@@ -488,7 +526,7 @@ func _build_dual_aa_weapon_preview(parent: Node3D) -> void:
 		return
 	var rig := Node3D.new()
 	rig.name = "DualAABunkerWeaponPreview"
-	rig.position = Vector3(anchor.global_position.x, anchor.global_position.y + EnvironmentBuilderScript.DUAL_AA_WEAPON_MOUNT_Y, anchor.global_position.z)
+	rig.position = Vector3(anchor.global_position.x, _resolve_anchor_ground_y(anchor) + EnvironmentBuilderScript.DUAL_AA_WEAPON_MOUNT_Y, anchor.global_position.z)
 	rig.rotation.y = anchor.global_rotation.y
 	parent.add_child(rig)
 	var yaw := Node3D.new()
@@ -510,15 +548,12 @@ func _update_dual_aa_preview_position() -> void:
 		return
 	var tower := _preview_root.find_child("DualAABunkerTower", true, false) as Node3D
 	if is_instance_valid(tower):
-		var ground_y := anchor.global_position.y
-		if auto_snap_bunker_to_terrain and is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
-			ground_y = float(_terrain.call("get_terrain_height", anchor.global_position.x, anchor.global_position.z))
+		var ground_y := _resolve_anchor_ground_y(anchor)
 		tower.global_position = Vector3(anchor.global_position.x, ground_y, anchor.global_position.z)
+		tower.global_rotation.y = anchor.global_rotation.y
 	var weapon := _preview_root.find_child("DualAABunkerWeaponPreview", true, false) as Node3D
 	if is_instance_valid(weapon):
-		var weapon_ground_y := anchor.global_position.y
-		if auto_snap_bunker_to_terrain and is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
-			weapon_ground_y = float(_terrain.call("get_terrain_height", anchor.global_position.x, anchor.global_position.z))
+		var weapon_ground_y := _resolve_anchor_ground_y(anchor)
 		weapon.global_position = Vector3(anchor.global_position.x, weapon_ground_y + EnvironmentBuilderScript.DUAL_AA_WEAPON_MOUNT_Y, anchor.global_position.z)
 		weapon.global_rotation.y = anchor.global_rotation.y
 
