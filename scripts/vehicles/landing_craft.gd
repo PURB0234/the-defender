@@ -11,7 +11,6 @@ signal retreated(craft: Node3D)
 
 const MODEL_PATH := "res://assets/models/vehicles/lcvp_24.glb"
 const MODEL_SCALE := 1.2
-const BOW_FORWARD_OFFSET := 6.2
 const RAMP_OPEN_DURATION := 1.1
 const RAMP_CLOSE_DURATION := 1.1
 const TROOP_RELEASE_INTERVAL := 0.62
