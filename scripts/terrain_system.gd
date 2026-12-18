@@ -83,7 +83,7 @@ func build(map_preset: Dictionary = {}, bunker_origin: Vector2 = Vector2.ZERO, e
 	_preset = map_preset if not map_preset.is_empty() else MapPresets.get_preset("AIRFIELD")
 	_mountain_height_mult = float(_preset.get("mountain_height_mult", 1.08))
 	_mountain_ridge_sharpness = float(_preset.get("mountain_ridge_sharpness", 1.25))
-	_has_ocean = bool(_preset.get("has_ocean", false))
+	_has_ocean = _preset.get("has_ocean", false) == true
 	_water_level = float(_preset.get("water_height", 0.0))
 	_setup_noises(int(_preset.get("noise_seed", 4217)))
 
