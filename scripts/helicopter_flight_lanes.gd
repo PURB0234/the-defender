@@ -102,6 +102,7 @@ static func generate_spawn(bunker_pos: Vector3, terrain: Node3D, _forward: Vecto
 	_last_spawn_angle = chosen_angle
 
 	var active_fog_end: float = _get_active_fog_end(terrain)
+	active_fog_end = minf(active_fog_end, SPAWN_RADIUS_MAX - 85.0)
 	var spawn_radius_min: float = maxf(SPAWN_RADIUS_MIN, active_fog_end + 35.0)
 	var spawn_radius_max: float = maxf(spawn_radius_min + 20.0, minf(SPAWN_RADIUS_MAX, active_fog_end + 85.0))
 	var radius: float = _rng.randf_range(spawn_radius_min, spawn_radius_max)
