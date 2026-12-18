@@ -130,13 +130,11 @@ func launch_manifest(manifest: Dictionary, terrain_ref: Node3D, water_y: float, 
 	_lane_x = float(manifest.get("lane_x", 0.0))
 	_approach_speed = randf_range(APPROACH_SPEED_MIN, APPROACH_SPEED_MAX)
 	_shore_z = float(_terrain.call("get_beachhead_shoreline_z", _lane_x)) if _terrain.has_method("get_beachhead_shoreline_z") else 52.0
-	_stop_z = _shore_z + BOW_FORWARD_OFFSET
 	max_hp = BASE_HULL_HP + float(_wave - 1) * HULL_HP_PER_WAVE
 	hp = max_hp
 	_flak88_hits_taken = 0
 	_flak88_hit_events.clear()
-	var spawn_z := randf_range(155.0, 178.0)
-	global_position = Vector3(_lane_x, _water_y - 0.32, spawn_z)
+	var spawn_z: float = _shore_z + randf_range(250.0, 340.0)
 	rotation = Vector3.ZERO
 	var spawn_readback := global_position
 	print("[Stage1_LCVP_DIAG] spawn assigned_z=%.2f local_z=%.2f global_z=%.2f sync_to_physics=%s lane_x=%.1f" % [
@@ -174,6 +172,15 @@ func launch_manifest(manifest: Dictionary, terrain_ref: Node3D, water_y: float, 
 		push_warning("[Stage2_LCVP] Bow_Ramp_Pivot missing from LCVP model.")
 		_model.queue_free()
 		return false
+
+	# Prefer the actual ramp exit marker; use the bow pivot if the exit marker is absent.
+	var bow_marker: Node3D = _ramp_exit if is_instance_valid(_ramp_exit) else _ramp
+	var bow_local: Vector3 = to_local(bow_marker.global_position)
+	var bow_tip_offset: float = maxf(7.9, -bow_local.z)
+	_stop_z = _shore_z + bow_tip_offset
+	global_position = Vector3(_lane_x, _water_y - 0.32, spawn_z)
+	rotation = Vector3.ZERO
+
 	for slot_name in SLOT_NAMES:
 		var slot := _model.find_child(slot_name, true, false) as Node3D
 		if not is_instance_valid(slot):
@@ -564,7 +571,8 @@ func _get_ramp_start_world() -> Vector3:
 
 func _get_ramp_exit_world() -> Vector3:
 	var exit_pos := _ramp_exit.global_position if is_instance_valid(_ramp_exit) else Vector3(_lane_x, _water_y, _shore_z - 1.0)
-	var ground_y := _water_y
+	exit_pos.z = minf(exit_pos.z, _shore_z - 2.0)
+	var ground_y: float = _water_y
 	if is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
 		ground_y = float(_terrain.call("get_terrain_height", exit_pos.x, exit_pos.z))
 	exit_pos.y = maxf(_water_y, ground_y)
