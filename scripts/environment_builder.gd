@@ -542,13 +542,21 @@ func _apply_beachhead_ocean_shader() -> void:
 
 
 func _find_authored_beachhead_ocean_mesh() -> MeshInstance3D:
-	for search_root in [terrain, _beachhead_layout_root]:
-		if not is_instance_valid(search_root):
-			continue
-		for ocean_name in ["Beachhead_Ocean", "OceanSurface"]:
-			var candidate := search_root.find_child(ocean_name, true, false)
-			if candidate is MeshInstance3D:
-				return candidate as MeshInstance3D
+	var ocean_mesh := _find_beachhead_ocean_mesh_in_root(terrain)
+	if is_instance_valid(ocean_mesh):
+		return ocean_mesh
+	return _find_beachhead_ocean_mesh_in_root(_beachhead_layout_root)
+
+
+func _find_beachhead_ocean_mesh_in_root(search_root: Node) -> MeshInstance3D:
+	if not is_instance_valid(search_root):
+		return null
+	var candidate := search_root.find_child("Beachhead_Ocean", true, false)
+	if candidate is MeshInstance3D:
+		return candidate as MeshInstance3D
+	candidate = search_root.find_child("OceanSurface", true, false)
+	if candidate is MeshInstance3D:
+		return candidate as MeshInstance3D
 	return null
 
 
