@@ -157,9 +157,11 @@ func _build_glb_beachhead(existing_instance: Node3D) -> bool:
 		if terrain_root.get_parent() == self:
 			terrain_root.queue_free()
 		return false
+	if not is_instance_valid(flank_mesh) or flank_mesh.mesh == null:
+		push_warning("[TerrainSystem] GLB is missing MeshInstance3D 'Beachhead_Flank_Rocks-col'; flank collision cannot be prepared.")
 
 	_ensure_mesh_collision(walkable_mesh)
-	if is_instance_valid(flank_mesh):
+	if is_instance_valid(flank_mesh) and flank_mesh.mesh != null:
 		_ensure_mesh_collision(flank_mesh)
 	for body_node in terrain_root.find_children("*", "StaticBody3D", true, false):
 		var world_body: StaticBody3D = body_node as StaticBody3D
