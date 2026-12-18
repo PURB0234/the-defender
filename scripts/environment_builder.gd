@@ -18,6 +18,7 @@ const DUAL_AA_PLAYER_CAMERA_Y: float = 6.45
 
 var graphics_quality: String = "MEDIUM"
 var current_map_id: String = "AIRFIELD"
+var active_fog_phase: int = 0
 var current_map_preset: Dictionary = {}
 var bunker_origin_xz: Vector2 = Vector2.ZERO
 var extra_bunker_pads: Array[Vector2] = []
@@ -174,8 +175,9 @@ func _build_lighting_and_sky() -> void:
 	env.fog_light_color = current_map_preset.get("fog_color", Color(0.58, 0.64, 0.70))
 	var has_ocean: bool = bool(current_map_preset.get("has_ocean", false))
 	env.fog_light_energy = 0.78 if has_ocean else 0.92
-	env.fog_depth_begin = 215.0 if has_ocean else float(current_map_preset.get("fog_depth_begin", 88.0))
-	env.fog_depth_end = 580.0 if has_ocean else float(current_map_preset.get("fog_depth_end", 265.0))
+	var initial_fog_range: Vector2 = MapPresets.get_fog_depth_range(current_map_id, active_fog_phase)
+	env.fog_depth_begin = initial_fog_range.x
+	env.fog_depth_end = initial_fog_range.y
 	env.fog_aerial_perspective = 0.0 if has_ocean else 0.25
 
 	env.glow_enabled = false
@@ -224,37 +226,37 @@ func apply_graphics_quality(level: String) -> void:
 	env.ssao_enabled = false
 	env.volumetric_fog_enabled = false
 	env.fog_mode = Environment.FOG_MODE_DEPTH
+	var fog_range: Vector2 = MapPresets.get_fog_depth_range(current_map_id, active_fog_phase)
+	var is_inland_quality_offset: bool = current_map_id != "BEACHHEAD" and not MapPresets.APPLY_BEACHHEAD_VISIBILITY_TO_ALL_MAPS
 	match level.to_lower():
 		"low":
 			env.fog_enabled = true
-			env.fog_depth_begin = 98.0
-			env.fog_depth_end = 275.0
+			if is_inland_quality_offset and active_fog_phase == 0:
+				fog_range = Vector2(98.0, 275.0)
 			env.glow_enabled = false
 			if sun:
 				sun.shadow_enabled = false
 		"medium":
 			env.fog_enabled = true
-			env.fog_depth_begin = 90.0
-			env.fog_depth_end = 265.0
+			if is_inland_quality_offset and active_fog_phase == 0:
+				fog_range = Vector2(90.0, 265.0)
 			env.glow_enabled = false
 			if sun:
 				sun.shadow_enabled = true
 				sun.directional_shadow_max_distance = 135.0
 		"high", _:
 			env.fog_enabled = true
-			env.fog_depth_begin = 88.0
-			env.fog_depth_end = 265.0
-			env.glow_enabled = true
-			env.glow_bloom = 0.10
+			env.glow_enabled = MapPresets.HIGH_QUALITY_BLOOM_STRENGTH > 0.001
+			env.glow_bloom = MapPresets.HIGH_QUALITY_BLOOM_STRENGTH
 			env.glow_hdr_threshold = 1.30
 			if sun:
 				sun.shadow_enabled = true
 				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 				sun.directional_shadow_max_distance = 170.0
+	env.fog_depth_begin = fog_range.x
+	env.fog_depth_end = fog_range.y
 	if bool(current_map_preset.get("has_ocean", false)):
 		env.fog_enabled = true
-		env.fog_depth_begin = 215.0
-		env.fog_depth_end = 580.0
 		env.fog_light_energy = 0.78
 		env.fog_aerial_perspective = 0.0
 
