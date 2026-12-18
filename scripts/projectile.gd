@@ -820,7 +820,10 @@ func _physics_process_heavy_kinetic(delta: float) -> void:
 		var is_water := false
 		var terrain := get_parent().find_child("TerrainSystem", true, false) if is_instance_valid(get_parent()) else null
 		if is_instance_valid(terrain):
-			is_water = bool(terrain.get("_has_ocean")) and hit_position.z > 44.0 and hit_position.y <= 1.5
+			if terrain.has_method("is_water_position"):
+				is_water = bool(terrain.call("is_water_position", hit_position))
+			else:
+				is_water = bool(terrain.get("_has_ocean")) and hit_position.z > 44.0 and hit_position.y <= 1.5
 		if is_flak_heli_hit:
 			VFX.spawn_flak_heli_hit_puff(get_parent(), hit_position)
 		else:
@@ -832,7 +835,12 @@ func _physics_process_heavy_kinetic(delta: float) -> void:
 	if next_position.y <= 0.05:
 		var ground_position := Vector3(next_position.x, 0.05, next_position.z)
 		var terrain_node := get_parent().find_child("TerrainSystem", true, false) if is_instance_valid(get_parent()) else null
-		var water_hit := is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean")) and ground_position.z > 44.0
+		var water_hit: bool = false
+		if is_instance_valid(terrain_node):
+			if terrain_node.has_method("is_water_position"):
+				water_hit = bool(terrain_node.call("is_water_position", ground_position))
+			else:
+				water_hit = bool(terrain_node.get("_has_ocean")) and ground_position.z > 44.0
 		VFX.spawn_kinetic_impact(get_parent(), ground_position, Vector3.UP, false, water_hit)
 		_exploded = true
 		exploded.emit(ground_position, 0.0, damage, armor_pen, false, null, false)
