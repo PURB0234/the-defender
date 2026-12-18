@@ -593,3 +593,17 @@ func get_landing_lanes() -> Array[Vector3]:
 		var lane_marker: Marker3D = lane_node as Marker3D
 		result.append(lane_marker.global_position)
 	return result
+
+
+func sync_landing_lanes_to_shoreline(terrain_ref: Node) -> void:
+	if not is_instance_valid(terrain_ref) or not terrain_ref.has_method("get_beachhead_shoreline_z"):
+		return
+	var container: Node3D = get_node_or_null("LandingLanes") as Node3D
+	if not is_instance_valid(container):
+		return
+	for child in container.get_children():
+		if child is Marker3D and child.name.begins_with("LandingLane_"):
+			var marker: Marker3D = child as Marker3D
+			var marker_world: Vector3 = marker.global_position
+			marker_world.z = float(terrain_ref.call("get_beachhead_shoreline_z", marker_world.x))
+			marker.global_position = marker_world
