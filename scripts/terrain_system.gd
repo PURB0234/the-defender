@@ -172,7 +172,27 @@ func _build_glb_beachhead(existing_instance: Node3D) -> bool:
 	if not _uses_glb_beachhead:
 		return false
 	_bake_beachhead_shoreline()
+	_print_beachhead_layout_samples(terrain_root)
 	return true
+
+func _print_beachhead_layout_samples(terrain_root: Node3D) -> void:
+	var layout_node: Node = terrain_root.get_parent()
+	if not is_instance_valid(layout_node):
+		return
+	for anchor_name in ["FlakBunkerAnchor", "DualAABunkerAnchor", "Flak88BunkerAnchor"]:
+		var anchor: Marker3D = layout_node.get_node_or_null(anchor_name) as Marker3D
+		if is_instance_valid(anchor):
+			var anchor_world: Vector3 = anchor.global_position
+			var sampled_height: float = get_terrain_height(anchor_world.x, anchor_world.z)
+			print("[Beachhead GLB] %s pos=%s sampled_height=%.3f delta_y=%.3f" % [anchor_name, str(anchor_world), sampled_height, anchor_world.y - sampled_height])
+	var lanes_node: Node = layout_node.get_node_or_null("LandingLanes")
+	if is_instance_valid(lanes_node):
+		for lane_child in lanes_node.get_children():
+			if lane_child is Marker3D and lane_child.name.begins_with("LandingLane_"):
+				var lane: Marker3D = lane_child as Marker3D
+				var lane_world: Vector3 = lane.global_position
+				var shoreline_z: float = get_beachhead_shoreline_z(lane_world.x)
+				print("[Beachhead GLB] %s x=%.3f marker_z=%.3f shoreline_z=%.3f delta_z=%.3f" % [str(lane.name), lane_world.x, lane_world.z, shoreline_z, lane_world.z - shoreline_z])
 
 func _find_mesh_instance(root: Node, target_name: String) -> MeshInstance3D:
 	if root is MeshInstance3D and root.name == target_name:
