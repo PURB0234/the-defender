@@ -4,6 +4,25 @@ class_name MapPresets
 
 const MAP_ORDER := ["AIRFIELD", "DESERT", "HIGHLAND", "BEACHHEAD"]
 
+# Beachhead visibility tuning. Keep within the authored ~600 m ocean horizon and 800 m player camera.
+# Recommended: 350.0..650.0; above 650 m may expose the ocean edge, and >800 m reaches camera clipping.
+const BEACHHEAD_FOG_VISIBILITY_DISTANCE: float = 580.0
+const APPLY_BEACHHEAD_VISIBILITY_TO_ALL_MAPS: bool = false
+const HIGH_QUALITY_BLOOM_STRENGTH: float = 0.10
+
+static func get_fog_depth_range(map_id: String, phase: int = 0) -> Vector2:
+	var normalized_id: String = normalize_id(map_id)
+	var is_beachhead: bool = normalized_id == "BEACHHEAD"
+	var base_end: float = maxf(120.0, BEACHHEAD_FOG_VISIBILITY_DISTANCE) if (is_beachhead or APPLY_BEACHHEAD_VISIBILITY_TO_ALL_MAPS) else 265.0
+	var safe_phase: int = clampi(phase, 0, 2)
+	var end_multipliers: Array[float] = [1.0, 0.8868, 0.7736]
+	var beachhead_begin_ratios: Array[float] = [0.37, 0.35, 0.32]
+	var inland_begin_ratios: Array[float] = [0.332, 0.332, 0.312]
+	var fog_end: float = base_end * end_multipliers[safe_phase]
+	var begin_ratio: float = beachhead_begin_ratios[safe_phase] if (is_beachhead or APPLY_BEACHHEAD_VISIBILITY_TO_ALL_MAPS) else inland_begin_ratios[safe_phase]
+	return Vector2(fog_end * begin_ratio, fog_end)
+
+
 static func get_display_names() -> Array[String]:
 	return [
 		"MAINLAND DEFENSE (Airfield)",
