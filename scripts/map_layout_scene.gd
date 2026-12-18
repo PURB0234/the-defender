@@ -478,7 +478,11 @@ func _update_preview_anchor_position() -> void:
 	if not is_instance_valid(_preview_weapon_root):
 		return
 	var use_independent_flak88: bool = _flak88_preview and map_preset_id.strip_edges().to_upper() == "BEACHHEAD"
-	var anchor: Marker3D = get_node_or_null("Flak88BunkerAnchor") as Marker3D if use_independent_flak88 else _get_flak_anchor()
+	var anchor: Marker3D
+	if use_independent_flak88:
+		anchor = get_node_or_null("Flak88BunkerAnchor") as Marker3D
+	else:
+		anchor = _get_flak_anchor()
 	if not is_instance_valid(anchor):
 		return
 	var ground_y := _resolve_anchor_ground_y(anchor)
