@@ -332,6 +332,29 @@ func _count_preview_geometry(node: Node) -> Array[int]:
 	return counts
 
 
+func _force_preview_model_visible(model_root: Node3D) -> int:
+	if not is_instance_valid(model_root):
+		return 0
+	model_root.visible = true
+	var node3d_list: Array[Node] = model_root.find_children("*", "Node3D", true, false)
+	for node in node3d_list:
+		var visual_node := node as Node3D
+		if is_instance_valid(visual_node):
+			visual_node.visible = true
+	var mesh_nodes: Array[Node] = model_root.find_children("*", "MeshInstance3D", true, false)
+	var visible_mesh_count: int = 0
+	for node in mesh_nodes:
+		var mesh_instance := node as MeshInstance3D
+		if not is_instance_valid(mesh_instance) or mesh_instance.mesh == null:
+			continue
+		mesh_instance.visible = true
+		mesh_instance.layers = 1
+		mesh_instance.extra_cull_margin = 100.0
+		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		visible_mesh_count += 1
+	return visible_mesh_count
+
+
 func _build_weapon_preview(parent: Node3D) -> bool:
 	if not is_instance_valid(_terrain):
 		return false
@@ -348,7 +371,11 @@ func _build_weapon_preview(parent: Node3D) -> bool:
 		_preview_weapon_root = emplacement
 		var model_root := emplacement.get_node_or_null("Flak88WeaponMount/Flak88ModelRoot") as Node3D
 		if not is_instance_valid(model_root):
+			push_warning("[MapLayoutScene] Flak 88 emplacement was created, but Flak88ModelRoot is missing.")
 			return false
+		var visible_mesh_count: int = _force_preview_model_visible(model_root)
+		if visible_mesh_count == 0:
+			push_warning("[MapLayoutScene] Flak 88 model loaded without visible MeshInstance3D geometry. Check the imported flak_88.glb scene and mesh visibility.")
 		var turret := model_root.find_child("Turret_Pivot", true, false) as Node3D
 		var elevation := model_root.find_child("Gun_Elevation_Pivot", true, false) as Node3D
 		if not is_instance_valid(turret) or not is_instance_valid(elevation):
