@@ -207,7 +207,8 @@ func _rebuild_preview() -> void:
 	var extra_pads: Array[Vector2] = []
 	if has_dual_aa_bunker():
 		extra_pads.append(get_dual_aa_bunker_xz())
-	builder.call("build_arena", preset_id, get_bunker_xz(), extra_pads)
+	var terrain_instance: Node3D = get_terrain_instance() if preset_id == "BEACHHEAD" else null
+	builder.call("build_arena", preset_id, get_bunker_xz(), extra_pads, Vector2(-99999.0, -99999.0), terrain_instance)
 	GraphicsSettingsScript.apply("MEDIUM", builder)
 
 	_terrain = builder.get("terrain") as Node3D
@@ -215,8 +216,11 @@ func _rebuild_preview() -> void:
 		_fail_preview_rebuild("terrain build", "preset '%s' did not create TerrainSystem" % preset_id)
 		return
 	var terrain_mesh := _terrain.get_node_or_null("ClassicTerrainMesh") as MeshInstance3D
-	if not is_instance_valid(terrain_mesh) or terrain_mesh.mesh == null:
-		_fail_preview_rebuild("terrain mesh", "preset '%s' has no ClassicTerrainMesh" % preset_id)
+	var has_terrain_geometry: bool = is_instance_valid(terrain_mesh) and terrain_mesh.mesh != null
+	if preset_id == "BEACHHEAD" and is_instance_valid(get_terrain_instance()):
+		has_terrain_geometry = true
+	if not has_terrain_geometry:
+		_fail_preview_rebuild("terrain mesh", "preset '%s' has no valid terrain geometry" % preset_id)
 		return
 	var world_env := builder.get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if not is_instance_valid(world_env) or world_env.environment == null:
@@ -242,10 +246,14 @@ func _rebuild_preview() -> void:
 	if auto_snap_bunker_to_terrain:
 		var anchor := _get_flak_anchor()
 		if is_instance_valid(anchor):
-			anchor.position.y = float(_terrain.call("get_terrain_height", anchor.global_position.x, anchor.global_position.z))
+			var anchor_world: Vector3 = anchor.global_position
+			anchor_world.y = float(_terrain.call("get_terrain_height", anchor_world.x, anchor_world.z))
+			anchor.global_position = anchor_world
 		var dual_anchor := get_node_or_null("DualAABunkerAnchor") as Marker3D
 		if is_instance_valid(dual_anchor):
-			dual_anchor.position.y = float(_terrain.call("get_terrain_height", dual_anchor.global_position.x, dual_anchor.global_position.z))
+			var dual_world: Vector3 = dual_anchor.global_position
+			dual_world.y = float(_terrain.call("get_terrain_height", dual_world.x, dual_world.z))
+			dual_anchor.global_position = dual_world
 	if has_dual_aa_bunker():
 		_build_dual_aa_weapon_preview(preview_root)
 
@@ -563,3 +571,25 @@ func _get_flak_anchor() -> Marker3D:
 
 func get_custom_props_container() -> Node3D:
 	return get_node_or_null("CustomProps") as Node3D
+
+
+func get_terrain_instance() -> Node3D:
+	return get_node_or_null("BeachheadTerrain") as Node3D
+
+
+func get_landing_lanes() -> Array[Vector3]:
+	var result: Array[Vector3] = []
+	var container: Node3D = get_node_or_null("LandingLanes") as Node3D
+	if not is_instance_valid(container):
+		return result
+	var lane_nodes: Array[Node] = []
+	for child in container.get_children():
+		if child is Marker3D and child.name.begins_with("LandingLane_"):
+			lane_nodes.append(child)
+	lane_nodes.sort_custom(func(a: Node, b: Node) -> bool:
+		return String(a.name) < String(b.name)
+	)
+	for lane_node in lane_nodes:
+		var lane_marker: Marker3D = lane_node as Marker3D
+		result.append(lane_marker.global_position)
+	return result
