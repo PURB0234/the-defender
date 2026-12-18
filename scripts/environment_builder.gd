@@ -548,7 +548,7 @@ func _apply_beachhead_ocean_shader() -> void:
 	ocean_material.set_shader_parameter("use_uv2_depth", has_uv2)
 
 	var albedo_tex: Texture2D = source_material.albedo_texture if source_material != null else null
-	var normal_tex: Texture2D = source_material.normal_texture if source_material != null and source_material.normal_enabled else null
+	var normal_tex: Texture2D = source_material.normal_texture if source_material != null else null
 	var missing_texture: bool = false
 	if albedo_tex == null:
 		albedo_tex = _load_tex("res://assets/textures/terrain/ocean_water_albedo.png")
