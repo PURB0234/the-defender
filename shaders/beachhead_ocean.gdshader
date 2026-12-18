@@ -13,7 +13,7 @@ uniform bool use_uv2_depth = false;
 uniform float wave_height : hint_range(0.0, 0.65) = 0.24;
 uniform float wave_steepness : hint_range(0.0, 0.85) = 0.42;
 uniform float wave_speed : hint_range(0.1, 3.0) = 1.15;
-uniform float uv_tile_meters : hint_range(12.0, 96.0) = 42.0;
+uniform float uv_tile_meters : hint_range(12.0, 96.0) = 56.0;
 uniform float normal_strength : hint_range(0.0, 1.5) = 0.90;
 uniform float foam_intensity : hint_range(0.0, 1.5) = 1.0;
 
@@ -65,7 +65,7 @@ void vertex() {
 
 	// UV2.x stores normalized seabed depth; UV2.y stores bay-to-horizon fade.
 	float shore_damp = smoothstep(0.04, 0.42, v_depth);
-	float far_damp = use_uv2_depth ? clamp(UV2.y, 0.0, 1.0) : clamp(1.0 - (wpos.z - 240.0) / 340.0, 0.0, 1.0);
+	float far_damp = use_uv2_depth ? clamp(UV2.y, 0.0, 1.0) : clamp(1.0 - (wpos.z - 320.0) / 720.0, 0.0, 1.0);
 	float amp_scale = wave_height * shore_damp * far_damp;
 	float t = TIME * wave_speed;
 
