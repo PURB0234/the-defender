@@ -469,6 +469,7 @@ func _build_beachhead_coast() -> void:
 	_fleet_pivots.clear()
 	_ocean_material = null
 	if _has_authored_beachhead_ocean():
+		_apply_beachhead_ocean_shader()
 		return
 
 	push_warning("[Beachhead] No authored Beachhead_Ocean or OceanSurface found; falling back to legacy CoastalOcean.")
@@ -513,6 +514,42 @@ func _build_beachhead_coast() -> void:
 		foam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(foam)
 		_surf_foam_nodes.append(foam)
+
+
+func _apply_beachhead_ocean_shader() -> void:
+	var ocean_mesh := _find_authored_beachhead_ocean_mesh()
+	if not is_instance_valid(ocean_mesh):
+		push_warning("[Beachhead] Authored ocean node was found, but no MeshInstance3D named Beachhead_Ocean or OceanSurface was available.")
+		return
+
+	var ocean_shader := load("res://shaders/beachhead_ocean.gdshader") as Shader
+	if ocean_shader == null:
+		push_error("[Beachhead] Could not load res://shaders/beachhead_ocean.gdshader.")
+		return
+
+	# Preserve the imported GLB PBR textures before replacing its material.
+	var source_material := ocean_mesh.get_active_material(0) as StandardMaterial3D
+	var ocean_material := ShaderMaterial.new()
+	ocean_material.shader = ocean_shader
+	if is_instance_valid(source_material):
+		if source_material.albedo_texture != null:
+			ocean_material.set_shader_parameter("albedo_tex", source_material.albedo_texture)
+		if source_material.normal_enabled and source_material.normal_texture != null:
+			ocean_material.set_shader_parameter("normal_tex", source_material.normal_texture)
+
+	ocean_mesh.material_override = ocean_material
+	ocean_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _find_authored_beachhead_ocean_mesh() -> MeshInstance3D:
+	for search_root in [terrain, _beachhead_layout_root]:
+		if not is_instance_valid(search_root):
+			continue
+		for ocean_name in ["Beachhead_Ocean", "OceanSurface"]:
+			var candidate := search_root.find_child(ocean_name, true, false)
+			if candidate is MeshInstance3D:
+				return candidate as MeshInstance3D
+	return null
 
 
 func _has_authored_beachhead_ocean() -> bool:
