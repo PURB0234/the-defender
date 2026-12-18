@@ -267,14 +267,14 @@ func _load_map_layout(map_id: String) -> void:
 		layout_anchor = map_layout.get_node_or_null("BunkerAnchor") as Marker3D
 	if is_instance_valid(layout_anchor):
 		bunker_anchor_y = layout_anchor.global_position.y
-	auto_snap_bunker_to_terrain = bool(map_layout.get("auto_snap_bunker_to_terrain"))
+	auto_snap_bunker_to_terrain = map_layout.get("auto_snap_bunker_to_terrain") == true
 	if map_layout.has_method("get_bunker_xz"):
 		var layout_origin: Vector2 = map_layout.call("get_bunker_xz")
 		bunker_origin_xz = layout_origin
 	if map_layout.has_method("get_bunker_initial_yaw"):
 		bunker_initial_yaw = float(map_layout.call("get_bunker_initial_yaw"))
 	if map_layout.has_method("has_flak88_bunker"):
-		has_flak88_bunker = bool(map_layout.call("has_flak88_bunker"))
+		has_flak88_bunker = map_layout.call("has_flak88_bunker") == true
 	if has_flak88_bunker:
 		var flak88_layout_xz: Vector2 = map_layout.call("get_flak88_bunker_xz")
 		flak88_origin_xz = flak88_layout_xz
@@ -282,7 +282,7 @@ func _load_map_layout(map_id: String) -> void:
 		var flak88_world_pos: Vector3 = map_layout.call("get_flak88_bunker_world_position", null)
 		flak88_anchor_y = flak88_world_pos.y
 	if map_layout.has_method("has_dual_aa_bunker"):
-		has_dual_aa_bunker = bool(map_layout.call("has_dual_aa_bunker"))
+		has_dual_aa_bunker = map_layout.call("has_dual_aa_bunker") == true
 	if has_dual_aa_bunker:
 		var dual_origin: Vector2 = map_layout.call("get_dual_aa_bunker_xz")
 		dual_aa_origin_xz = dual_origin
@@ -383,7 +383,7 @@ func _on_player_station_changed(is_dual_station: bool, transitioning: bool) -> v
 		elif not transitioning and is_dual_station:
 			main_yaw = player_yaw
 			main_pitch = player_pitch
-		var player_on_flak88 := bool(player.get("_station_is_flak88")) if is_instance_valid(player) else false
+		var player_on_flak88 := player.get("_station_is_flak88") == true if is_instance_valid(player) else false
 		var main_gunner_is_ai := is_dual_station or player_on_flak88
 		ai_main_gunner.call("set_active_ai", not transitioning and main_gunner_is_ai, main_yaw, main_pitch)
 		ai_main_gunner.call("set_turret_visible", transitioning or main_gunner_is_ai)
@@ -401,7 +401,7 @@ func _on_player_station_changed(is_dual_station: bool, transitioning: bool) -> v
 
 func _set_ai_gunners_enabled(enabled: bool) -> void:
 	if enabled:
-		_on_player_station_changed(bool(player.get("current_index") == 6), false)
+		_on_player_station_changed(player.get("current_index") == 6, false)
 		return
 	for gunner in [ai_main_gunner, ai_dual_gunner]:
 		if is_instance_valid(gunner):
@@ -481,7 +481,7 @@ func _start_new_game() -> void:
 	is_game_over = false
 	is_paused = false
 	player.controls_enabled = true
-	_on_player_station_changed(bool(player.call("is_dual_station_active")), false)
+	_on_player_station_changed(player.call("is_dual_station_active") == true, false)
 	is_weapon_menu_open = false
 	get_tree().paused = false
 
@@ -850,7 +850,7 @@ func _launch_beachhead_lcm_manifest(_manifest: Dictionary) -> bool:
 	craft.connect("passenger_spawned", Callable(self, "_on_lcm3_passenger_spawned"))
 	craft.connect("died", Callable(self, "_on_enemy_died"))
 	craft.connect("retreated", Callable(self, "_on_lcm3_retreated"))
-	var setup_ok := bool(craft.call("launch", terrain_ref, water_y, current_wave, lane_x, get_bunker_position(), sfx))
+	var setup_ok: bool = craft.call("launch", terrain_ref, water_y, current_wave, lane_x, get_bunker_position(), sfx) == true
 	if not setup_ok:
 		craft.queue_free()
 		push_error("[Beachhead][LCM3] Launch failed; manifest will be retried.")
@@ -914,7 +914,7 @@ func _launch_beachhead_lcvp_manifest(manifest: Dictionary) -> bool:
 	craft.connect("passenger_spawned", Callable(self, "_on_lcvp_passenger_spawned"))
 	craft.connect("died", Callable(self, "_on_enemy_died"))
 	craft.connect("retreated", Callable(self, "_on_lcvp_retreated"))
-	var setup_ok := bool(craft.call("launch_manifest", launch_manifest, terrain_ref, water_y, current_wave, get_bunker_position(), sfx))
+	var setup_ok: bool = craft.call("launch_manifest", launch_manifest, terrain_ref, water_y, current_wave, get_bunker_position(), sfx) == true
 	var craft_z := craft.global_position.z
 	print("[Beachhead][LCVP_DIAG] setup_ok=%s inside_tree=%s sync_to_physics=%s position=%s global_z=%.2f troop_count=%d" % [
 		str(setup_ok), str(craft.is_inside_tree()), str(craft.get("sync_to_physics")),
@@ -1006,7 +1006,7 @@ func _spawn_enemy_at(e_type: int, spawn_pos: Vector3) -> void:
 	enemy.connect("died", Callable(self, "_on_enemy_died"))
 	enemy.connect("attacked_bunker", Callable(self, "_on_bunker_damaged"))
 
-	if enemy.has_method("is_boss") and bool(enemy.call("is_boss")):
+	if enemy.has_method("is_boss") and enemy.call("is_boss") == true:
 		active_boss = enemy
 		hud.update_boss_bar(true, str(enemy.call("get_display_name")), float(enemy.get("hp")), float(enemy.get("max_hp")))
 
@@ -1057,7 +1057,7 @@ func _update_engagement_director(delta: float) -> void:
 			_director_enemy_refs.remove_at(i)
 			continue
 		var enemy := enemy_obj as Node3D
-		if bool(enemy.get("_is_dead")):
+		if enemy.get("_is_dead") == true:
 			continue
 		var enemy_type_value: Variant = enemy.get("enemy_type")
 		var category := "infantry"
@@ -1088,7 +1088,7 @@ func _update_engagement_director(delta: float) -> void:
 			var reserved_count := 0
 			for candidate_value in category_enemies:
 				var candidate := candidate_value as Node3D
-				if candidate.has_method("is_in_attack_state") and bool(candidate.call("is_in_attack_state")):
+				if candidate.has_method("is_in_attack_state") and candidate.call("is_in_attack_state") == true:
 					reserved[candidate.get_instance_id()] = true
 					reserved_count += 1
 					candidate.call("set_attack_token", true)
@@ -1097,7 +1097,7 @@ func _update_engagement_director(delta: float) -> void:
 				var enemy := category_enemies[(cursor + offset) % group_size] as Node3D
 				if reserved.has(enemy.get_instance_id()):
 					continue
-				var eligible := not enemy.has_method("can_receive_attack_token") or bool(enemy.call("can_receive_attack_token"))
+				var eligible := not enemy.has_method("can_receive_attack_token") or enemy.call("can_receive_attack_token") == true
 				var allowed := free_slots > 0 and eligible
 				if enemy.has_method("set_attack_token"):
 					enemy.call("set_attack_token", allowed)
