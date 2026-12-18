@@ -619,7 +619,7 @@ func _physics_process(delta: float) -> void:
 				var trigger_r: float = airburst_radius * 0.50
 				if is_air_target or target_center.y > 6.0:
 					trigger_r = airburst_radius
-				elif enemy_node.has_method("is_vehicle") and bool(enemy_node.call("is_vehicle")):
+				elif enemy_node.has_method("is_vehicle") and enemy_node.call("is_vehicle") == true:
 					trigger_r = airburst_radius * 0.72
 				if closest_pt.distance_to(target_center) <= trigger_r:
 					_detonate(closest_pt, true, enemy_node, true)
@@ -676,7 +676,7 @@ func _find_flak88_swept_hit(from_pos: Vector3, to_pos: Vector3) -> Dictionary:
 	for candidate in EnemyScript.get_active_enemies():
 		if not is_instance_valid(candidate) or not candidate.is_inside_tree() or candidate.is_queued_for_deletion():
 			continue
-		if not candidate.is_in_group("enemies") or bool(candidate.get("_is_dead")):
+		if not candidate.is_in_group("enemies") or candidate.get("_is_dead") == true:
 			continue
 		var hp_value: Variant = candidate.get("hp")
 		if hp_value != null and float(hp_value) <= 0.0:
@@ -821,9 +821,9 @@ func _physics_process_heavy_kinetic(delta: float) -> void:
 		var terrain := get_parent().find_child("TerrainSystem", true, false) if is_instance_valid(get_parent()) else null
 		if is_instance_valid(terrain):
 			if terrain.has_method("is_water_position"):
-				is_water = bool(terrain.call("is_water_position", hit_position))
+				is_water = terrain.call("is_water_position", hit_position) == true
 			else:
-				is_water = bool(terrain.get("_has_ocean")) and hit_position.z > 44.0 and hit_position.y <= 1.5
+				is_water = terrain.get("_has_ocean") == true and hit_position.z > 44.0 and hit_position.y <= 1.5
 		if is_flak_heli_hit:
 			VFX.spawn_flak_heli_hit_puff(get_parent(), hit_position)
 		else:
@@ -838,9 +838,9 @@ func _physics_process_heavy_kinetic(delta: float) -> void:
 		var water_hit: bool = false
 		if is_instance_valid(terrain_node):
 			if terrain_node.has_method("is_water_position"):
-				water_hit = bool(terrain_node.call("is_water_position", ground_position))
+				water_hit = terrain_node.call("is_water_position", ground_position) == true
 			else:
-				water_hit = bool(terrain_node.get("_has_ocean")) and ground_position.z > 44.0
+				water_hit = terrain_node.get("_has_ocean") == true and ground_position.z > 44.0
 		VFX.spawn_kinetic_impact(get_parent(), ground_position, Vector3.UP, false, water_hit)
 		_exploded = true
 		exploded.emit(ground_position, 0.0, damage, armor_pen, false, null, false)
@@ -863,7 +863,7 @@ func _is_valid_flak_heli_target(candidate: Variant) -> bool:
 	var enemy_type_value: Variant = heli.get("enemy_type")
 	if enemy_type_value == null or int(enemy_type_value) != 3:
 		return false
-	if bool(heli.get("_is_dead")):
+	if heli.get("_is_dead") == true:
 		return false
 	var hp_value: Variant = heli.get("hp")
 	return hp_value != null and float(hp_value) > 0.0
