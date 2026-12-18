@@ -4,16 +4,17 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
 
-uniform vec3 deep_color : source_color = vec3(0.050, 0.112, 0.148);
-uniform vec3 shallow_color : source_color = vec3(0.125, 0.245, 0.238);
+uniform vec3 deep_color : source_color = vec3(0.032, 0.088, 0.132);
+uniform vec3 shallow_color : source_color = vec3(0.088, 0.215, 0.210);
 uniform vec3 foam_color : source_color = vec3(0.80, 0.84, 0.83);
-uniform vec3 sky_reflect_color : source_color = vec3(0.44, 0.52, 0.58);
+uniform vec3 sky_reflect_color : source_color = vec3(0.18, 0.28, 0.36);
+uniform bool use_uv2_depth = false;
 
 uniform float wave_height : hint_range(0.0, 0.65) = 0.24;
 uniform float wave_steepness : hint_range(0.0, 0.85) = 0.42;
 uniform float wave_speed : hint_range(0.1, 3.0) = 1.15;
 uniform float uv_tile_meters : hint_range(12.0, 96.0) = 42.0;
-uniform float normal_strength : hint_range(0.0, 1.5) = 0.72;
+uniform float normal_strength : hint_range(0.0, 1.5) = 0.90;
 uniform float foam_intensity : hint_range(0.0, 1.5) = 1.0;
 
 varying float v_depth;
@@ -60,11 +61,11 @@ vec3 gerstner_wave(
 
 void vertex() {
 	vec3 wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	v_depth = COLOR.r;
+	v_depth = use_uv2_depth ? clamp(UV2.x, 0.0, 1.0) : 1.0;
 
-	// Dampen wave amplitude right at dry beach sand (COLOR.r == 0) and toward distant fog horizon
+	// UV2.x stores normalized seabed depth; UV2.y stores bay-to-horizon fade.
 	float shore_damp = smoothstep(0.04, 0.42, v_depth);
-	float far_damp = COLOR.g;
+	float far_damp = use_uv2_depth ? clamp(UV2.y, 0.0, 1.0) : clamp(1.0 - (wpos.z - 240.0) / 340.0, 0.0, 1.0);
 	float amp_scale = wave_height * shore_damp * far_damp;
 	float t = TIME * wave_speed;
 
@@ -111,15 +112,16 @@ void fragment() {
 	float crest_foam = smoothstep(0.70, 0.95, v_crest + (tex_luma - 0.5) * 0.25) * 0.42;
 	float total_foam = clamp((shore_foam + crest_foam) * foam_intensity, 0.0, 0.90);
 
-	// Fresnel sky reflection & wave highlight
+	// Restrained atmospheric tint prevents the built-in PBR sky reflection from whitening the sea.
 	float ndotv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
-	float fresnel = pow(1.0 - ndotv, 4.0);
-	vec3 lit_water = mix(water_base, sky_reflect_color, fresnel * 0.50);
+	float grazing = pow(1.0 - ndotv, 3.0);
+	vec3 wave_water = water_base * mix(0.78, 1.18, v_crest);
+	vec3 lit_water = mix(wave_water, sky_reflect_color, grazing * 0.14);
 
 	ALBEDO = mix(lit_water, foam_color, total_foam);
-	ROUGHNESS = mix(mix(0.16, 0.32, 1.0 - fresnel), 0.78, total_foam);
-	METALLIC = 0.02;
-	SPECULAR = 0.58;
+	ROUGHNESS = mix(mix(0.36, 0.56, grazing), 0.82, total_foam);
+	METALLIC = 0.0;
+	SPECULAR = mix(0.34, 0.16, grazing);
 
 	vec3 n1 = texture(normal_tex, uv1).rgb;
 	vec3 n2 = texture(normal_tex, uv2).rgb;
