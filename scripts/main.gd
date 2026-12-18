@@ -834,7 +834,7 @@ func _get_wave_ticket_state(node: Node3D, kind: String) -> String:
 
 func _launch_beachhead_lcm_manifest(_manifest: Dictionary) -> bool:
 	var lane_x: float = _get_next_beachhead_lane_x()
-	_beachhead_lane_cursor = (_beachhead_lane_cursor + 1) % BEACHHEAD_LANDING_LANES.size()
+	_beachhead_lane_cursor += 1
 	var terrain_ref := env_builder.get("terrain") as Node3D
 	var map_preset: Dictionary = env_builder.get("current_map_preset")
 	var water_y := float(map_preset.get("water_height", 0.0))
@@ -881,7 +881,7 @@ func _on_lcm3_retreated(craft: Node3D) -> void:
 func _launch_beachhead_lcvp_manifest(manifest: Dictionary) -> bool:
 	var troops: Array = manifest.get("troops", [])
 	var lane_x: float = _get_next_beachhead_lane_x()
-	_beachhead_lane_cursor = (_beachhead_lane_cursor + 1) % BEACHHEAD_LANDING_LANES.size()
+	_beachhead_lane_cursor += 1
 	var launch_manifest := manifest.duplicate(true)
 	launch_manifest["lane_x"] = lane_x
 	var terrain_ref := env_builder.get("terrain") as Node3D
