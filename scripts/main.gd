@@ -81,6 +81,7 @@ var _beachhead_launch_timer: float = 0.0
 var _beachhead_lcm_launch_timer: float = 2.5
 var _beachhead_lane_cursor: int = 0
 const BEACHHEAD_LANDING_LANES := [-49.0, -35.0, -21.0, -7.0, 7.0, 21.0, 35.0, 49.0]
+var _beachhead_landing_lanes: Array[Vector3] = []
 var active_enemies: int = 0
 var active_wave_tickets: Dictionary = {}
 var _wave_watchdog_timer: float = 0.0
@@ -146,7 +147,10 @@ func _setup_scene() -> void:
 	var extra_pads: Array[Vector2] = []
 	if has_dual_aa_bunker:
 		extra_pads.append(dual_aa_origin_xz)
-	env_builder.build_arena(selected_map_id, bunker_origin_xz, extra_pads, flak88_origin_xz if has_flak88_bunker else Vector2(-99999.0, -99999.0))
+	var layout_terrain: Node3D = null
+	if MapPresetsScript.normalize_id(selected_map_id) == "BEACHHEAD" and is_instance_valid(map_layout) and map_layout.has_method("get_terrain_instance"):
+		layout_terrain = map_layout.call("get_terrain_instance") as Node3D
+	env_builder.build_arena(selected_map_id, bunker_origin_xz, extra_pads, flak88_origin_xz if has_flak88_bunker else Vector2(-99999.0, -99999.0), layout_terrain)
 	if has_flak88_bunker and is_instance_valid(env_builder):
 		var terrain_for_flak88 := env_builder.get("terrain") as Node3D
 		var flak88_ground_y := flak88_anchor_y
@@ -214,6 +218,7 @@ func _load_map_layout(map_id: String) -> void:
 		map_layout.queue_free()
 	map_layout = null
 	var normalized_map_id := MapPresetsScript.normalize_id(map_id)
+	_beachhead_landing_lanes.clear()
 	bunker_origin_xz = Vector2.ZERO
 	bunker_initial_yaw = PI if normalized_map_id == "BEACHHEAD" else 0.0
 	bunker_anchor_y = 0.0
@@ -240,11 +245,17 @@ func _load_map_layout(map_id: String) -> void:
 	if not is_instance_valid(map_layout):
 		return
 	world_node.add_child(map_layout)
+	if normalized_map_id == "BEACHHEAD" and map_layout.has_method("get_landing_lanes"):
+		var lane_result: Variant = map_layout.call("get_landing_lanes")
+		if lane_result is Array:
+			for lane_value in lane_result:
+				if lane_value is Vector3:
+					_beachhead_landing_lanes.append(lane_value)
 	var layout_anchor := map_layout.get_node_or_null("FlakBunkerAnchor") as Marker3D
 	if not is_instance_valid(layout_anchor):
 		layout_anchor = map_layout.get_node_or_null("BunkerAnchor") as Marker3D
 	if is_instance_valid(layout_anchor):
-		bunker_anchor_y = layout_anchor.position.y
+		bunker_anchor_y = layout_anchor.global_position.y
 	auto_snap_bunker_to_terrain = bool(map_layout.get("auto_snap_bunker_to_terrain"))
 	if map_layout.has_method("get_bunker_xz"):
 		var layout_origin: Vector2 = map_layout.call("get_bunker_xz")
@@ -279,6 +290,23 @@ func _mount_layout_custom_props() -> void:
 	if is_instance_valid(props):
 		_clear_layout_node_owners(props)
 		props.reparent(env_builder, true)
+		_set_world_cover_collision_layers(props)
+
+
+
+func _set_world_cover_collision_layers(node: Node) -> void:
+	if node is CollisionObject3D:
+		var collision_object: CollisionObject3D = node as CollisionObject3D
+		collision_object.collision_layer = 1
+	for child in node.get_children():
+		_set_world_cover_collision_layers(child)
+
+
+func _get_next_beachhead_lane_x() -> float:
+	if not _beachhead_landing_lanes.is_empty():
+		var marker: Vector3 = _beachhead_landing_lanes[_beachhead_lane_cursor % _beachhead_landing_lanes.size()]
+		return marker.x
+	return float(BEACHHEAD_LANDING_LANES[_beachhead_lane_cursor % BEACHHEAD_LANDING_LANES.size()])
 
 func _clear_layout_node_owners(node: Node) -> void:
 	node.owner = null
@@ -794,7 +822,7 @@ func _get_wave_ticket_state(node: Node3D, kind: String) -> String:
 	return "active"
 
 func _launch_beachhead_lcm_manifest(_manifest: Dictionary) -> bool:
-	var lane_x := float(BEACHHEAD_LANDING_LANES[_beachhead_lane_cursor % BEACHHEAD_LANDING_LANES.size()])
+	var lane_x: float = _get_next_beachhead_lane_x()
 	_beachhead_lane_cursor = (_beachhead_lane_cursor + 1) % BEACHHEAD_LANDING_LANES.size()
 	var terrain_ref := env_builder.get("terrain") as Node3D
 	var map_preset: Dictionary = env_builder.get("current_map_preset")
@@ -841,7 +869,7 @@ func _on_lcm3_retreated(craft: Node3D) -> void:
 
 func _launch_beachhead_lcvp_manifest(manifest: Dictionary) -> bool:
 	var troops: Array = manifest.get("troops", [])
-	var lane_x: float = float(BEACHHEAD_LANDING_LANES[_beachhead_lane_cursor % BEACHHEAD_LANDING_LANES.size()])
+	var lane_x: float = _get_next_beachhead_lane_x()
 	_beachhead_lane_cursor = (_beachhead_lane_cursor + 1) % BEACHHEAD_LANDING_LANES.size()
 	var launch_manifest := manifest.duplicate(true)
 	launch_manifest["lane_x"] = lane_x
