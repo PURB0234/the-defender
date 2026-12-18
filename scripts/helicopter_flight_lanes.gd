@@ -360,6 +360,6 @@ static func _ground_height(terrain: Node3D, x: float, z: float) -> float:
 	var sample_x: float = clampf(x, -TERRAIN_HALF_SIZE, TERRAIN_HALF_SIZE)
 	var sample_z: float = clampf(z, -TERRAIN_HALF_SIZE, TERRAIN_HALF_SIZE)
 	var ground: float = float(terrain.call("get_terrain_height", sample_x, sample_z))
-	if bool(terrain.get("_has_ocean")) and sample_z > 38.0:
+	if terrain.get("_has_ocean") == true and sample_z > 38.0:
 		ground = maxf(ground, float(terrain.get("_water_level")))
 	return ground
