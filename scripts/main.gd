@@ -145,12 +145,16 @@ func _setup_scene() -> void:
 	env_builder = EnvironmentBuilder.new()
 	world_node.add_child(env_builder)
 	var extra_pads: Array[Vector2] = []
+	var extra_pad_anchor_y: Array[float] = []
+	var extra_pad_yaw: Array[float] = []
 	if has_dual_aa_bunker:
 		extra_pads.append(dual_aa_origin_xz)
+		extra_pad_anchor_y.append(dual_aa_anchor_y)
+		extra_pad_yaw.append(dual_aa_initial_yaw)
 	var layout_terrain: Node3D = null
 	if MapPresetsScript.normalize_id(selected_map_id) == "BEACHHEAD" and is_instance_valid(map_layout) and map_layout.has_method("get_terrain_instance"):
 		layout_terrain = map_layout.call("get_terrain_instance") as Node3D
-	env_builder.build_arena(selected_map_id, bunker_origin_xz, extra_pads, flak88_origin_xz if has_flak88_bunker else Vector2(-99999.0, -99999.0), layout_terrain)
+	env_builder.build_arena(selected_map_id, bunker_origin_xz, extra_pads, flak88_origin_xz if has_flak88_bunker else Vector2(-99999.0, -99999.0), layout_terrain, bunker_anchor_y, auto_snap_bunker_to_terrain, extra_pad_anchor_y, extra_pad_yaw)
 	if MapPresetsScript.normalize_id(selected_map_id) == "BEACHHEAD" and is_instance_valid(map_layout):
 		var built_terrain: Node3D = env_builder.get("terrain") as Node3D
 		if map_layout.has_method("sync_landing_lanes_to_shoreline"):
