@@ -475,20 +475,28 @@ func _resolve_anchor_ground_y(anchor: Node3D) -> float:
 
 
 func _update_preview_anchor_position() -> void:
-	if not is_instance_valid(_preview_weapon_root):
-		return
-	var use_independent_flak88: bool = _flak88_preview and map_preset_id.strip_edges().to_upper() == "BEACHHEAD"
-	var anchor: Marker3D
-	if use_independent_flak88:
-		anchor = get_node_or_null("Flak88BunkerAnchor") as Marker3D
-	else:
-		anchor = _get_flak_anchor()
+	var anchor := _get_flak_anchor()
 	if not is_instance_valid(anchor):
 		return
 	var ground_y := _resolve_anchor_ground_y(anchor)
+	var bunker_floor := _preview_root.find_child("BunkerFloor", true, false) as Node3D if is_instance_valid(_preview_root) else null
+	if is_instance_valid(bunker_floor):
+		bunker_floor.global_position = Vector3(anchor.global_position.x, ground_y, anchor.global_position.z)
+		bunker_floor.global_rotation.y = anchor.global_rotation.y
+	if not is_instance_valid(_preview_weapon_root):
+		return
+	var use_independent_flak88: bool = _flak88_preview and map_preset_id.strip_edges().to_upper() == "BEACHHEAD"
+	var weapon_anchor: Marker3D
+	if use_independent_flak88:
+		weapon_anchor = get_node_or_null("Flak88BunkerAnchor") as Marker3D
+	else:
+		weapon_anchor = anchor
+	if not is_instance_valid(weapon_anchor):
+		return
+	var weapon_ground_y := _resolve_anchor_ground_y(weapon_anchor)
 	var height_offset: float = 0.0 if _flak88_preview else 1.85
-	_preview_weapon_root.global_position = Vector3(anchor.global_position.x, ground_y + height_offset, anchor.global_position.z)
-	_preview_weapon_root.global_rotation.y = anchor.global_rotation.y
+	_preview_weapon_root.global_position = Vector3(weapon_anchor.global_position.x, weapon_ground_y + height_offset, weapon_anchor.global_position.z)
+	_preview_weapon_root.global_rotation.y = weapon_anchor.global_rotation.y
 
 
 func _update_flak88_preview_position() -> void:
