@@ -90,7 +90,8 @@ func build(map_preset: Dictionary = {}, bunker_origin: Vector2 = Vector2.ZERO, e
 	if str(_preset.get("id", "")).to_upper() == "BEACHHEAD" and ResourceLoader.exists(BEACHHEAD_GLB_PATH):
 		if _build_glb_beachhead(terrain_instance):
 			return
-		push_warning("[TerrainSystem] Beachhead GLB could not be sampled; using the procedural fallback.")
+		push_error("[TerrainSystem] Beachhead GLB exists but could not be initialized. Procedural terrain is suppressed to avoid a duplicate surface.")
+		return
 
 	_build_procedural_terrain()
 
