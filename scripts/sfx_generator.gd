@@ -22,7 +22,7 @@ const ONE_SHOT_START_OFFSET: Dictionary = {"cannon": 0.08}
 # memblokir tembakan berikutnya atau terus berbunyi terlalu lama setelah satu tembakan.
 const MAX_ONE_SHOT_DURATION: Dictionary = {
 	"flakvierling": 0.38,
-	"flak88": 1.25,
+	"flak88": 2.65,
 	"cannon": 1.55,
 	"missile": 1.85,
 	"mortar": 1.45,
@@ -41,7 +41,7 @@ const SOUND_GAIN_DB: Dictionary = {
 	"airstrike": -5.0,
 	"autocannon": -3.8,
 	"flakvierling": -1.8,
-	"flak88": -0.8,
+	"flak88": -0.2,
 	"explosion": -5.0,
 	"enemy_fire": -4.0,
 	"bunker_hit": -4.0,
@@ -876,46 +876,217 @@ func _make_flakvierling_clip(variant_index: int) -> AudioStreamWAV:
 
 
 func _make_flak88_clip(variant_index: int) -> AudioStreamWAV:
-	var duration := 1.28
-	var count := int(duration * SAMPLE_RATE)
+	const SR: int = 32000
+	var duration: float = 2.65
+	var active_dur: float = 1.05
+	var count: int = int(duration * float(SR))
+	var active_count: int = int(active_dur * float(SR))
+	var inv_sr: float = 1.0 / float(SR)
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("flak88_heavy_v2_%d" % variant_index)
+	var tone_scale: float = rng.randf_range(0.94, 1.06)
+	var clack_delay: float = rng.randf_range(0.135, 0.165)
+
+	# Koefisien filter 1-pole (dihitung sekali di luar loop agar loading cepat)
+	var alpha_sub: float = 1.0 - exp(-TAU * 62.0 * inv_sr)
+	var alpha_low: float = 1.0 - exp(-TAU * 185.0 * inv_sr)
+	var alpha_mid: float = 1.0 - exp(-TAU * 680.0 * inv_sr)
+	var alpha_hi: float = 1.0 - exp(-TAU * 2800.0 * inv_sr)
+	var alpha_mod: float = 1.0 - exp(-TAU * 26.0 * inv_sr)
+
+	# Koefisien peluruhan eksponensial per-sample (tanpa exp() berulang di loop)
+	var decay_crack: float = exp(-58.0 * inv_sr)
+	var decay_blast: float = exp(-13.5 * inv_sr)
+	var decay_roar: float = exp(-5.2 * inv_sr)
+	var decay_rumble: float = exp(-2.85 * inv_sr)
+	var decay_sub: float = exp(-14.5 * inv_sr)
+
+	var crack_env: float = 1.0
+	var blast_env: float = 1.0
+	var roar_env: float = 1.0
+	var rumble_env: float = 1.0
+	var sub_env: float = 1.0
+
+	var lp_sub1: float = 0.0
+	var lp_sub2: float = 0.0
+	var lp_low: float = 0.0
+	var lp_mid: float = 0.0
+	var lp_hi: float = 0.0
+	var lp_mod: float = 0.0
+	var sub_phase: float = 0.0
+
+	# Mode getaran baja sungsang inharmonic (bukan sine sweep kartun)
+	var ring_f1: float = 463.0 * tone_scale
+	var ring_f2: float = 811.0 * tone_scale
+	var ring_f3: float = 1367.0 * tone_scale
+	var ring_p1: float = rng.randf_range(0.0, TAU)
+	var ring_p2: float = rng.randf_range(0.0, TAU)
+	var ring_p3: float = rng.randf_range(0.0, TAU)
+	var ring_d1: float = TAU * ring_f1 * inv_sr
+	var ring_d2: float = TAU * ring_f2 * inv_sr
+	var ring_d3: float = TAU * ring_f3 * inv_sr
+	var ring_env: float = 1.0
+	var decay_ring: float = exp(-68.0 * inv_sr)
+
+	# Pass 1: Ledakan utama close-mic (crack + N-wave shock + roar + sub turbulen)
+	var dry_buf := PackedFloat32Array()
+	dry_buf.resize(active_count)
+	var dry_fade_start: int = active_count - int(0.09 * float(SR))
+	var dry_fade_inv: float = 1.0 / float(maxi(1, active_count - dry_fade_start))
+
+	for i: int in range(active_count):
+		var t: float = float(i) * inv_sr
+		var n: float = rng.randf_range(-1.0, 1.0)
+
+		lp_sub1 += (n - lp_sub1) * alpha_sub
+		lp_sub2 += (lp_sub1 - lp_sub2) * alpha_sub
+		lp_low += (n - lp_low) * alpha_low
+		lp_mid += (n - lp_mid) * alpha_mid
+		lp_hi += (n - lp_hi) * alpha_hi
+		lp_mod += (n - lp_mod) * alpha_mod
+
+		var n_sub: float = lp_sub2 * 11.5
+		var n_low: float = lp_low * 4.2
+		var n_mid: float = lp_mid * 2.4
+		var n_crack: float = n - lp_hi
+		var flicker: float = 0.68 + 0.65 * clampf(absf(lp_mod * 10.0), 0.0, 1.0)
+
+		# 1. Tekanan kejut N-wave instan (naik tajam lalu rarefaction negatif singkat)
+		var nwave: float = 0.0
+		if t < 0.055:
+			nwave = exp(-t * 72.0) * (1.0 - t * 88.0) * 0.95
+
+		# 2. Hentakan sub-tekanan sangat singkat (< 180 ms) tercampur sub-noise
+		var sub_punch: float = 0.0
+		if t < 0.22:
+			var sub_freq: float = lerpf(58.0, 29.0, clampf(t * 7.5, 0.0, 1.0)) * tone_scale
+			sub_phase += TAU * sub_freq * inv_sr
+			sub_punch = sin(sub_phase) * sub_env * 0.72
+
+		# 3. Komponen ledakan berlapis
+		var crack: float = (n_crack * 1.15 + n * 0.28) * crack_env
+		var blast_body: float = (n_low * 0.85 + n_sub * 0.78) * blast_env
+		var powder_roar: float = (n_mid * 0.52 + (n_mid - n_low * 0.55) * 0.45) * roar_env * flicker
+		var deep_rumble: float = (n_sub * 0.62 + n_low * 0.34) * rumble_env
+
+		# 4. Dering & hentak mekanis baja sungsang (sangat halus)
+		var breech_fx: float = 0.0
+		if t > 0.008 and t < 0.095:
+			ring_p1 += ring_d1
+			ring_p2 += ring_d2
+			ring_p3 += ring_d3
+			breech_fx += (sin(ring_p1) * 0.50 + sin(ring_p2) * 0.34 + sin(ring_p3) * 0.22) * ring_env * 0.09
+			ring_env *= decay_ring
+		var clack_t: float = t - clack_delay
+		if clack_t > 0.0 and clack_t < 0.085:
+			var clack_env: float = clampf(clack_t * 320.0, 0.0, 1.0) * exp(-clack_t * 58.0)
+			breech_fx += (n_mid - n_low) * clack_env * 0.14
+
+		var ramp_in: float = clampf(float(i) / 14.0, 0.0, 1.0)
+		var sig: float = (nwave + crack + sub_punch + blast_body + powder_roar + deep_rumble + breech_fx) * ramp_in
+
+		# Saturasi mikrofon dinamis: kasar & ganas saat blast awal, bersih di ekor
+		var drive: float = 1.45 + 1.90 * blast_env
+		var out_dry: float = tanh(sig * drive)
+
+		if i >= dry_fade_start:
+			out_dry *= clampf(float(active_count - i) * dry_fade_inv, 0.0, 1.0)
+		dry_buf[i] = out_dry
+
+		crack_env *= decay_crack
+		blast_env *= decay_blast
+		roar_env *= decay_roar
+		rumble_env *= decay_rumble
+		sub_env *= decay_sub
+
+	# Pass 2: Gema medan terbuka 5-tap + guntur atmosferik yang makin gelap seiring jarak
+	var tap_delays: Array[int] = [
+		int(rng.randf_range(0.080, 0.105) * float(SR)),
+		int(rng.randf_range(0.180, 0.225) * float(SR)),
+		int(rng.randf_range(0.325, 0.385) * float(SR)),
+		int(rng.randf_range(0.545, 0.630) * float(SR)),
+		int(rng.randf_range(0.860, 0.990) * float(SR))
+	]
+	var tap_gains: Array[float] = [0.38, 0.31, 0.27, 0.21, 0.15]
+
+	var alpha_echo_hi: float = 1.0 - exp(-TAU * 1150.0 * inv_sr)
+	var alpha_echo_lo: float = 1.0 - exp(-TAU * 150.0 * inv_sr)
+	var alpha_swell: float = 1.0 - exp(-TAU * 7.0 * inv_sr)
+	var decay_tail_air: float = exp(-1.45 * inv_sr)
+
+	var echo_lp: float = 0.0
+	var tail_sub1: float = 0.0
+	var tail_sub2: float = 0.0
+	var tail_low: float = 0.0
+	var tail_swell: float = 0.0
+	var tail_air_env: float = 1.0
+
+	var dc_prev_x: float = 0.0
+	var dc_prev_y: float = 0.0
+
 	var samples := PackedFloat32Array()
 	samples.resize(count)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash("flak88_88mm_artillery_%d" % variant_index)
-	var sub_phase := rng.randf_range(0.0, TAU)
-	var body_phase := rng.randf_range(0.0, TAU)
-	var metallic_phase := rng.randf_range(0.0, TAU)
-	var low_noise := 0.0
-	var mid_noise := 0.0
-	var tail_noise := 0.0
-	var pitch_shift := rng.randf_range(-0.035, 0.035)
-	for i in range(count):
-		var t := float(i) / float(SAMPLE_RATE)
-		var sub_freq := lerpf(76.0, 38.0, clampf(t / 0.34, 0.0, 1.0))
-		sub_phase += TAU * sub_freq * (1.0 + pitch_shift) / float(SAMPLE_RATE)
-		var body_freq := lerpf(245.0, 92.0, clampf(t / 0.62, 0.0, 1.0))
-		body_phase += TAU * body_freq / float(SAMPLE_RATE)
-		var noise := rng.randf_range(-1.0, 1.0)
-		low_noise = lerpf(low_noise, noise, 0.018)
-		mid_noise = lerpf(mid_noise, noise, 0.16)
-		tail_noise = lerpf(tail_noise, noise, 0.010)
-		var crack_env := exp(-t * 34.0) * clampf(t * 300.0, 0.0, 1.0)
-		var boom_env := exp(-t * 3.8) * (1.0 - exp(-t * 95.0))
-		var body_env := exp(-t * 2.6)
-		var tail_env := clampf((t - 0.16) / 0.12, 0.0, 1.0) * exp(-maxf(0.0, t - 0.16) * 2.35)
-		var crack := (noise - mid_noise) * crack_env * 0.74
-		var sub_boom := sin(sub_phase) * boom_env * 0.94
-		var cannon_body := (sin(body_phase) * 0.46 + low_noise * 0.38 + mid_noise * 0.24) * body_env
-		var report := (noise * 0.34 + (noise - low_noise) * 0.22) * boom_env
-		var metal_freq := lerpf(2350.0, 1180.0, clampf(t / 0.11, 0.0, 1.0))
-		metallic_phase += TAU * metal_freq / float(SAMPLE_RATE)
-		var metal_env := exp(-maxf(0.0, t - 0.012) * 34.0) * clampf((t - 0.008) * 190.0, 0.0, 1.0) * (1.0 if t < 0.19 else 0.0)
-		var metallic := sin(metallic_phase) * metal_env * 0.17
-		var distant_roll := (tail_noise * 0.38 + sin(TAU * 54.0 * t + 0.7) * 0.18 + sin(TAU * 83.0 * t + 1.1) * 0.12) * tail_env
-		var harsh_air := (noise - mid_noise) * tail_env * 0.14
-		samples[i] = tanh((crack + sub_boom + cannon_body + report + metallic + distant_roll + harsh_air) * 1.48)
-	return _create_wav_normalized(samples, 0.86)
+	var peak: float = 0.0
+	var end_fade_start: int = count - int(0.24 * float(SR))
+	var end_fade_inv: float = 1.0 / float(maxi(1, count - end_fade_start))
 
+	for i: int in range(count):
+		var t: float = float(i) * inv_sr
+		var dry_sample: float = dry_buf[i] if i < active_count else 0.0
+
+		var echo_sum: float = 0.0
+		for k: int in range(5):
+			var idx: int = i - tap_delays[k]
+			if idx >= 0 and idx < active_count:
+				echo_sum += dry_buf[idx] * tap_gains[k]
+
+		# Guntur turbulen jauh (tanpa sine wave) agar ekor bergulung halus
+		var tn: float = rng.randf_range(-1.0, 1.0)
+		tail_sub1 += (tn - tail_sub1) * alpha_sub
+		tail_sub2 += (tail_sub1 - tail_sub2) * alpha_sub
+		tail_low += (tn - tail_low) * alpha_low
+		tail_swell += (tn - tail_swell) * alpha_swell
+
+		var tail_in: float = clampf((t - 0.08) / 0.14, 0.0, 1.0)
+		var swell_mod: float = 0.62 + 0.72 * clampf(absf(tail_swell * 18.0), 0.0, 1.0)
+		var diffuse_thunder: float = (tail_sub2 * 10.5 * 0.58 + tail_low * 3.8 * 0.42) * tail_in * tail_air_env * swell_mod * 0.34
+		if t >= 0.16:
+			tail_air_env *= decay_tail_air
+
+		# Menurunkan cutoff gema bertahap (simulasi redaman udara jarak jauh)
+		var alpha_echo: float = lerpf(alpha_echo_hi, alpha_echo_lo, clampf(t / 1.45, 0.0, 1.0))
+		echo_lp += ((echo_sum + diffuse_thunder) - echo_lp) * alpha_echo
+
+		var mixed: float = dry_sample + echo_lp * 1.28
+
+		# DC blocker (~23 Hz) agar sub-bass bersih tanpa menggeser headroom
+		var dc_y: float = mixed - dc_prev_x + 0.9955 * dc_prev_y
+		dc_prev_x = mixed
+		dc_prev_y = dc_y
+
+		if i >= end_fade_start:
+			dc_y *= clampf(float(count - i) * end_fade_inv, 0.0, 1.0)
+
+		samples[i] = dc_y
+		var abs_v: float = absf(dc_y)
+		if abs_v > peak:
+			peak = abs_v
+
+	# Normalisasi ke peak 0.94 lalu encode 16-bit PCM 32 kHz
+	var norm_gain: float = 0.94 / maxf(peak, 0.00001)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	for i: int in range(count):
+		var v: float = clampf(samples[i] * norm_gain, -0.98, 0.98)
+		data.encode_s16(i * 2, int(round(v * 32767.0)))
+
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = SR
+	wav.stereo = false
+	wav.data = data
+	return wav
 
 func _get_sound_spec(sound_id: String) -> Dictionary:
 	var specs: Dictionary = {
