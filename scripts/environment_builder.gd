@@ -65,7 +65,7 @@ func get_map_preset() -> Dictionary:
 		current_map_preset = MapPresets.get_preset(current_map_id)
 	return current_map_preset
 
-func build_arena(map_id: String = "", bunker_origin: Vector2 = Vector2.ZERO, extra_pads: Array[Vector2] = [], flak88_pad: Vector2 = Vector2(-99999.0, -99999.0), terrain_instance: Node3D = null) -> void:
+func build_arena(map_id: String = "", bunker_origin: Vector2 = Vector2.ZERO, extra_pads: Array[Vector2] = [], flak88_pad: Vector2 = Vector2(-99999.0, -99999.0), terrain_instance: Node3D = null, bunker_anchor_y: float = 0.0, snap_bunkers_to_terrain: bool = true, extra_pad_anchor_y: Array[float] = [], extra_pad_yaw: Array[float] = []) -> void:
 	bunker_origin_xz = bunker_origin
 	extra_bunker_pads = extra_pads.duplicate()
 	flak88_exclusion_xz = flak88_pad
@@ -92,13 +92,20 @@ func build_arena(map_id: String = "", bunker_origin: Vector2 = Vector2.ZERO, ext
 	_build_natural_terrain_dressing()
 	if current_map_preset.get("has_ocean", false) == true:
 		_build_beachhead_coast()
-	_build_sandbag_bunker()
-	for pad in extra_bunker_pads:
-		var pad_y := _get_ground_height(pad.x, pad.y)
+	var manual_beachhead_anchor: bool = current_map_id == "BEACHHEAD" and not snap_bunkers_to_terrain
+	var bunker_ground_y: float = bunker_anchor_y if manual_beachhead_anchor else _get_ground_height(bunker_origin_xz.x, bunker_origin_xz.y)
+	_build_sandbag_bunker(bunker_ground_y)
+	for pad_index in range(extra_bunker_pads.size()):
+		var pad: Vector2 = extra_bunker_pads[pad_index]
+		var pad_y: float = _get_ground_height(pad.x, pad.y)
+		if manual_beachhead_anchor and pad_index < extra_pad_anchor_y.size():
+			pad_y = extra_pad_anchor_y[pad_index]
 		var tower_data := build_dual_aa_bunker_tower(true)
 		var tower_root := tower_data.get("root") as Node3D
 		if is_instance_valid(tower_root):
 			tower_root.position = Vector3(pad.x, pad_y, pad.y)
+			if pad_index < extra_pad_yaw.size():
+				tower_root.rotation.y = extra_pad_yaw[pad_index]
 			add_child(tower_root)
 	if current_map_id == "BEACHHEAD":
 		_build_beachhead_props()
@@ -117,6 +124,10 @@ func build_flak88_emplacement(world_position: Vector3, initial_yaw: float = 0.0)
 	# Main slab: broad enough for the cruciform carriage, but deliberately low-profile.
 	_add_box(root, Vector3(14.4, 0.42, 9.2), Vector3(0.0, 0.21, 0.0), concrete)
 	_add_box(root, Vector3(14.55, 0.12, 9.35), Vector3(0.0, 0.05, 0.0), edge_concrete)
+	if current_map_id == "BEACHHEAD":
+		for side in [-1.0, 1.0]:
+			_add_box(root, Vector3(14.4, 3.8, 0.42), Vector3(0.0, -1.9, side * 4.39), edge_concrete)
+			_add_box(root, Vector3(0.42, 3.8, 9.2), Vector3(side * 6.99, -1.9, 0.0), edge_concrete)
 	# Four compact steel tie-down plates visually anchor the slab without enclosing the gun.
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
@@ -352,6 +363,9 @@ func _build_natural_terrain_dressing() -> void:
 		rock_instance.material_override = rock_mat
 		rock_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		add_child(rock_instance)
+
+	if current_map_id == "BEACHHEAD":
+		return
 
 	var grass_surface := SurfaceTool.new()
 	grass_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -728,6 +742,10 @@ func build_dual_aa_bunker_tower(with_collision: bool = true) -> Dictionary:
 	crate_mat.albedo_color = Color(0.72, 0.68, 0.52)
 	crate_mat.roughness = 0.88
 	_add_box(root, Vector3(7.0, 1.8, 7.0), Vector3(0.0, -0.9, 0.0), dark_concrete)
+	if current_map_id == "BEACHHEAD":
+		for side in [-1.0, 1.0]:
+			_add_box(root, Vector3(7.0, 3.8, 0.42), Vector3(0.0, -1.9, side * 3.29), dark_concrete)
+			_add_box(root, Vector3(0.42, 3.8, 7.0), Vector3(side * 3.29, -1.9, 0.0), dark_concrete)
 	_add_box(root, Vector3(6.2, 4.85, 6.2), Vector3(0.0, 2.42, 0.0), concrete)
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
@@ -850,14 +868,27 @@ func _build_beachhead_hedgehogs() -> void:
 		beam_z.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	# Low bunker-side sandbag piles removed to keep the firing lane unobstructed.
 
-func _build_sandbag_bunker() -> void:
+func _build_sandbag_bunker(bunker_ground_y: float) -> void:
 	# Keep the low concrete bunker floor, but remove the surrounding sandbag ring.
-	# The bunker is an open firing position; no hidden sandbag collision is retained.
 	var bunker := Node3D.new()
 	bunker.name = "BunkerFloor"
-	bunker.position = Vector3(bunker_origin_xz.x, _get_ground_height(bunker_origin_xz.x, bunker_origin_xz.y), bunker_origin_xz.y)
+	bunker.position = Vector3(bunker_origin_xz.x, bunker_ground_y, bunker_origin_xz.y)
 	add_child(bunker)
 
+	var floor_mat := StandardMaterial3D.new()
+	floor_mat.albedo_texture = _load_tex("res://assets/textures/terrain/wall_bunker_dark.png")
+	floor_mat.roughness = 0.96
+	if current_map_id == "BEACHHEAD":
+		var foundation := MeshInstance3D.new()
+		var foundation_mesh := CylinderMesh.new()
+		foundation_mesh.top_radius = 3.05
+		foundation_mesh.bottom_radius = 3.18
+		foundation_mesh.height = 3.8
+		foundation_mesh.radial_segments = 24
+		foundation.mesh = foundation_mesh
+		foundation.material_override = PBRMaterials.get_material("concrete", Color(0.43, 0.45, 0.43))
+		foundation.position.y = -1.9
+		bunker.add_child(foundation)
 	var floor_mesh := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = 2.92
@@ -865,9 +896,6 @@ func _build_sandbag_bunker() -> void:
 	cyl.height = 0.16
 	cyl.radial_segments = 24
 	floor_mesh.mesh = cyl
-	var floor_mat := StandardMaterial3D.new()
-	floor_mat.albedo_texture = _load_tex("res://assets/textures/terrain/wall_bunker_dark.png")
-	floor_mat.roughness = 0.96
 	floor_mesh.material_override = floor_mat
 	floor_mesh.position = Vector3(0.0, 0.06, 0.0)
 	bunker.add_child(floor_mesh)
