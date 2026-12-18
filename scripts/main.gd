@@ -151,6 +151,17 @@ func _setup_scene() -> void:
 	if MapPresetsScript.normalize_id(selected_map_id) == "BEACHHEAD" and is_instance_valid(map_layout) and map_layout.has_method("get_terrain_instance"):
 		layout_terrain = map_layout.call("get_terrain_instance") as Node3D
 	env_builder.build_arena(selected_map_id, bunker_origin_xz, extra_pads, flak88_origin_xz if has_flak88_bunker else Vector2(-99999.0, -99999.0), layout_terrain)
+	if MapPresetsScript.normalize_id(selected_map_id) == "BEACHHEAD" and is_instance_valid(map_layout):
+		var built_terrain: Node3D = env_builder.get("terrain") as Node3D
+		if map_layout.has_method("sync_landing_lanes_to_shoreline"):
+			map_layout.call("sync_landing_lanes_to_shoreline", built_terrain)
+		_beachhead_landing_lanes.clear()
+		if map_layout.has_method("get_landing_lanes"):
+			var synced_lane_result: Variant = map_layout.call("get_landing_lanes")
+			if synced_lane_result is Array:
+				for synced_lane_value in synced_lane_result:
+					if synced_lane_value is Vector3:
+						_beachhead_landing_lanes.append(synced_lane_value)
 	if has_flak88_bunker and is_instance_valid(env_builder):
 		var terrain_for_flak88 := env_builder.get("terrain") as Node3D
 		var flak88_ground_y := flak88_anchor_y
