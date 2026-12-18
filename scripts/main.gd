@@ -383,7 +383,7 @@ func _on_player_station_changed(is_dual_station: bool, transitioning: bool) -> v
 		elif not transitioning and is_dual_station:
 			main_yaw = player_yaw
 			main_pitch = player_pitch
-		var player_on_flak88 := player.get("_station_is_flak88") == true if is_instance_valid(player) else false
+		var player_on_flak88: bool = player.get("_station_is_flak88") == true if is_instance_valid(player) else false
 		var main_gunner_is_ai := is_dual_station or player_on_flak88
 		ai_main_gunner.call("set_active_ai", not transitioning and main_gunner_is_ai, main_yaw, main_pitch)
 		ai_main_gunner.call("set_turret_visible", transitioning or main_gunner_is_ai)
@@ -1097,7 +1097,7 @@ func _update_engagement_director(delta: float) -> void:
 				var enemy := category_enemies[(cursor + offset) % group_size] as Node3D
 				if reserved.has(enemy.get_instance_id()):
 					continue
-				var eligible := not enemy.has_method("can_receive_attack_token") or enemy.call("can_receive_attack_token") == true
+				var eligible: bool = not enemy.has_method("can_receive_attack_token") or enemy.call("can_receive_attack_token") == true
 				var allowed := free_slots > 0 and eligible
 				if enemy.has_method("set_attack_token"):
 					enemy.call("set_attack_token", allowed)
