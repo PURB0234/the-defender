@@ -104,7 +104,7 @@ func build_arena(map_id: String = "", bunker_origin: Vector2 = Vector2.ZERO, ext
 		var tower_root := tower_data.get("root") as Node3D
 		if is_instance_valid(tower_root):
 			tower_root.position = Vector3(pad.x, pad_y, pad.y)
-			if pad_index < extra_pad_yaw.size():
+			if current_map_id == "BEACHHEAD" and pad_index < extra_pad_yaw.size():
 				tower_root.rotation.y = extra_pad_yaw[pad_index]
 			add_child(tower_root)
 	if current_map_id == "BEACHHEAD":
