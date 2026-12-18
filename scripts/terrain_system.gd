@@ -182,16 +182,27 @@ func _find_mesh_instance(root: Node, target_name: String) -> MeshInstance3D:
 
 func _ensure_mesh_collision(mesh_instance: MeshInstance3D) -> void:
 	var has_body: bool = false
-	for child in mesh_instance.get_children():
-		if child is StaticBody3D:
-			has_body = true
-			break
+	for body_node in mesh_instance.find_children("*", "StaticBody3D", true, false):
+		has_body = true
+		break
+	if not has_body and is_instance_valid(mesh_instance.get_parent()):
+		for sibling_body_node in mesh_instance.get_parent().find_children("*", "StaticBody3D", true, false):
+			var sibling_body: StaticBody3D = sibling_body_node as StaticBody3D
+			if sibling_body.name == mesh_instance.name or sibling_body.name == mesh_instance.name.trim_suffix("-col"):
+				has_body = true
+				break
 	if not has_body:
 		mesh_instance.create_trimesh_collision()
 	for body_node in mesh_instance.find_children("*", "StaticBody3D", true, false):
 		var body: StaticBody3D = body_node as StaticBody3D
 		body.collision_layer = 1
 		body.collision_mask = 0
+	if is_instance_valid(mesh_instance.get_parent()):
+		for sibling_body_node in mesh_instance.get_parent().find_children("*", "StaticBody3D", true, false):
+			var sibling_body: StaticBody3D = sibling_body_node as StaticBody3D
+			if sibling_body.name == mesh_instance.name or sibling_body.name == mesh_instance.name.trim_suffix("-col"):
+				sibling_body.collision_layer = 1
+				sibling_body.collision_mask = 0
 
 func _bake_beachhead_height_grid(walkable_mesh: MeshInstance3D) -> bool:
 	var resolution: int = BEACHHEAD_GRID_RESOLUTION
@@ -257,20 +268,22 @@ func _bake_beachhead_shoreline() -> void:
 	_shoreline_grid.resize(BEACHHEAD_GRID_RESOLUTION)
 	_shoreline_grid.fill(BEACHHEAD_HALF_EXTENT)
 	for ix in range(BEACHHEAD_GRID_RESOLUTION):
-		var previous_height: float = INF
+		var previous_height: float = 0.0
 		var previous_z: float = -BEACHHEAD_HALF_EXTENT
+		var has_previous: bool = false
 		for iz in range(BEACHHEAD_GRID_RESOLUTION):
 			var sample_height: float = _height_grid[iz * BEACHHEAD_GRID_RESOLUTION + ix]
 			if is_inf(sample_height):
 				continue
 			var sample_z: float = -BEACHHEAD_HALF_EXTENT + float(iz) * _grid_step
-			if previous_height > _water_level and sample_height <= _water_level:
+			if has_previous and previous_height > _water_level and sample_height <= _water_level:
 				var denominator: float = previous_height - sample_height
 				var blend: float = 0.0 if absf(denominator) < 0.00001 else (previous_height - _water_level) / denominator
 				_shoreline_grid[ix] = lerpf(previous_z, sample_z, clampf(blend, 0.0, 1.0))
 				break
 			previous_height = sample_height
 			previous_z = sample_z
+			has_previous = true
 
 func _sample_beachhead_grid(x: float, z: float) -> float:
 	if _height_grid.is_empty():
