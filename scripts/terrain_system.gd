@@ -61,12 +61,25 @@ func _setup_noises(base_seed: int) -> void:
 	_crater_noise.frequency = 0.045
 	_crater_noise.fractal_octaves = 2
 
-func build(map_preset: Dictionary = {}, bunker_origin: Vector2 = Vector2.ZERO, extra_pads: Array[Vector2] = []) -> void:
+const BEACHHEAD_GLB_PATH: String = "res://assets/models/maps/beachhead_terrain.glb"
+const BEACHHEAD_GRID_RESOLUTION: int = 256
+const BEACHHEAD_HALF_EXTENT: float = 235.0
+
+var _uses_glb_beachhead: bool = false
+var _height_grid: PackedFloat32Array = PackedFloat32Array()
+var _shoreline_grid: PackedFloat32Array = PackedFloat32Array()
+var _grid_step: float = 0.0
+
+func build(map_preset: Dictionary = {}, bunker_origin: Vector2 = Vector2.ZERO, extra_pads: Array[Vector2] = [], terrain_instance: Node3D = null) -> void:
 	bunker_origin_xz = bunker_origin
 	extra_bunker_pads = extra_pads.duplicate()
 	for child in get_children():
+		remove_child(child)
 		child.queue_free()
 
+	_height_grid = PackedFloat32Array()
+	_shoreline_grid = PackedFloat32Array()
+	_uses_glb_beachhead = false
 	_preset = map_preset if not map_preset.is_empty() else MapPresets.get_preset("AIRFIELD")
 	_mountain_height_mult = float(_preset.get("mountain_height_mult", 1.08))
 	_mountain_ridge_sharpness = float(_preset.get("mountain_ridge_sharpness", 1.25))
@@ -74,6 +87,14 @@ func build(map_preset: Dictionary = {}, bunker_origin: Vector2 = Vector2.ZERO, e
 	_water_level = float(_preset.get("water_height", 0.0))
 	_setup_noises(int(_preset.get("noise_seed", 4217)))
 
+	if str(_preset.get("id", "")).to_upper() == "BEACHHEAD" and ResourceLoader.exists(BEACHHEAD_GLB_PATH):
+		if _build_glb_beachhead(terrain_instance):
+			return
+		push_warning("[TerrainSystem] Beachhead GLB could not be sampled; using the procedural fallback.")
+
+	_build_procedural_terrain()
+
+func _build_procedural_terrain() -> void:
 	_terrain_material = ShaderMaterial.new()
 	_terrain_material.shader = load("res://shaders/terrain.gdshader") as Shader
 	_terrain_material.set_shader_parameter("tex_primary", _load_tex(str(_preset.get("tex_primary", ""))))
@@ -116,6 +137,181 @@ func build(map_preset: Dictionary = {}, bunker_origin: Vector2 = Vector2.ZERO, e
 	terrain_body.add_child(collision)
 	add_child(terrain_body)
 
+func _build_glb_beachhead(existing_instance: Node3D) -> bool:
+	var terrain_root: Node3D = existing_instance
+	if not is_instance_valid(terrain_root):
+		var packed: PackedScene = load(BEACHHEAD_GLB_PATH) as PackedScene
+		if packed == null:
+			return false
+		terrain_root = packed.instantiate() as Node3D
+		if not is_instance_valid(terrain_root):
+			return false
+		terrain_root.name = "BeachheadTerrain"
+		add_child(terrain_root)
+
+	var walkable_mesh: MeshInstance3D = _find_mesh_instance(terrain_root, "Beachhead_Terrain-col")
+	var flank_mesh: MeshInstance3D = _find_mesh_instance(terrain_root, "Beachhead_Flank_Rocks-col")
+	if not is_instance_valid(walkable_mesh) or walkable_mesh.mesh == null:
+		push_warning("[TerrainSystem] GLB is missing MeshInstance3D 'Beachhead_Terrain-col'.")
+		if terrain_root.get_parent() == self:
+			terrain_root.queue_free()
+		return false
+
+	_ensure_mesh_collision(walkable_mesh)
+	if is_instance_valid(flank_mesh):
+		_ensure_mesh_collision(flank_mesh)
+	for body_node in terrain_root.find_children("*", "StaticBody3D", true, false):
+		var world_body: StaticBody3D = body_node as StaticBody3D
+		world_body.collision_layer = 1
+		world_body.collision_mask = 0
+
+	_uses_glb_beachhead = _bake_beachhead_height_grid(walkable_mesh)
+	if not _uses_glb_beachhead:
+		return false
+	_bake_beachhead_shoreline()
+	return true
+
+func _find_mesh_instance(root: Node, target_name: String) -> MeshInstance3D:
+	if root is MeshInstance3D and root.name == target_name:
+		return root as MeshInstance3D
+	for child in root.get_children():
+		var found: MeshInstance3D = _find_mesh_instance(child, target_name)
+		if is_instance_valid(found):
+			return found
+	return null
+
+func _ensure_mesh_collision(mesh_instance: MeshInstance3D) -> void:
+	var has_body: bool = false
+	for child in mesh_instance.get_children():
+		if child is StaticBody3D:
+			has_body = true
+			break
+	if not has_body:
+		mesh_instance.create_trimesh_collision()
+	for body_node in mesh_instance.find_children("*", "StaticBody3D", true, false):
+		var body: StaticBody3D = body_node as StaticBody3D
+		body.collision_layer = 1
+		body.collision_mask = 0
+
+func _bake_beachhead_height_grid(walkable_mesh: MeshInstance3D) -> bool:
+	var resolution: int = BEACHHEAD_GRID_RESOLUTION
+	_grid_step = (BEACHHEAD_HALF_EXTENT * 2.0) / float(resolution - 1)
+	_height_grid.resize(resolution * resolution)
+	_height_grid.fill(INF)
+	var mesh_transform: Transform3D = walkable_mesh.global_transform
+	var source_mesh: Mesh = walkable_mesh.mesh
+	var triangle_count: int = 0
+	for surface_index in range(source_mesh.get_surface_count()):
+		var arrays: Array = source_mesh.surface_get_arrays(surface_index)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		if indices.is_empty():
+			for vertex_index in range(0, vertices.size() - 2, 3):
+				var a: Vector3 = mesh_transform * vertices[vertex_index]
+				var b: Vector3 = mesh_transform * vertices[vertex_index + 1]
+				var c: Vector3 = mesh_transform * vertices[vertex_index + 2]
+				_rasterize_height_triangle(a, b, c)
+				triangle_count += 1
+		else:
+			for index in range(0, indices.size() - 2, 3):
+				var a: Vector3 = mesh_transform * vertices[indices[index]]
+				var b: Vector3 = mesh_transform * vertices[indices[index + 1]]
+				var c: Vector3 = mesh_transform * vertices[indices[index + 2]]
+				_rasterize_height_triangle(a, b, c)
+				triangle_count += 1
+	var valid_samples: int = 0
+	for sample_height in _height_grid:
+		if not is_inf(sample_height):
+			valid_samples += 1
+	return triangle_count > 0 and valid_samples > resolution * resolution / 3
+
+func _rasterize_height_triangle(a: Vector3, b: Vector3, c: Vector3) -> void:
+	var min_x: float = minf(a.x, minf(b.x, c.x))
+	var max_x: float = maxf(a.x, maxf(b.x, c.x))
+	var min_z: float = minf(a.z, minf(b.z, c.z))
+	var max_z: float = maxf(a.z, maxf(b.z, c.z))
+	if max_x < -BEACHHEAD_HALF_EXTENT or min_x > BEACHHEAD_HALF_EXTENT or max_z < -BEACHHEAD_HALF_EXTENT or min_z > BEACHHEAD_HALF_EXTENT:
+		return
+	var min_ix: int = clampi(int(floor((min_x + BEACHHEAD_HALF_EXTENT) / _grid_step)), 0, BEACHHEAD_GRID_RESOLUTION - 1)
+	var max_ix: int = clampi(int(ceil((max_x + BEACHHEAD_HALF_EXTENT) / _grid_step)), 0, BEACHHEAD_GRID_RESOLUTION - 1)
+	var min_iz: int = clampi(int(floor((min_z + BEACHHEAD_HALF_EXTENT) / _grid_step)), 0, BEACHHEAD_GRID_RESOLUTION - 1)
+	var max_iz: int = clampi(int(ceil((max_z + BEACHHEAD_HALF_EXTENT) / _grid_step)), 0, BEACHHEAD_GRID_RESOLUTION - 1)
+	var denominator: float = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z)
+	if absf(denominator) < 0.000001:
+		return
+	for iz in range(min_iz, max_iz + 1):
+		var sample_z: float = -BEACHHEAD_HALF_EXTENT + float(iz) * _grid_step
+		for ix in range(min_ix, max_ix + 1):
+			var sample_x: float = -BEACHHEAD_HALF_EXTENT + float(ix) * _grid_step
+			var wa: float = ((b.z - c.z) * (sample_x - c.x) + (c.x - b.x) * (sample_z - c.z)) / denominator
+			var wb: float = ((c.z - a.z) * (sample_x - c.x) + (a.x - c.x) * (sample_z - c.z)) / denominator
+			var wc: float = 1.0 - wa - wb
+			if wa < -0.0001 or wb < -0.0001 or wc < -0.0001:
+				continue
+			var sample_y: float = wa * a.y + wb * b.y + wc * c.y
+			var grid_index: int = iz * BEACHHEAD_GRID_RESOLUTION + ix
+			if is_inf(_height_grid[grid_index]) or sample_y > _height_grid[grid_index]:
+				_height_grid[grid_index] = sample_y
+
+func _bake_beachhead_shoreline() -> void:
+	_shoreline_grid.resize(BEACHHEAD_GRID_RESOLUTION)
+	_shoreline_grid.fill(BEACHHEAD_HALF_EXTENT)
+	for ix in range(BEACHHEAD_GRID_RESOLUTION):
+		var previous_height: float = INF
+		var previous_z: float = -BEACHHEAD_HALF_EXTENT
+		for iz in range(BEACHHEAD_GRID_RESOLUTION):
+			var sample_height: float = _height_grid[iz * BEACHHEAD_GRID_RESOLUTION + ix]
+			if is_inf(sample_height):
+				continue
+			var sample_z: float = -BEACHHEAD_HALF_EXTENT + float(iz) * _grid_step
+			if previous_height > _water_level and sample_height <= _water_level:
+				var denominator: float = previous_height - sample_height
+				var blend: float = 0.0 if absf(denominator) < 0.00001 else (previous_height - _water_level) / denominator
+				_shoreline_grid[ix] = lerpf(previous_z, sample_z, clampf(blend, 0.0, 1.0))
+				break
+			previous_height = sample_height
+			previous_z = sample_z
+
+func _sample_beachhead_grid(x: float, z: float) -> float:
+	if _height_grid.is_empty():
+		return _get_base_terrain_height(x, z)
+	var clamped_x: float = clampf(x, -BEACHHEAD_HALF_EXTENT, BEACHHEAD_HALF_EXTENT)
+	var clamped_z: float = clampf(z, -BEACHHEAD_HALF_EXTENT, BEACHHEAD_HALF_EXTENT)
+	var gx: float = (clamped_x + BEACHHEAD_HALF_EXTENT) / _grid_step
+	var gz: float = (clamped_z + BEACHHEAD_HALF_EXTENT) / _grid_step
+	var x0: int = clampi(int(floor(gx)), 0, BEACHHEAD_GRID_RESOLUTION - 1)
+	var z0: int = clampi(int(floor(gz)), 0, BEACHHEAD_GRID_RESOLUTION - 1)
+	var x1: int = mini(x0 + 1, BEACHHEAD_GRID_RESOLUTION - 1)
+	var z1: int = mini(z0 + 1, BEACHHEAD_GRID_RESOLUTION - 1)
+	var tx: float = gx - float(x0)
+	var tz: float = gz - float(z0)
+	var indices: Array[int] = [
+		z0 * BEACHHEAD_GRID_RESOLUTION + x0,
+		z0 * BEACHHEAD_GRID_RESOLUTION + x1,
+		z1 * BEACHHEAD_GRID_RESOLUTION + x0,
+		z1 * BEACHHEAD_GRID_RESOLUTION + x1
+	]
+	var weights: Array[float] = [(1.0 - tx) * (1.0 - tz), tx * (1.0 - tz), (1.0 - tx) * tz, tx * tz]
+	var weighted_height: float = 0.0
+	var total_weight: float = 0.0
+	for i in range(4):
+		var value: float = _height_grid[indices[i]]
+		if is_inf(value):
+			continue
+		weighted_height += value * weights[i]
+		total_weight += weights[i]
+	if total_weight > 0.0001:
+		return weighted_height / total_weight
+	return _get_base_terrain_height(x, z)
+
+func _sample_beachhead_shoreline(x: float) -> float:
+	if _shoreline_grid.is_empty():
+		return 42.0 + sin(x * 0.018) * 5.5 + cos(x * 0.043) * 2.2
+	var gx: float = clampf((x + BEACHHEAD_HALF_EXTENT) / _grid_step, 0.0, float(BEACHHEAD_GRID_RESOLUTION - 1))
+	var x0: int = clampi(int(floor(gx)), 0, BEACHHEAD_GRID_RESOLUTION - 1)
+	var x1: int = mini(x0 + 1, BEACHHEAD_GRID_RESOLUTION - 1)
+	return lerpf(_shoreline_grid[x0], _shoreline_grid[x1], gx - float(x0))
+
 func _load_tex(path: String, fallback_color: Color = Color(0.30, 0.31, 0.22)) -> Texture2D:
 	if path != "" and ResourceLoader.exists(path):
 		return load(path) as Texture2D
@@ -151,11 +347,13 @@ func _create_terrain_mesh(segments: int, with_tangents: bool) -> ArrayMesh:
 	return surface.commit()
 
 func get_terrain_height(x: float, z: float) -> float:
-	var height := _get_base_terrain_height(x, z)
+	if _uses_glb_beachhead:
+		return _sample_beachhead_grid(x, z)
+	var height: float = _get_base_terrain_height(x, z)
 	for pad in extra_bunker_pads:
-		var pad_distance := Vector2(x, z).distance_to(pad)
-		var pad_blend := 1.0 - smoothstep(7.5, 13.5, pad_distance)
-		var pad_height := _get_base_terrain_height(pad.x, pad.y)
+		var pad_distance: float = Vector2(x, z).distance_to(pad)
+		var pad_blend: float = 1.0 - smoothstep(7.5, 13.5, pad_distance)
+		var pad_height: float = _get_base_terrain_height(pad.x, pad.y)
 		height = lerpf(height, pad_height, pad_blend)
 	return clampf(height, -2.0, 70.0)
 
@@ -234,12 +432,17 @@ func _get_base_terrain_height(x: float, z: float) -> float:
 	return clampf(height, -2.0, 70.0)
 
 func get_beachhead_shoreline_z(x: float) -> float:
+	if _uses_glb_beachhead:
+		return _sample_beachhead_shoreline(x)
 	return 42.0 + sin(x * 0.018) * 5.5 + cos(x * 0.043) * 2.2
 
 func get_terrain_normal(x: float, z: float) -> Vector3:
-	var sample := 1.5
-	var left := get_terrain_height(x - sample, z)
-	var right := get_terrain_height(x + sample, z)
-	var back := get_terrain_height(x, z - sample)
-	var front := get_terrain_height(x, z + sample)
+	var sample: float = _grid_step if _uses_glb_beachhead else 1.5
+	var left: float = get_terrain_height(x - sample, z)
+	var right: float = get_terrain_height(x + sample, z)
+	var back: float = get_terrain_height(x, z - sample)
+	var front: float = get_terrain_height(x, z + sample)
 	return Vector3(left - right, sample * 2.0, back - front).normalized()
+
+func is_water_position(world_pos: Vector3) -> bool:
+	return _has_ocean and world_pos.y <= _water_level + 0.35 and get_terrain_height(world_pos.x, world_pos.z) <= _water_level + 0.15
