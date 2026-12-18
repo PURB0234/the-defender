@@ -77,13 +77,13 @@ func launch(terrain_ref: Node3D, water_y: float, wave_number: int, lane_x: float
 	_bunker_position = bunker_position
 	_sfx = sfx_ref
 	_shore_z = float(_terrain.call("get_beachhead_shoreline_z", _lane_x)) if _terrain.has_method("get_beachhead_shoreline_z") else 52.0
-	_stop_z = _shore_z + 12.5
 	max_hp = BASE_HULL_HP + float(_wave - 1) * HULL_HP_PER_WAVE
 	hp = max_hp
 	_flak88_hits_taken = 0
 	_flak88_required_hits = randi_range(2, 3)
 	_flak88_hit_events.clear()
-	global_position = Vector3(_lane_x, _water_y - 0.30, randf_range(160.0, 176.0))
+	var spawn_z: float = _shore_z + randf_range(250.0, 340.0)
+	global_position = Vector3(_lane_x, _water_y - 0.30, spawn_z)
 	rotation = Vector3.ZERO
 
 	var packed_model := load(MODEL_PATH) as PackedScene
@@ -105,6 +105,9 @@ func launch(terrain_ref: Node3D, water_y: float, wave_number: int, lane_x: float
 		_model.queue_free()
 		return false
 
+	var ramp_exit_local: Vector3 = to_local(_ramp_exit.global_position)
+	var bow_tip_offset: float = maxf(12.5, -ramp_exit_local.z)
+	_stop_z = _shore_z + bow_tip_offset
 	_ramp.rotation_degrees.x = 0.0
 	_build_hull_collider()
 	_build_hp_bar()
@@ -194,9 +197,12 @@ func _physics_process(delta: float) -> void:
 				motion_state = MotionState.DISEMBARKING
 				if is_instance_valid(_passenger):
 					var ramp_start := _ramp.global_position + Vector3(0.0, 0.7, -1.0)
-					var exit_position := _ramp_exit.global_position
-					var ground_y := float(_terrain.call("get_terrain_height", exit_position.x, exit_position.z)) if _terrain.has_method("get_terrain_height") else 0.0
-					exit_position.y = maxf(exit_position.y, ground_y + 0.08)
+					var exit_position: Vector3 = _ramp_exit.global_position
+					exit_position.z = minf(exit_position.z, _shore_z - 2.0)
+					var ground_y: float = _water_y
+					if _terrain.has_method("get_terrain_height"):
+						ground_y = float(_terrain.call("get_terrain_height", exit_position.x, exit_position.z))
+					exit_position.y = maxf(_water_y, ground_y) + 0.08
 					_passenger.call("begin_disembark", ramp_start, exit_position)
 		MotionState.DISEMBARKING:
 			if not _passenger_released and is_instance_valid(_passenger) and int(_passenger.get("carrier_state")) == 0:
