@@ -524,20 +524,42 @@ func _apply_beachhead_ocean_shader() -> void:
 		push_warning("[Beachhead] Authored ocean node was found, but no MeshInstance3D named Beachhead_Ocean or OceanSurface was available.")
 		return
 
+	# A scene-authored ShaderMaterial is intentional user configuration; never replace it.
+	if ocean_mesh.material_override is ShaderMaterial:
+		return
+	var active_material := ocean_mesh.get_active_material(0)
+	if active_material is ShaderMaterial:
+		return
+
 	var ocean_shader := load("res://shaders/beachhead_ocean.gdshader") as Shader
 	if ocean_shader == null:
 		push_error("[Beachhead] Could not load res://shaders/beachhead_ocean.gdshader.")
 		return
 
-	# Preserve the imported GLB PBR textures before replacing its material.
-	var source_material := ocean_mesh.get_active_material(0) as StandardMaterial3D
+	# Imported materials can be supplied by either the active instance or the mesh surface.
+	var source_material := active_material as BaseMaterial3D
+	if source_material == null and ocean_mesh.mesh != null and ocean_mesh.mesh.get_surface_count() > 0:
+		source_material = ocean_mesh.mesh.surface_get_material(0) as BaseMaterial3D
+
 	var ocean_material := ShaderMaterial.new()
 	ocean_material.shader = ocean_shader
-	if is_instance_valid(source_material):
-		if source_material.albedo_texture != null:
-			ocean_material.set_shader_parameter("albedo_tex", source_material.albedo_texture)
-		if source_material.normal_enabled and source_material.normal_texture != null:
-			ocean_material.set_shader_parameter("normal_tex", source_material.normal_texture)
+
+	var has_uv2: bool = ocean_mesh.mesh != null and ocean_mesh.mesh.get_surface_count() > 0 and (ocean_mesh.mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_TEX_UV2) != 0
+	ocean_material.set_shader_parameter("use_uv2_depth", has_uv2)
+
+	var albedo_tex: Texture2D = source_material.albedo_texture if source_material != null else null
+	var normal_tex: Texture2D = source_material.normal_texture if source_material != null and source_material.normal_enabled else null
+	var missing_texture: bool = false
+	if albedo_tex == null:
+		albedo_tex = _load_tex("res://assets/textures/terrain/ocean_water_albedo.png")
+		missing_texture = true
+	if normal_tex == null:
+		normal_tex = _load_tex("res://assets/textures/terrain/ocean_water_normal.png")
+		missing_texture = true
+	ocean_material.set_shader_parameter("albedo_tex", albedo_tex)
+	ocean_material.set_shader_parameter("normal_tex", normal_tex)
+	if missing_texture:
+		push_warning("[Beachhead] Ocean GLB material is missing an albedo and/or enabled normal texture; safe ocean_water fallback texture(s) were bound.")
 
 	ocean_mesh.material_override = ocean_material
 	ocean_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
