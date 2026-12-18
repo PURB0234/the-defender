@@ -149,7 +149,7 @@ func _process(delta: float) -> void:
 				_dual_drag_pending = false
 				_schedule_rebuild()
 	var flak88_anchor := get_node_or_null("Flak88BunkerAnchor") as Marker3D
-	if is_instance_valid(flak88_anchor):
+	if map_preset_id.strip_edges().to_upper() == "BEACHHEAD" and is_instance_valid(flak88_anchor):
 		if flak88_anchor.transform != _last_flak88_anchor_transform:
 			_last_flak88_anchor_transform = flak88_anchor.transform
 			_flak88_drag_pending = true
@@ -335,7 +335,7 @@ func _count_preview_geometry(node: Node) -> Array[int]:
 func _build_weapon_preview(parent: Node3D) -> bool:
 	if not is_instance_valid(_terrain):
 		return false
-	if preview_weapon_index == WEAPON_OPTIONS.size() - 1:
+	if preview_weapon_index == WEAPON_OPTIONS.size() - 1 and map_preset_id.strip_edges().to_upper() == "BEACHHEAD":
 		var flak88_anchor := get_node_or_null("Flak88BunkerAnchor") as Marker3D
 		var builder := parent.get_node_or_null("LayoutPreviewEnvironment") as Node3D
 		if not is_instance_valid(flak88_anchor) or not is_instance_valid(builder) or not builder.has_method("build_flak88_emplacement"):
@@ -375,6 +375,29 @@ func _build_weapon_preview(parent: Node3D) -> bool:
 	rig.rotation.y = anchor.global_rotation.y
 	parent.add_child(rig)
 	_preview_weapon_root = rig
+
+	if preview_weapon_index == WEAPON_OPTIONS.size() - 1:
+		rig.position.y = bunker_base_y
+		var flak88_model_root := Node3D.new()
+		flak88_model_root.name = "Flak88StationModelPreview"
+		flak88_model_root.position.y = 0.42
+		rig.add_child(flak88_model_root)
+		if not AssetLoaderScript.try_add_model(flak88_model_root, "weapons", "flak_88", 1.0):
+			push_warning("[MapLayoutScene] Could not load flak_88.glb for the Flak 88 editor preview.")
+			return false
+		var turret := flak88_model_root.find_child("Turret_Pivot", true, false) as Node3D
+		var elevation := flak88_model_root.find_child("Gun_Elevation_Pivot", true, false) as Node3D
+		if not is_instance_valid(turret) or not is_instance_valid(elevation):
+			return false
+		_flak88_preview = true
+		_yaw_pivot = turret
+		_pitch_pivot = elevation
+		_flak_elevation_pivot = elevation
+		_flak88_turret_base_rotation = turret.rotation
+		_flak88_elevation_base_rotation = elevation.rotation
+		_update_weapon_angles()
+		_clear_generated_owners(rig)
+		return true
 
 	_yaw_pivot = Node3D.new()
 	_yaw_pivot.name = "TurretYawPivot"
@@ -452,18 +475,20 @@ func _resolve_anchor_ground_y(anchor: Node3D) -> float:
 
 
 func _update_preview_anchor_position() -> void:
-	if not is_instance_valid(_preview_weapon_root) or _flak88_preview:
+	if not is_instance_valid(_preview_weapon_root):
 		return
-	var anchor := _get_flak_anchor()
+	var use_independent_flak88: bool = _flak88_preview and map_preset_id.strip_edges().to_upper() == "BEACHHEAD"
+	var anchor: Marker3D = get_node_or_null("Flak88BunkerAnchor") as Marker3D if use_independent_flak88 else _get_flak_anchor()
 	if not is_instance_valid(anchor):
 		return
 	var ground_y := _resolve_anchor_ground_y(anchor)
-	_preview_weapon_root.global_position = Vector3(anchor.global_position.x, ground_y + 1.85, anchor.global_position.z)
+	var height_offset: float = 0.0 if _flak88_preview else 1.85
+	_preview_weapon_root.global_position = Vector3(anchor.global_position.x, ground_y + height_offset, anchor.global_position.z)
 	_preview_weapon_root.global_rotation.y = anchor.global_rotation.y
 
 
 func _update_flak88_preview_position() -> void:
-	if not _flak88_preview or not is_instance_valid(_preview_weapon_root):
+	if not _flak88_preview or map_preset_id.strip_edges().to_upper() != "BEACHHEAD" or not is_instance_valid(_preview_weapon_root):
 		return
 	var anchor := get_node_or_null("Flak88BunkerAnchor") as Marker3D
 	if not is_instance_valid(anchor):
@@ -550,7 +575,8 @@ func _update_dual_aa_preview_position() -> void:
 	if is_instance_valid(tower):
 		var ground_y := _resolve_anchor_ground_y(anchor)
 		tower.global_position = Vector3(anchor.global_position.x, ground_y, anchor.global_position.z)
-		tower.global_rotation.y = anchor.global_rotation.y
+		if map_preset_id.strip_edges().to_upper() == "BEACHHEAD":
+			tower.global_rotation.y = anchor.global_rotation.y
 	var weapon := _preview_root.find_child("DualAABunkerWeaponPreview", true, false) as Node3D
 	if is_instance_valid(weapon):
 		var weapon_ground_y := _resolve_anchor_ground_y(anchor)
