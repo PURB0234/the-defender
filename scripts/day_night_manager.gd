@@ -6,6 +6,7 @@ signal phase_changed(phase_name: String)
 enum Phase { DAY, DUSK, NIGHT }
 
 const PHASE_NAMES := ["DAY", "DUSK", "NIGHT"]
+const MapPresetsScript = preload("res://scripts/map_presets.gd")
 const PHASE_DISPLAY_NAMES: Array[String] = [
 	"SIANG CERAH (Day)",
 	"SENJA / DUSK (Dusk)",
@@ -78,8 +79,11 @@ func _apply_phase() -> void:
 		env.tonemap_exposure = [day_exp, 0.84, 0.92][current_phase]
 		env.fog_mode = Environment.FOG_MODE_DEPTH
 		env.fog_light_color = fog_colors[current_phase]
-		env.fog_depth_begin = [88.0, 78.0, 64.0][current_phase]
-		env.fog_depth_end = [265.0, 235.0, 205.0][current_phase]
+		var active_map_id: String = str(environment_root.get("current_map_id"))
+		var fog_range: Vector2 = MapPresetsScript.get_fog_depth_range(active_map_id, current_phase)
+		env.fog_depth_begin = fog_range.x
+		env.fog_depth_end = fog_range.y
+		environment_root.set("active_fog_phase", current_phase)
 		env.volumetric_fog_enabled = false
 		env.ssao_enabled = false
 	if environment_root.has_method("set_sky_phase"):
