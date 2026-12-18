@@ -29,13 +29,19 @@ var bunker_origin_xz: Vector2 = Vector2.ZERO
 var extra_bunker_pads: Array[Vector2] = []
 
 const BEACHHEAD_GLB_PATH: String = "res://assets/models/maps/beachhead_terrain.glb"
-const BEACHHEAD_GRID_RESOLUTION: int = 256
-const BEACHHEAD_HALF_EXTENT: float = 235.0
+const BEACHHEAD_GRID_RESOLUTION_X: int = 512
+const BEACHHEAD_GRID_RESOLUTION_Z: int = 256
 
 var _uses_glb_beachhead: bool = false
 var _height_grid: PackedFloat32Array = PackedFloat32Array()
 var _shoreline_grid: PackedFloat32Array = PackedFloat32Array()
-var _grid_step: float = 0.0
+var _glb_min_x: float = 0.0
+var _glb_max_x: float = 0.0
+var _glb_min_z: float = 0.0
+var _glb_max_z: float = 0.0
+var _grid_step_x: float = 0.0
+var _grid_step_z: float = 0.0
+var _grid_step: float = 1.0
 
 func _init() -> void:
 	_setup_noises(4217)
@@ -228,11 +234,34 @@ func _ensure_mesh_collision(mesh_instance: MeshInstance3D) -> void:
 				sibling_body.collision_mask = 0
 
 func _bake_beachhead_height_grid(walkable_mesh: MeshInstance3D) -> bool:
-	var resolution: int = BEACHHEAD_GRID_RESOLUTION
-	_grid_step = (BEACHHEAD_HALF_EXTENT * 2.0) / float(resolution - 1)
-	_height_grid.resize(resolution * resolution)
-	_height_grid.fill(INF)
+	var resolution_x: int = BEACHHEAD_GRID_RESOLUTION_X
+	var resolution_z: int = BEACHHEAD_GRID_RESOLUTION_Z
+	var local_bounds: AABB = walkable_mesh.get_aabb()
+	var local_min: Vector3 = local_bounds.position
+	var local_max: Vector3 = local_bounds.position + local_bounds.size
 	var mesh_transform: Transform3D = walkable_mesh.global_transform
+	_glb_min_x = INF
+	_glb_max_x = -INF
+	_glb_min_z = INF
+	_glb_max_z = -INF
+	for corner_x in range(2):
+		for corner_y in range(2):
+			for corner_z in range(2):
+				var local_corner := Vector3(local_min.x if corner_x == 0 else local_max.x, local_min.y if corner_y == 0 else local_max.y, local_min.z if corner_z == 0 else local_max.z)
+				var world_corner: Vector3 = mesh_transform * local_corner
+				_glb_min_x = minf(_glb_min_x, world_corner.x)
+				_glb_max_x = maxf(_glb_max_x, world_corner.x)
+				_glb_min_z = minf(_glb_min_z, world_corner.z)
+				_glb_max_z = maxf(_glb_max_z, world_corner.z)
+	if not is_finite(_glb_min_x) or not is_finite(_glb_max_x) or not is_finite(_glb_min_z) or not is_finite(_glb_max_z):
+		return false
+	if _glb_max_x - _glb_min_x < 0.01 or _glb_max_z - _glb_min_z < 0.01:
+		return false
+	_grid_step_x = (_glb_max_x - _glb_min_x) / float(resolution_x - 1)
+	_grid_step_z = (_glb_max_z - _glb_min_z) / float(resolution_z - 1)
+	_grid_step = minf(_grid_step_x, _grid_step_z)
+	_height_grid.resize(resolution_x * resolution_z)
+	_height_grid.fill(INF)
 	var source_mesh: Mesh = walkable_mesh.mesh
 	var triangle_count: int = 0
 	for surface_index in range(source_mesh.get_surface_count()):
@@ -257,48 +286,51 @@ func _bake_beachhead_height_grid(walkable_mesh: MeshInstance3D) -> bool:
 	for sample_height in _height_grid:
 		if not is_inf(sample_height):
 			valid_samples += 1
-	return triangle_count > 0 and valid_samples > resolution * resolution / 3
+	print("[TerrainSystem] Beachhead GLB sampler bounds X[%.2f..%.2f] Z[%.2f..%.2f], grid=%dx%d, step=%.2f/%.2f" % [_glb_min_x, _glb_max_x, _glb_min_z, _glb_max_z, resolution_x, resolution_z, _grid_step_x, _grid_step_z])
+	return triangle_count > 0 and valid_samples > resolution_x * resolution_z / 3
+
 
 func _rasterize_height_triangle(a: Vector3, b: Vector3, c: Vector3) -> void:
 	var min_x: float = minf(a.x, minf(b.x, c.x))
 	var max_x: float = maxf(a.x, maxf(b.x, c.x))
 	var min_z: float = minf(a.z, minf(b.z, c.z))
 	var max_z: float = maxf(a.z, maxf(b.z, c.z))
-	if max_x < -BEACHHEAD_HALF_EXTENT or min_x > BEACHHEAD_HALF_EXTENT or max_z < -BEACHHEAD_HALF_EXTENT or min_z > BEACHHEAD_HALF_EXTENT:
+	if max_x < _glb_min_x or min_x > _glb_max_x or max_z < _glb_min_z or min_z > _glb_max_z:
 		return
-	var min_ix: int = clampi(int(floor((min_x + BEACHHEAD_HALF_EXTENT) / _grid_step)), 0, BEACHHEAD_GRID_RESOLUTION - 1)
-	var max_ix: int = clampi(int(ceil((max_x + BEACHHEAD_HALF_EXTENT) / _grid_step)), 0, BEACHHEAD_GRID_RESOLUTION - 1)
-	var min_iz: int = clampi(int(floor((min_z + BEACHHEAD_HALF_EXTENT) / _grid_step)), 0, BEACHHEAD_GRID_RESOLUTION - 1)
-	var max_iz: int = clampi(int(ceil((max_z + BEACHHEAD_HALF_EXTENT) / _grid_step)), 0, BEACHHEAD_GRID_RESOLUTION - 1)
+	var min_ix: int = clampi(int(floor((min_x - _glb_min_x) / _grid_step_x)), 0, BEACHHEAD_GRID_RESOLUTION_X - 1)
+	var max_ix: int = clampi(int(ceil((max_x - _glb_min_x) / _grid_step_x)), 0, BEACHHEAD_GRID_RESOLUTION_X - 1)
+	var min_iz: int = clampi(int(floor((min_z - _glb_min_z) / _grid_step_z)), 0, BEACHHEAD_GRID_RESOLUTION_Z - 1)
+	var max_iz: int = clampi(int(ceil((max_z - _glb_min_z) / _grid_step_z)), 0, BEACHHEAD_GRID_RESOLUTION_Z - 1)
 	var denominator: float = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z)
 	if absf(denominator) < 0.000001:
 		return
 	for iz in range(min_iz, max_iz + 1):
-		var sample_z: float = -BEACHHEAD_HALF_EXTENT + float(iz) * _grid_step
+		var sample_z: float = _glb_min_z + float(iz) * _grid_step_z
 		for ix in range(min_ix, max_ix + 1):
-			var sample_x: float = -BEACHHEAD_HALF_EXTENT + float(ix) * _grid_step
+			var sample_x: float = _glb_min_x + float(ix) * _grid_step_x
 			var wa: float = ((b.z - c.z) * (sample_x - c.x) + (c.x - b.x) * (sample_z - c.z)) / denominator
 			var wb: float = ((c.z - a.z) * (sample_x - c.x) + (a.x - c.x) * (sample_z - c.z)) / denominator
 			var wc: float = 1.0 - wa - wb
 			if wa < -0.0001 or wb < -0.0001 or wc < -0.0001:
 				continue
 			var sample_y: float = wa * a.y + wb * b.y + wc * c.y
-			var grid_index: int = iz * BEACHHEAD_GRID_RESOLUTION + ix
+			var grid_index: int = iz * BEACHHEAD_GRID_RESOLUTION_X + ix
 			if is_inf(_height_grid[grid_index]) or sample_y > _height_grid[grid_index]:
 				_height_grid[grid_index] = sample_y
 
+
 func _bake_beachhead_shoreline() -> void:
-	_shoreline_grid.resize(BEACHHEAD_GRID_RESOLUTION)
-	_shoreline_grid.fill(BEACHHEAD_HALF_EXTENT)
-	for ix in range(BEACHHEAD_GRID_RESOLUTION):
+	_shoreline_grid.resize(BEACHHEAD_GRID_RESOLUTION_X)
+	_shoreline_grid.fill(_glb_max_z)
+	for ix in range(BEACHHEAD_GRID_RESOLUTION_X):
 		var previous_height: float = 0.0
-		var previous_z: float = -BEACHHEAD_HALF_EXTENT
+		var previous_z: float = _glb_min_z
 		var has_previous: bool = false
-		for iz in range(BEACHHEAD_GRID_RESOLUTION):
-			var sample_height: float = _height_grid[iz * BEACHHEAD_GRID_RESOLUTION + ix]
+		for iz in range(BEACHHEAD_GRID_RESOLUTION_Z):
+			var sample_height: float = _height_grid[iz * BEACHHEAD_GRID_RESOLUTION_X + ix]
 			if is_inf(sample_height):
 				continue
-			var sample_z: float = -BEACHHEAD_HALF_EXTENT + float(iz) * _grid_step
+			var sample_z: float = _glb_min_z + float(iz) * _grid_step_z
 			if has_previous and previous_height > _water_level and sample_height <= _water_level:
 				var denominator: float = previous_height - sample_height
 				var blend: float = 0.0 if absf(denominator) < 0.00001 else (previous_height - _water_level) / denominator
@@ -308,27 +340,21 @@ func _bake_beachhead_shoreline() -> void:
 			previous_z = sample_z
 			has_previous = true
 
+
 func _sample_beachhead_grid(x: float, z: float) -> float:
 	if _height_grid.is_empty():
-		return _get_base_terrain_height(x, z)
-	if absf(x) > BEACHHEAD_HALF_EXTENT or absf(z) > BEACHHEAD_HALF_EXTENT:
-		return _get_base_terrain_height(x, z)
-	var clamped_x: float = clampf(x, -BEACHHEAD_HALF_EXTENT, BEACHHEAD_HALF_EXTENT)
-	var clamped_z: float = clampf(z, -BEACHHEAD_HALF_EXTENT, BEACHHEAD_HALF_EXTENT)
-	var gx: float = (clamped_x + BEACHHEAD_HALF_EXTENT) / _grid_step
-	var gz: float = (clamped_z + BEACHHEAD_HALF_EXTENT) / _grid_step
-	var x0: int = clampi(int(floor(gx)), 0, BEACHHEAD_GRID_RESOLUTION - 1)
-	var z0: int = clampi(int(floor(gz)), 0, BEACHHEAD_GRID_RESOLUTION - 1)
-	var x1: int = mini(x0 + 1, BEACHHEAD_GRID_RESOLUTION - 1)
-	var z1: int = mini(z0 + 1, BEACHHEAD_GRID_RESOLUTION - 1)
+		return 0.0
+	var clamped_x: float = clampf(x, _glb_min_x, _glb_max_x)
+	var clamped_z: float = clampf(z, _glb_min_z, _glb_max_z)
+	var gx: float = (clamped_x - _glb_min_x) / _grid_step_x
+	var gz: float = (clamped_z - _glb_min_z) / _grid_step_z
+	var x0: int = clampi(int(floor(gx)), 0, BEACHHEAD_GRID_RESOLUTION_X - 1)
+	var z0: int = clampi(int(floor(gz)), 0, BEACHHEAD_GRID_RESOLUTION_Z - 1)
+	var x1: int = mini(x0 + 1, BEACHHEAD_GRID_RESOLUTION_X - 1)
+	var z1: int = mini(z0 + 1, BEACHHEAD_GRID_RESOLUTION_Z - 1)
 	var tx: float = gx - float(x0)
 	var tz: float = gz - float(z0)
-	var indices: Array[int] = [
-		z0 * BEACHHEAD_GRID_RESOLUTION + x0,
-		z0 * BEACHHEAD_GRID_RESOLUTION + x1,
-		z1 * BEACHHEAD_GRID_RESOLUTION + x0,
-		z1 * BEACHHEAD_GRID_RESOLUTION + x1
-	]
+	var indices: Array[int] = [z0 * BEACHHEAD_GRID_RESOLUTION_X + x0, z0 * BEACHHEAD_GRID_RESOLUTION_X + x1, z1 * BEACHHEAD_GRID_RESOLUTION_X + x0, z1 * BEACHHEAD_GRID_RESOLUTION_X + x1]
 	var weights: Array[float] = [(1.0 - tx) * (1.0 - tz), tx * (1.0 - tz), (1.0 - tx) * tz, tx * tz]
 	var weighted_height: float = 0.0
 	var total_weight: float = 0.0
@@ -340,14 +366,22 @@ func _sample_beachhead_grid(x: float, z: float) -> float:
 		total_weight += weights[i]
 	if total_weight > 0.0001:
 		return weighted_height / total_weight
-	return _get_base_terrain_height(x, z)
+	for radius in range(1, 9):
+		for iz in range(maxi(0, z0 - radius), mini(BEACHHEAD_GRID_RESOLUTION_Z - 1, z0 + radius) + 1):
+			for ix in range(maxi(0, x0 - radius), mini(BEACHHEAD_GRID_RESOLUTION_X - 1, x0 + radius) + 1):
+				var candidate: float = _height_grid[iz * BEACHHEAD_GRID_RESOLUTION_X + ix]
+				if not is_inf(candidate):
+					return candidate
+	return 0.0
+
 
 func _sample_beachhead_shoreline(x: float) -> float:
 	if _shoreline_grid.is_empty():
-		return 42.0 + sin(x * 0.018) * 5.5 + cos(x * 0.043) * 2.2
-	var gx: float = clampf((x + BEACHHEAD_HALF_EXTENT) / _grid_step, 0.0, float(BEACHHEAD_GRID_RESOLUTION - 1))
-	var x0: int = clampi(int(floor(gx)), 0, BEACHHEAD_GRID_RESOLUTION - 1)
-	var x1: int = mini(x0 + 1, BEACHHEAD_GRID_RESOLUTION - 1)
+		return _glb_max_z
+	var clamped_x: float = clampf(x, _glb_min_x, _glb_max_x)
+	var gx: float = clampf((clamped_x - _glb_min_x) / _grid_step_x, 0.0, float(BEACHHEAD_GRID_RESOLUTION_X - 1))
+	var x0: int = clampi(int(floor(gx)), 0, BEACHHEAD_GRID_RESOLUTION_X - 1)
+	var x1: int = mini(x0 + 1, BEACHHEAD_GRID_RESOLUTION_X - 1)
 	return lerpf(_shoreline_grid[x0], _shoreline_grid[x1], gx - float(x0))
 
 func _load_tex(path: String, fallback_color: Color = Color(0.30, 0.31, 0.22)) -> Texture2D:
