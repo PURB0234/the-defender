@@ -63,7 +63,7 @@ func get_map_preset() -> Dictionary:
 		current_map_preset = MapPresets.get_preset(current_map_id)
 	return current_map_preset
 
-func build_arena(map_id: String = "", bunker_origin: Vector2 = Vector2.ZERO, extra_pads: Array[Vector2] = [], flak88_pad: Vector2 = Vector2(-99999.0, -99999.0)) -> void:
+func build_arena(map_id: String = "", bunker_origin: Vector2 = Vector2.ZERO, extra_pads: Array[Vector2] = [], flak88_pad: Vector2 = Vector2(-99999.0, -99999.0), terrain_instance: Node3D = null) -> void:
 	bunker_origin_xz = bunker_origin
 	extra_bunker_pads = extra_pads.duplicate()
 	flak88_exclusion_xz = flak88_pad
@@ -85,7 +85,7 @@ func build_arena(map_id: String = "", bunker_origin: Vector2 = Vector2.ZERO, ext
 		child.queue_free()
 
 	_build_lighting_and_sky()
-	_build_terrain()
+	_build_terrain(terrain_instance)
 	_build_natural_terrain_dressing()
 	if bool(current_map_preset.get("has_ocean", false)):
 		_build_beachhead_coast()
@@ -268,11 +268,11 @@ func _refresh_searchlights() -> void:
 			if child is SpotLight3D:
 				(child as SpotLight3D).light_energy = 4.5 if (_is_night and _quality_allows_searchlights) else 0.0
 
-func _build_terrain() -> void:
+func _build_terrain(terrain_instance: Node3D = null) -> void:
 	terrain = TerrainSystemScript.new()
 	terrain.name = "TerrainSystem"
 	add_child(terrain)
-	terrain.build(current_map_preset, bunker_origin_xz, extra_bunker_pads)
+	terrain.build(current_map_preset, bunker_origin_xz, extra_bunker_pads, terrain_instance)
 
 
 
