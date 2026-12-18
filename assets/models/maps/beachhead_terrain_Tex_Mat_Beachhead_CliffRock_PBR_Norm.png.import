@@ -2,14 +2,11 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://du3viwclgq3xn"
+uid="uid://dpdri0hl2alxe"
 path.s3tc="res://.godot/imported/beachhead_terrain_Tex_Mat_Beachhead_CliffRock_PBR_Norm.png-e914455e367964a62f990c3878248f67.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
-}
-generator_parameters={
-"md5": "25cd3e33211f62bda0420c0bda0e3674"
 }
 
 [deps]
