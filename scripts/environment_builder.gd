@@ -28,6 +28,7 @@ var _radar_pivot: Node3D
 var _is_night: bool = false
 var _quality_allows_searchlights: bool = true
 var terrain: Node3D
+var _beachhead_layout_root: Node
 var _sky_panorama: PanoramaSkyMaterial
 var _sky_textures: Dictionary = {}
 var _ocean_material: StandardMaterial3D
@@ -71,6 +72,7 @@ func build_arena(map_id: String = "", bunker_origin: Vector2 = Vector2.ZERO, ext
 	if map_id != "":
 		current_map_id = MapPresets.normalize_id(map_id)
 	current_map_preset = MapPresets.get_preset(current_map_id)
+	_beachhead_layout_root = terrain_instance.get_parent() if is_instance_valid(terrain_instance) else null
 
 	# Bersihkan arena sebelumnya jika dipanggil ulang untuk ganti map
 	_searchlight_pivots.clear()
@@ -461,6 +463,15 @@ func _is_near_structure(x: float, z: float) -> bool:
 
 
 func _build_beachhead_coast() -> void:
+	# The authored Blender/Godot ocean owns its appearance and material. Only create
+	# the legacy visual fallback when neither supported authored node is present.
+	_surf_foam_nodes.clear()
+	_fleet_pivots.clear()
+	_ocean_material = null
+	if _has_authored_beachhead_ocean():
+		return
+
+	push_warning("[Beachhead] No authored Beachhead_Ocean or OceanSurface found; falling back to legacy CoastalOcean.")
 	var water_height := float(current_map_preset.get("water_height", 0.0))
 	_ocean_material = StandardMaterial3D.new()
 	_ocean_material.albedo_texture = _load_tex(str(current_map_preset.get("ocean_albedo", "res://assets/textures/terrain/ocean_water_albedo.png")))
@@ -483,8 +494,7 @@ func _build_beachhead_coast() -> void:
 	ocean.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ocean)
 
-	# Three thin surf bands sit just above the water and drift gently along the shore.
-	_surf_foam_nodes.clear()
+	# Three thin surf bands are legacy-only and are omitted with an authored ocean.
 	var foam_mat := StandardMaterial3D.new()
 	foam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	foam_mat.albedo_color = Color(0.86, 0.94, 0.96, 0.34)
@@ -504,7 +514,22 @@ func _build_beachhead_coast() -> void:
 		add_child(foam)
 		_surf_foam_nodes.append(foam)
 
-	_build_naval_invasion_fleet()
+
+func _has_authored_beachhead_ocean() -> bool:
+	if is_instance_valid(terrain):
+		if is_instance_valid(terrain.find_child("Beachhead_Ocean", true, false)):
+			return true
+		if is_instance_valid(terrain.find_child("OceanSurface", true, false)):
+			return true
+
+	# In map-layout previews the GLB instance is a sibling of the transient builder,
+	# so inspect the active layout root captured from terrain_instance as well.
+	if is_instance_valid(_beachhead_layout_root):
+		if is_instance_valid(_beachhead_layout_root.find_child("Beachhead_Ocean", true, false)):
+			return true
+		if is_instance_valid(_beachhead_layout_root.find_child("OceanSurface", true, false)):
+			return true
+	return false
 
 func _build_naval_invasion_fleet() -> void:
 	_fleet_pivots.clear()
