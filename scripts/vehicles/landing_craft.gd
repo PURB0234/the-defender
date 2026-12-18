@@ -135,6 +135,7 @@ func launch_manifest(manifest: Dictionary, terrain_ref: Node3D, water_y: float, 
 	_flak88_hits_taken = 0
 	_flak88_hit_events.clear()
 	var spawn_z: float = _shore_z + randf_range(250.0, 340.0)
+	global_position = Vector3(_lane_x, _water_y - 0.32, spawn_z)
 	rotation = Vector3.ZERO
 	var spawn_readback := global_position
 	print("[Stage1_LCVP_DIAG] spawn assigned_z=%.2f local_z=%.2f global_z=%.2f sync_to_physics=%s lane_x=%.1f" % [
@@ -178,8 +179,6 @@ func launch_manifest(manifest: Dictionary, terrain_ref: Node3D, water_y: float, 
 	var bow_local: Vector3 = to_local(bow_marker.global_position)
 	var bow_tip_offset: float = maxf(7.9, -bow_local.z)
 	_stop_z = _shore_z + bow_tip_offset
-	global_position = Vector3(_lane_x, _water_y - 0.32, spawn_z)
-	rotation = Vector3.ZERO
 
 	for slot_name in SLOT_NAMES:
 		var slot := _model.find_child(slot_name, true, false) as Node3D
