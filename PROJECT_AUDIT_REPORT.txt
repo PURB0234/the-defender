@@ -5722,3 +5722,293 @@ DYNAMIC scripts/player/combat/player_ballistics.gd:83 -> if supply_center.distan
 DYNAMIC scripts/player/combat/player_ballistics.gd:84 -> supply_node.call("take_damage", damage, armor_pen)
 DYNAMIC scripts/player/combat/player_ballistics.gd:89 -> if not is_instance_valid(enemy) or enemy == direct_enemy or not enemy.has_method("take_damage"):
 DYNAMIC scripts/player/combat/player_ballistics.gd:94 -> var enemy_type: Variant = enemy_node.get("enemy_type")
+
+SCAN CHUNK 4 (scripts 52-68)
+SCRIPT_EDGE scripts/player/viewmodel/player_viewmodel_builder.gd:7 -> preload(res://scripts/asset_loader.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/player/viewmodel/player_viewmodel_builder.gd:8 -> preload(res://scripts/weapon_meshes.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/player/viewmodel/player_viewmodel_builder.gd:9 -> preload(res://scripts/vfx.gd) TARGET_EXISTS
+DYNAMIC scripts/player/viewmodel/player_viewmodel_builder.gd:58 -> var wid := str(w.get("id", ""))
+DYNAMIC scripts/player/viewmodel/player_viewmodel_builder.gd:61 -> var cached_root := cached_entry.get("root") as Node3D
+DYNAMIC scripts/player/viewmodel/player_viewmodel_builder.gd:88 -> base_mount_pos = parts.get("viewmodel_offset", base_mount_pos)
+DYNAMIC scripts/player/viewmodel/player_viewmodel_builder.gd:89 -> muzzle_pos = parts.get("muzzle_pos", muzzle_pos)
+DYNAMIC scripts/player/viewmodel/player_viewmodel_builder.gd:94 -> var dual_barrel_left: Node3D = parts.get("dual_barrel_left") as Node3D
+DYNAMIC scripts/player/viewmodel/player_viewmodel_builder.gd:95 -> var dual_barrel_right: Node3D = parts.get("dual_barrel_right") as Node3D
+DYNAMIC scripts/player/viewmodel/player_viewmodel_builder.gd:96 -> var dual_aa_sight_marker: Node3D = parts.get("aa_sight_point") as Node3D
+DYNAMIC scripts/player/viewmodel/player_viewmodel_builder.gd:98 -> dual_barrel_left = vm_root.find_child("DualBarrelLeft", true, false) as Node3D
+DYNAMIC scripts/player/viewmodel/player_viewmodel_builder.gd:99 -> dual_barrel_right = vm_root.find_child("DualBarrelRight", true, false) as Node3D
+DYNAMIC scripts/player/viewmodel/player_viewmodel_builder.gd:100 -> dual_aa_sight_marker = vm_root.find_child("AASightPoint", true, false) as Node3D
+DYNAMIC scripts/player/viewmodel/player_viewmodel_builder.gd:111 -> var barrel_node := vm_root.find_child("Barrel_" + suffix, true, false) as Node3D
+DYNAMIC scripts/player/viewmodel/player_viewmodel_builder.gd:112 -> var muzzle_node := vm_root.find_child("Muzzle_" + suffix, true, false) as Node3D
+DYNAMIC scripts/player/viewmodel/player_viewmodel_builder.gd:172 -> var left_barrel := entry.get("dual_barrel_left") as Node3D
+DYNAMIC scripts/player/viewmodel/player_viewmodel_builder.gd:173 -> var right_barrel := entry.get("dual_barrel_right") as Node3D
+DYNAMIC scripts/player/viewmodel/player_viewmodel_builder.gd:174 -> var left_base_pos: Vector3 = entry.get("dual_barrel_left_base_pos", Vector3.ZERO)
+DYNAMIC scripts/player/viewmodel/player_viewmodel_builder.gd:175 -> var right_base_pos: Vector3 = entry.get("dual_barrel_right_base_pos", Vector3.ZERO)
+DYNAMIC scripts/player/viewmodel/player_viewmodel_builder.gd:180 -> var flak_barrels: Array = entry.get("flak_barrels", [])
+DYNAMIC scripts/player/viewmodel/player_viewmodel_builder.gd:181 -> var flak_base_positions: Array = entry.get("flak_barrel_base_positions", [])
+DYNAMIC scripts/player/viewmodel/player_viewmodel_builder.gd:182 -> var flak_offsets: Array = entry.get("flak_recoil_offsets", [])
+SCRIPT_EDGE scripts/player_bunker.gd:8 -> preload(res://scripts/weapon_data.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/player_bunker.gd:9 -> preload(res://scripts/projectile.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/player_bunker.gd:10 -> preload(res://scripts/vfx.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/player_bunker.gd:11 -> preload(res://scripts/flak88_ammo_data.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/player_bunker.gd:12 -> preload(res://scripts/player/combat/player_ballistics.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/player_bunker.gd:13 -> preload(res://scripts/player/viewmodel/player_viewmodel_builder.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/player_bunker.gd:14 -> preload(res://scripts/weapons/flakvierling_38/combat/flak38_controller.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/player_bunker.gd:15 -> preload(res://scripts/weapons/flakvierling_38/vfx/flak38_muzzle_flash_controller.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/player_bunker.gd:16 -> preload(res://scripts/weapons/flakvierling_38/viewmodel/flak38_viewmodel_binding.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/player_bunker.gd:17 -> preload(res://scripts/weapons/dual_aa/dual_aa_controller.gd) TARGET_EXISTS
+DYNAMIC scripts/player_bunker.gd:87 -> if is_instance_valid(sfx) and sfx.has_method("stop_weapon_audio"):
+DYNAMIC scripts/player_bunker.gd:88 -> sfx.call("stop_weapon_audio")
+DYNAMIC scripts/player_bunker.gd:136 -> if is_instance_valid(sfx) and sfx.has_method("stop_weapon_audio"):
+DYNAMIC scripts/player_bunker.gd:137 -> sfx.call("stop_weapon_audio")
+DYNAMIC scripts/player_bunker.gd:155 -> return str(weapons[current_index].get("id", ""))
+DYNAMIC scripts/player_bunker.gd:159 -> if str(weapons[i].get("id", "")) == weapon_id:
+DYNAMIC scripts/player_bunker.gd:198 -> if is_instance_valid(sfx) and sfx.has_method("stop_weapon_audio"):
+DYNAMIC scripts/player_bunker.gd:199 -> sfx.call("stop_weapon_audio")
+DYNAMIC scripts/player_bunker.gd:205 -> var terrain_ref := world_root.find_child("TerrainSystem", true, false) if is_instance_valid(world_root) else null
+DYNAMIC scripts/player_bunker.gd:206 -> if auto_snap_bunker_to_terrain and is_instance_valid(terrain_ref) and terrain_ref.has_method("get_terrain_height"):
+DYNAMIC scripts/player_bunker.gd:207 -> destination.y = float(terrain_ref.call("get_terrain_height", destination.x, destination.z)) + 1.85
+DYNAMIC scripts/player_bunker.gd:237 -> var terrain_node := world_root.find_child("TerrainSystem", true, false) if is_instance_valid(world_root) else null
+DYNAMIC scripts/player_bunker.gd:239 -> if is_instance_valid(terrain_node) and terrain_node.has_method("get_terrain_height"):
+DYNAMIC scripts/player_bunker.gd:240 -> ground_height = float(terrain_node.call("get_terrain_height", bunker_origin_xz.x, bunker_origin_xz.y))
+DYNAMIC scripts/player_bunker.gd:288 -> var terrain_node := world_root.find_child("TerrainSystem", true, false) if is_instance_valid(world_root) else null
+DYNAMIC scripts/player_bunker.gd:290 -> if is_instance_valid(terrain_node) and terrain_node.has_method("get_terrain_height"):
+DYNAMIC scripts/player_bunker.gd:291 -> ground_height = float(terrain_node.call("get_terrain_height", bunker_origin_xz.x, bunker_origin_xz.y))
+DYNAMIC scripts/player_bunker.gd:475 -> if is_instance_valid(sfx) and sfx.has_method("stop_weapon_audio"):
+DYNAMIC scripts/player_bunker.gd:476 -> sfx.call("stop_weapon_audio")
+DYNAMIC scripts/player_bunker.gd:514 -> var previous_root := previous_entry.get("root") as Node3D
+DYNAMIC scripts/player_bunker.gd:544 -> return maxi(0, int(flak88_ammo.get(ammo_id, 0)))
+DYNAMIC scripts/player_bunker.gd:591 -> var saved_ammo := int(saved_weapon.get("ammo", -999999))
+DYNAMIC scripts/player_bunker.gd:593 -> saved_ammo = int(saved_weapon.get("ammo_in_mag", weapon["ammo"]))
+DYNAMIC scripts/player_bunker.gd:594 -> var legacy_reserve := int(saved_weapon.get("reserve_ammo", 0))
+DYNAMIC scripts/player_bunker.gd:601 -> var saved_flak: Variant = ammo_data.get("flak88_ammo_types", null)
+DYNAMIC scripts/player_bunker.gd:607 -> var saved_active := str(ammo_data.get("flak88_active_ammo", "BONUS_155"))
+DYNAMIC scripts/player_bunker.gd:625 -> var current_ammo := int(weapon.get("ammo", 0))
+DYNAMIC scripts/player_bunker.gd:682 -> if str(w.get("projectile_type", "")) == "heavy_aa_kinetic":
+DYNAMIC scripts/player_bunker.gd:712 -> proj.call(
+DYNAMIC scripts/player_bunker.gd:722 -> w.get("color", Color(1.0, 0.65, 0.15)),
+DYNAMIC scripts/player_bunker.gd:728 -> str(w.get("id", "")) == "flakvierling_38"
+DYNAMIC scripts/player_bunker.gd:730 -> var suppress_shake := bool(proj.get("suppress_explosion_shake"))
+DYNAMIC scripts/player_bunker.gd:731 -> proj.connect("exploded", _on_projectile_exploded.bind(suppress_shake, str(w["id"]) == "dual_autocannon", str(w["id"])))
+DYNAMIC scripts/player_bunker.gd:739 -> var terrain_node: Node = world_root.find_child("TerrainSystem", true, false)
+DYNAMIC scripts/player_bunker.gd:740 -> if is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean")):
+DYNAMIC scripts/player_bunker.gd:752 -> if bool(res.get("hit", false)):
+DYNAMIC scripts/player_bunker.gd:753 -> hit_confirmed.emit(bool(res.get("kill", false)))
+DYNAMIC scripts/player_bunker.gd:758 -> var old_root := old_entry.get("root") as Node3D
+DYNAMIC scripts/player_bunker.gd:763 -> var wid := str(w.get("id", ""))
+DYNAMIC scripts/player_bunker.gd:765 -> var vm_root := entry.get("root") as Node3D
+DYNAMIC scripts/player_bunker.gd:771 -> _base_mount_pos = entry.get("base_mount_pos", PlayerViewmodelBuilder.get_weapon_base_mount_pos(wid))
+DYNAMIC scripts/player_bunker.gd:773 -> muzzle_point.position = vm_root.position + (entry.get("muzzle_pos", Vector3(0.0, 0.04, -1.15)) as Vector3)
+DYNAMIC scripts/player_bunker.gd:774 -> _muzzle_left_pos = entry.get("muzzle_left_pos", Vector3(-0.145, 0.03, -1.60))
+DYNAMIC scripts/player_bunker.gd:775 -> _muzzle_right_pos = entry.get("muzzle_right_pos", Vector3(0.145, 0.03, -1.60))
+DYNAMIC scripts/player_bunker.gd:777 -> _dual_barrel_left = entry.get("dual_barrel_left") as Node3D
+DYNAMIC scripts/player_bunker.gd:778 -> _dual_barrel_right = entry.get("dual_barrel_right") as Node3D
+DYNAMIC scripts/player_bunker.gd:779 -> _dual_barrel_left_base_pos = entry.get("dual_barrel_left_base_pos", Vector3.ZERO)
+DYNAMIC scripts/player_bunker.gd:780 -> _dual_barrel_right_base_pos = entry.get("dual_barrel_right_base_pos", Vector3.ZERO)
+DYNAMIC scripts/player_bunker.gd:781 -> _dual_barrel_recoil_axis = entry.get("dual_barrel_recoil_axis", Vector3(0.0, 0.0, 1.0))
+DYNAMIC scripts/player_bunker.gd:782 -> _dual_barrel_kick_amount = float(entry.get("dual_barrel_kick_amount", 0.22))
+DYNAMIC scripts/player_bunker.gd:783 -> _dual_aa_sight_point = entry.get("dual_aa_sight_marker") as Node3D
+DYNAMIC scripts/player_bunker.gd:784 -> _dual_aa_sight_local_pos = entry.get("dual_aa_sight_local_pos", Vector3.ZERO)
+DYNAMIC scripts/player_bunker.gd:786 -> _dual_autocannon_external = bool(entry.get("dual_autocannon_external", false))
+DYNAMIC scripts/player_bunker.gd:798 -> var wid := str(weapon.get("id", ""))
+DYNAMIC scripts/player_bunker.gd:802 -> var root := entry.get("root") as Node3D
+SCRIPT_EDGE scripts/projectile.gd:5 -> preload(res://scripts/vfx.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/projectile.gd:6 -> preload(res://scripts/graphics_settings.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/projectile.gd:7 -> preload(res://scripts/enemy.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/projectile.gd:8 -> preload(res://scripts/enemies/heli_controller.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/projectile.gd:9 -> preload(res://scripts/flak88_ammo_data.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/projectile.gd:10 -> preload(res://scripts/combat/projectile_visuals.gd) TARGET_EXISTS
+DYNAMIC scripts/projectile.gd:145 -> var pool: Array = _projectile_pools.get(pool_key, [])
+DYNAMIC scripts/projectile.gd:157 -> var pool: Array = _projectile_pools.get(pool_key, [])
+SCRIPT_EDGE scripts/projectile.gd:168 -> load(res://scripts/projectile.gd) TARGET_EXISTS
+DYNAMIC scripts/projectile.gd:171 -> projectile.set("_pool_key", pool_key)
+DYNAMIC scripts/projectile.gd:172 -> projectile.set("_is_pooled", false)
+DYNAMIC scripts/projectile.gd:219 -> var callback: Callable = connection.get("callable", Callable())
+DYNAMIC scripts/projectile.gd:224 -> var pool: Array = _projectile_pools.get(_pool_key, [])
+DYNAMIC scripts/projectile.gd:243 -> _glow_material = vis.get("glow_material") as StandardMaterial3D
+DYNAMIC scripts/projectile.gd:244 -> _tracer_streak = vis.get("tracer_streak") as Node3D
+DYNAMIC scripts/projectile.gd:245 -> _thruster_flame = vis.get("thruster_flame") as MeshInstance3D
+DYNAMIC scripts/projectile.gd:246 -> _flame_material = vis.get("flame_material") as StandardMaterial3D
+DYNAMIC scripts/projectile.gd:307 -> var hp_value: Variant = enemy_node.get("hp")
+DYNAMIC scripts/projectile.gd:310 -> var enemy_type_value: Variant = enemy_node.get("enemy_type")
+DYNAMIC scripts/projectile.gd:318 -> elif enemy_node.has_method("is_vehicle") and enemy_node.call("is_vehicle") == true:
+DYNAMIC scripts/projectile.gd:332 -> var hit_collider: Object = hit.get("collider")
+DYNAMIC scripts/projectile.gd:336 -> flak88_last_hit_normal = hit.get("normal", Vector3.UP)
+DYNAMIC scripts/projectile.gd:338 -> VFX.spawn_impact(get_parent(), hit.position, hit.get("normal", Vector3.UP), hit_enemy != null)
+DYNAMIC scripts/projectile.gd:341 -> hit_supply.call("take_damage", damage, armor_pen)
+DYNAMIC scripts/projectile.gd:348 -> var terrain_node := get_parent().find_child("TerrainSystem", true, false) if is_instance_valid(get_parent()) else null
+DYNAMIC scripts/projectile.gd:350 -> if is_instance_valid(terrain_node) and terrain_node.has_method("get_terrain_height"):
+DYNAMIC scripts/projectile.gd:351 -> ground_y = maxf(ground_y, float(terrain_node.call("get_terrain_height", next_pos.x, next_pos.z)))
+DYNAMIC scripts/projectile.gd:376 -> if not candidate.is_in_group("enemies") or candidate.get("_is_dead") == true:
+DYNAMIC scripts/projectile.gd:378 -> var enemy_type_value: Variant = candidate.get("enemy_type")
+DYNAMIC scripts/projectile.gd:381 -> var hp_value: Variant = candidate.get("hp")
+DYNAMIC scripts/projectile.gd:405 -> if not candidate.is_in_group("enemies") or candidate.get("_is_dead") == true:
+DYNAMIC scripts/projectile.gd:407 -> var hp_value: Variant = candidate.get("hp")
+DYNAMIC scripts/projectile.gd:410 -> var enemy_type_value: Variant = candidate.get("enemy_type")
+DYNAMIC scripts/projectile.gd:461 -> var enemy_type_value: Variant = enemy_node.get("enemy_type")
+DYNAMIC scripts/projectile.gd:489 -> var collider_node := heli.get("_collider") as CollisionShape3D
+DYNAMIC scripts/projectile.gd:505 -> var collider: Object = hit.get("collider")
+DYNAMIC scripts/projectile.gd:508 -> var hit_position: Vector3 = hit.get("position", next_position)
+DYNAMIC scripts/projectile.gd:509 -> var hit_normal: Vector3 = hit.get("normal", Vector3.UP)
+DYNAMIC scripts/projectile.gd:511 -> supply.call("take_damage", damage, armor_pen)
+DYNAMIC scripts/projectile.gd:514 -> var enemy_type_value: Variant = enemy.get("enemy_type")
+DYNAMIC scripts/projectile.gd:518 -> var terrain := get_parent().find_child("TerrainSystem", true, false) if is_instance_valid(get_parent()) else null
+DYNAMIC scripts/projectile.gd:520 -> if terrain.has_method("is_water_position"):
+DYNAMIC scripts/projectile.gd:521 -> is_water = terrain.call("is_water_position", hit_position) == true
+DYNAMIC scripts/projectile.gd:523 -> is_water = terrain.get("_has_ocean") == true and hit_position.z > 44.0 and hit_position.y <= 1.5
+DYNAMIC scripts/projectile.gd:534 -> var terrain_node := get_parent().find_child("TerrainSystem", true, false) if is_instance_valid(get_parent()) else null
+DYNAMIC scripts/projectile.gd:537 -> if terrain_node.has_method("is_water_position"):
+DYNAMIC scripts/projectile.gd:538 -> water_hit = terrain_node.call("is_water_position", ground_position) == true
+DYNAMIC scripts/projectile.gd:540 -> water_hit = terrain_node.get("_has_ocean") == true and ground_position.z > 44.0
+DYNAMIC scripts/projectile.gd:560 -> var enemy_type_value: Variant = heli.get("enemy_type")
+DYNAMIC scripts/projectile.gd:563 -> if heli.get("_is_dead") == true:
+DYNAMIC scripts/projectile.gd:565 -> var hp_value: Variant = heli.get("hp")
+DYNAMIC scripts/radar.gd:51 -> for drop in get_tree().get_nodes_in_group("airdrops"):
+DYNAMIC scripts/radar.gd:68 -> for enemy in get_tree().get_nodes_in_group("enemies"):
+DYNAMIC scripts/radar.gd:76 -> var dot_color: Color = enemy.get_radar_color() if enemy.has_method("get_radar_color") else Color.RED
+DYNAMIC scripts/radar.gd:77 -> var is_boss_unit: bool = enemy.has_method("is_boss") and enemy.is_boss()
+DYNAMIC scripts/save_manager.gd:39 -> var loaded_upgrades = data.get("upgrades", {})
+DYNAMIC scripts/save_manager.gd:46 -> data["coins"] = maxi(0, int(data.get("coins", 350)))
+DYNAMIC scripts/save_manager.gd:47 -> data["high_score"] = maxi(0, int(data.get("high_score", 0)))
+DYNAMIC scripts/save_manager.gd:48 -> data["highest_wave"] = maxi(0, int(data.get("highest_wave", 0)))
+DYNAMIC scripts/save_manager.gd:49 -> data["total_kills"] = maxi(0, int(data.get("total_kills", 0)))
+SCRIPT_EDGE scripts/sfx_generator.gd:3 -> preload(res://scripts/asset_loader.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/sfx_generator.gd:4 -> preload(res://scripts/audio/sfx_synth_bank.gd) TARGET_EXISTS
+PATH_CHECK scripts/sfx_generator.gd:8 -> res://assets/audio/ NOT_FOUND_IN_TRACKED_TREE
+PATH_CHECK scripts/sfx_generator.gd:101 -> res://assets/audio/heli_loop.ogg NOT_FOUND_IN_TRACKED_TREE
+PATH_CHECK scripts/sfx_generator.gd:101 -> res://assets/audio/heli_loop.wav NOT_FOUND_IN_TRACKED_TREE
+DYNAMIC scripts/sfx_generator.gd:218 -> player.volume_db = clampf(volume_db + float(SOUND_GAIN_DB.get(sound_name, -4.0)), -14.0, -10.0)
+DYNAMIC scripts/sfx_generator.gd:224 -> player.finished.connect(player.queue_free)
+DYNAMIC scripts/sfx_generator.gd:279 -> var active_index := int(_loop_active_deck.get(sound_id, 0))
+DYNAMIC scripts/sfx_generator.gd:284 -> var release_left := maxf(0.0, float(_loop_release_timers.get(sound_id, 0.0)) - delta)
+DYNAMIC scripts/sfx_generator.gd:285 -> if release_left > 0.0 or float(_loop_release_timers.get(sound_id, 0.0)) > 0.0:
+DYNAMIC scripts/sfx_generator.gd:287 -> var starts: Array = _loop_release_start_db.get(sound_id, [-9.0, -9.0])
+DYNAMIC scripts/sfx_generator.gd:299 -> var resume_left := maxf(0.0, float(_loop_resume_timers.get(sound_id, 0.0)) - delta)
+DYNAMIC scripts/sfx_generator.gd:300 -> if resume_left > 0.0 or float(_loop_resume_timers.get(sound_id, 0.0)) > 0.0:
+DYNAMIC scripts/sfx_generator.gd:304 -> active_deck.volume_db = lerpf(float(_loop_resume_start_db.get(sound_id, -34.0)), float(_loop_base_db[sound_id]), ratio)
+DYNAMIC scripts/sfx_generator.gd:342 -> var player := env.get("player") as AudioStreamPlayer
+DYNAMIC scripts/sfx_generator.gd:357 -> var requested: Dictionary = AUTO_LOOP_WINDOWS.get(sound_id, {"start": 0.0, "end": 0.0, "fade": 0.08})
+DYNAMIC scripts/sfx_generator.gd:391 -> if _one_shot_envelopes[i].get("player") == player:
+DYNAMIC scripts/sfx_generator.gd:414 -> var last_ms := int(_last_play_time_ms.get(sound_name, -9999))
+DYNAMIC scripts/sfx_generator.gd:422 -> var last_index := int(_last_variant_idx.get(sound_name, -1))
+DYNAMIC scripts/sfx_generator.gd:438 -> var cursor := int(_weapon_one_shot_cursor.get(sound_name, 0)) % voices.size()
+DYNAMIC scripts/sfx_generator.gd:455 -> var gain_trim := float(SOUND_GAIN_DB.get(sound_name, -4.0))
+DYNAMIC scripts/sfx_generator.gd:460 -> var category_jitter := float(DEFAULT_PITCH_VARIATION.get(sound_name, 0.02))
+DYNAMIC scripts/sfx_generator.gd:463 -> var start_offset := float(ONE_SHOT_START_OFFSET.get(sound_name, 0.0))
+DYNAMIC scripts/sfx_generator.gd:485 -> elif float(_loop_release_timers.get(sound_name, 0.0)) <= 0.0:
+DYNAMIC scripts/sfx_generator.gd:504 -> var was_releasing := float(_loop_release_timers.get(sound_name, 0.0)) > 0.0
+DYNAMIC scripts/sfx_generator.gd:506 -> var active_index := int(_loop_active_deck.get(sound_name, 0))
+DYNAMIC scripts/sfx_generator.gd:517 -> var base_db := clampf(-6.0 + float(SOUND_GAIN_DB.get(sound_name, -4.0)), -30.0, -3.0)
+DYNAMIC scripts/sfx_generator.gd:521 -> var jitter := float(DEFAULT_PITCH_VARIATION.get(sound_name, 0.02)) * 0.5
+DYNAMIC scripts/sfx_generator.gd:531 -> var pooled_sound := str(_pool_active_sounds.get(player.get_instance_id(), ""))
+DYNAMIC scripts/sfx_generator.gd:535 -> for ai_audio in get_tree().get_nodes_in_group("ai_gunner_audio"):
+DYNAMIC scripts/sfx_generator.gd:580 -> var stems: Array = file_stems.get(sound_id, [])
+DYNAMIC scripts/sfx_generator.gd:619 -> var automatic_variants: Array = _variants.get(automatic_id, [])
+SCRIPT_EDGE scripts/supply_airdrop.gd:7 -> preload(res://scripts/mesh_primitives.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/supply_airdrop.gd:8 -> preload(res://scripts/vfx.gd) TARGET_EXISTS
+DYNAMIC scripts/supply_airdrop.gd:87 -> if is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
+DYNAMIC scripts/supply_airdrop.gd:88 -> ground_y = float(_terrain.call("get_terrain_height", global_position.x, global_position.z))
+SCRIPT_EDGE scripts/terrain_system.gd:10 -> preload(res://scripts/map_presets.gd) TARGET_EXISTS
+DYNAMIC scripts/terrain_system.gd:91 -> _mountain_height_mult = float(_preset.get("mountain_height_mult", 1.08))
+DYNAMIC scripts/terrain_system.gd:92 -> _mountain_ridge_sharpness = float(_preset.get("mountain_ridge_sharpness", 1.25))
+DYNAMIC scripts/terrain_system.gd:93 -> _has_ocean = _preset.get("has_ocean", false) == true
+DYNAMIC scripts/terrain_system.gd:94 -> _water_level = float(_preset.get("water_height", 0.0))
+DYNAMIC scripts/terrain_system.gd:95 -> _setup_noises(int(_preset.get("noise_seed", 4217)))
+DYNAMIC scripts/terrain_system.gd:97 -> if str(_preset.get("id", "")).to_upper() == "BEACHHEAD" and ResourceLoader.exists(BEACHHEAD_GLB_PATH):
+SCRIPT_EDGE scripts/terrain_system.gd:107 -> load(res://shaders/terrain.gdshader) TARGET_EXISTS
+DYNAMIC scripts/terrain_system.gd:108 -> _terrain_material.set_shader_parameter("tex_primary", _load_tex(str(_preset.get("tex_primary", ""))))
+DYNAMIC scripts/terrain_system.gd:109 -> _terrain_material.set_shader_parameter("tex_secondary", _load_tex(str(_preset.get("tex_secondary", ""))))
+DYNAMIC scripts/terrain_system.gd:110 -> _terrain_material.set_shader_parameter("tex_dark", _load_tex(str(_preset.get("tex_dark", ""))))
+DYNAMIC scripts/terrain_system.gd:111 -> _terrain_material.set_shader_parameter("tex_mountain", _load_tex(str(_preset.get("tex_mountain", ""))))
+DYNAMIC scripts/terrain_system.gd:112 -> _terrain_material.set_shader_parameter("tex_asphalt", _load_tex(str(_preset.get("tex_asphalt", ""))))
+DYNAMIC scripts/terrain_system.gd:115 -> _terrain_material.set_shader_parameter("tex_beach_normal", _load_tex(str(_preset.get("wet_sand_normal", ""))))
+DYNAMIC scripts/terrain_system.gd:121 -> _terrain_material.set_shader_parameter("field_tile", float(_preset.get("field_tile", 0.10)))
+DYNAMIC scripts/terrain_system.gd:122 -> _terrain_material.set_shader_parameter("rock_tile", float(_preset.get("rock_tile", 0.028)))
+DYNAMIC scripts/terrain_system.gd:123 -> _terrain_material.set_shader_parameter("road_enabled", float(_preset.get("road_enabled", 1.0)))
+DYNAMIC scripts/terrain_system.gd:124 -> var rt: Color = _preset.get("road_tint", Color(0.92, 0.92, 0.90))
+DYNAMIC scripts/terrain_system.gd:125 -> var sh: Color = _preset.get("shoulder_color", Color(0.32, 0.29, 0.22))
+DYNAMIC scripts/terrain_system.gd:501 -> var road_mask := maxf(road_x, road_z) * float(_preset.get("road_enabled", 1.0))
+DYNAMIC scripts/terrain_system.gd:528 -> if str(_preset.get("id", "")).to_upper() == "BEACHHEAD" and not _warned_legacy_beachhead_shoreline:
+DYNAMIC scripts/upgrade_manager.gd:14 -> return clampi(int(upgrades.get(upgrade_id, 0)), 0, MAX_LEVEL)
+SCRIPT_EDGE scripts/vehicles/landing_craft.gd:3 -> preload(res://scripts/enemy.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/vehicles/landing_craft.gd:4 -> preload(res://scripts/vfx.gd) TARGET_EXISTS
+DYNAMIC scripts/vehicles/landing_craft.gd:125 -> _lane_x = float(manifest.get("lane_x", 0.0))
+DYNAMIC scripts/vehicles/landing_craft.gd:127 -> _shore_z = float(_terrain.call("get_beachhead_shoreline_z", _lane_x)) if _terrain.has_method("get_beachhead_shoreline_z") else 52.0
+DYNAMIC scripts/vehicles/landing_craft.gd:161 -> _ramp = _model.find_child("Bow_Ramp_Pivot", true, false) as Node3D
+DYNAMIC scripts/vehicles/landing_craft.gd:162 -> _ramp_start = _model.find_child("Ramp_Start_Point", true, false) as Node3D
+DYNAMIC scripts/vehicles/landing_craft.gd:163 -> _ramp_exit = _model.find_child("Ramp_Exit_Point", true, false) as Node3D
+DYNAMIC scripts/vehicles/landing_craft.gd:164 -> _pulley_left = _model.find_child("Cable_Pulley_L", true, false) as Node3D
+DYNAMIC scripts/vehicles/landing_craft.gd:165 -> _pulley_right = _model.find_child("Cable_Pulley_R", true, false) as Node3D
+DYNAMIC scripts/vehicles/landing_craft.gd:166 -> _lug_left = _model.find_child("Cable_Lug_L", true, false) as Node3D
+DYNAMIC scripts/vehicles/landing_craft.gd:167 -> _lug_right = _model.find_child("Cable_Lug_R", true, false) as Node3D
+DYNAMIC scripts/vehicles/landing_craft.gd:179 -> var uses_glb_beachhead: bool = _terrain.get("_uses_glb_beachhead") == true
+DYNAMIC scripts/vehicles/landing_craft.gd:185 -> var slot := _model.find_child(slot_name, true, false) as Node3D
+DYNAMIC scripts/vehicles/landing_craft.gd:199 -> var troops: Array = manifest.get("troops", [])
+DYNAMIC scripts/vehicles/landing_craft.gd:212 -> soldier.set("sfx", sfx_ref)
+DYNAMIC scripts/vehicles/landing_craft.gd:213 -> soldier.call("set_terrain", _terrain)
+DYNAMIC scripts/vehicles/landing_craft.gd:214 -> soldier.call("set_bunker_position", bunker_position)
+DYNAMIC scripts/vehicles/landing_craft.gd:215 -> soldier.call("setup", troop_type, _slots[i].global_position)
+DYNAMIC scripts/vehicles/landing_craft.gd:216 -> if not bool(soldier.call("set_embarked", self, _slots[i])):
+DYNAMIC scripts/vehicles/landing_craft.gd:286 -> var weapon_factor := float(HULL_DAMAGE_MULTIPLIERS.get(weapon_id, DEFAULT_HULL_DAMAGE_MULTIPLIER))
+DYNAMIC scripts/vehicles/landing_craft.gd:407 -> if is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
+DYNAMIC scripts/vehicles/landing_craft.gd:409 -> var bow_ground_y: float = float(_terrain.call("get_terrain_height", global_position.x, bow_check_z))
+DYNAMIC scripts/vehicles/landing_craft.gd:424 -> if is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
+DYNAMIC scripts/vehicles/landing_craft.gd:425 -> bow_sand_y = float(_terrain.call("get_terrain_height", _lane_x, _shore_z))
+DYNAMIC scripts/vehicles/landing_craft.gd:455 -> if is_instance_valid(passenger) and int(passenger.get("carrier_state")) == 1:
+DYNAMIC scripts/vehicles/landing_craft.gd:459 -> passenger.call("begin_disembark", ramp_start, exit_pos)
+DYNAMIC scripts/vehicles/landing_craft.gd:482 -> if is_instance_valid(passenger) and int(passenger.get("carrier_state")) != 0:
+DYNAMIC scripts/vehicles/landing_craft.gd:534 -> if is_instance_valid(passenger) and int(passenger.get("carrier_state")) in [1, 2]:
+DYNAMIC scripts/vehicles/landing_craft.gd:535 -> passenger.call("resolve_embarked_casualty")
+DYNAMIC scripts/vehicles/landing_craft.gd:576 -> cleanup_timer.timeout.connect(chunk.queue_free)
+DYNAMIC scripts/vehicles/landing_craft.gd:587 -> if is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
+DYNAMIC scripts/vehicles/landing_craft.gd:588 -> ground_y = float(_terrain.call("get_terrain_height", exit_pos.x, exit_pos.z))
+SCRIPT_EDGE scripts/vehicles/lcm3_sherman_carrier.gd:3 -> preload(res://scripts/enemy.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/vehicles/lcm3_sherman_carrier.gd:4 -> preload(res://scripts/vfx.gd) TARGET_EXISTS
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:75 -> _shore_z = float(_terrain.call("get_beachhead_shoreline_z", _lane_x)) if _terrain.has_method("get_beachhead_shoreline_z") else 52.0
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:97 -> _ramp = _model.find_child("Bow_Ramp_Pivot", true, false) as Node3D
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:98 -> _cargo_slot = _model.find_child("Tank_Cargo_Slot", true, false) as Node3D
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:99 -> _ramp_exit = _model.find_child("Ramp_Exit_Point", true, false) as Node3D
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:109 -> var uses_glb_beachhead: bool = _terrain.get("_uses_glb_beachhead") == true
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:128 -> tank.set("sfx", _sfx)
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:130 -> tank.call("set_terrain", _terrain)
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:131 -> tank.call("set_bunker_position", _bunker_position)
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:132 -> tank.call("setup", EnemyScript.EnemyType.SHERMAN, _cargo_slot.global_position)
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:133 -> if not bool(tank.call("set_embarked", self, _cargo_slot)):
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:139 -> tank.set("collision_layer", 0)
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:140 -> tank.set("collision_mask", 0)
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:189 -> if is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:191 -> var bow_ground_y: float = float(_terrain.call("get_terrain_height", global_position.x, bow_check_z))
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:214 -> if _terrain.has_method("get_terrain_height"):
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:215 -> ground_y = float(_terrain.call("get_terrain_height", exit_position.x, exit_position.z))
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:217 -> _passenger.call("begin_disembark", ramp_start, exit_position)
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:219 -> if not _passenger_released and is_instance_valid(_passenger) and int(_passenger.get("carrier_state")) == 0:
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:221 -> _passenger.set("collision_layer", 2)
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:222 -> _passenger.set("collision_mask", 0)
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:294 -> var weapon_factor := float(DAMAGE_MULTIPLIERS.get(weapon_id, 0.12))
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:312 -> if int(_passenger.get("carrier_state")) == 0:
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:315 -> _passenger.set("collision_layer", 2)
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:316 -> _passenger.set("collision_mask", 0)
+DYNAMIC scripts/vehicles/lcm3_sherman_carrier.gd:321 -> _passenger.call("resolve_embarked_casualty")
+SCRIPT_EDGE scripts/vfx.gd:7 -> preload(res://scripts/vfx/vfx_common.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/vfx.gd:8 -> preload(res://scripts/vfx/vfx_explosions.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/vfx.gd:9 -> preload(res://scripts/vfx/vfx_water_and_impacts.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/vfx.gd:10 -> preload(res://scripts/vfx/vfx_muzzle.gd) TARGET_EXISTS
+DYNAMIC scripts/vfx.gd:97 -> for effect_node in tree.get_nodes_in_group("transient_vfx"):
+DYNAMIC scripts/vfx/vfx_common.gd:70 -> var terrain_node := parent.find_child("TerrainSystem", true, false)
+DYNAMIC scripts/vfx/vfx_common.gd:71 -> if not is_instance_valid(terrain_node) or not terrain_node.has_method("get_terrain_height"):
+DYNAMIC scripts/vfx/vfx_common.gd:73 -> var ground_y := float(terrain_node.call("get_terrain_height", impact_pos.x, impact_pos.z))
+DYNAMIC scripts/vfx/vfx_common.gd:74 -> var has_ocean := bool(terrain_node.get("_has_ocean"))
+DYNAMIC scripts/vfx/vfx_common.gd:75 -> var water_y := float(terrain_node.get("_water_level")) if has_ocean else -INF
+SCRIPT_EDGE scripts/vfx/vfx_explosions.gd:7 -> preload(res://scripts/graphics_settings.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/vfx/vfx_explosions.gd:8 -> preload(res://scripts/heli_explosion_vfx.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/vfx/vfx_explosions.gd:9 -> preload(res://scripts/vfx/vfx_common.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/vfx/vfx_explosions.gd:10 -> preload(res://scripts/vfx/vfx_muzzle.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/vfx/vfx_explosions.gd:11 -> preload(res://scripts/vfx/vfx_water_and_impacts.gd) TARGET_EXISTS
+DYNAMIC scripts/vfx/vfx_explosions.gd:137 -> var terrain_node := parent.find_child("TerrainSystem", true, false)
+DYNAMIC scripts/vfx/vfx_explosions.gd:138 -> var has_ocean := is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean"))
+DYNAMIC scripts/vfx/vfx_explosions.gd:139 -> var water_level := float(terrain_node.get("_water_level")) if has_ocean else -INF
+DYNAMIC scripts/vfx/vfx_explosions.gd:238 -> var terrain_node := parent.find_child("TerrainSystem", true, false) if is_instance_valid(parent) else null
+DYNAMIC scripts/vfx/vfx_explosions.gd:239 -> var has_ocean := is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean"))
+DYNAMIC scripts/vfx/vfx_explosions.gd:240 -> var water_level := float(terrain_node.get("_water_level")) if has_ocean else -INF
+DYNAMIC scripts/vfx/vfx_explosions.gd:457 -> var terrain_node := parent.find_child("TerrainSystem", true, false)
+DYNAMIC scripts/vfx/vfx_explosions.gd:458 -> var has_ocean := is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean"))
+DYNAMIC scripts/vfx/vfx_explosions.gd:459 -> var water_level := float(terrain_node.get("_water_level")) if has_ocean else -INF
