@@ -11,9 +11,9 @@ static func sample_terrain_height(tank: CharacterBody3D, x: float, z: float, all
 	if is_instance_valid(tank.terrain) and tank.terrain.has_method("get_terrain_height"):
 		fallback_y = float(tank.terrain.call("get_terrain_height", x, z))
 	if is_instance_valid(tank.terrain) and tank.terrain.has_method("get_terrain_normal"):
-		_cached_ground_normal = tank.terrain.call("get_terrain_normal", x, z) as Vector3
+		tank._cached_ground_normal = tank.terrain.call("get_terrain_normal", x, z) as Vector3
 	else:
-		_cached_ground_normal = Vector3.UP
+		tank._cached_ground_normal = Vector3.UP
 
 	if not tank.is_inside_tree():
 		return fallback_y
@@ -35,7 +35,7 @@ static func sample_terrain_height(tank: CharacterBody3D, x: float, z: float, all
 		if not hit.is_empty():
 			var hn: Vector3 = hit["normal"]
 			if hn.y >= 0.30:
-				_cached_ground_normal = hn
+				tank._cached_ground_normal = hn
 				return (hit["position"] as Vector3).y
 
 	# 2. Recovery raycast dari langit (+120m ke -40m) agar tidak pernah tenggelam di bawah mesh terrain
@@ -47,13 +47,13 @@ static func sample_terrain_height(tank: CharacterBody3D, x: float, z: float, all
 	if not hhit.is_empty():
 		var hhn: Vector3 = hhit["normal"]
 		if hhn.y >= 0.30:
-			_cached_ground_normal = hhn
+			tank._cached_ground_normal = hhn
 			return (hhit["position"] as Vector3).y
 
 	return fallback_y
 
 static func sample_terrain_normal(tank: CharacterBody3D, _x: float, _z: float) -> Vector3:
-	return _cached_ground_normal
+	return tank._cached_ground_normal
 
 static func snap_to_terrain_immediate(tank: CharacterBody3D) -> void:
 	tank.global_position.y = sample_terrain_height(tank, tank.global_position.x, tank.global_position.z, true)
