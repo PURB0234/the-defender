@@ -12,6 +12,7 @@ const Flak88AmmoData = preload("res://scripts/flak88_ammo_data.gd")
 const PlayerBallistics = preload("res://scripts/player/combat/player_ballistics.gd")
 const PlayerViewmodelBuilder = preload("res://scripts/player/viewmodel/player_viewmodel_builder.gd")
 const Flak38Controller = preload("res://scripts/weapons/flakvierling_38/combat/flak38_controller.gd")
+const Flak38MuzzleFlashController = preload("res://scripts/weapons/flakvierling_38/vfx/flak38_muzzle_flash_controller.gd")
 const DualAAController = preload("res://scripts/weapons/dual_aa/dual_aa_controller.gd")
 
 signal weapon_changed(weapon: Dictionary, index: int)
@@ -433,9 +434,7 @@ func _physics_process(delta: float) -> void:
 			muzzle_flash.visible = false
 			if is_instance_valid(_heavy_aa_muzzle_flash):
 				_heavy_aa_muzzle_flash.visible = false
-			for flak_flash in _flak_flash_rigs:
-				if is_instance_valid(flak_flash):
-					flak_flash.visible = false
+			Flak38MuzzleFlashController.hide_flash_rigs(self)
 			muzzle_light.light_energy = 0.0
 
 	if _fire_cooldown > 0.0:
@@ -529,9 +528,7 @@ func clear_transient_weapon_effects() -> void:
 		muzzle_flash.visible = false
 	if is_instance_valid(_heavy_aa_muzzle_flash):
 		_heavy_aa_muzzle_flash.visible = false
-	for flak_flash in _flak_flash_rigs:
-		if is_instance_valid(flak_flash):
-			flak_flash.visible = false
+	Flak38MuzzleFlashController.hide_flash_rigs(self)
 	if is_instance_valid(muzzle_light):
 		muzzle_light.light_energy = 0.0
 	if is_instance_valid(camera):
@@ -672,22 +669,7 @@ func _try_fire() -> void:
 
 	var fscale := randf_range(1.55, 1.85) if wid == "dual_autocannon" else randf_range(1.35, 1.60)
 	var flash_roll := randf_range(0.0, TAU)
-	if wid == "flakvierling_38" and _flak_flash_rigs.size() == 4:
-		muzzle_flash.visible = false
-		if is_instance_valid(_heavy_aa_muzzle_flash):
-			_heavy_aa_muzzle_flash.visible = false
-		var active_flash := _flak_flash_rigs[_flak_last_fired_index]
-		if is_instance_valid(active_flash):
-			active_flash.visible = true
-			active_flash.scale = Vector3(randf_range(0.85, 1.15), randf_range(0.85, 1.15), randf_range(0.85, 1.25))
-			active_flash.rotation.z = flash_roll
-	elif wid == "flakvierling_38" and is_instance_valid(_heavy_aa_muzzle_flash):
-		muzzle_flash.visible = false
-		_heavy_aa_muzzle_flash.visible = true
-		_heavy_aa_flash_base_scale = Vector3.ONE * randf_range(0.85, 1.25)
-		_heavy_aa_muzzle_flash.scale = _heavy_aa_flash_base_scale
-		_heavy_aa_muzzle_flash.rotation.z = flash_roll
-	else:
+	if not Flak38MuzzleFlashController.show_shot_flash(self, wid, flash_roll):
 		muzzle_flash.visible = true
 		_muzzle_flash_base_scale = Vector3.ONE * fscale
 		muzzle_flash.scale = _muzzle_flash_base_scale
