@@ -3729,3 +3729,479 @@ SELURUH FUNGSI (5):
 24: static func purchase(upgrades: Dictionary, upgrade_id: String, coins: int) -> Dictionary: — Langkah awal: var cost := get_cost(upgrades, upgrade_id)
 33: static func get_bunker_multiplier(upgrades: Dictionary) -> float: — Langkah awal: return 1.0 + get_level(upgrades, "bunker_armor") * 0.12
 36: static func get_weapon_multiplier(upgrades: Dictionary) -> float: — Langkah awal: return 1.0 + get_level(upgrades, "weapon_damage") * 0.08
+
+---
+FILE: scripts/vehicles/landing_craft.gd
+BARIS: 637
+EXTENDS: extends AnimatableBody3D
+CLASS_NAME: (none)
+PERAN (heuristik): Utility/Component
+PRELOAD/LOAD:
+3: const EnemyScript = preload("res://scripts/enemy.gd")
+4: const VFX = preload("res://scripts/vfx.gd")
+149: var packed_model := load(MODEL_PATH) as PackedScene
+SIGNAL:
+8: signal passenger_spawned(enemy: Node3D)
+9: signal died(enemy: Node3D, reward_coins: int, score_value: int)
+10: signal retreated(craft: Node3D)
+ENUM:
+6: enum MotionState { APPROACHING, BEACHING, RAMP_OPENING, DISEMBARKING, RETREATING, DESTROYED }
+STATE VAR/CONST TOP-LEVEL:
+3: const EnemyScript = preload("res://scripts/enemy.gd")
+4: const VFX = preload("res://scripts/vfx.gd")
+12: const MODEL_PATH := "res://assets/models/vehicles/lcvp_24.glb"
+13: const MODEL_SCALE := 1.2
+14: const RAMP_OPEN_DURATION := 1.1
+15: const RAMP_CLOSE_DURATION := 1.1
+16: const TROOP_RELEASE_INTERVAL := 0.62
+17: const APPROACH_SPEED_MIN := 6.5
+18: const APPROACH_SPEED_MAX := 7.5
+19: const RETREAT_SPEED := 10.0
+20: const RETREAT_END_Z := 400.0
+21: const SLOT_NAMES := [
+27: const BASE_HULL_HP := 350.0
+28: const HULL_HP_PER_WAVE := 22.0
+29: const HULL_DAMAGE_MULTIPLIERS := {
+34: const DEFAULT_HULL_DAMAGE_MULTIPLIER := 0.12
+35: const HULL_ARMOR_FACTOR_MIN := 0.42
+36: const HP_BAR_WIDTH := 4.8
+37: const HP_BAR_HEIGHT := 0.16
+38: const HP_BAR_OFFSET := Vector3(0.0, 4.7, 0.0)
+39: const HP_BAR_BACKGROUND_DEPTH := 0.055
+40: const HP_BAR_FILL_DEPTH := 0.07
+41: const DAMAGE_SMOKE_THRESHOLD := 0.60
+42: const DAMAGE_FIRE_THRESHOLD := 0.30
+43: const DAMAGE_PARTICLE_OFFSET := Vector3(0.0, 2.2, 0.0)
+44: const DAMAGE_PARTICLE_EMISSION_RADIUS := 0.85
+45: const DAMAGE_PARTICLE_SPREAD := 32.0
+46: const DAMAGE_PARTICLE_UPWARD_GRAVITY := 1.5
+47: const SMOKE_PARTICLE_AMOUNT := 10
+48: const SMOKE_PARTICLE_LIFETIME := 2.8
+49: const SMOKE_VELOCITY_MIN := 0.7
+50: const SMOKE_VELOCITY_MAX := 1.4
+51: const SMOKE_SCALE_MIN := 0.55
+52: const SMOKE_SCALE_MAX := 1.25
+53: const FIRE_PARTICLE_AMOUNT := 16
+54: const FIRE_PARTICLE_LIFETIME := 1.1
+55: const FIRE_VELOCITY_MIN := 1.5
+56: const FIRE_VELOCITY_MAX := 3.0
+57: const FIRE_SCALE_MIN := 0.22
+58: const FIRE_SCALE_MAX := 0.72
+59: const DAMAGE_PARTICLE_QUAD_SIZE := 0.8
+61: var motion_state: MotionState = MotionState.APPROACHING
+62: var enemy_type: int = EnemyScript.EnemyType.LANDING_CRAFT
+63: var _is_dead: bool = false
+64: var hp: float = BASE_HULL_HP
+65: var max_hp: float = BASE_HULL_HP
+66: var armor: float = 0.42
+67: var reward_coins: int = 300
+68: var score_value: int = 550
+70: var _terrain: Node3D
+71: var _water_y: float = 0.0
+72: var _shore_z: float = 52.0
+73: var _stop_z: float = 58.2
+74: var _retreat_end_z: float = 380.0
+75: var _bow_clearance_z: float = 10.5
+76: var _lane_x: float = 0.0
+77: var _wave: int = 1
+78: var _approach_speed: float = 7.0
+79: var _time: float = 0.0
+80: var _wake_timer: float = 0.0
+81: var _ramp_time: float = 0.0
+82: var _release_timer: float = 0.0
+83: var _release_index: int = 0
+84: var _post_disembark_hold: float = -1.0
+85: var _destroy_timer: float = 0.0
+86: var _destroyed_at_sea: bool = false
+87: var _ticket_resolved: bool = false
+88: var _model: Node3D
+89: var _ramp: Node3D
+90: var _ramp_exit: Node3D
+91: var _ramp_start: Node3D
+92: var _pulley_left: Node3D
+93: var _pulley_right: Node3D
+94: var _lug_left: Node3D
+95: var _lug_right: Node3D
+96: var _cable_left: MeshInstance3D
+97: var _cable_right: MeshInstance3D
+98: var _slots: Array[Node3D] = []
+99: var _passengers: Array[Node3D] = []
+100: var _passenger_lateral_offsets: Array[float] = []
+101: var _hp_bar_fill: MeshInstance3D
+102: var _smoke_particles: GPUParticles3D
+103: var _fire_particles: GPUParticles3D
+104: var _smoke_started := false
+105: var _fire_started := false
+106: var _flak88_hits_taken: int = 0
+107: var _flak88_hit_events: Array[String] = []
+SELURUH FUNGSI (32):
+109: func _ready() -> void: — Langkah awal: sync_to_physics = false
+119: func launch_manifest(manifest: Dictionary, terrain_ref: Node3D, water_y: float, wave_number: int, bunker_position: Vector3, sfx_ref: Node) -> bool: — Langkah awal: if not is_inside_tree() or not is_instance_valid(terrain_ref):
+230: func _build_primitive_colliders() -> void: — Langkah awal: var hull_shape := BoxShape3D.new()
+247: func _cleanup_unannounced_passengers(created: Array[Node3D]) -> void: — Langkah awal: for soldier in created:
+253: func is_vehicle() -> bool: — Langkah awal: return true
+256: func get_display_name() -> String: — Langkah awal: return "LCVP-24 LANDING CRAFT"
+259: func take_damage(amount: float, armor_pen: float = 0.5, hit_position: Vector3 = Vector3.ZERO) -> bool: — Langkah awal: return apply_weapon_damage(amount, armor_pen, "unknown", hit_position)
+262: func is_combat_targetable() -> bool: — Langkah awal: return motion_state != MotionState.DESTROYED and not _ticket_resolved and is_inside_tree()
+265: func apply_flak88_hit(shot_token: String, _hit_position: Vector3 = Vector3.ZERO) -> bool: — Langkah awal: if not is_combat_targetable() or shot_token.is_empty() or _flak88_hit_events.has(shot_token):
+281: func apply_weapon_damage(amount: float, armor_pen: float, weapon_id: String, hit_position: Vector3 = Vector3.ZERO) -> bool: — Langkah awal: if not is_combat_targetable() or amount <= 0.0:
+300: func _update_hp_bar() -> void: — Langkah awal: if not is_instance_valid(_hp_bar_fill):
+308: func _update_hull_damage_state() -> void: — Langkah awal: var ratio := hp / maxf(max_hp, 1.0)
+317: func _create_damage_particles(particle_name: String, particle_color: Color, particle_amount: int, particle_lifetime: float, velocity_min: float, velocity_max: float) -> GPUParticles3D: — Langkah awal: var particles := GPUParticles3D.new()
+349: func _build_hp_bar() -> void: — Langkah awal: var bar_root := Node3D.new()
+380: func _physics_process(delta: float) -> void: — Langkah awal: _time += delta
+396: func _update_approach(delta: float) -> void: — Langkah awal: global_position.z -= _approach_speed * delta
+419: func _update_beaching() -> void: — Langkah awal: global_position.z = _stop_z
+431: func _update_ramp_opening(delta: float) -> void: — Langkah awal: _ramp_time = minf(RAMP_OPEN_DURATION, _ramp_time + delta)
+450: func _update_disembarking(delta: float) -> void: — Langkah awal: if _release_index < _passengers.size():
+480: func _all_passengers_clear() -> bool: — The ramp close phase shares RAMP_OPENING's physics-tick interpolation.
+486: func _update_retreating(delta: float) -> void: — Langkah awal: global_position.z = move_toward(global_position.z, _retreat_end_z, RETREAT_SPEED * delta)
+492: func _complete_retreat() -> void: — Langkah awal: if _ticket_resolved or motion_state != MotionState.RETREATING:
+510: func _update_destroyed(delta: float) -> void: — Langkah awal: _destroy_timer += delta
+520: func _destroy_craft() -> void: — Langkah awal: if _ticket_resolved or motion_state == MotionState.DESTROYED:
+546: func _spawn_jolt_debris() -> void: — Langkah awal: var debris_material := StandardMaterial3D.new()
+578: func _get_ramp_start_world() -> Vector3: — Langkah awal: if is_instance_valid(_ramp_start):
+583: func _get_ramp_exit_world() -> Vector3: — Langkah awal: var exit_pos := _ramp_exit.global_position if is_instance_valid(_ramp_exit) else Vector3(_lane_x, _water_y, _shore_z - 1.0)
+592: func _get_ramp_tip_world() -> Vector3: — Langkah awal: if is_instance_valid(_ramp_exit):
+597: func _create_cable(cable_name: String) -> MeshInstance3D: — Langkah awal: var cable := MeshInstance3D.new()
+615: func _update_cables() -> void: — Langkah awal: _update_cable(_cable_left, _pulley_left, _lug_left)
+619: func _update_cable(cable: MeshInstance3D, start: Node3D, finish: Node3D) -> void: — Langkah awal: if not is_instance_valid(cable) or not is_instance_valid(start) or not is_instance_valid(finish):
+635: func _exit_tree() -> void: — Langkah awal: EnemyScript.unregister_active_enemy(self)
+
+---
+FILE: scripts/vehicles/lcm3_sherman_carrier.gd
+BARIS: 329
+EXTENDS: extends AnimatableBody3D
+CLASS_NAME: (none)
+PERAN (heuristik): Utility/Component
+PRELOAD/LOAD:
+3: const EnemyScript = preload("res://scripts/enemy.gd")
+4: const VFX = preload("res://scripts/vfx.gd")
+86: var packed_model := load(MODEL_PATH) as PackedScene
+SIGNAL:
+6: signal passenger_spawned(enemy: Node3D)
+7: signal died(enemy: Node3D, reward_coins: int, score_value: int)
+8: signal retreated(craft: Node3D)
+ENUM:
+10: enum MotionState { APPROACHING, BEACHING, RAMP_OPENING, DISEMBARKING, RETREATING, DESTROYED }
+STATE VAR/CONST TOP-LEVEL:
+3: const EnemyScript = preload("res://scripts/enemy.gd")
+4: const VFX = preload("res://scripts/vfx.gd")
+12: const MODEL_PATH := "res://assets/models/vehicles/lcm_3.glb"
+13: const APPROACH_SPEED := 7.0
+14: const RETREAT_SPEED := 10.0
+15: const RETREAT_END_Z := 400.0
+16: const RAMP_DURATION := 1.25
+17: const BASE_HULL_HP := 620.0
+18: const HULL_HP_PER_WAVE := 28.0
+19: const DAMAGE_MULTIPLIERS := {
+25: var motion_state: MotionState = MotionState.APPROACHING
+26: var hp: float = BASE_HULL_HP
+27: var max_hp: float = BASE_HULL_HP
+28: var armor: float = 0.55
+29: var reward_coins: int = 520
+30: var score_value: int = 900
+31: var enemy_type: int = EnemyScript.EnemyType.LANDING_CRAFT
+32: var _is_dead: bool = false
+34: var _terrain: Node3D
+35: var _water_y: float = 0.0
+36: var _shore_z: float = 52.0
+37: var _stop_z: float = 64.5
+38: var _retreat_end_z: float = 380.0
+39: var _bow_clearance_z: float = 18.5
+40: var _lane_x: float = 0.0
+41: var _bunker_position: Vector3 = Vector3.ZERO
+42: var _sfx: Node
+43: var _wave: int = 1
+44: var _elapsed: float = 0.0
+45: var _ramp_elapsed: float = 0.0
+46: var _hold_timer: float = 0.0
+47: var _ticket_resolved: bool = false
+48: var _passenger_released: bool = false
+49: var _passenger: Node3D
+50: var _model: Node3D
+51: var _ramp: Node3D
+52: var _cargo_slot: Node3D
+53: var _ramp_exit: Node3D
+54: var _hp_bar_fill: MeshInstance3D
+55: var _flak88_hits_taken: int = 0
+56: var _flak88_required_hits: int = 2
+57: var _flak88_hit_events: Array[String] = []
+SELURUH FUNGSI (16):
+59: func _ready() -> void: — Langkah awal: sync_to_physics = false
+66: func launch(terrain_ref: Node3D, water_y: float, wave_number: int, lane_x: float, bunker_position: Vector3, sfx_ref: Node) -> bool: — Langkah awal: if not is_inside_tree() or not is_instance_valid(terrain_ref):
+123: func _spawn_embarked_sherman() -> bool: — Langkah awal: var tank := EnemyScript.new() as Node3D
+144: func _build_hull_collider() -> void: — Langkah awal: var hull_shape := BoxShape3D.new()
+153: func _build_hp_bar() -> void: — Langkah awal: var root := Node3D.new()
+181: func _physics_process(delta: float) -> void: — Langkah awal: _elapsed += delta
+243: func _update_hp_bar() -> void: — Langkah awal: if not is_instance_valid(_hp_bar_fill):
+250: func _complete_retreat() -> void: — Langkah awal: if _ticket_resolved:
+263: func is_vehicle() -> bool: — Langkah awal: return true
+266: func get_display_name() -> String: — Langkah awal: return "LCM-3 SHERMAN TRANSPORT"
+269: func is_combat_targetable() -> bool: — Langkah awal: return not _ticket_resolved and motion_state != MotionState.DESTROYED and is_inside_tree()
+272: func take_damage(amount: float, armor_pen: float = 0.5, hit_position: Vector3 = Vector3.ZERO) -> bool: — Langkah awal: return apply_weapon_damage(amount, armor_pen, "unknown", hit_position)
+275: func apply_flak88_hit(shot_token: String, _hit_position: Vector3 = Vector3.ZERO) -> bool: — Langkah awal: if not is_combat_targetable() or shot_token.is_empty() or _flak88_hit_events.has(shot_token):
+290: func apply_weapon_damage(amount: float, armor_pen: float, weapon_id: String, hit_position: Vector3 = Vector3.ZERO) -> bool: — Langkah awal: if not is_combat_targetable() or amount <= 0.0:
+301: func _destroy_craft() -> void: — Langkah awal: if _ticket_resolved:
+327: func _exit_tree() -> void: — Langkah awal: EnemyScript.unregister_active_enemy(self)
+
+---
+FILE: scripts/vfx.gd
+BARIS: 103
+EXTENDS: extends Node3D
+CLASS_NAME: (none)
+PERAN (heuristik): VFX
+PRELOAD/LOAD:
+7: const VfxCommon = preload("res://scripts/vfx/vfx_common.gd")
+8: const VfxExplosions = preload("res://scripts/vfx/vfx_explosions.gd")
+9: const VfxWaterImpacts = preload("res://scripts/vfx/vfx_water_and_impacts.gd")
+10: const VfxMuzzle = preload("res://scripts/vfx/vfx_muzzle.gd")
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: const VfxCommon = preload("res://scripts/vfx/vfx_common.gd")
+8: const VfxExplosions = preload("res://scripts/vfx/vfx_explosions.gd")
+9: const VfxWaterImpacts = preload("res://scripts/vfx/vfx_water_and_impacts.gd")
+10: const VfxMuzzle = preload("res://scripts/vfx/vfx_muzzle.gd")
+SELURUH FUNGSI (27):
+12: static func spawn_flak88_explosion(parent: Node, pos: Vector3, radius: float = 12.0) -> void: — Langkah awal: VfxExplosions.spawn_flak88_explosion(parent, pos, radius)
+15: static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> void: — Langkah awal: VfxExplosions.spawn_explosion(parent, pos, radius)
+18: static func prepare_helicopter_damage_pool(parent: Node) -> void: — Langkah awal: VfxExplosions.prepare_helicopter_damage_pool(parent)
+21: static func spawn_helicopter_damage_puff(parent: Node, pos: Vector3, critical: bool = false) -> void: — Langkah awal: VfxExplosions.spawn_helicopter_damage_puff(parent, pos, critical)
+24: static func prewarm_helicopter_explosion() -> void: — Langkah awal: VfxExplosions.prewarm_helicopter_explosion()
+27: static func spawn_helicopter_explosion(parent: Node, world_pos: Vector3, scale_mult: float = 1.0, is_midair: bool = true, initial_velocity: Vector3 = Vector3.ZERO) -> void: — Langkah awal: VfxExplosions.spawn_helicopter_explosion(parent, world_pos, scale_mult, is_midair, initial_velocity)
+30: static func spawn_helicopter_crash(parent: Node, pos: Vector3, radius: float = 10.5, initial_velocity: Vector3 = Vector3.ZERO) -> void: — Langkah awal: VfxExplosions.spawn_helicopter_crash(parent, pos, radius, initial_velocity)
+33: static func spawn_flak_burst(parent: Node, pos: Vector3, radius: float = 6.0) -> void: — Langkah awal: VfxExplosions.spawn_flak_burst(parent, pos, radius)
+36: static func spawn_burning_wreck(parent: Node, pos: Vector3) -> void: — Langkah awal: VfxExplosions.spawn_burning_wreck(parent, pos)
+39: static func spawn_smoke_puff(parent: Node, pos: Vector3) -> void: — Langkah awal: VfxExplosions.spawn_smoke_puff(parent, pos)
+42: static func spawn_boat_wake_puff(parent: Node, pos: Vector3, dir: Vector3) -> void: — Langkah awal: VfxWaterImpacts.spawn_boat_wake_puff(parent, pos, dir)
+45: static func spawn_water_splash(parent: Node, pos: Vector3, scale_mult: float = 1.0) -> void: — Langkah awal: VfxWaterImpacts.spawn_water_splash(parent, pos, scale_mult)
+48: static func spawn_tracer(parent: Node, from_pos: Vector3, to_pos: Vector3, color: Color = Color(1.0, 0.85, 0.3)) -> void: — Langkah awal: VfxWaterImpacts.spawn_tracer(parent, from_pos, to_pos, color)
+51: static func prepare_impact_pool(parent: Node) -> void: — Langkah awal: VfxWaterImpacts.prepare_impact_pool(parent)
+54: static func spawn_impact(parent: Node, pos: Vector3, normal: Vector3, armored: bool = false) -> void: — Langkah awal: VfxWaterImpacts.spawn_impact(parent, pos, normal, armored)
+57: static func spawn_flak_heli_hit_puff(parent: Node, pos: Vector3) -> void: — Langkah awal: VfxWaterImpacts.spawn_flak_heli_hit_puff(parent, pos)
+60: static func spawn_kinetic_impact(parent: Node, pos: Vector3, normal: Vector3, armored: bool = false, is_flakvierling: bool = false) -> void: — Langkah awal: VfxWaterImpacts.spawn_kinetic_impact(parent, pos, normal, armored, is_flakvierling)
+63: static func get_muzzle_star_texture() -> Texture2D: — Langkah awal: return VfxMuzzle.get_muzzle_star_texture()
+66: static func get_muzzle_plume_texture() -> Texture2D: — Langkah awal: return VfxMuzzle.get_muzzle_plume_texture()
+69: static func get_soft_glow_texture() -> Texture2D: — Langkah awal: return VfxMuzzle.get_soft_glow_texture()
+72: static func build_player_muzzle_flash(parent: Node3D) -> Node3D: — Langkah awal: return VfxMuzzle.build_player_muzzle_flash(parent)
+75: static func build_heavy_aa_muzzle_flash(parent: Node3D) -> Node3D: — Langkah awal: return VfxMuzzle.build_heavy_aa_muzzle_flash(parent)
+78: static func spawn_muzzle_sparks(parent: Node, pos: Vector3, forward_dir: Vector3, weapon_id: String = "") -> void: — Langkah awal: VfxMuzzle.spawn_muzzle_sparks(parent, pos, forward_dir, weapon_id)
+81: static func spawn_muzzle_smoke(parent: Node, pos: Vector3) -> void: — Langkah awal: VfxMuzzle.spawn_muzzle_smoke(parent, pos)
+84: static func spawn_enemy_muzzle(parent: Node, pos: Vector3, tint: Color) -> void: — Langkah awal: VfxMuzzle.spawn_enemy_muzzle(parent, pos, tint)
+87: static func clear_transient_effects(parent: Node) -> void: — Langkah awal: if not is_instance_valid(parent):
+101: static func clear_scorch_decals() -> void: — Langkah awal: VfxCommon.clear_scorch_decals()
+
+---
+FILE: scripts/vfx/vfx_common.gd
+BARIS: 160
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): VFX
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: static var _scorch_nodes: Array[WeakRef] = []
+8: static var _scorch_texture: Texture2D
+SELURUH FUNGSI (7):
+10: static func clear_scorch_refs() -> void: — Langkah awal: _scorch_nodes.clear()
+13: static func track_limited_effect(node: Node, refs: Array[WeakRef], capacity: int) -> void: — Langkah awal: for i in range(refs.size() - 1, -1, -1):
+25: static func add_particle_layer(parent: Node3D, count: int, life: float, tint: Color, velocity_min: float, velocity_max: float, scale_min: float, scale_max: float, sphere_radius: float, spread_degrees: float) -> void: — Langkah awal: var particles := GPUParticles3D.new()
+67: static func is_valid_scorch_impact(parent: Node, impact_pos: Vector3) -> bool: — Langkah awal: if not is_instance_valid(parent):
+80: static func add_scorch_decal(parent: Node, pos: Vector3, radius: float) -> void: — Langkah awal: if not is_instance_valid(parent) or not parent is Node3D:
+146: static func clear_scorch_decals() -> void: — Langkah awal: for scorch_ref in _scorch_nodes:
+153: static func free_after(node: Node, seconds: float) -> void: — Langkah awal: if not is_instance_valid(node) or not node.is_inside_tree():
+
+---
+FILE: scripts/vfx/vfx_explosions.gd
+BARIS: 593
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): VFX
+PRELOAD/LOAD:
+7: const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
+8: const HeliExplosionVFXModule = preload("res://scripts/heli_explosion_vfx.gd")
+9: const VfxCommon = preload("res://scripts/vfx/vfx_common.gd")
+10: const VfxMuzzle = preload("res://scripts/vfx/vfx_muzzle.gd")
+11: const VfxWaterImpacts = preload("res://scripts/vfx/vfx_water_and_impacts.gd")
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
+8: const HeliExplosionVFXModule = preload("res://scripts/heli_explosion_vfx.gd")
+9: const VfxCommon = preload("res://scripts/vfx/vfx_common.gd")
+10: const VfxMuzzle = preload("res://scripts/vfx/vfx_muzzle.gd")
+11: const VfxWaterImpacts = preload("res://scripts/vfx/vfx_water_and_impacts.gd")
+13: static var _large_burst_nodes: Array[WeakRef] = []
+14: static var _flak88_fire_texture: Texture2D
+15: static var _flak88_smoke_texture: Texture2D
+16: static var _flak88_dust_texture: Texture2D
+17: static var _heli_damage_mesh: SphereMesh
+18: static var _heli_smoke_material: StandardMaterial3D
+19: static var _heli_black_smoke_material: StandardMaterial3D
+20: static var _heli_fire_material: StandardMaterial3D
+21: static var _heli_smoke_nodes: Array[MeshInstance3D] = []
+22: static var _heli_fire_nodes: Array[MeshInstance3D] = []
+23: static var _heli_debris_mesh: BoxMesh
+24: static var _heli_debris_material: StandardMaterial3D
+25: static var _heli_debris_nodes: Array[MeshInstance3D] = []
+26: static var _heli_debris_cursor: int = 0
+27: static var _heli_smoke_cursor: int = 0
+28: static var _heli_fire_cursor: int = 0
+29: const HELI_SMOKE_POOL_SIZE: int = 24
+30: const HELI_FIRE_POOL_SIZE: int = 12
+SELURUH FUNGSI (16):
+32: static func clear_state() -> void: — Langkah awal: _large_burst_nodes.clear()
+41: static func _get_flak88_radial_texture(kind: String) -> Texture2D: — Langkah awal: var cached: Texture2D = _flak88_fire_texture if kind == "fire" else (_flak88_smoke_texture if kind == "smoke" else _flak88_dust_texture)
+72: static func _add_flak88_particle_layer( — Langkah awal: parent: Node3D,
+134: static func spawn_flak88_explosion(parent: Node, pos: Vector3, radius: float = 12.0) -> void: — Langkah awal: if not is_instance_valid(parent) or not (parent is Node3D):
+236: static func spawn_explosion(parent: Node, pos: Vector3, radius: float = 6.0) -> void: — Langkah awal: var terrain_node := parent.find_child("TerrainSystem", true, false) if is_instance_valid(parent) else null
+299: static func _ensure_helicopter_damage_pool(parent: Node) -> void: — Langkah awal: if not is_instance_valid(parent) or not (parent is Node3D):
+378: static func prepare_helicopter_damage_pool(parent: Node) -> void: — Langkah awal: _ensure_helicopter_damage_pool(parent)
+381: static func spawn_helicopter_damage_puff(parent: Node, pos: Vector3, critical: bool = false) -> void: — Langkah awal: if not is_instance_valid(parent) or not (parent is Node3D):
+391: static func _emit_helicopter_puff(slots: Array[MeshInstance3D], smoke_pool: bool, pos: Vector3, material: Material, start_scale: float, life: float, scale_multiplier: float, rise: float) -> void: — Langkah awal: if slots.is_empty():
+418: static func _spawn_helicopter_debris(pos: Vector3) -> void: — Langkah awal: if _heli_debris_nodes.is_empty():
+448: static func prewarm_helicopter_explosion() -> void: — Langkah awal: HeliExplosionVFXModule.prewarm()
+451: static func spawn_helicopter_explosion(parent: Node, world_pos: Vector3, scale_mult: float = 1.0, is_midair: bool = true, initial_velocity: Vector3 = Vector3.ZERO) -> void: — Langkah awal: HeliExplosionVFXModule.spawn(parent, world_pos, scale_mult, is_midair, initial_velocity)
+454: static func spawn_helicopter_crash(parent: Node, pos: Vector3, radius: float = 10.5, initial_velocity: Vector3 = Vector3.ZERO) -> void: — Langkah awal: if not is_instance_valid(parent):
+467: static func spawn_flak_burst(parent: Node, pos: Vector3, radius: float = 6.0) -> void: — Langkah awal: if not is_instance_valid(parent):
+523: static func spawn_burning_wreck(parent: Node, pos: Vector3) -> void: — Langkah awal: var root := Node3D.new()
+586: static func spawn_smoke_puff(parent: Node, pos: Vector3) -> void: — Langkah awal: var root := Node3D.new()
+
+---
+FILE: scripts/vfx/vfx_muzzle.gd
+BARIS: 402
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): VFX
+PRELOAD/LOAD:
+7: const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
+8: const VfxCommon = preload("res://scripts/vfx/vfx_common.gd")
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
+8: const VfxCommon = preload("res://scripts/vfx/vfx_common.gd")
+10: const MUZZLE_POOL_META: String = "_vfx_muzzle_particle_pool_v1"
+12: static var _muzzle_star_tex: Texture2D
+13: static var _muzzle_plume_tex: Texture2D
+14: static var _soft_glow_tex: Texture2D
+15: static var _spark_quad_mesh: QuadMesh
+16: static var _spark_color_ramp: Gradient
+17: static var _smoke_quad_mesh: QuadMesh
+18: static var _smoke_color_ramp: Gradient
+19: static var _spark_scale_curve: Curve
+20: static var _smoke_scale_curve: Curve
+21: static var _heavy_aa_plume_mesh: QuadMesh
+22: static var _heavy_aa_core_mesh: QuadMesh
+23: static var _heavy_aa_star_mesh: QuadMesh
+24: static var _heavy_aa_ring_mesh: TorusMesh
+25: static var _heavy_aa_plume_material: StandardMaterial3D
+26: static var _heavy_aa_core_material: StandardMaterial3D
+27: static var _heavy_aa_star_material: StandardMaterial3D
+28: static var _heavy_aa_ring_material: StandardMaterial3D
+SELURUH FUNGSI (14):
+30: static func clear_state(parent: Node) -> void: — Langkah awal: if is_instance_valid(parent) and parent.has_meta(MUZZLE_POOL_META):
+34: static func get_spark_assets() -> Dictionary: — Langkah awal: ensure_muzzle_particle_assets()
+42: static func get_muzzle_star_texture() -> Texture2D: — Langkah awal: if _muzzle_star_tex != null:
+69: static func get_muzzle_plume_texture() -> Texture2D: — Langkah awal: if _muzzle_plume_tex != null:
+93: static func get_soft_glow_texture() -> Texture2D: — Langkah awal: if _soft_glow_tex != null:
+109: static func make_additive_flash_mat(tex: Texture2D, tint: Color, billboard: bool = false) -> StandardMaterial3D: — Langkah awal: var mat := StandardMaterial3D.new()
+123: static func build_player_muzzle_flash(parent: Node3D) -> Node3D: — Langkah awal: var rig := Node3D.new()
+164: static func ensure_muzzle_particle_assets() -> void: — Langkah awal: if _spark_color_ramp == null:
+201: static func _get_muzzle_particle_pool(parent: Node3D, pool_kind: String) -> Dictionary: — Langkah awal: ensure_muzzle_particle_assets()
+241: static func _ensure_heavy_aa_flash_assets() -> void: — Langkah awal: if _heavy_aa_plume_mesh == null:
+266: static func build_heavy_aa_muzzle_flash(parent: Node3D) -> Node3D: — Langkah awal: _ensure_heavy_aa_flash_assets()
+317: static func spawn_muzzle_sparks(parent: Node, pos: Vector3, forward_dir: Vector3, weapon_id: String = "lmg") -> void: — Langkah awal: if parent == null or not (parent is Node3D):
+366: static func spawn_muzzle_smoke(parent: Node, pos: Vector3) -> void: — Langkah awal: if parent == null or not (parent is Node3D):
+387: static func spawn_enemy_muzzle(parent: Node, pos: Vector3, tint: Color) -> void: — Langkah awal: var flash := MeshInstance3D.new()
+
+---
+FILE: scripts/vfx/vfx_water_and_impacts.gd
+BARIS: 361
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): VFX
+PRELOAD/LOAD:
+7: const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
+8: const VfxCommon = preload("res://scripts/vfx/vfx_common.gd")
+9: const VfxMuzzle = preload("res://scripts/vfx/vfx_muzzle.gd")
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
+8: const VfxCommon = preload("res://scripts/vfx/vfx_common.gd")
+9: const VfxMuzzle = preload("res://scripts/vfx/vfx_muzzle.gd")
+11: static var _impact_nodes: Array[WeakRef] = []
+12: static var _impact_particle_pool: Array[CPUParticles3D] = []
+13: static var _impact_particle_cursor: int = 0
+14: static var _impact_pool_parent_id: int = -1
+15: static var _boat_wake_nodes: Array[MeshInstance3D] = []
+16: static var _boat_wake_cursor: int = 0
+17: static var _boat_wake_parent_id: int = -1
+18: static var _tracer_mesh: CylinderMesh
+19: static var _tracer_mat: Dictionary = {}
+20: static var _flak_heli_puff_nodes: Array[WeakRef] = []
+21: static var _flak_heli_puff_mesh: SphereMesh
+22: static var _flak_heli_flash_mesh: SphereMesh
+23: const FLAK_HELI_PUFF_MAX_ACTIVE: int = 20
+SELURUH FUNGSI (9):
+25: static func clear_state() -> void: — Langkah awal: _impact_nodes.clear()
+35: static func spawn_boat_wake_puff(parent: Node, pos: Vector3, dir: Vector3) -> void: — Langkah awal: if not is_instance_valid(parent) or not (parent is Node3D):
+92: static func spawn_water_splash(parent: Node, pos: Vector3, scale_mult: float = 1.0) -> void: — Langkah awal: if not is_instance_valid(parent):
+153: static func spawn_tracer(parent: Node, from_pos: Vector3, to_pos: Vector3, color: Color = Color(1.0, 0.86, 0.35)) -> void: — Langkah awal: var dist := from_pos.distance_to(to_pos)
+187: static func _ensure_impact_particle_pool(parent: Node) -> void: — Langkah awal: if not is_instance_valid(parent) or not (parent is Node3D):
+219: static func prepare_impact_pool(parent: Node) -> void: — Langkah awal: _ensure_impact_particle_pool(parent)
+222: static func spawn_impact(parent: Node, pos: Vector3, normal: Vector3, armored: bool = false) -> void: — Langkah awal: if not is_instance_valid(parent):
+244: static func spawn_flak_heli_hit_puff(parent: Node, pos: Vector3) -> void: — Langkah awal: if not is_instance_valid(parent) or not (parent is Node3D):
+322: static func spawn_kinetic_impact(parent: Node, pos: Vector3, normal: Vector3, armored: bool = false, water: bool = false) -> void: — Langkah awal: if not is_instance_valid(parent) or not (parent is Node3D):
+
+---
+FILE: scripts/weapon_data.gd
+BARIS: 40
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Data/Config
+PRELOAD/LOAD:
+8: const Flak38WeaponData = preload("res://scripts/weapons/flakvierling_38/config/flak38_weapon_data.gd")
+9: const DualAAWeaponData = preload("res://scripts/weapons/dual_aa/dual_aa_weapon_data.gd")
+SIGNAL:
+(none)
+ENUM:
+11: enum FireType {
+STATE VAR/CONST TOP-LEVEL:
+8: const Flak38WeaponData = preload("res://scripts/weapons/flakvierling_38/config/flak38_weapon_data.gd")
+9: const DualAAWeaponData = preload("res://scripts/weapons/dual_aa/dual_aa_weapon_data.gd")
+SELURUH FUNGSI (1):
+16: static func get_weapons() -> Array[Dictionary]: — Langkah awal: return [
+
+---
+FILE: scripts/weapon_meshes.gd
+BARIS: 23
+EXTENDS: extends RefCounted
+CLASS_NAME: class_name WeaponMeshes
+PERAN (heuristik): Visual Builder
+PRELOAD/LOAD:
+6: const DualAAMeshBuilder = preload("res://scripts/weapons/dual_aa/dual_aa_mesh_builder.gd")
+7: const Flak38MeshBuilder = preload("res://scripts/weapons/flakvierling_38/viewmodel/flak38_mesh_builder.gd")
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+6: const DualAAMeshBuilder = preload("res://scripts/weapons/dual_aa/dual_aa_mesh_builder.gd")
+7: const Flak38MeshBuilder = preload("res://scripts/weapons/flakvierling_38/viewmodel/flak38_mesh_builder.gd")
+SELURUH FUNGSI (1):
+9: static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary: — Langkah awal: var parts := {
