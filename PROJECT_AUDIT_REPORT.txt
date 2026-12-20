@@ -6244,3 +6244,26 @@ scripts/weapons/flak_88/config/flak88_config.gd:18 -> res://assets/audio/flak88_
 scripts/weapons/flak_88/config/flak88_config.gd:19 -> res://assets/audio/flak88_155mm_bonus_fire_2.wav
 scripts/weapons/flak_88/config/flak88_config.gd:20 -> res://assets/audio/flak88_155mm_bonus_fire.wav
 scripts/weapons/flak_88/config/flak88_config.gd:21 -> res://assets/audio/flak88_155mm_bonus_fire_v4.wav
+
+ASSET_REFERENCE_SCAN_CHUNK_6
+scripts/world/world_base_props_builder.gd:42 -> res://assets/textures/terrain/crate_wood_military.png
+scripts/world/world_base_props_builder.gd:69 -> res://assets/textures/terrain/barrel_hazard_red.png
+scripts/world/world_base_props_builder.gd:90 -> res://assets/textures/terrain/wall_bunker_dark.png
+scripts/world/world_base_props_builder.gd:124 -> res://assets/textures/terrain/wall_concrete_grungy.png
+scripts/world/world_base_props_builder.gd:130 -> res://assets/textures/terrain/roof_tar_dark.png
+scripts/world/world_base_props_builder.gd:153 -> res://assets/textures/terrain/tarp_red_white_worn.png
+scripts/world/world_base_props_builder.gd:193 -> res://assets/textures/terrain/wall_concrete_grungy.png
+scripts/world/world_base_props_builder.gd:199 -> res://assets/textures/terrain/wall_bunker_dark.png
+scripts/world/world_base_props_builder.gd:245 -> res://assets/textures/terrain/hangar_rusted.png
+scripts/world/world_base_props_builder.gd:251 -> res://assets/textures/terrain/roof_tar_dark.png
+scripts/world/world_base_props_builder.gd:339 -> res://assets/textures/terrain/silo_weathered.png
+scripts/world/world_beachhead_builder.gd:24 -> res://assets/textures/terrain/ocean_water_albedo.png
+scripts/world/world_beachhead_builder.gd:26 -> res://assets/textures/terrain/ocean_water_normal.png
+scripts/world/world_beachhead_builder.gd:98 -> res://assets/textures/terrain/ocean_water_albedo.png
+scripts/world/world_beachhead_builder.gd:101 -> res://assets/textures/terrain/ocean_water_normal.png
+scripts/world/world_beachhead_builder.gd:150 -> res://assets/textures/weapons/landing_craft_metal.png
+scripts/world/world_beachhead_builder.gd:153 -> res://assets/textures/weapons/landing_craft_normal.png
+scripts/world/world_beachhead_builder.gd:158 -> res://assets/textures/weapons/receiver_detail.png
+scripts/world/world_beachhead_builder.gd:271 -> res://assets/textures/weapons/receiver_detail.png
+scripts/world/world_bunker_builder.gd:123 -> res://assets/textures/terrain/crate_wood_military.png
+scripts/world/world_bunker_builder.gd:252 -> res://assets/textures/terrain/crate_wood_military.png
