@@ -17,7 +17,7 @@ static func update_aim(player: Variant, delta: float) -> void:
 	var traverse_speed: float = 16.0 if player.is_zoomed else 20.0
 	var follow := 1.0 - exp(-traverse_speed * delta)
 	var yaw_error := wrapf(player._aim_target_yaw - player.yaw_rad, -PI, PI)
-	var pitch_error := player._aim_target_pitch - player.pitch_rad
+	var pitch_error: float = player._aim_target_pitch - player.pitch_rad
 	var previous_yaw: float = player.yaw_rad
 	var previous_pitch: float = player.pitch_rad
 	player.yaw_rad += yaw_error * follow
