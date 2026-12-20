@@ -6921,3 +6921,5 @@ VARIANT_INFERENCE_CANDIDATE scripts/world/world_bunker_builder.gd:83: var muzzle
 VARIANT_INFERENCE_CANDIDATE scripts/world/world_bunker_builder.gd:84: var sight_anchor := model_root.find_child("Aim_Sight_Camera", true, false) as Node3D
 
 CLASS_NAME_REFERENCE_SCAN_CHUNK_1
+
+CLASS_NAME_REFERENCE_SCAN_CHUNK_2
