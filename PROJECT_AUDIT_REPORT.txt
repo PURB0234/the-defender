@@ -6473,3 +6473,105 @@ EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:539
 EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:568
 EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:591
 EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:613
+
+PARSER_STATIC_SCAN_CHUNK_2
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_flight_component.gd:151
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_flight_component.gd:155
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_flight_component.gd:287
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_flight_component.gd:301
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_flight_component.gd:417
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_flight_component.gd:474
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_flight_component.gd:486
+EMPTY_RETURN_CANDIDATE scripts/enemy.gd:32
+EMPTY_RETURN_CANDIDATE scripts/enemy.gd:36
+EMPTY_RETURN_CANDIDATE scripts/enemy.gd:146
+EMPTY_RETURN_CANDIDATE scripts/enemy.gd:157
+EMPTY_RETURN_CANDIDATE scripts/enemy.gd:164
+EMPTY_RETURN_CANDIDATE scripts/enemy.gd:175
+EMPTY_RETURN_CANDIDATE scripts/enemy.gd:177
+EMPTY_RETURN_CANDIDATE scripts/enemy.gd:419
+EMPTY_RETURN_CANDIDATE scripts/enemy.gd:450
+EMPTY_RETURN_CANDIDATE scripts/enemy.gd:486
+EMPTY_RETURN_CANDIDATE scripts/enemy.gd:491
+EMPTY_RETURN_CANDIDATE scripts/enemy.gd:765
+EMPTY_RETURN_CANDIDATE scripts/enemy.gd:780
+EMPTY_RETURN_CANDIDATE scripts/enemy.gd:798
+EMPTY_RETURN_CANDIDATE scripts/enemy.gd:805
+VARIANT_INFERENCE_CANDIDATE scripts/environment_builder.gd:108: var tower_root := tower_data.get("root") as Node3D
+EMPTY_RETURN_CANDIDATE scripts/environment_builder.gd:176
+EMPTY_RETURN_CANDIDATE scripts/environment_builder.gd:196
+VARIANT_INFERENCE_CANDIDATE scripts/environment_builder.gd:258: var water_y := float(preset.get("water_height", 0.0))
+VARIANT_INFERENCE_CANDIDATE scripts/environment_builder.gd:266: var sherman_shore_z := float(terrain_ref.call("get_beachhead_shoreline_z", x)) if is_instance_valid(terrain_ref) and terrain_ref.has_method("get_beachhead_shoreline_z") else 44.0
+VARIANT_INFERENCE_CANDIDATE scripts/environment_builder.gd:268: var sherman_y := float(terrain_ref.call("get_terrain_height", x, sherman_z)) if is_instance_valid(terrain_ref) else 0.0
+VARIANT_INFERENCE_CANDIDATE scripts/environment_builder.gd:271: var infantry_shore_z := float(terrain_ref.call("get_beachhead_shoreline_z", x)) if is_instance_valid(terrain_ref) and terrain_ref.has_method("get_beachhead_shoreline_z") else 44.0
+VARIANT_INFERENCE_CANDIDATE scripts/environment_builder.gd:273: var infantry_y := float(terrain_ref.call("get_terrain_height", x, infantry_z)) if is_instance_valid(terrain_ref) else 0.0
+EMPTY_RETURN_CANDIDATE scripts/environment_builder.gd:329
+VARIANT_INFERENCE_CANDIDATE scripts/flak88_station.gd:111: var crosshair := hud_node.get("crosshair_root") as CanvasItem
+VARIANT_INFERENCE_CANDIDATE scripts/flak88_station.gd:124: var initial_player_camera := player.get("camera") as Camera3D
+EMPTY_RETURN_CANDIDATE scripts/flak88_station.gd:165
+VARIANT_INFERENCE_CANDIDATE scripts/flak88_station.gd:166: var model_root := emplacement.find_child("Flak88ModelRoot", true, false) as Node3D
+EMPTY_RETURN_CANDIDATE scripts/flak88_station.gd:168
+EMPTY_RETURN_CANDIDATE scripts/flak88_station.gd:277
+EMPTY_RETURN_CANDIDATE scripts/flak88_station.gd:279
+EMPTY_RETURN_CANDIDATE scripts/flak88_station.gd:290
+EMPTY_RETURN_CANDIDATE scripts/flak88_station.gd:292
+EMPTY_RETURN_CANDIDATE scripts/flak88_station.gd:321
+EMPTY_RETURN_CANDIDATE scripts/flak88_station.gd:324
+EMPTY_RETURN_CANDIDATE scripts/flak88_station.gd:416
+VARIANT_INFERENCE_CANDIDATE scripts/flak88_station.gd:498: var player_yaw_pivot := player.get("yaw_pivot") as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/flak88_station.gd:505: var player_pitch_pivot := player.get("pitch_pivot") as Node3D
+EMPTY_RETURN_CANDIDATE scripts/flak88_station.gd:511
+EMPTY_RETURN_CANDIDATE scripts/flak88_station.gd:513
+EMPTY_RETURN_CANDIDATE scripts/flak88_station.gd:537
+VARIANT_INFERENCE_CANDIDATE scripts/flak88_station.gd:556: var player_camera := player.get("camera") as Camera3D
+EMPTY_RETURN_CANDIDATE scripts/flak88_station.gd:569
+VARIANT_INFERENCE_CANDIDATE scripts/flak88_station.gd:585: var player_camera := player.get("camera") as Camera3D if is_instance_valid(player) else null
+EMPTY_RETURN_CANDIDATE scripts/flak88_station.gd:591
+VARIANT_INFERENCE_CANDIDATE scripts/flak88_station.gd:606: var player_camera := player.get("camera") as Camera3D if is_instance_valid(player) else null
+EMPTY_RETURN_CANDIDATE scripts/flak88_station.gd:614
+EMPTY_RETURN_CANDIDATE scripts/flak88_station.gd:617
+EMPTY_RETURN_CANDIDATE scripts/flak88_station.gd:633
+EMPTY_RETURN_CANDIDATE scripts/flak88_station.gd:638
+EMPTY_RETURN_CANDIDATE scripts/flak88_station.gd:640
+EMPTY_RETURN_CANDIDATE scripts/flak88_station.gd:643
+EMPTY_RETURN_CANDIDATE scripts/flak88_station.gd:647
+EMPTY_RETURN_CANDIDATE scripts/flak88_station.gd:659
+EMPTY_RETURN_CANDIDATE scripts/heli_explosion_vfx.gd:49
+EMPTY_RETURN_CANDIDATE scripts/heli_explosion_vfx.gd:643
+EMPTY_RETURN_CANDIDATE scripts/helicopter_atgm.gd:111
+EMPTY_RETURN_CANDIDATE scripts/helicopter_atgm.gd:123
+EMPTY_RETURN_CANDIDATE scripts/helicopter_atgm.gd:126
+EMPTY_RETURN_CANDIDATE scripts/helicopter_atgm.gd:141
+EMPTY_RETURN_CANDIDATE scripts/helicopter_combat.gd:50
+VARIANT_INFERENCE_CANDIDATE scripts/helicopter_combat.gd:51: var fuselage := _model.find_child("Object_5", true, false) as MeshInstance3D
+EMPTY_RETURN_CANDIDATE scripts/helicopter_combat.gd:54
+VARIANT_INFERENCE_CANDIDATE scripts/helicopter_combat.gd:97: var right_socket := _hardpoints.get("Socket_ATGM_R") as Marker3D
+VARIANT_INFERENCE_CANDIDATE scripts/helicopter_combat.gd:102: var object_8 := _model.find_child("Object_8", true, false) as MeshInstance3D
+VARIANT_INFERENCE_CANDIDATE scripts/helicopter_combat.gd:116: var marker := _hardpoints.get(point_name) as Marker3D
+EMPTY_RETURN_CANDIDATE scripts/helicopter_combat.gd:136
+EMPTY_RETURN_CANDIDATE scripts/helicopter_combat.gd:176
+EMPTY_RETURN_CANDIDATE scripts/helicopter_combat.gd:187
+VARIANT_INFERENCE_CANDIDATE scripts/helicopter_combat.gd:196: var lock_socket := _hardpoints.get(lock_socket_name) as Marker3D
+EMPTY_RETURN_CANDIDATE scripts/helicopter_combat.gd:246
+EMPTY_RETURN_CANDIDATE scripts/helicopter_combat.gd:255
+EMPTY_RETURN_CANDIDATE scripts/helicopter_combat.gd:261
+EMPTY_RETURN_CANDIDATE scripts/helicopter_combat.gd:273
+EMPTY_RETURN_CANDIDATE scripts/helicopter_combat.gd:277
+EMPTY_RETURN_CANDIDATE scripts/helicopter_combat.gd:283
+EMPTY_RETURN_CANDIDATE scripts/helicopter_combat.gd:295
+EMPTY_RETURN_CANDIDATE scripts/helicopter_combat.gd:302
+EMPTY_RETURN_CANDIDATE scripts/helicopter_combat.gd:306
+EMPTY_RETURN_CANDIDATE scripts/helicopter_combat.gd:324
+EMPTY_RETURN_CANDIDATE scripts/helicopter_flight_lanes.gd:55
+EMPTY_RETURN_CANDIDATE scripts/hud.gd:389
+VARIANT_INFERENCE_CANDIDATE scripts/hud.gd:743: var weapon_id := str(w.get("id", ""))
+VARIANT_INFERENCE_CANDIDATE scripts/hud.gd:766: var wid := str(w.get("id", ""))
+VARIANT_INFERENCE_CANDIDATE scripts/hud.gd:805: var level := int(upgrades.get(upgrade_id, 0))
+VARIANT_INFERENCE_CANDIDATE scripts/hud.gd:806: var cost := int(costs.get(upgrade_id, -1))
+EMPTY_RETURN_CANDIDATE scripts/hud.gd:851
+VARIANT_INFERENCE_CANDIDATE scripts/hud/hud_style.gd:27: var file_name := str(WEAPON_ICON_FILES.get(weapon_id, ""))
+EMPTY_RETURN_CANDIDATE scripts/hud/shops/unit_ammo_shop_panel.gd:177
+EMPTY_RETURN_CANDIDATE scripts/hud/shops/unit_ammo_shop_panel.gd:190
+EMPTY_RETURN_CANDIDATE scripts/hud/widgets/hud_combat_widgets.gd:102
+EMPTY_RETURN_CANDIDATE scripts/hud/widgets/hud_combat_widgets.gd:111
+EMPTY_RETURN_CANDIDATE scripts/hud/widgets/hud_combat_widgets.gd:119
