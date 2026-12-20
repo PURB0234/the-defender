@@ -6270,3 +6270,55 @@ scripts/world/world_bunker_builder.gd:252 -> res://assets/textures/terrain/crate
 
 ASSET_REFERENCE_SCAN_SCENES_SHADERS_PROJECT
 scenes/maps/beachhead_assault.tscn:4 -> res://assets/models/maps/beachhead_terrain.glb
+
+========================================================================
+BAGIAN 4: AUDIT DUPLIKASI, PEMECAHAN SETENGAH JALAN & ZOMBIE CODE
+========================================================================
+4.1 Sampel fungsi bernama sama pada file target dan modul terpilih (nama sama belum membuktikan duplikasi isi):
+_exit_tree: scripts/leopard_tank_controller.gd:155 | scripts/player_bunker.gd:809 | scripts/flak88_station.gd:158
+_input: scripts/main.gd:589 | scripts/leopard_tank_controller.gd:473 | scripts/player_bunker.gd:298 | scripts/flak88_station.gd:275
+_notification: scripts/main.gd:111 | scripts/player_bunker.gd:134
+_on_projectile_exploded: scripts/player_bunker.gd:733 | scripts/flak88_station.gd:734
+_physics_process: scripts/projectile.gd:248 | scripts/enemy.gd:484 | scripts/leopard_tank_controller.gd:575 | scripts/player_bunker.gd:370 | scripts/flak88_station.gd:509
+_play_recoil: scripts/leopard_tank_controller.gd:850 | scripts/flak88_station.gd:694
+_process: scripts/main.gd:637 | scripts/environment_builder.gd:44 | scripts/leopard_tank_controller.gd:578 | scripts/hud.gd:121 | scripts/sfx_generator.gd:275 | scripts/flak88_station.gd:411
+_push_hit_feedback: scripts/leopard_tank_controller.gd:805 | scripts/flak88_station.gd:334
+_ready: scripts/main.gd:115 | scripts/leopard_tank_controller.gd:125 | scripts/player_bunker.gd:236 | scripts/hud.gd:93 | scripts/sfx_generator.gd:227 | scripts/flak88_station.gd:122
+_reset_recoil_state: scripts/leopard_tank_controller.gd:880 | scripts/flak88_station.gd:517
+_set_recoil_amount: scripts/leopard_tank_controller.gd:875 | scripts/flak88_station.gd:719
+_set_scoped: scripts/leopard_tank_controller.gd:542 | scripts/flak88_station.gd:567
+_unhandled_input: scripts/main.gd:603 | scripts/leopard_tank_controller.gd:521 | scripts/player_bunker.gd:321 | scripts/flak88_station.gd:288
+_zoom_to_fov: scripts/leopard_tank_controller.gd:324 | scripts/flak88_station.gd:99
+activate: scripts/leopard_tank_controller.gd:335 | scripts/flak88_station.gd:535
+add_ammo: scripts/leopard_tank_controller.gd:393 | scripts/player_bunker.gd:612
+configure: scripts/leopard_tank_controller.gd:115 | scripts/flak88_station.gd:93
+deactivate: scripts/leopard_tank_controller.gd:363 | scripts/flak88_station.gd:589
+get_ammo_save_data: scripts/leopard_tank_controller.gd:398 | scripts/player_bunker.gd:577
+get_bunker_position: scripts/main.gd:276 | scripts/player_bunker.gd:146
+load_ammo_save_data: scripts/leopard_tank_controller.gd:401 | scripts/player_bunker.gd:585
+prewarm_fx_resources: scripts/leopard_tank_controller.gd:112 | scripts/flak88_station.gd:90
+resolve_enemy_node: scripts/projectile.gd:434 | scripts/player_bunker.gd:744
+resolve_supply_node: scripts/projectile.gd:444 | scripts/player_bunker.gd:747
+setup: scripts/projectile.gd:60 | scripts/enemy.gd:232
+
+4.2 Batas interpretasi: fungsi bernama sama dapat berupa callback API yang memang perlu sama; duplikasi logika hanya dikonfirmasi setelah membandingkan isi/body dan call-site. Pemetaan dependency di Bagian 3 memuat semua preload/load literal; pemanggilan dinamis dilaporkan per baris di sana.
+
+4.3 File yang jelas menjadi target refactor modular menurut struktur yang ada:
+scripts/main.gd
+scripts/vfx.gd
+scripts/projectile.gd
+scripts/environment_builder.gd
+scripts/enemy.gd
+scripts/leopard_tank_controller.gd
+scripts/player_bunker.gd
+scripts/hud.gd
+scripts/sfx_generator.gd
+scripts/flak88_station.gd
+scripts/weapon_data.gd
+scripts/weapon_meshes.gd
+scripts/mesh_primitives.gd
+scripts/weapons/flakvierling_38/combat/flak38_controller.gd
+scripts/weapons/flakvierling_38/vfx/flak38_muzzle_flash_controller.gd
+scripts/weapons/flakvierling_38/viewmodel/flak38_viewmodel_binding.gd
+
+4.4 Catatan risiko: root scripts dan modul tematik tetap berdampingan. Kehadiran modul baru bukan bukti file root aman dihapus; referensi preload/load dan attachment scene harus diputus terlebih dahulu.
