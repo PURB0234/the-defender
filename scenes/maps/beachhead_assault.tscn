@@ -5,7 +5,6 @@
 
 [node name="BeachheadAssaultLayout" type="Node3D" unique_id=1201963194]
 script = ExtResource("1_layout")
-preview_weapon_index = 7
 auto_snap_bunker_to_terrain = false
 
 [node name="FlakBunkerAnchor" type="Marker3D" parent="." unique_id=63071257]

@@ -13,8 +13,7 @@ const AssetLoaderScript = preload("res://scripts/asset_loader.gd")
 const PREVIEW_ROOT_NAME: StringName = &"_TransientPreviewRoot"
 const FLAK38_HIP_SIGHT_TARGET: Vector3 = Vector3(0.0, -0.15, -0.48)
 const WEAPON_OPTIONS: Array[String] = [
-	"M249 (LMG)", "Minigun", "Cannon", "Missile", "Mortar",
-	"PDA Strike", "Dual Autocannon", "Flakvierling 38", "Flak 88 Station"
+	"Flakvierling 38", "Dual Autocannon", "Flak 88 Station"
 ]
 
 @export var preview_enabled: bool = true:
@@ -46,8 +45,8 @@ var lighting_mode_index: int = 0:
 		if _is_ready and Engine.is_editor_hint():
 			_schedule_rebuild()
 
-@export_enum("M249 (LMG)", "Minigun", "Cannon", "Missile", "Mortar", "PDA Strike", "Dual Autocannon", "Flakvierling 38", "Flak 88 Station")
-var preview_weapon_index: int = 8:
+@export_enum("Flakvierling 38", "Dual Autocannon", "Flak 88 Station")
+var preview_weapon_index: int = 0:
 	set(value):
 		preview_weapon_index = clampi(value, 0, WEAPON_OPTIONS.size() - 1)
 		if _is_ready and Engine.is_editor_hint():
@@ -496,12 +495,9 @@ func _build_weapon_preview(parent: Node3D) -> bool:
 
 func _runtime_mount_position(weapon_id: String) -> Vector3:
 	match weapon_id:
-		"mortar": return Vector3(0.42, -0.40, -0.74)
 		"dual_autocannon": return Vector3(0.0, -0.40, -0.74)
 		"flakvierling_38": return Vector3(0.0, -0.43, -0.84)
-		"minigun": return Vector3(0.0, -0.45, -0.78)
-		"cannon": return Vector3(0.0, -0.46, -0.80)
-		_: return Vector3(0.40, -0.33, -0.66)
+		_: return Vector3(0.0, -0.43, -0.84)
 
 func _node_local_position(root: Node3D, node: Node3D) -> Vector3:
 	var relative := Transform3D.IDENTITY

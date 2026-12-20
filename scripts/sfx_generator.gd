@@ -1,6 +1,7 @@
 extends Node
 
 const AssetLoader = preload("res://scripts/asset_loader.gd")
+const SfxSynthBank = preload("res://scripts/audio/sfx_synth_bank.gd")
 
 const SAMPLE_RATE: int = 22050
 const POOL_SIZE: int = 12
@@ -8,13 +9,13 @@ const AUDIO_DIR: String = "res://assets/audio/"
 const TARGET_PEAK: float = 0.88
 
 const EXTERNAL_AUDIO_STEMS: Array[String] = [
-	"cannon", "mortar", "missile", "m249_machine_gun", "minigun"
+	"cannon", "missile"
 ]
 
 const ONE_SHOT_VOICES_PER_WEAPON: int = 3
 const MIN_RETRIGGER_MS: int = 45
 const AUTO_LOOP_RELEASE_SEC: float = 0.065
-const AUTO_LOOP_WINDOWS: Dictionary = {"minigun": {"start": 3.92, "end": 4.78, "fade": 0.08}, "lmg": {"start": 0.02, "end": 29.60, "fade": 0.10}}
+const AUTO_LOOP_WINDOWS: Dictionary = {}
 const ONE_SHOT_START_OFFSET: Dictionary = {"cannon": 0.08}
 
 # Batas durasi maksimum tiap suara senjata one-shot (detik) dengan fade-out halus.
@@ -25,20 +26,14 @@ const MAX_ONE_SHOT_DURATION: Dictionary = {
 	"flak88": 2.65,
 	"cannon": 1.55,
 	"missile": 1.85,
-	"mortar": 1.45,
 	"autocannon": 0.72,
-	"airstrike": 2.10,
 }
 const ONE_SHOT_FADE_SEC: float = 0.24
 
 # Gain staging sengaja konservatif. AudioStreamPlayer tidak pernah didorong di atas 0 dB.
 const SOUND_GAIN_DB: Dictionary = {
-	"lmg": -2.5,
-	"minigun": -5.0,
 	"cannon": -3.5,
 	"missile": -4.0,
-	"mortar": -3.5,
-	"airstrike": -5.0,
 	"autocannon": -3.8,
 	"flakvierling": -1.8,
 	"flak88": -0.2,
@@ -53,16 +48,16 @@ const SOUND_GAIN_DB: Dictionary = {
 	"wave": -8.0,
 	"airdrop": -7.0,
 	"lock_beep": -8.0,
-	"combo": -8.0
+	"combo": -8.0,
+	"ricochet": -2.5,
+	"breech_reload": -3.5,
+	"ammo_rack": -1.0
 }
 
 # Pitch jitter maksimum per kategori; tetap kecil agar identitas senjata konsisten.
 const DEFAULT_PITCH_VARIATION: Dictionary = {
-	"lmg": 0.025,
-	"minigun": 0.012,
 	"cannon": 0.018,
 	"missile": 0.025,
-	"mortar": 0.022,
 	"autocannon": 0.025,
 	"flakvierling": 0.05,
 	"flak88": 0.012,
@@ -70,7 +65,10 @@ const DEFAULT_PITCH_VARIATION: Dictionary = {
 	"enemy_fire": 0.025,
 	"bunker_hit": 0.025,
 	"empty": 0.012,
-	"switch": 0.018
+	"switch": 0.018,
+	"ricochet": 0.08,
+	"breech_reload": 0.03,
+	"ammo_rack": 0.04
 }
 
 var _variants: Dictionary = {}
@@ -241,9 +239,7 @@ func _ready() -> void:
 	_motor_player.bus = "CombatSFX"
 	add_child(_motor_player)
 
-	# Setiap senjata berat/one-shot punya voice pool (round-robin) agar tembakan berikutnya
-	# selalu langsung berbunyi tanpa harus menunggu audio sebelumnya selesai.
-	for sound_id in ["cannon", "missile", "mortar", "autocannon", "flakvierling", "flak88", "airstrike"]:
+	for sound_id in ["cannon", "missile", "autocannon", "flakvierling", "flak88"]:
 		var voices: Array[AudioStreamPlayer] = []
 		var voice_count := 4 if sound_id == "flakvierling" else ONE_SHOT_VOICES_PER_WEAPON
 		for _v in range(voice_count):
@@ -256,8 +252,8 @@ func _ready() -> void:
 		_weapon_one_shot_pools[sound_id] = voices
 		_weapon_one_shot_cursor[sound_id] = 0
 
-	# Dua deck non-loop per senjata otomatis.
-	for sound_id in ["lmg", "minigun"]:
+	var _legacy_loops: Array[String] = []
+	for sound_id: String in _legacy_loops:
 		var decks: Array[AudioStreamPlayer] = []
 		for _deck_index in range(2):
 			var deck := AudioStreamPlayer.new()
@@ -273,8 +269,7 @@ func _ready() -> void:
 		_loop_base_db[sound_id] = -9.0
 
 	_build_all_sounds()
-	# A short clean mechanical tick replaces the harsh legacy switch recording.
-	_variants["switch"] = [_make_switch_click()]
+	_variants["switch"] = [SfxSynthBank.make_switch_click()]
 
 
 func _process(delta: float) -> void:
@@ -406,9 +401,7 @@ func _register_one_shot_envelope(player: AudioStreamPlayer, sound_name: String, 
 	})
 
 
-# API kompatibel dengan pemanggilan lama dari player/main/enemy.
 func play(sound_name: String, volume_db: float = -6.0, pitch_jitter: float = 0.05) -> void:
-	# Senjata otomatis dikendalikan oleh set_weapon_fire_loop(), bukan play() per peluru.
 	if _weapon_loop_decks.has(sound_name):
 		return
 	if not _variants.has(sound_name):
@@ -436,7 +429,6 @@ func play(sound_name: String, volume_db: float = -6.0, pitch_jitter: float = 0.0
 	var is_weapon_one_shot := _weapon_one_shot_pools.has(sound_name)
 	if is_weapon_one_shot:
 		var voices: Array = _weapon_one_shot_pools[sound_name]
-		# Prioritaskan voice yang idle; jika semua aktif, ambil voice tertua (round-robin).
 		for voice in voices:
 			var candidate := voice as AudioStreamPlayer
 			if is_instance_valid(candidate) and not candidate.playing:
@@ -477,8 +469,6 @@ func play(sound_name: String, volume_db: float = -6.0, pitch_jitter: float = 0.0
 		_register_one_shot_envelope(player, sound_name, final_db)
 
 
-# Mengaktifkan loop selama trigger otomatis ditahan; pelepasan memakai fade-out singkat
-# agar tap cepat tetap terdengar tegas dan tidak terpotong sebelum transien berbunyi.
 func set_weapon_fire_loop(sound_name: String, active: bool, immediate_stop: bool = false) -> void:
 	if not _weapon_loop_decks.has(sound_name):
 		return
@@ -533,7 +523,6 @@ func set_weapon_fire_loop(sound_name: String, active: bool, immediate_stop: bool
 	active_deck.play(float(window["start"]))
 
 
-# Dipakai saat ganti senjata, pause, menu, atau kehilangan fokus window (stop instan).
 func stop_weapon_audio() -> void:
 	_one_shot_envelopes.clear()
 	for player in _pool:
@@ -581,7 +570,7 @@ func update_minigun_motor(spin_ratio: float) -> void:
 
 func _build_all_sounds() -> void:
 	var fallback_ids: Array[String] = [
-		"lmg", "minigun", "cannon", "missile", "mortar", "airstrike",
+		"cannon", "missile",
 		"autocannon", "flakvierling", "flak88", "explosion", "enemy_fire", "bunker_hit",
 		"empty", "switch", "jet_flyby"
 	]
@@ -592,40 +581,45 @@ func _build_all_sounds() -> void:
 		for stem in stems:
 			var stream := AssetLoader.load_audio(str(stem))
 			if stream != null:
-				loaded.append(_make_one_shot_stream(stream) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "autocannon", "flakvierling", "airstrike"] else stream)
-				# Jika audio eksternal tersedia, gunakan sebagai suara utama tunggal.
-				# Variasi WAV lama hanya dipakai ketika file eksternal belum ada.
+				loaded.append(_make_one_shot_stream(stream) if sound_id in ["cannon", "missile", "autocannon", "flakvierling"] else stream)
 				if str(stem) in EXTERNAL_AUDIO_STEMS:
 					break
 		if loaded.is_empty():
 			var single := AssetLoader.load_audio(sound_id)
 			if single != null:
-				loaded.append(_make_one_shot_stream(single) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "autocannon", "flakvierling", "airstrike"] else single)
+				loaded.append(_make_one_shot_stream(single) if sound_id in ["cannon", "missile", "autocannon", "flakvierling"] else single)
 		if loaded.is_empty():
-			loaded.append(_make_one_shot_stream(_synthesize_clip(sound_id, 0)) if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "flakvierling", "airstrike"] else _synthesize_clip(sound_id, 0))
-			if sound_id in ["lmg", "minigun", "cannon", "missile", "mortar", "autocannon", "flakvierling", "explosion", "enemy_fire", "bunker_hit"]:
-				loaded.append(_synthesize_clip(sound_id, 1))
+			loaded.append(_make_one_shot_stream(SfxSynthBank.synthesize_clip(sound_id, 0)) if sound_id in ["cannon", "missile", "flakvierling"] else SfxSynthBank.synthesize_clip(sound_id, 0))
+			if sound_id in ["cannon", "missile", "autocannon", "flakvierling", "explosion", "enemy_fire", "bunker_hit"]:
+				loaded.append(SfxSynthBank.synthesize_clip(sound_id, 1))
 		_variants[sound_id] = loaded
 
-	# Flakvierling memakai sintesis khusus 20 mm; tidak bergantung pada file eksternal.
 	_variants["flakvierling"] = [
-		_make_flakvierling_clip(0),
-		_make_flakvierling_clip(1)
+		SfxSynthBank.make_flakvierling_clip(0),
+		SfxSynthBank.make_flakvierling_clip(1)
 	]
-	# Dedicated heavy 88 mm artillery report; separate from the 20 mm Flakvierling.
 	_variants["flak88"] = [
-		_make_flak88_clip(0),
-		_make_flak88_clip(1),
-		_make_flak88_clip(2)
+		SfxSynthBank.make_flak88_clip(0),
+		SfxSynthBank.make_flak88_clip(1),
+		SfxSynthBank.make_flak88_clip(2)
+	]
+	_variants["ricochet"] = [
+		SfxSynthBank.make_ricochet_clip(0),
+		SfxSynthBank.make_ricochet_clip(1)
+	]
+	_variants["breech_reload"] = [
+		SfxSynthBank.make_breech_reload_clip()
+	]
+	_variants["ammo_rack"] = [
+		SfxSynthBank.make_ammo_rack_clip()
 	]
 
-	# Deck melakukan loop manual, jadi stream otomatis harus non-loop.
-	for automatic_id in ["lmg", "minigun"]:
+	var _auto_ids: Array[String] = []
+	for automatic_id: String in _auto_ids:
 		var automatic_variants: Array = _variants.get(automatic_id, [])
 		if not automatic_variants.is_empty():
 			_weapon_loop_streams[automatic_id] = _make_one_shot_stream(automatic_variants[0] as AudioStream)
 
-	# UI dan feedback pendek tetap punya fallback sintetis tanpa file tambahan.
 	for utility_id in ["hit", "kill", "wave", "airdrop", "lock_beep", "combo"]:
 		var stream := AssetLoader.load_audio(utility_id)
 		if stream != null:
@@ -633,37 +627,21 @@ func _build_all_sounds() -> void:
 		else:
 			match utility_id:
 				"airdrop":
-					_variants[utility_id] = [_make_chime(0.38, 620.0, 930.0, 0.34)]
+					_variants[utility_id] = [SfxSynthBank.make_chime(0.38, 620.0, 930.0, 0.34)]
 				"combo":
-					_variants[utility_id] = [_make_chime(0.22, 740.0, 1120.0, 0.30)]
+					_variants[utility_id] = [SfxSynthBank.make_chime(0.22, 740.0, 1120.0, 0.30)]
 				"lock_beep":
-					_variants[utility_id] = [_make_beep(0.06, 1780.0, 0.24)]
+					_variants[utility_id] = [SfxSynthBank.make_beep(0.06, 1780.0, 0.24)]
 				"hit":
-					_variants[utility_id] = [_make_beep(0.045, 1400.0, 0.25)]
+					_variants[utility_id] = [SfxSynthBank.make_beep(0.045, 1400.0, 0.25)]
 				"kill":
-					_variants[utility_id] = [_make_beep(0.09, 920.0, 0.30)]
+					_variants[utility_id] = [SfxSynthBank.make_beep(0.09, 920.0, 0.30)]
 				_:
-					_variants[utility_id] = [_make_beep(0.32, 660.0, 0.28)]
+					_variants[utility_id] = [SfxSynthBank.make_beep(0.32, 660.0, 0.28)]
 
-	var motor := AssetLoader.load_audio("minigun_motor")
-	if motor is AudioStreamWAV:
-		var loop_wav := (motor as AudioStreamWAV).duplicate() as AudioStreamWAV
-		loop_wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		loop_wav.loop_begin = 0
-		loop_wav.loop_end = _get_wav_frame_count(loop_wav)
-		_motor_player.stream = loop_wav
-	elif motor != null:
-		_motor_player.stream = motor
-	else:
-		var generated_motor := _make_motor_loop()
-		generated_motor.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		generated_motor.loop_begin = 0
-		generated_motor.loop_end = SAMPLE_RATE
-		_motor_player.stream = generated_motor
 
 
 func _make_one_shot_stream(source: AudioStream) -> AudioStream:
-	# Duplikasi resource agar pengaturan loop tidak mengubah asset global.
 	var one_shot := source.duplicate() as AudioStream
 	if one_shot is AudioStreamMP3:
 		(one_shot as AudioStreamMP3).loop = false
@@ -675,8 +653,6 @@ func _make_one_shot_stream(source: AudioStream) -> AudioStream:
 
 
 func _get_wav_frame_count(wav: AudioStreamWAV) -> int:
-	# Godot AudioStreamWAV hanya menyediakan PCM 8/16-bit dan IMA ADPCM.
-	# Untuk IMA ADPCM, loop_end = 0 meminta Godot memakai akhir stream.
 	var bytes_per_sample := 0
 	match wav.format:
 		AudioStreamWAV.FORMAT_8_BITS:
@@ -693,7 +669,6 @@ func _get_wav_frame_count(wav: AudioStreamWAV) -> int:
 
 
 func _make_loop_stream(source: AudioStream) -> AudioStream:
-	# Loop hanya dipakai pada player otomatis dan langsung di-stop saat trigger dilepas.
 	var loop_stream := source.duplicate() as AudioStream
 	if loop_stream is AudioStreamMP3:
 		(loop_stream as AudioStreamMP3).loop = true
@@ -708,15 +683,9 @@ func _make_loop_stream(source: AudioStream) -> AudioStream:
 
 
 func _audio_file_stems() -> Dictionary:
-	# Stem eksternal ditempatkan paling depan. AssetLoader mencari .ogg/.wav/.mp3
-	# untuk setiap stem, sehingga MP3 asli menang selama tidak ada WAV bernama sama.
 	return {
-		"lmg": ["m249_machine_gun", "lmg_01", "lmg_02", "lmg_03"],
-		"minigun": ["minigun", "minigun_01", "minigun_02", "minigun_03"],
 		"cannon": ["cannon", "cannon_01", "cannon_02"],
 		"missile": ["missile", "missile_01", "missile_02"],
-		"mortar": ["mortar", "mortar_01", "mortar_02"],
-		"airstrike": ["airstrike"],
 		"autocannon": ["autocannon_01", "autocannon_02"],
 		"explosion": ["explosion_01", "explosion_02"],
 		"enemy_fire": ["enemy_fire_01", "enemy_fire_02"],
@@ -727,8 +696,6 @@ func _audio_file_stems() -> Dictionary:
 	}
 
 
-# Generate WAVs langsung ke res://assets/audio/. Default aman: file existing dilewati.
-# Pakai force_overwrite=true untuk regenerasi seluruh bank.
 func generate_audio_assets(force_overwrite: bool = false) -> Dictionary:
 	var directory_path := ProjectSettings.globalize_path(AUDIO_DIR)
 	var make_dir_error := DirAccess.make_dir_recursive_absolute(directory_path)
@@ -746,15 +713,13 @@ func generate_audio_assets(force_overwrite: bool = false) -> Dictionary:
 			var stem := str(stems[variant_index])
 			var output_path := AUDIO_DIR + stem + ".wav"
 			var source_mp3_path := AUDIO_DIR + stem + ".mp3"
-			# MP3 eksternal adalah source-of-truth: jangan pernah membuat atau
-			# menimpanya dengan WAV sintetis, termasuk saat --force digunakan.
 			if ResourceLoader.exists(source_mp3_path):
 				skipped += 1
 				continue
 			if FileAccess.file_exists(output_path) and not force_overwrite:
 				skipped += 1
 				continue
-			var wav := _synthesize_clip(str(sound_id), variant_index)
+			var wav := SfxSynthBank.synthesize_clip(str(sound_id), variant_index)
 			var save_error := wav.save_to_wav(ProjectSettings.globalize_path(output_path))
 			if save_error == OK:
 				written += 1
@@ -762,426 +727,4 @@ func generate_audio_assets(force_overwrite: bool = false) -> Dictionary:
 				errors += 1
 				push_error("Gagal menulis %s (error %d)" % [output_path, save_error])
 
-	var motor_path := AUDIO_DIR + "minigun_motor.wav"
-	if not FileAccess.file_exists(motor_path) or force_overwrite:
-		var motor_wav := _make_motor_loop()
-		motor_wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		motor_wav.loop_begin = 0
-		motor_wav.loop_end = SAMPLE_RATE
-		var motor_error := motor_wav.save_to_wav(ProjectSettings.globalize_path(motor_path))
-		if motor_error == OK:
-			written += 1
-		else:
-			errors += 1
-			push_error("Gagal menulis %s (error %d)" % [motor_path, motor_error])
-	else:
-		skipped += 1
-
 	return {"written": written, "skipped": skipped, "errors": errors}
-
-
-func _synthesize_clip(sound_id: String, variant_index: int) -> AudioStreamWAV:
-	var spec := _get_sound_spec(sound_id)
-	var duration := float(spec["duration"])
-	var count := maxi(16, int(duration * SAMPLE_RATE))
-	var samples := PackedFloat32Array()
-	samples.resize(count)
-
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash("%s_%d" % [sound_id, variant_index])
-	var phase_a := rng.randf_range(0.0, TAU)
-	var phase_b := rng.randf_range(0.0, TAU)
-	var low_state := 0.0
-	var mid_state := 0.0
-	var high_state := 0.0
-	var transient_state := 0.0
-
-	var low_freq := float(spec["low"])
-	var mid_freq := float(spec["mid"])
-	var transient_gain := float(spec["transient"])
-	var body_gain := float(spec["body"])
-	var crack_gain := float(spec["crack"])
-	var tail_gain := float(spec["tail"])
-	var decay := float(spec["decay"])
-	var pitch_offset := rng.randf_range(-0.035, 0.035) * float(variant_index)
-
-	for i in range(count):
-		var t := float(i) / float(count - 1)
-		var transient_env := exp(-t * float(spec["transient_decay"]) * duration)
-		var body_env := exp(-t * decay * 5.0)
-		var tail_env := pow(maxf(0.0, 1.0 - t), float(spec["tail_curve"]))
-		var sweep := lerpf(1.55, 0.62, t)
-		var noise := rng.randf_range(-1.0, 1.0)
-
-		low_state = lerpf(low_state, noise, 0.018)
-		mid_state = lerpf(mid_state, noise, 0.13)
-		high_state = noise - mid_state
-		transient_state = noise
-
-		var sub_frequency := low_freq * sweep * (1.0 + pitch_offset)
-		var mid_frequency := mid_freq * lerpf(1.25, 0.72, t) * (1.0 + pitch_offset)
-		phase_a += TAU * sub_frequency / float(SAMPLE_RATE)
-		phase_b += TAU * mid_frequency / float(SAMPLE_RATE)
-
-		var sub_layer := sin(phase_a) * body_env * body_gain
-		var mid_layer := sin(phase_b) * body_env * body_gain * 0.34
-		var transient_layer := transient_state * transient_env * transient_gain
-		var crack_layer := high_state * (transient_env * 0.55 + tail_env * 0.18) * crack_gain
-		var rumble_layer := (low_state * 0.8 + sin(phase_a * 0.5) * 0.2) * tail_env * tail_gain
-
-		var sample_value := sub_layer + mid_layer + transient_layer + crack_layer + rumble_layer
-		# Soft saturation membulatkan puncak, kemudian normalisasi memberi headroom.
-		samples[i] = tanh(sample_value * 1.25)
-
-	return _create_wav_normalized(samples, TARGET_PEAK)
-
-
-func _make_flakvierling_clip(variant_index: int) -> AudioStreamWAV:
-	var duration := 0.30
-	var count := int(duration * SAMPLE_RATE)
-	var samples := PackedFloat32Array()
-	samples.resize(count)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash("flakvierling_heavy_20mm_%d" % variant_index)
-	var sub_phase := rng.randf_range(0.0, TAU)
-	var metal_phase := rng.randf_range(0.0, TAU)
-	var low_noise := 0.0
-	var mid_noise := 0.0
-	var tail_noise := 0.0
-	for i in range(count):
-		var t := float(i) / float(SAMPLE_RATE)
-		var sub_t := minf(t, 0.095)
-		var sub_freq := lerpf(112.0, 48.0, clampf(sub_t / 0.095, 0.0, 1.0))
-		sub_phase += TAU * sub_freq / float(SAMPLE_RATE)
-		var sub_env := exp(-t * 17.0) * clampf(t * 180.0, 0.0, 1.0)
-		var sub_layer := sin(sub_phase) * sub_env * 0.78
-		var noise := rng.randf_range(-1.0, 1.0)
-		low_noise = lerpf(low_noise, noise, 0.035)
-		mid_noise = lerpf(mid_noise, noise, 0.24)
-		var high_noise := noise - mid_noise
-		var crack_env := exp(-t * 25.0) * clampf(t * 500.0, 0.0, 1.0)
-		var roar_env := exp(-t * 8.0) * (1.0 - exp(-t * 90.0))
-		var crack := (high_noise * 0.42 + (noise - low_noise) * 0.20) * crack_env
-		var roar := (mid_noise * 0.55 + low_noise * 0.42) * roar_env * 0.72
-		var metal_t := clampf((t - 0.015) / 0.030, 0.0, 1.0)
-		var metal_freq := lerpf(3500.0, 1850.0, metal_t)
-		metal_phase += TAU * metal_freq / float(SAMPLE_RATE)
-		var metal_env := exp(-maxf(0.0, t - 0.015) * 72.0) * clampf((t - 0.012) * 250.0, 0.0, 1.0) * (1.0 if t < 0.075 else 0.0)
-		var metallic := sin(metal_phase) * metal_env * 0.22
-		tail_noise = lerpf(tail_noise, noise, 0.018)
-		var tail_env := clampf((t - 0.075) / 0.035, 0.0, 1.0) * exp(-maxf(0.0, t - 0.075) * 9.0)
-		var outdoor_tail := (tail_noise * 0.24 + sin(TAU * 142.0 * t + 0.4) * 0.13) * tail_env
-		samples[i] = tanh((sub_layer + crack + roar + metallic + outdoor_tail) * 1.55)
-	return _create_wav_normalized(samples, 0.82)
-
-
-func _make_flak88_clip(variant_index: int) -> AudioStreamWAV:
-	const SR: int = 32000
-	var duration: float = 2.65
-	var active_dur: float = 1.05
-	var count: int = int(duration * float(SR))
-	var active_count: int = int(active_dur * float(SR))
-	var inv_sr: float = 1.0 / float(SR)
-
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash("flak88_heavy_v2_%d" % variant_index)
-	var tone_scale: float = rng.randf_range(0.94, 1.06)
-	var clack_delay: float = rng.randf_range(0.135, 0.165)
-
-	# Koefisien filter 1-pole (dihitung sekali di luar loop agar loading cepat)
-	var alpha_sub: float = 1.0 - exp(-TAU * 62.0 * inv_sr)
-	var alpha_low: float = 1.0 - exp(-TAU * 185.0 * inv_sr)
-	var alpha_mid: float = 1.0 - exp(-TAU * 680.0 * inv_sr)
-	var alpha_hi: float = 1.0 - exp(-TAU * 2800.0 * inv_sr)
-	var alpha_mod: float = 1.0 - exp(-TAU * 26.0 * inv_sr)
-
-	# Koefisien peluruhan eksponensial per-sample (tanpa exp() berulang di loop)
-	var decay_crack: float = exp(-58.0 * inv_sr)
-	var decay_blast: float = exp(-13.5 * inv_sr)
-	var decay_roar: float = exp(-5.2 * inv_sr)
-	var decay_rumble: float = exp(-2.85 * inv_sr)
-	var decay_sub: float = exp(-14.5 * inv_sr)
-
-	var crack_env: float = 1.0
-	var blast_env: float = 1.0
-	var roar_env: float = 1.0
-	var rumble_env: float = 1.0
-	var sub_env: float = 1.0
-
-	var lp_sub1: float = 0.0
-	var lp_sub2: float = 0.0
-	var lp_low: float = 0.0
-	var lp_mid: float = 0.0
-	var lp_hi: float = 0.0
-	var lp_mod: float = 0.0
-	var sub_phase: float = 0.0
-
-	# Mode getaran baja sungsang inharmonic (bukan sine sweep kartun)
-	var ring_f1: float = 463.0 * tone_scale
-	var ring_f2: float = 811.0 * tone_scale
-	var ring_f3: float = 1367.0 * tone_scale
-	var ring_p1: float = rng.randf_range(0.0, TAU)
-	var ring_p2: float = rng.randf_range(0.0, TAU)
-	var ring_p3: float = rng.randf_range(0.0, TAU)
-	var ring_d1: float = TAU * ring_f1 * inv_sr
-	var ring_d2: float = TAU * ring_f2 * inv_sr
-	var ring_d3: float = TAU * ring_f3 * inv_sr
-	var ring_env: float = 1.0
-	var decay_ring: float = exp(-68.0 * inv_sr)
-
-	# Pass 1: Ledakan utama close-mic (crack + N-wave shock + roar + sub turbulen)
-	var dry_buf := PackedFloat32Array()
-	dry_buf.resize(active_count)
-	var dry_fade_start: int = active_count - int(0.09 * float(SR))
-	var dry_fade_inv: float = 1.0 / float(maxi(1, active_count - dry_fade_start))
-
-	for i: int in range(active_count):
-		var t: float = float(i) * inv_sr
-		var n: float = rng.randf_range(-1.0, 1.0)
-
-		lp_sub1 += (n - lp_sub1) * alpha_sub
-		lp_sub2 += (lp_sub1 - lp_sub2) * alpha_sub
-		lp_low += (n - lp_low) * alpha_low
-		lp_mid += (n - lp_mid) * alpha_mid
-		lp_hi += (n - lp_hi) * alpha_hi
-		lp_mod += (n - lp_mod) * alpha_mod
-
-		var n_sub: float = lp_sub2 * 11.5
-		var n_low: float = lp_low * 4.2
-		var n_mid: float = lp_mid * 2.4
-		var n_crack: float = n - lp_hi
-		var flicker: float = 0.68 + 0.65 * clampf(absf(lp_mod * 10.0), 0.0, 1.0)
-
-		# 1. Tekanan kejut N-wave instan (naik tajam lalu rarefaction negatif singkat)
-		var nwave: float = 0.0
-		if t < 0.055:
-			nwave = exp(-t * 72.0) * (1.0 - t * 88.0) * 0.95
-
-		# 2. Hentakan sub-tekanan sangat singkat (< 180 ms) tercampur sub-noise
-		var sub_punch: float = 0.0
-		if t < 0.22:
-			var sub_freq: float = lerpf(58.0, 29.0, clampf(t * 7.5, 0.0, 1.0)) * tone_scale
-			sub_phase += TAU * sub_freq * inv_sr
-			sub_punch = sin(sub_phase) * sub_env * 0.72
-
-		# 3. Komponen ledakan berlapis
-		var crack: float = (n_crack * 1.15 + n * 0.28) * crack_env
-		var blast_body: float = (n_low * 0.85 + n_sub * 0.78) * blast_env
-		var powder_roar: float = (n_mid * 0.52 + (n_mid - n_low * 0.55) * 0.45) * roar_env * flicker
-		var deep_rumble: float = (n_sub * 0.62 + n_low * 0.34) * rumble_env
-
-		# 4. Dering & hentak mekanis baja sungsang (sangat halus)
-		var breech_fx: float = 0.0
-		if t > 0.008 and t < 0.095:
-			ring_p1 += ring_d1
-			ring_p2 += ring_d2
-			ring_p3 += ring_d3
-			breech_fx += (sin(ring_p1) * 0.50 + sin(ring_p2) * 0.34 + sin(ring_p3) * 0.22) * ring_env * 0.09
-			ring_env *= decay_ring
-		var clack_t: float = t - clack_delay
-		if clack_t > 0.0 and clack_t < 0.085:
-			var clack_env: float = clampf(clack_t * 320.0, 0.0, 1.0) * exp(-clack_t * 58.0)
-			breech_fx += (n_mid - n_low) * clack_env * 0.14
-
-		var ramp_in: float = clampf(float(i) / 14.0, 0.0, 1.0)
-		var sig: float = (nwave + crack + sub_punch + blast_body + powder_roar + deep_rumble + breech_fx) * ramp_in
-
-		# Saturasi mikrofon dinamis: kasar & ganas saat blast awal, bersih di ekor
-		var drive: float = 1.45 + 1.90 * blast_env
-		var out_dry: float = tanh(sig * drive)
-
-		if i >= dry_fade_start:
-			out_dry *= clampf(float(active_count - i) * dry_fade_inv, 0.0, 1.0)
-		dry_buf[i] = out_dry
-
-		crack_env *= decay_crack
-		blast_env *= decay_blast
-		roar_env *= decay_roar
-		rumble_env *= decay_rumble
-		sub_env *= decay_sub
-
-	# Pass 2: Gema medan terbuka 5-tap + guntur atmosferik yang makin gelap seiring jarak
-	var tap_delays: Array[int] = [
-		int(rng.randf_range(0.080, 0.105) * float(SR)),
-		int(rng.randf_range(0.180, 0.225) * float(SR)),
-		int(rng.randf_range(0.325, 0.385) * float(SR)),
-		int(rng.randf_range(0.545, 0.630) * float(SR)),
-		int(rng.randf_range(0.860, 0.990) * float(SR))
-	]
-	var tap_gains: Array[float] = [0.38, 0.31, 0.27, 0.21, 0.15]
-
-	var alpha_echo_hi: float = 1.0 - exp(-TAU * 1150.0 * inv_sr)
-	var alpha_echo_lo: float = 1.0 - exp(-TAU * 150.0 * inv_sr)
-	var alpha_swell: float = 1.0 - exp(-TAU * 7.0 * inv_sr)
-	var decay_tail_air: float = exp(-1.45 * inv_sr)
-
-	var echo_lp: float = 0.0
-	var tail_sub1: float = 0.0
-	var tail_sub2: float = 0.0
-	var tail_low: float = 0.0
-	var tail_swell: float = 0.0
-	var tail_air_env: float = 1.0
-
-	var dc_prev_x: float = 0.0
-	var dc_prev_y: float = 0.0
-
-	var samples := PackedFloat32Array()
-	samples.resize(count)
-	var peak: float = 0.0
-	var end_fade_start: int = count - int(0.24 * float(SR))
-	var end_fade_inv: float = 1.0 / float(maxi(1, count - end_fade_start))
-
-	for i: int in range(count):
-		var t: float = float(i) * inv_sr
-		var dry_sample: float = dry_buf[i] if i < active_count else 0.0
-
-		var echo_sum: float = 0.0
-		for k: int in range(5):
-			var idx: int = i - tap_delays[k]
-			if idx >= 0 and idx < active_count:
-				echo_sum += dry_buf[idx] * tap_gains[k]
-
-		# Guntur turbulen jauh (tanpa sine wave) agar ekor bergulung halus
-		var tn: float = rng.randf_range(-1.0, 1.0)
-		tail_sub1 += (tn - tail_sub1) * alpha_sub
-		tail_sub2 += (tail_sub1 - tail_sub2) * alpha_sub
-		tail_low += (tn - tail_low) * alpha_low
-		tail_swell += (tn - tail_swell) * alpha_swell
-
-		var tail_in: float = clampf((t - 0.08) / 0.14, 0.0, 1.0)
-		var swell_mod: float = 0.62 + 0.72 * clampf(absf(tail_swell * 18.0), 0.0, 1.0)
-		var diffuse_thunder: float = (tail_sub2 * 10.5 * 0.58 + tail_low * 3.8 * 0.42) * tail_in * tail_air_env * swell_mod * 0.34
-		if t >= 0.16:
-			tail_air_env *= decay_tail_air
-
-		# Menurunkan cutoff gema bertahap (simulasi redaman udara jarak jauh)
-		var alpha_echo: float = lerpf(alpha_echo_hi, alpha_echo_lo, clampf(t / 1.45, 0.0, 1.0))
-		echo_lp += ((echo_sum + diffuse_thunder) - echo_lp) * alpha_echo
-
-		var mixed: float = dry_sample + echo_lp * 1.28
-
-		# DC blocker (~23 Hz) agar sub-bass bersih tanpa menggeser headroom
-		var dc_y: float = mixed - dc_prev_x + 0.9955 * dc_prev_y
-		dc_prev_x = mixed
-		dc_prev_y = dc_y
-
-		if i >= end_fade_start:
-			dc_y *= clampf(float(count - i) * end_fade_inv, 0.0, 1.0)
-
-		samples[i] = dc_y
-		var abs_v: float = absf(dc_y)
-		if abs_v > peak:
-			peak = abs_v
-
-	# Normalisasi ke peak 0.94 lalu encode 16-bit PCM 32 kHz
-	var norm_gain: float = 0.94 / maxf(peak, 0.00001)
-	var data := PackedByteArray()
-	data.resize(count * 2)
-	for i: int in range(count):
-		var v: float = clampf(samples[i] * norm_gain, -0.98, 0.98)
-		data.encode_s16(i * 2, int(round(v * 32767.0)))
-
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = SR
-	wav.stereo = false
-	wav.data = data
-	return wav
-
-func _get_sound_spec(sound_id: String) -> Dictionary:
-	var specs: Dictionary = {
-		"lmg": {"duration": 0.19, "low": 112.0, "mid": 760.0, "transient": 0.42, "body": 0.58, "crack": 0.30, "tail": 0.16, "decay": 5.8, "transient_decay": 42.0, "tail_curve": 1.8},
-		"minigun": {"duration": 0.085, "low": 92.0, "mid": 510.0, "transient": 0.32, "body": 0.46, "crack": 0.22, "tail": 0.08, "decay": 8.5, "transient_decay": 65.0, "tail_curve": 2.8},
-		"cannon": {"duration": 0.82, "low": 48.0, "mid": 190.0, "transient": 0.72, "body": 0.82, "crack": 0.38, "tail": 0.48, "decay": 2.3, "transient_decay": 24.0, "tail_curve": 1.25},
-		"missile": {"duration": 0.92, "low": 68.0, "mid": 340.0, "transient": 0.25, "body": 0.42, "crack": 0.26, "tail": 0.42, "decay": 2.6, "transient_decay": 12.0, "tail_curve": 1.15},
-		"mortar": {"duration": 0.64, "low": 58.0, "mid": 270.0, "transient": 0.62, "body": 0.68, "crack": 0.27, "tail": 0.30, "decay": 3.1, "transient_decay": 26.0, "tail_curve": 1.5},
-		"airstrike": {"duration": 1.35, "low": 42.0, "mid": 150.0, "transient": 0.24, "body": 0.38, "crack": 0.18, "tail": 0.55, "decay": 1.6, "transient_decay": 7.0, "tail_curve": 0.9},
-		"autocannon": {"duration": 0.48, "low": 62.0, "mid": 310.0, "transient": 0.82, "body": 0.72, "crack": 0.62, "tail": 0.24, "decay": 3.8, "transient_decay": 34.0, "tail_curve": 1.7},
-		"flakvierling": {"duration": 0.36, "low": 74.0, "mid": 390.0, "transient": 0.86, "body": 0.70, "crack": 0.68, "tail": 0.18, "decay": 4.8, "transient_decay": 42.0, "tail_curve": 1.9},
-		"explosion": {"duration": 1.18, "low": 38.0, "mid": 130.0, "transient": 0.58, "body": 0.82, "crack": 0.42, "tail": 0.72, "decay": 1.7, "transient_decay": 18.0, "tail_curve": 0.85},
-		"enemy_fire": {"duration": 0.15, "low": 145.0, "mid": 880.0, "transient": 0.36, "body": 0.42, "crack": 0.25, "tail": 0.10, "decay": 6.8, "transient_decay": 48.0, "tail_curve": 2.2},
-		"bunker_hit": {"duration": 0.48, "low": 72.0, "mid": 520.0, "transient": 0.62, "body": 0.48, "crack": 0.48, "tail": 0.38, "decay": 3.0, "transient_decay": 30.0, "tail_curve": 1.25},
-		"empty": {"duration": 0.13, "low": 210.0, "mid": 1250.0, "transient": 0.34, "body": 0.10, "crack": 0.48, "tail": 0.02, "decay": 8.0, "transient_decay": 70.0, "tail_curve": 3.0},
-		"switch": {"duration": 0.22, "low": 160.0, "mid": 920.0, "transient": 0.30, "body": 0.18, "crack": 0.42, "tail": 0.08, "decay": 6.0, "transient_decay": 36.0, "tail_curve": 2.4},
-		"jet_flyby": {"duration": 1.65, "low": 52.0, "mid": 240.0, "transient": 0.12, "body": 0.32, "crack": 0.10, "tail": 0.58, "decay": 1.15, "transient_decay": 5.0, "tail_curve": 0.75}
-	}
-	var spec: Dictionary = specs.get(sound_id, specs["lmg"]).duplicate()
-	# Variasi tiap take kecil pada frekuensi/durasi, tanpa mengubah karakter senjata.
-	return spec
-
-
-func _make_motor_loop() -> AudioStreamWAV:
-	var samples := PackedFloat32Array()
-	samples.resize(SAMPLE_RATE)
-	for i in range(SAMPLE_RATE):
-		var t := float(i) / float(SAMPLE_RATE)
-		var fundamental := sin(TAU * 46.0 * t)
-		var harmonic := sin(TAU * 92.0 * t + 0.18) * 0.28
-		var whine := sin(TAU * 184.0 * t + 0.42) * 0.12
-		var pulse := 0.78 + 0.22 * sin(TAU * 2.0 * t)
-		samples[i] = (fundamental * 0.48 + harmonic + whine) * pulse
-	return _create_wav_normalized(samples, 0.58, true)
-
-
-func _create_wav_normalized(samples: PackedFloat32Array, target_peak: float, keep_loop: bool = false) -> AudioStreamWAV:
-	var peak := 0.0
-	for value in samples:
-		peak = maxf(peak, absf(value))
-	var scale := target_peak / peak if peak > 0.00001 else 1.0
-	var data := PackedByteArray()
-	data.resize(samples.size() * 2)
-	for i in range(samples.size()):
-		var value := clampf(samples[i] * scale, -0.96, 0.96)
-		data.encode_s16(i * 2, int(round(value * 32767.0)))
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = SAMPLE_RATE
-	wav.stereo = false
-	wav.data = data
-	if keep_loop:
-		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		wav.loop_begin = 0
-		wav.loop_end = samples.size()
-	return wav
-
-
-func _create_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
-	return _create_wav_normalized(samples, 0.72)
-
-
-func _make_switch_click() -> AudioStreamWAV:
-	const DURATION: float = 0.14
-	var sample_count := int(DURATION * SAMPLE_RATE)
-	var samples := PackedFloat32Array()
-	samples.resize(sample_count)
-	for i in range(sample_count):
-		var t := float(i) / float(SAMPLE_RATE)
-		var attack := clampf(t * 900.0, 0.0, 1.0)
-		var envelope := attack * exp(-t * 42.0)
-		var low_click := sin(TAU * 620.0 * t) * 0.62
-		var high_tick := sin(TAU * 1480.0 * t) * 0.18 * exp(-t * 58.0)
-		samples[i] = (low_click + high_tick) * envelope
-	return _create_wav_normalized(samples, 0.24)
-
-
-func _make_beep(duration: float, frequency: float, volume: float) -> AudioStreamWAV:
-	var count := maxi(16, int(duration * SAMPLE_RATE))
-	var samples := PackedFloat32Array()
-	samples.resize(count)
-	for i in range(count):
-		var t := float(i) / float(count - 1)
-		var envelope := minf(1.0, t * 24.0) * pow(maxf(0.0, 1.0 - t), 1.7)
-		samples[i] = sin(TAU * frequency * t) * envelope * volume
-	return _create_wav_normalized(samples, 0.55)
-
-
-func _make_chime(duration: float, frequency_a: float, frequency_b: float, volume: float) -> AudioStreamWAV:
-	var count := maxi(16, int(duration * SAMPLE_RATE))
-	var samples := PackedFloat32Array()
-	samples.resize(count)
-	for i in range(count):
-		var t := float(i) / float(count - 1)
-		var frequency := frequency_a if t < 0.45 else frequency_b
-		var envelope := minf(1.0, t * 20.0) * pow(maxf(0.0, 1.0 - t), 1.5)
-		samples[i] = sin(TAU * frequency * t) * envelope * volume
-	return _create_wav_normalized(samples, 0.52)

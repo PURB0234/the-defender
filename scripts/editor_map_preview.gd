@@ -15,14 +15,8 @@ const LIGHTING_MODES: Array[String] = ["DAY", "DUSK", "NIGHT"]
 const PREVIEW_ROOT_NAME: StringName = &"_TransientPreviewRoot"
 const FLAK38_HIP_SIGHT_TARGET: Vector3 = Vector3(0.0, -0.15, -0.48)
 const WEAPON_OPTIONS: Array[String] = [
-	"M249 (LMG)",
-	"Minigun",
-	"Cannon",
-	"Missile",
-	"Mortar",
-	"PDA Strike",
-	"Dual Autocannon",
-	"Flakvierling 38"
+	"Flakvierling 38",
+	"Dual Autocannon"
 ]
 
 @export var preview_enabled: bool = true:
@@ -83,8 +77,8 @@ var lighting_mode_index: int = 0:
 			return
 		_schedule_weapon_rebuild()
 
-@export_enum("M249 (LMG)", "Minigun", "Cannon", "Missile", "Mortar", "PDA Strike", "Dual Autocannon", "Flakvierling 38")
-var preview_weapon_index: int = 7:
+@export_enum("Flakvierling 38", "Dual Autocannon")
+var preview_weapon_index: int = 0:
 	set(value):
 		var next_value := clampi(value, 0, WEAPON_OPTIONS.size() - 1)
 		if preview_weapon_index == next_value:
@@ -367,18 +361,12 @@ func _rebuild_weapon_preview() -> void:
 
 func _get_runtime_weapon_mount_position(weapon_id: String) -> Vector3:
 	match weapon_id:
-		"mortar":
-			return Vector3(0.42, -0.40, -0.74)
 		"dual_autocannon":
 			return Vector3(0.0, -0.40, -0.74)
 		"flakvierling_38":
 			return Vector3(0.0, -0.43, -0.84)
-		"minigun":
-			return Vector3(0.0, -0.45, -0.78)
-		"cannon":
-			return Vector3(0.0, -0.46, -0.80)
 		_:
-			return Vector3(0.40, -0.33, -0.66)
+			return Vector3(0.0, -0.43, -0.84)
 
 
 func _get_node_local_position(root: Node3D, node: Node3D) -> Vector3:

@@ -17,7 +17,7 @@ const TROOP_RELEASE_INTERVAL := 0.62
 const APPROACH_SPEED_MIN := 6.5
 const APPROACH_SPEED_MAX := 7.5
 const RETREAT_SPEED := 10.0
-const RETREAT_END_Z := 185.0
+const RETREAT_END_Z := 400.0
 const SLOT_NAMES := [
 	"Troop_Slot_01", "Troop_Slot_02", "Troop_Slot_03", "Troop_Slot_04",
 	"Troop_Slot_05", "Troop_Slot_06", "Troop_Slot_07", "Troop_Slot_08"
@@ -28,12 +28,6 @@ const BASE_HULL_HP := 350.0
 const HULL_HP_PER_WAVE := 22.0
 const HULL_DAMAGE_MULTIPLIERS := {
 	"flakvierling_38": 0.030,
-	"cannon": 0.300,
-	"lmg": 0.012,
-	"minigun": 0.018,
-	"missile": 0.240,
-	"mortar": 0.220,
-	"pda": 0.180,
 	"dual_autocannon": 0.080,
 	"flak88_station": 0.300
 }
@@ -77,6 +71,8 @@ var _terrain: Node3D
 var _water_y: float = 0.0
 var _shore_z: float = 52.0
 var _stop_z: float = 58.2
+var _retreat_end_z: float = 380.0
+var _bow_clearance_z: float = 10.5
 var _lane_x: float = 0.0
 var _wave: int = 1
 var _approach_speed: float = 7.0
@@ -133,7 +129,8 @@ func launch_manifest(manifest: Dictionary, terrain_ref: Node3D, water_y: float, 
 	hp = max_hp
 	_flak88_hits_taken = 0
 	_flak88_hit_events.clear()
-	var spawn_z: float = _shore_z + randf_range(250.0, 340.0)
+	var spawn_z: float = _shore_z + randf_range(350.0, 450.0)
+	_retreat_end_z = spawn_z
 	global_position = Vector3(_lane_x, _water_y - 0.32, spawn_z)
 	rotation = Vector3.ZERO
 	var spawn_readback := global_position
@@ -172,15 +169,16 @@ func launch_manifest(manifest: Dictionary, terrain_ref: Node3D, water_y: float, 
 		push_warning("[Stage2_LCVP] Bow_Ramp_Pivot missing from LCVP model.")
 		_model.queue_free()
 		return false
-
+		
 	# Prefer the actual ramp exit marker; use the bow pivot if the exit marker is absent.
 	var bow_marker: Node3D = _ramp_exit if is_instance_valid(_ramp_exit) else _ramp
 	var bow_local: Vector3 = to_local(bow_marker.global_position)
 	var bow_tip_offset: float = maxf(7.9, -bow_local.z)
-	_stop_z = _shore_z + bow_tip_offset
+	_bow_clearance_z = bow_tip_offset + 20.0
+	_stop_z = _shore_z + _bow_clearance_z
 	var uses_glb_beachhead: bool = _terrain.get("_uses_glb_beachhead") == true
-	print("[Beachhead][LaunchDiag] craft_type=LCVP lane_x=%.2f uses_glb_beachhead=%s shore_z=%.3f bow_tip_offset=%.3f stop_z=%.3f" % [
-		_lane_x, str(uses_glb_beachhead), _shore_z, bow_tip_offset, _stop_z
+	print("[Beachhead][LaunchDiag] craft_type=LCVP lane_x=%.2f uses_glb_beachhead=%s shore_z=%.3f clearance=%.3f stop_z=%.3f" % [
+		_lane_x, str(uses_glb_beachhead), _shore_z, _bow_clearance_z, _stop_z
 	])
 
 	for slot_name in SLOT_NAMES:
@@ -403,7 +401,18 @@ func _update_approach(delta: float) -> void:
 	if _wake_timer <= 0.0:
 		_wake_timer = 0.16
 		VFX.spawn_boat_wake_puff(get_parent(), global_position + Vector3(0.0, 0.12, 6.0), Vector3.BACK)
-	if global_position.z <= _stop_z:
+
+	# Sensor real-time: hentikan kapal tepat saat dasar pasir di depan haluan menyentuh batas dangkal
+	var hit_shallow_sand: bool = false
+	if is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
+		var bow_check_z: float = global_position.z - _bow_clearance_z
+		var bow_ground_y: float = float(_terrain.call("get_terrain_height", global_position.x, bow_check_z))
+		if bow_ground_y >= _water_y - 0.25:
+			hit_shallow_sand = true
+			_shore_z = bow_check_z
+			_stop_z = global_position.z
+
+	if hit_shallow_sand or global_position.z <= _stop_z:
 		global_position.z = _stop_z
 		motion_state = MotionState.BEACHING
 
@@ -475,9 +484,9 @@ func _all_passengers_clear() -> bool:
 	return true
 
 func _update_retreating(delta: float) -> void:
-	global_position.z = move_toward(global_position.z, RETREAT_END_Z, RETREAT_SPEED * delta)
+	global_position.z = move_toward(global_position.z, _retreat_end_z, RETREAT_SPEED * delta)
 	global_position.y = _water_y - 0.32 + sin(_time * 1.8) * 0.04
-	if global_position.z >= RETREAT_END_Z - 0.05:
+	if global_position.z >= _retreat_end_z - 0.05:
 		_complete_retreat()
 
 func _complete_retreat() -> void:

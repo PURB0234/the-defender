@@ -20,12 +20,6 @@ static func is_external_enabled(category: String, asset_id: String) -> bool:
 # If an AI model faces the wrong direction, try rotation_degrees.y = 90.0, -90.0, or 180.0.
 const CONFIG := {
 	"weapons": {
-		"lmg": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.05, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
-		"minigun": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.25, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
-		"cannon": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.45, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
-		"missile": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.10, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
-		"mortar": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.05, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
-		"pda": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 0.45, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
 		"dual_autocannon": {"rotation_degrees": Vector3(0.0, -90.0, 0.0), "position_offset": Vector3(0.005, 0.0, -0.22), "target_size": 1.38, "muzzle_offset": Vector3(-0.493, 0.281, 0.030), "run_anim": "idle"},
 		"flakvierling_38": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 0.72, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"},
 		"flak_88": {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 12.9, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"}

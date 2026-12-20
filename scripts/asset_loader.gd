@@ -25,10 +25,7 @@ static func clear_runtime_caches() -> void:
 	_dual_sight_texture = null
 
 const WEAPON_ALIASES := {
-	"dual_autocannon": ["dual_aa_cannon", "dual-autocannon", "autocannon", "aa_cannon", "bofors"],
-	"lmg": ["m249", "m249_saw", "machine_gun"],
-	"minigun": ["m134", "gatling"],
-	"missile": ["javelin", "launcher", "rocket_launcher"]
+	"dual_autocannon": ["dual_aa_cannon", "dual-autocannon", "autocannon", "aa_cannon", "bofors"]
 }
 
 # Optional external model loader. Missing or invalid assets retain the procedural fallback.

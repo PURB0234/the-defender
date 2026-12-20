@@ -12,18 +12,12 @@ enum MotionState { APPROACHING, BEACHING, RAMP_OPENING, DISEMBARKING, RETREATING
 const MODEL_PATH := "res://assets/models/vehicles/lcm_3.glb"
 const APPROACH_SPEED := 7.0
 const RETREAT_SPEED := 10.0
-const RETREAT_END_Z := 185.0
+const RETREAT_END_Z := 400.0
 const RAMP_DURATION := 1.25
 const BASE_HULL_HP := 620.0
 const HULL_HP_PER_WAVE := 28.0
 const DAMAGE_MULTIPLIERS := {
 	"flakvierling_38": 0.030,
-	"cannon": 0.300,
-	"lmg": 0.012,
-	"minigun": 0.018,
-	"missile": 0.240,
-	"mortar": 0.220,
-	"pda": 0.180,
 	"dual_autocannon": 0.080,
 	"flak88_station": 0.300
 }
@@ -41,6 +35,8 @@ var _terrain: Node3D
 var _water_y: float = 0.0
 var _shore_z: float = 52.0
 var _stop_z: float = 64.5
+var _retreat_end_z: float = 380.0
+var _bow_clearance_z: float = 18.5
 var _lane_x: float = 0.0
 var _bunker_position: Vector3 = Vector3.ZERO
 var _sfx: Node
@@ -82,7 +78,8 @@ func launch(terrain_ref: Node3D, water_y: float, wave_number: int, lane_x: float
 	_flak88_hits_taken = 0
 	_flak88_required_hits = randi_range(2, 3)
 	_flak88_hit_events.clear()
-	var spawn_z: float = _shore_z + randf_range(250.0, 340.0)
+	var spawn_z: float = _shore_z + randf_range(350.0, 450.0)
+	_retreat_end_z = spawn_z
 	global_position = Vector3(_lane_x, _water_y - 0.30, spawn_z)
 	rotation = Vector3.ZERO
 
@@ -104,14 +101,16 @@ func launch(terrain_ref: Node3D, water_y: float, wave_number: int, lane_x: float
 		push_error("[Beachhead][LCM3] Required model markers missing: Bow_Ramp_Pivot, Tank_Cargo_Slot, Ramp_Exit_Point.")
 		_model.queue_free()
 		return false
-
+		
 	var ramp_exit_local: Vector3 = to_local(_ramp_exit.global_position)
 	var bow_tip_offset: float = maxf(12.5, -ramp_exit_local.z)
-	_stop_z = _shore_z + bow_tip_offset
+	_bow_clearance_z = bow_tip_offset + 20.0
+	_stop_z = _shore_z + _bow_clearance_z
 	var uses_glb_beachhead: bool = _terrain.get("_uses_glb_beachhead") == true
-	print("[Beachhead][LaunchDiag] craft_type=LCM-3 lane_x=%.2f uses_glb_beachhead=%s shore_z=%.3f bow_tip_offset=%.3f stop_z=%.3f" % [
-		_lane_x, str(uses_glb_beachhead), _shore_z, bow_tip_offset, _stop_z
+	print("[Beachhead][LaunchDiag] craft_type=LCM-3 lane_x=%.2f uses_glb_beachhead=%s shore_z=%.3f clearance=%.3f stop_z=%.3f" % [
+		_lane_x, str(uses_glb_beachhead), _shore_z, _bow_clearance_z, _stop_z
 	])
+	
 	_ramp.rotation_degrees.x = 0.0
 	_build_hull_collider()
 	_build_hp_bar()
@@ -186,7 +185,15 @@ func _physics_process(delta: float) -> void:
 			global_position.z = move_toward(global_position.z, _stop_z, APPROACH_SPEED * delta)
 			global_position.y = _water_y - 0.30 + sin(_elapsed * 1.8) * 0.045
 			rotation.z = sin(_elapsed * 1.3) * 0.015
-			if global_position.z <= _stop_z + 0.01:
+			var hit_shallow_sand: bool = false
+			if is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
+				var bow_check_z: float = global_position.z - _bow_clearance_z
+				var bow_ground_y: float = float(_terrain.call("get_terrain_height", global_position.x, bow_check_z))
+				if bow_ground_y >= _water_y - 0.25:
+					hit_shallow_sand = true
+					_shore_z = bow_check_z
+					_stop_z = global_position.z
+			if hit_shallow_sand or global_position.z <= _stop_z + 0.01:
 				motion_state = MotionState.BEACHING
 		MotionState.BEACHING:
 			global_position.z = _stop_z
@@ -223,9 +230,9 @@ func _physics_process(delta: float) -> void:
 					motion_state = MotionState.RETREATING
 		MotionState.RETREATING:
 			_ramp.rotation_degrees.x = move_toward(_ramp.rotation_degrees.x, 0.0, 75.0 * delta)
-			global_position.z = move_toward(global_position.z, RETREAT_END_Z, RETREAT_SPEED * delta)
+			global_position.z = move_toward(global_position.z, _retreat_end_z, RETREAT_SPEED * delta)
 			global_position.y = _water_y - 0.30 + sin(_elapsed * 1.7) * 0.04
-			if global_position.z >= RETREAT_END_Z - 0.05:
+			if global_position.z >= _retreat_end_z - 0.05:
 				_complete_retreat()
 		MotionState.DESTROYED:
 			global_position.y -= delta * 0.35

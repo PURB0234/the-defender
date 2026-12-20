@@ -32,7 +32,6 @@ var _dual_barrel_left_base: Vector3 = Vector3.ZERO
 var _dual_barrel_right_base: Vector3 = Vector3.ZERO
 var _dual_left_recoil: float = 0.0
 var _dual_right_recoil: float = 0.0
-var _minigun_barrel: Node3D
 var _flak_barrels: Array[Node3D] = []
 var _flak_muzzles: Array[Node3D] = []
 var _flak_barrel_base_positions: Array[Vector3] = []
@@ -97,12 +96,10 @@ func _build_turret() -> void:
 			_flak_elevation_pivot = _weapon_root.find_child("Elevation_Pivot", true, false) as Node3D
 		_dual_barrel_left = _weapon_root.find_child("DualBarrelLeft", true, false) as Node3D
 		_dual_barrel_right = _weapon_root.find_child("DualBarrelRight", true, false) as Node3D
-		_minigun_barrel = _weapon_root.find_child("MinigunBarrel", true, false) as Node3D
 	else:
 		parts = WeaponMeshes.build_weapon(_weapon_root, weapon_id)
 		_dual_barrel_left = parts.get("dual_barrel_left") as Node3D
 		_dual_barrel_right = parts.get("dual_barrel_right") as Node3D
-		_minigun_barrel = parts.get("minigun_barrel") as Node3D
 	if role == "main_bunker" and not is_instance_valid(_flak_elevation_pivot):
 		_weapon_root.reparent(_pitch_pivot, true)
 	if is_instance_valid(_dual_barrel_left):
@@ -224,8 +221,6 @@ func _process(delta: float) -> void:
 		if is_instance_valid(flak_barrel):
 			_flak_recoil_offsets[i] = move_toward(_flak_recoil_offsets[i], 0.0, delta * 1.8)
 			flak_barrel.position = _flak_barrel_base_positions[i] + Vector3(0.0, 0.0, _flak_recoil_offsets[i])
-	if active_ai and _burst_left > 0.0 and is_instance_valid(_minigun_barrel):
-		_minigun_barrel.rotation.z += delta * 24.0
 
 func _physics_process(delta: float) -> void:
 	if not active_ai or not is_inside_tree():
