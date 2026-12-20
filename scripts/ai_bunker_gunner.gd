@@ -8,7 +8,7 @@ const WeaponData = preload("res://scripts/weapon_data.gd")
 const AssetLoader = preload("res://scripts/asset_loader.gd")
 const ModelCalibration = preload("res://scripts/model_calibration.gd")
 const DualAAAIProfile = preload("res://scripts/weapons/dual_aa/dual_aa_ai_profile.gd")
-const Flak38AIProfile = preload("res://scripts/weapons/flakvierling_38/flak38_ai_profile.gd")
+const Flak38AIProfile = preload("res://scripts/weapons/flakvierling_38/ai/flak38_ai_profile.gd")
 const ProjectileScript = preload("res://scripts/projectile.gd")
 const VFX = preload("res://scripts/vfx.gd")
 

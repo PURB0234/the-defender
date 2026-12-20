@@ -11,7 +11,7 @@ const VFX = preload("res://scripts/vfx.gd")
 const Flak88AmmoData = preload("res://scripts/flak88_ammo_data.gd")
 const PlayerBallistics = preload("res://scripts/player/combat/player_ballistics.gd")
 const PlayerViewmodelBuilder = preload("res://scripts/player/viewmodel/player_viewmodel_builder.gd")
-const Flak38Controller = preload("res://scripts/weapons/flakvierling_38/flak38_controller.gd")
+const Flak38Controller = preload("res://scripts/weapons/flakvierling_38/combat/flak38_controller.gd")
 const DualAAController = preload("res://scripts/weapons/dual_aa/dual_aa_controller.gd")
 
 signal weapon_changed(weapon: Dictionary, index: int)

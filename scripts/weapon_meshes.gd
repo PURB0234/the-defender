@@ -4,7 +4,7 @@ class_name WeaponMeshes
 
 # Dispatcher model fallback. Implementasi visual tiap senjata berada di modulnya.
 const DualAAMeshBuilder = preload("res://scripts/weapons/dual_aa/dual_aa_mesh_builder.gd")
-const Flak38MeshBuilder = preload("res://scripts/weapons/flakvierling_38/flak38_mesh_builder.gd")
+const Flak38MeshBuilder = preload("res://scripts/weapons/flakvierling_38/viewmodel/flak38_mesh_builder.gd")
 
 static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary:
 	var parts := {

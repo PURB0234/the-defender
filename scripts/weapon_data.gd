@@ -5,7 +5,7 @@ extends RefCounted
 # Data Flakvierling 38 dan Dual AA-Cannon didefinisikan pada modul masing-masing.
 # Data Flak 88 tetap berada di registry karena implementasinya sudah modular terpisah.
 
-const Flak38WeaponData = preload("res://scripts/weapons/flakvierling_38/flak38_weapon_data.gd")
+const Flak38WeaponData = preload("res://scripts/weapons/flakvierling_38/config/flak38_weapon_data.gd")
 const DualAAWeaponData = preload("res://scripts/weapons/dual_aa/dual_aa_weapon_data.gd")
 
 enum FireType {
