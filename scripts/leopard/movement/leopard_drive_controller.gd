@@ -5,6 +5,7 @@ extends RefCounted
 # ==============================================================================
 
 const LeopardConfig = preload("res://scripts/leopard/config/leopard_config.gd")
+const VFX = preload("res://scripts/vfx.gd")
 
 static func sample_terrain_height(tank: CharacterBody3D, x: float, z: float, allow_high_search: bool = false) -> float:
 	var fallback_y: float = 0.0
@@ -70,17 +71,17 @@ static func step_physics(tank: CharacterBody3D, delta: float) -> void:
 	if tank._engine_damaged_timer > 0.0:
 		tank._engine_damaged_timer = maxf(0.0, tank._engine_damaged_timer - delta)
 		tank._engine_smoke_timer -= delta
-		if tank._engine_smoke_timer <= 0.0 and is_instance_valid(world_root):
+		if tank._engine_smoke_timer <= 0.0 and is_instance_valid(tank.world_root):
 			tank._engine_smoke_timer = 0.20
 			if is_instance_valid(tank.exhaust_left):
-				VFX.spawn_smoke_puff(world_root, tank.exhaust_left.global_position)
+				VFX.spawn_smoke_puff(tank.world_root, tank.exhaust_left.global_position)
 			if is_instance_valid(tank.exhaust_right):
 				VFX.spawn_smoke_puff(world_root, tank.exhaust_right.global_position)
 
 	# Gerak WASD (terkunci jika tracks putus atau pemilih ammo sedang terbuka)
 	var throttle: float = 0.0
 	var steer: float = 0.0
-	if tank._tracks_disabled_timer <= 0.0 and not _ammo_selector_open:
+	if tank._tracks_disabled_timer <= 0.0 and not tank._ammo_selector_open:
 		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
 			throttle += 1.0
 		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
@@ -105,8 +106,8 @@ static func step_physics(tank: CharacterBody3D, delta: float) -> void:
 		var yaw_delta: float = steer * turn_sign * LeopardConfig.HULL_TURN_SPEED * eng_mult * delta
 		tank._hull_yaw = wrapf(tank._hull_yaw + yaw_delta, -PI, PI)
 		# Stabilizer turret: saat lambung berbelok, target turret dikompensasi agar tetap mengarah ke bidikan dunia
-		_yaw_target = wrapf(_yaw_target - yaw_delta, -PI, PI)
-		_yaw_current = wrapf(_yaw_current - yaw_delta, -PI, PI)
+		tank._yaw_target = wrapf(tank._yaw_target - yaw_delta, -PI, PI)
+		tank._yaw_current = wrapf(tank._yaw_current - yaw_delta, -PI, PI)
 
 	var fwd_flat := Vector3(-sin(tank._hull_yaw), 0.0, -cos(tank._hull_yaw))
 	var next_x: float = clampf(tank.global_position.x + fwd_flat.x * tank._forward_speed * delta, -LeopardConfig.ARENA_BOUND_XZ, LeopardConfig.ARENA_BOUND_XZ)
@@ -130,5 +131,5 @@ static func step_physics(tank: CharacterBody3D, delta: float) -> void:
 
 	# Tembak 120mm
 	if not tank._ammo_selector_open and tank._ammo_switch_timer <= 0.0:
-		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and tank._fire_cooldown <= 0.0 and not _fire_requires_release:
+		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and tank._fire_cooldown <= 0.0 and not tank._fire_requires_release:
 			tank._fire_120mm_shell()
