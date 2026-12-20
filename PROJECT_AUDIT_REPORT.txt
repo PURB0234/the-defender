@@ -4662,3 +4662,98 @@ STATE VAR/CONST TOP-LEVEL:
 5: const MP = preload("res://scripts/mesh_primitives.gd")
 SELURUH FUNGSI (1):
 7: static func build(parent: Node3D, parts: Dictionary) -> void: — Langkah awal: var gunmetal := MP.make_receiver_metal(Color.WHITE)
+
+---
+FILE: scripts/weapons/flakvierling_38/viewmodel/flak38_viewmodel_binding.gd
+BARIS: 20
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Utility/Component
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+(none)
+SELURUH FUNGSI (1):
+7: static func bind_cached_entry(player: Variant, entry: Dictionary, vm_root: Node3D, weapon_id: String) -> void: — both Flakvierling and Dual AA viewmodels.
+
+---
+FILE: scripts/world/world_base_props_builder.gd
+BARIS: 408
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Visual Builder
+PRELOAD/LOAD:
+8: const PBRMaterials = preload("res://scripts/pbr_materials.gd")
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+8: const PBRMaterials = preload("res://scripts/pbr_materials.gd")
+SELURUH FUNGSI (8):
+10: static func build_military_base_props(env: Node3D) -> void: — Langkah awal: _create_white_barracks(env, Vector3(-42.0, 0.0, -56.0), 0.26, true)
+88: static func _create_concrete_barriers(env: Node3D) -> void: — Langkah awal: var barrier_mat := StandardMaterial3D.new()
+112: static func _create_white_barracks(env: Node3D, pos: Vector3, yaw: float, with_striped_tarp: bool = true) -> void: — Langkah awal: if env._is_inside_bunker_exclusion(Vector2(pos.x, pos.z), 12.0):
+180: static func _create_watchtower(env: Node3D, pos: Vector3) -> void: — Langkah awal: if env._is_inside_bunker_exclusion(Vector2(pos.x, pos.z), 5.0):
+231: static func _create_hangar(env: Node3D, pos: Vector3, yaw: float) -> void: — Langkah awal: if env._is_inside_bunker_exclusion(Vector2(pos.x, pos.z), 13.0):
+267: static func _create_hangar_roof_mesh(env: Node3D) -> ArrayMesh: — Langkah awal: var length_segments := 14
+328: static func _create_fuel_silos(env: Node3D, pos: Vector3) -> void: — Langkah awal: if env._is_inside_bunker_exclusion(Vector2(pos.x, pos.z), 8.0):
+375: static func _create_radar_dish(env: Node3D) -> void: — Langkah awal: if env._is_inside_bunker_exclusion(Vector2(-16.0, -48.0), 2.0):
+
+---
+FILE: scripts/world/world_beachhead_builder.gd
+BARIS: 297
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Visual Builder
+PRELOAD/LOAD:
+8: const PBRMaterials = preload("res://scripts/pbr_materials.gd")
+9: const WorldBasePropsBuilder = preload("res://scripts/world/world_base_props_builder.gd")
+78: var ocean_shader := load("res://shaders/beachhead_ocean.gdshader") as Shader
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+8: const PBRMaterials = preload("res://scripts/pbr_materials.gd")
+9: const WorldBasePropsBuilder = preload("res://scripts/world/world_base_props_builder.gd")
+SELURUH FUNGSI (11):
+11: static func build_beachhead_coast(env: Node3D) -> void: — Langkah awal: env._surf_foam_nodes.clear()
+65: static func _apply_beachhead_ocean_shader(env: Node3D) -> void: — Langkah awal: var ocean_mesh := _find_authored_beachhead_ocean_mesh(env)
+112: static func _find_authored_beachhead_ocean_mesh(env: Node3D) -> MeshInstance3D: — Langkah awal: var ocean_mesh := _find_beachhead_ocean_mesh_in_root(env.terrain)
+119: static func _find_beachhead_ocean_mesh_in_root(search_root: Node) -> MeshInstance3D: — Langkah awal: if not is_instance_valid(search_root):
+131: static func has_authored_beachhead_ocean(env: Node3D) -> bool: — Langkah awal: if is_instance_valid(env.terrain):
+147: static func _build_naval_invasion_fleet(env: Node3D) -> void: — Langkah awal: env._fleet_pivots.clear()
+171: static func _create_naval_ship(env: Node3D, ship_name: String, world_pos: Vector3, length: float, beam: float, role: String, hull_mat: Material, deck_mat: Material, detail_mat: Material, dark_mat: Material) -> void: — Langkah awal: var pivot := Node3D.new()
+221: static func _add_ship_mast(env: Node3D, parent: Node3D, pos: Vector3, mat: Material) -> void: — Langkah awal: var mast := MeshInstance3D.new()
+236: static func _create_ship_turret(env: Node3D, parent: Node3D, pos: Vector3, mat: Material, barrel_count: int) -> void: — Langkah awal: var turret := MeshInstance3D.new()
+262: static func build_beachhead_props(env: Node3D) -> void: — Langkah awal: WorldBasePropsBuilder._create_watchtower(env, Vector3(-44.0, 0.0, -43.0))
+269: static func _build_beachhead_hedgehogs(env: Node3D) -> void: — Langkah awal: var steel_mat := StandardMaterial3D.new()
+
+---
+FILE: scripts/world/world_bunker_builder.gd
+BARIS: 314
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Visual Builder
+PRELOAD/LOAD:
+8: const PBRMaterials = preload("res://scripts/pbr_materials.gd")
+9: const AssetLoader = preload("res://scripts/asset_loader.gd")
+10: const ModelCalibration = preload("res://scripts/model_calibration.gd")
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+8: const PBRMaterials = preload("res://scripts/pbr_materials.gd")
+9: const AssetLoader = preload("res://scripts/asset_loader.gd")
+10: const ModelCalibration = preload("res://scripts/model_calibration.gd")
+SELURUH FUNGSI (4):
+12: static func build_flak88_emplacement(env: Node3D, world_position: Vector3, initial_yaw: float = 0.0) -> Node3D: — Langkah awal: var emplacement := Node3D.new()
+111: static func build_dual_aa_bunker_tower(env: Node3D, with_collision: bool = true) -> Dictionary: — Langkah awal: var root := Node3D.new()
+243: static func build_sandbag_bunker(env: Node3D, bunker_ground_y: float) -> void: — Langkah awal: var bunker := Node3D.new()
+282: static func _create_sandbag_mesh(env: Node3D) -> ArrayMesh: — Langkah awal: var st := SurfaceTool.new()
