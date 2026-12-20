@@ -5284,3 +5284,441 @@ SCRIPT_EDGE scripts/hud/widgets/hud_combat_widgets.gd:8 -> preload(res://scripts
 DYNAMIC scripts/hud/widgets/hud_combat_widgets.gd:93 -> if is_instance_valid(damage_indicator) and damage_indicator.has_method("register_hit"):
 DYNAMIC scripts/hud/widgets/hud_combat_widgets.gd:94 -> damage_indicator.call("register_hit", source_world_pos)
 DYNAMIC scripts/hud/widgets/hud_combat_widgets.gd:98 -> damage_indicator.set("player_yaw", yaw_rad)
+
+SCAN CHUNK 3 (scripts 35-51)
+SCRIPT_EDGE scripts/leopard/combat/leopard_ballistics.gd:7 -> preload(res://scripts/vfx.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/leopard/combat/leopard_ballistics.gd:8 -> preload(res://scripts/enemy.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/leopard/combat/leopard_ballistics.gd:9 -> preload(res://scripts/leopard_ammo_data.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/leopard/combat/leopard_ballistics.gd:10 -> preload(res://scripts/leopard/config/leopard_config.gd) TARGET_EXISTS
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:41 -> var v: Node = (s as Dictionary).get("vis") as Node
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:115 -> var vis: MeshInstance3D = s.get("vis") as MeshInstance3D
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:133 -> if not is_instance_valid(cand) or cand.get("_is_dead") == true:
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:135 -> var et: Variant = cand.get("enemy_type")
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:168 -> var hit_n: Vector3 = r.get("normal", Vector3.UP)
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:174 -> var ground_y: float = float(terrain_height_cb.call(next_pos.x, next_pos.z))
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:197 -> if not is_instance_valid(cand) or cand.get("_is_dead") == true:
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:199 -> var et_val: Variant = cand.get("enemy_type")
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:220 -> if not res.get("hit", false):
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:240 -> if sherman.has_method("apply_flak88_ballistic_damage"):
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:241 -> var dmg_res: Dictionary = sherman.call("apply_flak88_ballistic_damage", final_dmg, hit_p, mod_crit, ammo_id)
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:242 -> killed = bool(dmg_res.get("killed", false))
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:243 -> ammo_rack_boom = bool(dmg_res.get("ammo_rack_boom", false))
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:244 -> elif sherman.has_method("take_damage"):
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:245 -> killed = bool(sherman.call("take_damage", final_dmg, 1.0, hit_p))
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:246 -> if hit_confirmed_cb.is_valid(): hit_confirmed_cb.call(killed)
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:247 -> if is_instance_valid(sfx) and sfx.has_method("play"):
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:248 -> sfx.call("play", "ammo_rack" if ammo_rack_boom else ("kill" if killed else "hit"), -4.0, 0.05)
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:250 -> if feedback_cb.is_valid(): feedback_cb.call("120MM AMMO RACK DETONATION! COOK-OFF!", Color(1.0, 0.45, 0.14), 3.0)
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:254 -> if feedback_cb.is_valid(): feedback_cb.call("%s-%d HP (%s)%s" % [prefix, int(round(final_dmg)), zone, crit_txt], Color(0.32, 1.0, 0.48), 2.5)
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:259 -> if sherman.has_method("apply_flak88_ballistic_damage"):
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:260 -> var dmg_res: Dictionary = sherman.call("apply_flak88_ballistic_damage", final_dmg, hit_p, "", ammo_id)
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:261 -> killed = bool(dmg_res.get("killed", false))
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:262 -> elif sherman.has_method("take_damage"):
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:263 -> killed = bool(sherman.call("take_damage", final_dmg, 1.0, hit_p))
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:264 -> if hit_confirmed_cb.is_valid(): hit_confirmed_cb.call(killed)
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:265 -> if feedback_cb.is_valid(): feedback_cb.call("%s NON-PEN -%d HP (%s)" % [ammo_id, int(round(final_dmg)), zone], Color(1.0, 0.80, 0.24), 2.3)
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:267 -> if feedback_cb.is_valid(): feedback_cb.call("%s BLOCKED BY ARMOR (%s)" % [ammo_id, zone], Color(0.95, 0.56, 0.22), 2.2)
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:273 -> if is_instance_valid(sfx) and sfx.has_method("play"):
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:274 -> sfx.call("play", "ricochet", -2.0, 0.08)
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:275 -> if feedback_cb.is_valid(): feedback_cb.call("RICOCHET! (%d° %s)" % [int(round(float(res["impact_angle_deg"]))), zone], Color(0.95, 0.34, 0.26), 2.3)
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:278 -> if sherman.has_method("apply_flak88_track_crit"):
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:279 -> sherman.call("apply_flak88_track_crit", hit_p, 5.5)
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:280 -> if is_instance_valid(sfx) and sfx.has_method("play"):
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:281 -> sfx.call("play", "hit", -6.0, 0.08)
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:282 -> if feedback_cb.is_valid(): feedback_cb.call("TRACKS PUTUS (5.5s)! (0 HP)", Color(1.0, 0.68, 0.20), 2.3)
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:285 -> if is_instance_valid(sfx) and sfx.has_method("play"):
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:286 -> sfx.call("play", "ricochet", -6.0, 0.06)
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:287 -> if feedback_cb.is_valid(): feedback_cb.call("NON-PENETRATION! (%s EFF %dmm)" % [zone, int(round(float(res["effective_mm"])))], Color(0.98, 0.42, 0.28), 2.3)
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:293 -> if is_instance_valid(sfx) and sfx.has_method("play"):
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:294 -> sfx.call("play", "explosion", -4.0, 0.12)
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:301 -> if not is_instance_valid(cand) or cand.get("_is_dead") == true:
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:303 -> var et_val: Variant = cand.get("enemy_type")
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:318 -> if cand.has_method("take_damage"):
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:319 -> killed = bool(cand.call("take_damage", dmg, 1.0, impact_pos))
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:324 -> if hit_confirmed_cb.is_valid(): hit_confirmed_cb.call(any_kill)
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:325 -> if is_instance_valid(sfx) and sfx.has_method("play"):
+DYNAMIC scripts/leopard/combat/leopard_ballistics.gd:326 -> sfx.call("play", "kill" if any_kill else "hit", -6.0, 0.06)
+SCRIPT_EDGE scripts/leopard/movement/leopard_drive_controller.gd:7 -> preload(res://scripts/leopard/config/leopard_config.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/leopard/movement/leopard_drive_controller.gd:8 -> preload(res://scripts/vfx.gd) TARGET_EXISTS
+DYNAMIC scripts/leopard/movement/leopard_drive_controller.gd:12 -> if is_instance_valid(tank.terrain) and tank.terrain.has_method("get_terrain_height"):
+DYNAMIC scripts/leopard/movement/leopard_drive_controller.gd:13 -> fallback_y = float(tank.terrain.call("get_terrain_height", x, z))
+DYNAMIC scripts/leopard/movement/leopard_drive_controller.gd:14 -> if is_instance_valid(tank.terrain) and tank.terrain.has_method("get_terrain_normal"):
+DYNAMIC scripts/leopard/movement/leopard_drive_controller.gd:15 -> tank._cached_ground_normal = tank.terrain.call("get_terrain_normal", x, z) as Vector3
+SCRIPT_EDGE scripts/leopard/ui/leopard_ammo_overlay.gd:7 -> preload(res://scripts/leopard/config/leopard_config.gd) TARGET_EXISTS
+DYNAMIC scripts/leopard/ui/leopard_ammo_overlay.gd:107 -> var aid: String = str(item.get("id", "AP"))
+DYNAMIC scripts/leopard/ui/leopard_ammo_overlay.gd:108 -> var qty: int = int(item.get("qty", 0))
+DYNAMIC scripts/leopard/ui/leopard_ammo_overlay.gd:109 -> var badge_col: Color = item.get("badge_color", Color.WHITE)
+DYNAMIC scripts/leopard/ui/leopard_ammo_overlay.gd:110 -> var tex: Texture2D = item.get("icon") as Texture2D
+SCRIPT_EDGE scripts/leopard/vfx/leopard_vfx_controller.gd:7 -> preload(res://scripts/leopard/config/leopard_config.gd) TARGET_EXISTS
+DYNAMIC scripts/leopard/vfx/leopard_vfx_controller.gd:42 -> var n: Node = (entry as Dictionary).get("node") as Node
+DYNAMIC scripts/leopard/vfx/leopard_vfx_controller.gd:224 -> _release_smoke_sprite(oldest.get("node") as Sprite3D)
+DYNAMIC scripts/leopard/vfx/leopard_vfx_controller.gd:242 -> _release_fire_sprite(oldest.get("node") as Sprite3D)
+DYNAMIC scripts/leopard/vfx/leopard_vfx_controller.gd:316 -> var sprite: Sprite3D = entry.get("node") as Sprite3D
+DYNAMIC scripts/leopard/vfx/leopard_vfx_controller.gd:341 -> var sprite: Sprite3D = entry.get("node") as Sprite3D
+DYNAMIC scripts/leopard/vfx/leopard_vfx_controller.gd:362 -> if bool(entry.get("fire_lit", false)) and age < 0.24:
+PATH_CHECK scripts/leopard_ammo_data.gd:44 -> res://assets/icons/ammo/leopard_ap.png NOT_FOUND_IN_TRACKED_TREE
+PATH_CHECK scripts/leopard_ammo_data.gd:67 -> res://assets/icons/ammo/leopard_apcr.png NOT_FOUND_IN_TRACKED_TREE
+PATH_CHECK scripts/leopard_ammo_data.gd:90 -> res://assets/icons/ammo/leopard_heat.png NOT_FOUND_IN_TRACKED_TREE
+PATH_CHECK scripts/leopard_ammo_data.gd:113 -> res://assets/icons/ammo/leopard_hesh.png NOT_FOUND_IN_TRACKED_TREE
+PATH_CHECK scripts/leopard_ammo_data.gd:136 -> res://assets/icons/ammo/leopard_he.png NOT_FOUND_IN_TRACKED_TREE
+DYNAMIC scripts/leopard_ammo_data.gd:155 -> return int(AMMO_PRICES.get(ammo_id, 1000))
+DYNAMIC scripts/leopard_ammo_data.gd:161 -> var path: String = str(spec.get("icon_path", ""))
+DYNAMIC scripts/leopard_ammo_data.gd:162 -> var fb: String = str(spec.get("fallback_icon", ""))
+DYNAMIC scripts/leopard_ammo_data.gd:173 -> var base_pen: float = float(spec.get("pen_100m", 240.0))
+DYNAMIC scripts/leopard_ammo_data.gd:174 -> var drop_per_m: float = float(spec.get("pen_drop_per_m", 0.0))
+DYNAMIC scripts/leopard_ammo_data.gd:178 -> return maxf(float(spec.get("min_pen", 160.0)), base_pen - extra_dist * drop_per_m)
+DYNAMIC scripts/leopard_ammo_data.gd:283 -> hull_node = sherman.find_child("Hull_Mesh", true, false) as Node3D
+DYNAMIC scripts/leopard_ammo_data.gd:285 -> hull_node = sherman.find_child("Tank_M4_Sherman", true, false) as Node3D
+DYNAMIC scripts/leopard_ammo_data.gd:294 -> turret_node = sherman.find_child("Turret_Pivot", true, false) as Node3D
+DYNAMIC scripts/leopard_ammo_data.gd:464 -> var screen_hit: Dictionary = hit_data.get("screen_hit", {})
+DYNAMIC scripts/leopard_ammo_data.gd:465 -> var main_hit: Dictionary = hit_data.get("main_hit", {})
+SCRIPT_EDGE scripts/leopard_tank_controller.gd:8 -> preload(res://scripts/asset_loader.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/leopard_tank_controller.gd:9 -> preload(res://scripts/vfx.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/leopard_tank_controller.gd:10 -> preload(res://scripts/enemy.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/leopard_tank_controller.gd:11 -> preload(res://scripts/leopard_ammo_data.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/leopard_tank_controller.gd:12 -> preload(res://scripts/leopard/config/leopard_config.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/leopard_tank_controller.gd:13 -> preload(res://scripts/leopard/ui/leopard_ammo_overlay.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/leopard_tank_controller.gd:14 -> preload(res://scripts/leopard/ui/leopard_reticle_overlay.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/leopard_tank_controller.gd:15 -> preload(res://scripts/leopard/ui/leopard_scope_overlay.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/leopard_tank_controller.gd:16 -> preload(res://scripts/leopard/vfx/leopard_vfx_controller.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/leopard_tank_controller.gd:17 -> preload(res://scripts/leopard/combat/leopard_ballistics.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/leopard_tank_controller.gd:18 -> preload(res://scripts/leopard/movement/leopard_drive_controller.gd) TARGET_EXISTS
+DYNAMIC scripts/leopard_tank_controller.gd:167 -> "qty": int(ammo_stock.get(aid, 0)),
+DYNAMIC scripts/leopard_tank_controller.gd:199 -> turret_pivot = model_root.find_child("Turret_Pivot", true, false) as Node3D
+DYNAMIC scripts/leopard_tank_controller.gd:200 -> elevation_pivot = model_root.find_child("Gun_Elevation_Pivot", true, false) as Node3D
+DYNAMIC scripts/leopard_tank_controller.gd:201 -> recoil_pivot = model_root.find_child("Barrel_Recoil_Pivot", true, false) as Node3D
+DYNAMIC scripts/leopard_tank_controller.gd:202 -> muzzle_marker = model_root.find_child("Muzzle_120mm", true, false) as Node3D
+DYNAMIC scripts/leopard_tank_controller.gd:203 -> sight_anchor = model_root.find_child("Aim_Sight_Camera", true, false) as Node3D
+DYNAMIC scripts/leopard_tank_controller.gd:204 -> commander_anchor = model_root.find_child("Commander_Camera_Anchor", true, false) as Node3D
+DYNAMIC scripts/leopard_tank_controller.gd:205 -> exhaust_left = model_root.find_child("Engine_Exhaust_L", true, false) as Node3D
+DYNAMIC scripts/leopard_tank_controller.gd:206 -> exhaust_right = model_root.find_child("Engine_Exhaust_R", true, false) as Node3D
+DYNAMIC scripts/leopard_tank_controller.gd:403 -> var saved_stock: Variant = data.get("stock", null)
+DYNAMIC scripts/leopard_tank_controller.gd:408 -> var saved_active: String = str(data.get("active", "AP"))
+DYNAMIC scripts/leopard_tank_controller.gd:421 -> if is_instance_valid(sfx) and sfx.has_method("play"):
+DYNAMIC scripts/leopard_tank_controller.gd:422 -> sfx.call("play", "ricochet", -6.0, 0.08)
+DYNAMIC scripts/leopard_tank_controller.gd:454 -> if is_instance_valid(sfx) and sfx.has_method("play"):
+DYNAMIC scripts/leopard_tank_controller.gd:455 -> sfx.call("play", "switch", -10.0, 0.04)
+DYNAMIC scripts/leopard_tank_controller.gd:463 -> if int(ammo_stock.get(chosen, 0)) <= 0:
+DYNAMIC scripts/leopard_tank_controller.gd:465 -> if is_instance_valid(sfx) and sfx.has_method("play"):
+DYNAMIC scripts/leopard_tank_controller.gd:466 -> sfx.call("play", "empty", -8.0, 0.05)
+DYNAMIC scripts/leopard_tank_controller.gd:470 -> if is_instance_valid(sfx) and sfx.has_method("play"):
+DYNAMIC scripts/leopard_tank_controller.gd:471 -> sfx.call("play", "breech_reload", -3.0, 0.03)
+DYNAMIC scripts/leopard_tank_controller.gd:602 -> if is_instance_valid(sfx) and sfx.has_method("play"):
+DYNAMIC scripts/leopard_tank_controller.gd:603 -> sfx.call("play", "breech_reload", -2.0, 0.02)
+DYNAMIC scripts/leopard_tank_controller.gd:679 -> if not is_instance_valid(candidate) or candidate.get("_is_dead") == true:
+DYNAMIC scripts/leopard_tank_controller.gd:681 -> var et: Variant = candidate.get("enemy_type")
+DYNAMIC scripts/leopard_tank_controller.gd:693 -> if eval.get("hit", false):
+DYNAMIC scripts/leopard_tank_controller.gd:695 -> _armor_probe_color = eval.get("pen_chance_color", Color(0.28, 0.98, 0.45))
+DYNAMIC scripts/leopard_tank_controller.gd:744 -> var cur_ammo: int = int(ammo_stock.get(active_ammo_type, 0))
+DYNAMIC scripts/leopard_tank_controller.gd:784 -> entry["qty"] = int(ammo_stock.get(str(entry["id"]), 0))
+DYNAMIC scripts/leopard_tank_controller.gd:820 -> var cur_qty: int = int(ammo_stock.get(ammo_id, 0))
+DYNAMIC scripts/leopard_tank_controller.gd:847 -> if is_instance_valid(sfx) and sfx.has_method("play"):
+DYNAMIC scripts/leopard_tank_controller.gd:848 -> sfx.call("play", "flak88", -0.5, 0.015)
+SCRIPT_EDGE scripts/main.gd:7 -> preload(res://scripts/environment_builder.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:8 -> preload(res://scripts/map_presets.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:9 -> preload(res://scripts/player_bunker.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:10 -> preload(res://scripts/enemy.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:11 -> preload(res://scripts/enemies/heli_controller.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:12 -> preload(res://scripts/helicopter_flight_lanes.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:13 -> preload(res://scripts/supply_airdrop.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:14 -> preload(res://scripts/hud.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:15 -> preload(res://scripts/sfx_generator.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:16 -> preload(res://scripts/vfx.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:17 -> preload(res://scripts/save_manager.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:18 -> preload(res://scripts/upgrade_manager.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:19 -> preload(res://scripts/day_night_manager.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:20 -> preload(res://scripts/tactical_data.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:21 -> preload(res://scripts/shell_pool.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:22 -> preload(res://scripts/projectile.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:23 -> preload(res://scripts/graphics_settings.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:24 -> preload(res://scripts/main_menu.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:25 -> preload(res://scripts/ai_bunker_gunner.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:26 -> preload(res://scripts/vehicles/lcm3_sherman_carrier.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:27 -> preload(res://scripts/flak88_station.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:28 -> preload(res://scripts/flak88_ammo_data.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:29 -> preload(res://scripts/leopard_tank_controller.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:30 -> preload(res://scripts/leopard_ammo_data.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:31 -> preload(res://scripts/core/map_layout_loader.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:32 -> preload(res://scripts/core/engagement_director.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:33 -> preload(res://scripts/core/wave_roster_builder.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:34 -> preload(res://scripts/core/wave_ticket_tracker.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main.gd:35 -> preload(res://scripts/core/shop_economy.gd) TARGET_EXISTS
+DYNAMIC scripts/main.gd:123 -> upgrades = save_data.get("upgrades", {}).duplicate(true)
+DYNAMIC scripts/main.gd:126 -> player.call_deferred("warmup_weapons")
+DYNAMIC scripts/main.gd:150 -> var selected_map_id := str(save_data.get("selected_map", "AIRFIELD"))
+DYNAMIC scripts/main.gd:162 -> if MapPresetsScript.normalize_id(selected_map_id) == "BEACHHEAD" and is_instance_valid(map_layout) and map_layout.has_method("get_terrain_instance"):
+DYNAMIC scripts/main.gd:163 -> layout_terrain = map_layout.call("get_terrain_instance") as Node3D
+DYNAMIC scripts/main.gd:166 -> var built_terrain: Node3D = env_builder.get("terrain") as Node3D
+DYNAMIC scripts/main.gd:167 -> if map_layout.has_method("sync_landing_lanes_to_shoreline"):
+DYNAMIC scripts/main.gd:168 -> map_layout.call("sync_landing_lanes_to_shoreline", built_terrain)
+DYNAMIC scripts/main.gd:170 -> if map_layout.has_method("get_landing_lanes"):
+DYNAMIC scripts/main.gd:171 -> var synced_lane_result: Variant = map_layout.call("get_landing_lanes")
+DYNAMIC scripts/main.gd:177 -> var terrain_for_flak88 := env_builder.get("terrain") as Node3D
+DYNAMIC scripts/main.gd:179 -> if auto_snap_bunker_to_terrain and is_instance_valid(terrain_for_flak88) and terrain_for_flak88.has_method("get_terrain_height"):
+DYNAMIC scripts/main.gd:180 -> flak88_ground_y = float(terrain_for_flak88.call("get_terrain_height", flak88_origin_xz.x, flak88_origin_xz.y))
+DYNAMIC scripts/main.gd:181 -> flak88_emplacement = env_builder.call("build_flak88_emplacement", Vector3(flak88_origin_xz.x, flak88_ground_y, flak88_origin_xz.y), flak88_initial_yaw) as Node3D
+DYNAMIC scripts/main.gd:183 -> GraphicsSettings.apply(str(save_data.get("graphics_quality", "MEDIUM")), env_builder)
+DYNAMIC scripts/main.gd:191 -> day_night.setup(env_builder, str(save_data.get("selected_time", "DAY")))
+DYNAMIC scripts/main.gd:193 -> day_night.phase_changed.connect(hud_phase_changed)
+DYNAMIC scripts/main.gd:196 -> player.call("set_bunker_anchor", bunker_origin_xz, bunker_initial_yaw, bunker_anchor_y, auto_snap_bunker_to_terrain)
+DYNAMIC scripts/main.gd:206 -> player.call("configure_flak88_station", flak88_operator.global_position + Vector3(0.0, 1.85, 0.0), flak88_operator.global_rotation.y, true)
+DYNAMIC scripts/main.gd:210 -> flak88_station.call("configure", player, world_node, sfx, shell_pool)
+DYNAMIC scripts/main.gd:212 -> player.station_changed.connect(_on_player_station_changed)
+DYNAMIC scripts/main.gd:218 -> hud.radar.set("bunker_position", player.call("get_bunker_position"))
+DYNAMIC scripts/main.gd:220 -> player.weapon_changed.connect(_on_weapon_changed)
+DYNAMIC scripts/main.gd:221 -> player.ammo_changed.connect(_on_ammo_changed)
+DYNAMIC scripts/main.gd:222 -> player.hit_confirmed.connect(hud.show_hitmarker)
+DYNAMIC scripts/main.gd:223 -> player.ads_blend_changed.connect(hud.set_dual_aa_ads_blend)
+DYNAMIC scripts/main.gd:224 -> player.zoom_changed.connect(hud.set_zoomed)
+DYNAMIC scripts/main.gd:226 -> hud.weapon_button_selected.connect(_on_menu_weapon_selected)
+DYNAMIC scripts/main.gd:227 -> hud.buy_ammo_requested.connect(_on_buy_ammo)
+DYNAMIC scripts/main.gd:228 -> hud.buy_flak88_ammo_requested.connect(_on_buy_flak88_ammo)
+DYNAMIC scripts/main.gd:229 -> hud.buy_flak88_ammo_batch_requested.connect(_on_buy_flak88_ammo_batch)
+DYNAMIC scripts/main.gd:231 -> hud.connect("buy_leopard_ammo_requested", Callable(self, "_on_buy_leopard_ammo"))
+DYNAMIC scripts/main.gd:233 -> hud.connect("buy_leopard_ammo_batch_requested", Callable(self, "_on_buy_leopard_ammo_batch"))
+DYNAMIC scripts/main.gd:234 -> hud.repair_bunker_requested.connect(_on_repair_bunker)
+DYNAMIC scripts/main.gd:235 -> hud.ai_assist_toggle_requested.connect(_toggle_flakvierling_ai_assist)
+DYNAMIC scripts/main.gd:236 -> hud.upgrade_requested.connect(_on_upgrade_requested)
+DYNAMIC scripts/main.gd:237 -> hud.graphics_quality_requested.connect(_on_graphics_quality_requested)
+DYNAMIC scripts/main.gd:238 -> hud.restart_requested.connect(_restart_scene)
+DYNAMIC scripts/main.gd:239 -> hud.resume_requested.connect(_toggle_pause)
+DYNAMIC scripts/main.gd:240 -> hud.main_menu_requested.connect(_show_main_menu_from_pause)
+DYNAMIC scripts/main.gd:241 -> hud.quit_requested.connect(func(): get_tree().quit())
+DYNAMIC scripts/main.gd:242 -> hud.game_over_main_menu_requested.connect(_show_main_menu_after_game_over)
+DYNAMIC scripts/main.gd:277 -> if is_instance_valid(player) and player.has_method("get_bunker_position"):
+DYNAMIC scripts/main.gd:278 -> var player_bunker_position: Vector3 = player.call("get_bunker_position")
+DYNAMIC scripts/main.gd:280 -> var terrain_ref := env_builder.get("terrain") as Node3D if is_instance_valid(env_builder) else null
+DYNAMIC scripts/main.gd:281 -> if is_instance_valid(map_layout) and map_layout.has_method("get_bunker_world_position"):
+DYNAMIC scripts/main.gd:282 -> var layout_base_position: Vector3 = map_layout.call("get_bunker_world_position", terrain_ref)
+DYNAMIC scripts/main.gd:285 -> if is_instance_valid(terrain_ref) and terrain_ref.has_method("get_terrain_height"):
+DYNAMIC scripts/main.gd:286 -> ground_y = float(terrain_ref.call("get_terrain_height", bunker_origin_xz.x, bunker_origin_xz.y))
+DYNAMIC scripts/main.gd:292 -> var terrain_ref := env_builder.get("terrain") as Node3D
+DYNAMIC scripts/main.gd:294 -> dual_aa_ground_y = float(terrain_ref.call("get_terrain_height", dual_aa_origin_xz.x, dual_aa_origin_xz.y)) if auto_snap_bunker_to_terrain else dual_aa_anchor_y
+DYNAMIC scripts/main.gd:295 -> player.call("configure_dual_aa_station", Vector3(dual_aa_origin_xz.x, dual_aa_ground_y + EnvironmentBuilder.DUAL_AA_PLAYER_CAMERA_Y, dual_aa_origin_xz.y), dual_aa_initial_yaw, true)
+DYNAMIC scripts/main.gd:297 -> player.call("configure_dual_aa_station", Vector3.ZERO, 0.0, false)
+DYNAMIC scripts/main.gd:304 -> ai_main_gunner.call("setup", "main_bunker", bunker_initial_yaw, sfx)
+DYNAMIC scripts/main.gd:309 -> ai_dual_gunner.call("setup", "dual_aa", dual_aa_initial_yaw, sfx)
+DYNAMIC scripts/main.gd:323 -> var player_yaw := float(player.get("yaw_rad")) if is_instance_valid(player) else 0.0
+DYNAMIC scripts/main.gd:324 -> var player_pitch := float(player.get("pitch_rad")) if is_instance_valid(player) else 0.0
+DYNAMIC scripts/main.gd:326 -> var main_yaw := float(ai_main_gunner.call("get_turret_yaw"))
+DYNAMIC scripts/main.gd:327 -> var main_pitch := float(ai_main_gunner.call("get_turret_pitch"))
+DYNAMIC scripts/main.gd:334 -> var player_on_flak88: bool = player.get("_station_is_flak88") == true if is_instance_valid(player) else false
+DYNAMIC scripts/main.gd:336 -> ai_main_gunner.call("set_active_ai", not transitioning and main_gunner_is_ai and ai_flakvierling_assist_enabled, main_yaw, main_pitch)
+DYNAMIC scripts/main.gd:337 -> ai_main_gunner.call("set_turret_visible", transitioning or main_gunner_is_ai)
+DYNAMIC scripts/main.gd:339 -> var dual_yaw := float(ai_dual_gunner.call("get_turret_yaw"))
+DYNAMIC scripts/main.gd:340 -> var dual_pitch := float(ai_dual_gunner.call("get_turret_pitch"))
+DYNAMIC scripts/main.gd:347 -> ai_dual_gunner.call("set_active_ai", not transitioning and not is_dual_station, dual_yaw, dual_pitch)
+DYNAMIC scripts/main.gd:348 -> ai_dual_gunner.call("set_turret_visible", transitioning or not is_dual_station)
+DYNAMIC scripts/main.gd:352 -> _on_player_station_changed(str(player.call("get_current_weapon_id")) == "dual_autocannon", false)
+DYNAMIC scripts/main.gd:356 -> gunner.call("set_active_ai", false, float(player.get("yaw_rad")), float(player.get("pitch_rad")))
+DYNAMIC scripts/main.gd:357 -> gunner.call("set_turret_visible", false)
+DYNAMIC scripts/main.gd:363 -> if hud.has_method("update_ai_assist_status"):
+DYNAMIC scripts/main.gd:364 -> hud.call("update_ai_assist_status", ai_flakvierling_assist_enabled)
+DYNAMIC scripts/main.gd:372 -> var is_dual: bool = player.call("is_dual_station_active") == true
+DYNAMIC scripts/main.gd:373 -> var is_flak88: bool = player.get("_station_is_flak88") == true
+DYNAMIC scripts/main.gd:374 -> var transitioning: bool = player.get("_station_transitioning") == true
+DYNAMIC scripts/main.gd:376 -> var cur_yaw: float = float(ai_main_gunner.call("get_turret_yaw"))
+DYNAMIC scripts/main.gd:377 -> var cur_pitch: float = float(ai_main_gunner.call("get_turret_pitch"))
+DYNAMIC scripts/main.gd:378 -> ai_main_gunner.call("set_active_ai", not transitioning and main_gunner_is_ai and ai_flakvierling_assist_enabled, cur_yaw, cur_pitch)
+DYNAMIC scripts/main.gd:388 -> var terrain_ref := env_builder.get("terrain") as Node3D if is_instance_valid(env_builder) else null
+DYNAMIC scripts/main.gd:392 -> if is_instance_valid(terrain_ref) and terrain_ref.has_method("get_terrain_height"):
+DYNAMIC scripts/main.gd:393 -> spawn_pos.y = float(terrain_ref.call("get_terrain_height", spawn_pos.x, spawn_pos.z))
+DYNAMIC scripts/main.gd:396 -> leopard_tank.call("configure", world_node, terrain_ref, sfx, shell_pool, spawn_pos, bunker_initial_yaw, _is_beachhead_map())
+DYNAMIC scripts/main.gd:399 -> leopard_tank.set("damage_multiplier", float(player.get("damage_multiplier")))
+DYNAMIC scripts/main.gd:400 -> var saved_leo: Variant = save_data.get("leopard_ammo", null)
+DYNAMIC scripts/main.gd:402 -> leopard_tank.call("load_ammo_save_data", saved_leo)
+DYNAMIC scripts/main.gd:404 -> leopard_tank.connect("hit_confirmed", hud.show_hitmarker)
+DYNAMIC scripts/main.gd:406 -> leopard_tank.connect("tank_destroyed", Callable(self, "_on_leopard_destroyed"))
+DYNAMIC scripts/main.gd:420 -> if float(leopard_tank.get("hp")) <= 0.0:
+DYNAMIC scripts/main.gd:423 -> _pre_tank_weapon_index = int(player.get("current_index"))
+DYNAMIC scripts/main.gd:425 -> if str(player.call("get_current_weapon_id")) == "flak88_station":
+DYNAMIC scripts/main.gd:428 -> var w_mount := player.get("weapon_mount") as Node3D
+DYNAMIC scripts/main.gd:433 -> if leopard_tank.call("activate") == true:
+DYNAMIC scripts/main.gd:435 -> if is_instance_valid(hud) and hud.has_method("set_leopard_driving_mode"):
+DYNAMIC scripts/main.gd:436 -> hud.call("set_leopard_driving_mode", true)
+DYNAMIC scripts/main.gd:451 -> if is_instance_valid(hud) and hud.has_method("set_leopard_driving_mode"):
+DYNAMIC scripts/main.gd:452 -> hud.call("set_leopard_driving_mode", false)
+DYNAMIC scripts/main.gd:454 -> leopard_tank.call("deactivate")
+DYNAMIC scripts/main.gd:457 -> var p_cam := player.get("camera") as Camera3D
+DYNAMIC scripts/main.gd:460 -> var w_mount := player.get("weapon_mount") as Node3D
+DYNAMIC scripts/main.gd:468 -> hud.radar.set("bunker_position", player.call("get_bunker_position"))
+DYNAMIC scripts/main.gd:482 -> str(save_data.get("graphics_quality", "MEDIUM")),
+DYNAMIC scripts/main.gd:483 -> str(save_data.get("selected_map", "AIRFIELD")),
+DYNAMIC scripts/main.gd:484 -> str(save_data.get("selected_time", "DAY"))
+DYNAMIC scripts/main.gd:486 -> main_menu.map_selected.connect(_on_map_selected)
+DYNAMIC scripts/main.gd:487 -> main_menu.time_selected.connect(_on_time_selected)
+DYNAMIC scripts/main.gd:488 -> main_menu.start_requested.connect(_on_start_game_requested)
+DYNAMIC scripts/main.gd:489 -> main_menu.resume_requested.connect(_resume_from_main_menu)
+DYNAMIC scripts/main.gd:491 -> main_menu.graphics_quality_requested.connect(_on_graphics_quality_requested)
+DYNAMIC scripts/main.gd:492 -> main_menu.quit_requested.connect(func(): get_tree().quit())
+DYNAMIC scripts/main.gd:530 -> if is_instance_valid(hud) and is_instance_valid(player) and hud.has_method("refresh_flak88_ammo_shop"):
+DYNAMIC scripts/main.gd:531 -> hud.call("refresh_flak88_ammo_shop", player.call("get_flak88_ammo_stock"), str(player.get("flak88_active_ammo")), coins)
+DYNAMIC scripts/main.gd:532 -> if is_instance_valid(hud) and is_instance_valid(leopard_tank) and hud.has_method("refresh_leopard_ammo_shop"):
+DYNAMIC scripts/main.gd:533 -> hud.call("refresh_leopard_ammo_shop", leopard_tank.call("get_ammo_stock"), str(leopard_tank.call("get_active_ammo")), coins)
+DYNAMIC scripts/main.gd:541 -> coins = int(save_data.get("coins", 350))
+DYNAMIC scripts/main.gd:557 -> _on_player_station_changed(player.call("is_dual_station_active") == true, false)
+DYNAMIC scripts/main.gd:571 -> player.mouse_sensitivity = float(save_data.get("mouse_sensitivity", 0.0024))
+DYNAMIC scripts/main.gd:572 -> player.load_ammo_save_data(save_data.get("weapon_ammo", {}))
+DYNAMIC scripts/main.gd:581 -> leopard_tank.call("repair_full")
+DYNAMIC scripts/main.gd:582 -> leopard_tank.set("damage_multiplier", player.damage_multiplier)
+DYNAMIC scripts/main.gd:583 -> var saved_leo: Variant = save_data.get("leopard_ammo", null)
+DYNAMIC scripts/main.gd:585 -> leopard_tank.call("load_ammo_save_data", saved_leo)
+DYNAMIC scripts/main.gd:665 -> var tp: Node3D = leopard_tank.get("turret_pivot") as Node3D
+DYNAMIC scripts/main.gd:668 -> hud.radar.set("bunker_position", leopard_tank.global_position)
+DYNAMIC scripts/main.gd:678 -> if is_instance_valid(active_boss) and active_boss.get("hp") > 0.0:
+DYNAMIC scripts/main.gd:679 -> hud.update_boss_bar(true, active_boss.get_display_name(), float(active_boss.get("hp")), float(active_boss.get("max_hp")))
+DYNAMIC scripts/main.gd:738 -> if is_instance_valid(leopard_tank) and float(leopard_tank.get("hp")) <= 0.0:
+DYNAMIC scripts/main.gd:739 -> leopard_tank.call("repair_full")
+DYNAMIC scripts/main.gd:753 -> return MapPresetsScript.normalize_id(str(env_builder.get("current_map_id"))) == "BEACHHEAD" if is_instance_valid(env_builder) else false
+DYNAMIC scripts/main.gd:758 -> var troops: Array = manifest.get("troops", [])
+DYNAMIC scripts/main.gd:784 -> var terrain_ref := env_builder.get("terrain") as Node3D
+DYNAMIC scripts/main.gd:785 -> var map_preset: Dictionary = env_builder.get("current_map_preset")
+DYNAMIC scripts/main.gd:786 -> var water_y := float(map_preset.get("water_height", 0.0))
+DYNAMIC scripts/main.gd:792 -> if not craft.has_signal("passenger_spawned") or not craft.has_signal("died") or not craft.has_signal("retreated") or not craft.has_method("launch"):
+DYNAMIC scripts/main.gd:796 -> craft.connect("passenger_spawned", Callable(self, "_on_lcm3_passenger_spawned"))
+DYNAMIC scripts/main.gd:797 -> craft.connect("died", Callable(self, "_on_enemy_died"))
+DYNAMIC scripts/main.gd:798 -> craft.connect("retreated", Callable(self, "_on_lcm3_retreated"))
+DYNAMIC scripts/main.gd:799 -> var setup_ok: bool = craft.call("launch", terrain_ref, water_y, current_wave, lane_x, get_bunker_position(), sfx) == true
+DYNAMIC scripts/main.gd:813 -> enemy.connect("died", Callable(self, "_on_enemy_died"))
+DYNAMIC scripts/main.gd:814 -> enemy.connect("attacked_bunker", Callable(self, "_on_bunker_damaged"))
+DYNAMIC scripts/main.gd:825 -> var troops: Array = manifest.get("troops", [])
+DYNAMIC scripts/main.gd:830 -> var terrain_ref := env_builder.get("terrain") as Node3D
+DYNAMIC scripts/main.gd:831 -> var map_preset: Dictionary = env_builder.get("current_map_preset")
+DYNAMIC scripts/main.gd:832 -> var water_y := float(map_preset.get("water_height", 0.0))
+SCRIPT_EDGE scripts/main.gd:833 -> load(res://scripts/vehicles/landing_craft.gd) TARGET_EXISTS
+DYNAMIC scripts/main.gd:852 -> if not (craft.has_signal("passenger_spawned") and craft.has_signal("died") and craft.has_signal("retreated") and craft.has_method("launch_manifest")):
+DYNAMIC scripts/main.gd:857 -> craft.connect("passenger_spawned", Callable(self, "_on_lcvp_passenger_spawned"))
+DYNAMIC scripts/main.gd:858 -> craft.connect("died", Callable(self, "_on_enemy_died"))
+DYNAMIC scripts/main.gd:859 -> craft.connect("retreated", Callable(self, "_on_lcvp_retreated"))
+DYNAMIC scripts/main.gd:860 -> var setup_ok: bool = craft.call("launch_manifest", launch_manifest, terrain_ref, water_y, current_wave, get_bunker_position(), sfx) == true
+DYNAMIC scripts/main.gd:863 -> str(setup_ok), str(craft.is_inside_tree()), str(craft.get("sync_to_physics")),
+DYNAMIC scripts/main.gd:871 -> float(craft.get("_shore_z")), float(craft.get("_stop_z")), troops.size()
+DYNAMIC scripts/main.gd:879 -> var failed_passengers: Array = craft.get("_passengers")
+DYNAMIC scripts/main.gd:894 -> enemy.connect("died", Callable(self, "_on_enemy_died"))
+DYNAMIC scripts/main.gd:895 -> enemy.connect("attacked_bunker", Callable(self, "_on_bunker_damaged"))
+DYNAMIC scripts/main.gd:917 -> var heli_terrain := env_builder.get("terrain") as Node3D
+DYNAMIC scripts/main.gd:921 -> if str(env_builder.get("current_map_id")) == "BEACHHEAD":
+DYNAMIC scripts/main.gd:922 -> var beachhead_spawn: Vector3 = env_builder.call("get_beachhead_enemy_spawn_position", e_type)
+DYNAMIC scripts/main.gd:935 -> enemy.set("sfx", sfx)
+DYNAMIC scripts/main.gd:936 -> if enemy.has_method("set_terrain"):
+DYNAMIC scripts/main.gd:937 -> enemy.call("set_terrain", env_builder.get("terrain") as Node3D)
+DYNAMIC scripts/main.gd:938 -> if enemy.has_method("set_bunker_position"):
+DYNAMIC scripts/main.gd:939 -> enemy.call("set_bunker_position", get_bunker_position())
+DYNAMIC scripts/main.gd:941 -> enemy.call("setup", spawn_pos)
+DYNAMIC scripts/main.gd:943 -> enemy.call("setup", e_type, spawn_pos)
+DYNAMIC scripts/main.gd:947 -> enemy.connect("died", Callable(self, "_on_enemy_died"))
+DYNAMIC scripts/main.gd:948 -> enemy.connect("attacked_bunker", Callable(self, "_on_bunker_damaged"))
+DYNAMIC scripts/main.gd:950 -> if enemy.has_method("is_boss") and enemy.call("is_boss") == true:
+DYNAMIC scripts/main.gd:952 -> hud.update_boss_bar(true, str(enemy.call("get_display_name")), float(enemy.get("hp")), float(enemy.get("max_hp")))
+DYNAMIC scripts/main.gd:960 -> var yaw_ref: float = float(player.get("yaw_rad"))
+DYNAMIC scripts/main.gd:965 -> var terrain_ref := env_builder.get("terrain") as Node3D if is_instance_valid(env_builder) else null
+DYNAMIC scripts/main.gd:966 -> if is_instance_valid(terrain_ref) and terrain_ref.has_method("get_terrain_height"):
+DYNAMIC scripts/main.gd:967 -> spawn_pos.y = float(terrain_ref.call("get_terrain_height", spawn_pos.x, spawn_pos.z))
+DYNAMIC scripts/main.gd:989 -> drop.setup(spawn_pos, env_builder.get("terrain") as Node3D)
+DYNAMIC scripts/main.gd:990 -> drop.claimed.connect(_on_airdrop_claimed)
+DYNAMIC scripts/main.gd:1006 -> var pack := int(player.weapons[idx].get("ammo_pack", 6))
+DYNAMIC scripts/main.gd:1030 -> var enemy_name: String = enemy.get_display_name() if enemy.has_method("get_display_name") else "HOSTILE"
+DYNAMIC scripts/main.gd:1031 -> var feed_col := Color(1.0, 0.82, 0.28) if (enemy.has_method("is_boss") and enemy.is_boss()) else Color(0.88, 0.98, 0.86)
+DYNAMIC scripts/main.gd:1045 -> if is_driving_leopard and is_instance_valid(leopard_tank) and leopard_tank.call("is_active") == true:
+DYNAMIC scripts/main.gd:1046 -> var leo_res: Dictionary = leopard_tank.call("apply_incoming_enemy_hit", dmg, source_pos)
+DYNAMIC scripts/main.gd:1047 -> if float(leo_res.get("damage", 0.0)) > 0.0:
+DYNAMIC scripts/main.gd:1092 -> hud.show_game_over(current_wave, total_kills, score, int(save_data.get("high_score", score)), int(save_data.get("total_kills", total_kills)))
+DYNAMIC scripts/main.gd:1109 -> if is_instance_valid(hud) and hud.has_method("set_leopard_driving_mode"):
+DYNAMIC scripts/main.gd:1110 -> hud.call("set_leopard_driving_mode", is_driving_leopard)
+DYNAMIC scripts/main.gd:1142 -> if MapPresetsScript.normalize_id(map_id) == "BEACHHEAD" and is_instance_valid(map_layout) and map_layout.has_method("get_terrain_instance"):
+DYNAMIC scripts/main.gd:1143 -> layout_terrain = map_layout.call("get_terrain_instance") as Node3D
+DYNAMIC scripts/main.gd:1146 -> var built_terrain: Node3D = env_builder.get("terrain") as Node3D
+DYNAMIC scripts/main.gd:1147 -> if map_layout.has_method("sync_landing_lanes_to_shoreline"):
+DYNAMIC scripts/main.gd:1148 -> map_layout.call("sync_landing_lanes_to_shoreline", built_terrain)
+DYNAMIC scripts/main.gd:1150 -> if map_layout.has_method("get_landing_lanes"):
+DYNAMIC scripts/main.gd:1151 -> var synced_lane_result: Variant = map_layout.call("get_landing_lanes")
+DYNAMIC scripts/main.gd:1157 -> var terrain_for_flak88 := env_builder.get("terrain") as Node3D
+DYNAMIC scripts/main.gd:1159 -> if auto_snap_bunker_to_terrain and is_instance_valid(terrain_for_flak88) and terrain_for_flak88.has_method("get_terrain_height"):
+DYNAMIC scripts/main.gd:1160 -> flak88_ground_y = float(terrain_for_flak88.call("get_terrain_height", flak88_origin_xz.x, flak88_origin_xz.y))
+DYNAMIC scripts/main.gd:1161 -> flak88_emplacement = env_builder.call("build_flak88_emplacement", Vector3(flak88_origin_xz.x, flak88_ground_y, flak88_origin_xz.y), flak88_initial_yaw) as Node3D
+DYNAMIC scripts/main.gd:1164 -> player.call("set_bunker_anchor", bunker_origin_xz, bunker_initial_yaw, bunker_anchor_y, auto_snap_bunker_to_terrain)
+DYNAMIC scripts/main.gd:1170 -> player.call("configure_flak88_station", flak88_operator.global_position + Vector3(0.0, 1.85, 0.0), flak88_operator.global_rotation.y, true)
+DYNAMIC scripts/main.gd:1173 -> flak88_station.call("configure", player, world_node, sfx, shell_pool)
+DYNAMIC scripts/main.gd:1175 -> var active_wid := str(player.call("get_current_weapon_id"))
+DYNAMIC scripts/main.gd:1179 -> hud.radar.set("bunker_position", player.call("get_bunker_position"))
+DYNAMIC scripts/main.gd:1180 -> GraphicsSettings.apply(str(save_data.get("graphics_quality", "MEDIUM")), env_builder)
+DYNAMIC scripts/main.gd:1181 -> day_night.setup(env_builder, str(save_data.get("selected_time", "DAY")))
+DYNAMIC scripts/main.gd:1307 -> leopard_tank.set("damage_multiplier", player.damage_multiplier)
+DYNAMIC scripts/main.gd:1317 -> pending_save["high_score"] = maxi(int(save_data.get("high_score", 0)), score)
+DYNAMIC scripts/main.gd:1318 -> pending_save["highest_wave"] = maxi(int(save_data.get("highest_wave", 0)), current_wave)
+DYNAMIC scripts/main.gd:1319 -> pending_save["total_kills"] = int(save_data.get("total_kills", 0)) + (total_kills - saved_session_kills)
+DYNAMIC scripts/main.gd:1324 -> pending_save["leopard_ammo"] = leopard_tank.call("get_ammo_save_data")
+DYNAMIC scripts/main.gd:1350 -> for node in get_tree().get_nodes_in_group(group_name):
+DYNAMIC scripts/main.gd:1352 -> if node.has_method("stop_audio"):
+DYNAMIC scripts/main.gd:1353 -> node.call("stop_audio")
+DYNAMIC scripts/main.gd:1367 -> if is_instance_valid(player) and player.has_method("clear_transient_weapon_effects"):
+DYNAMIC scripts/main.gd:1368 -> player.call("clear_transient_weapon_effects")
+DYNAMIC scripts/main.gd:1369 -> if is_instance_valid(shell_pool) and shell_pool.has_method("clear_all"):
+DYNAMIC scripts/main.gd:1370 -> shell_pool.call("clear_all")
+SCRIPT_EDGE scripts/main_menu.gd:3 -> preload(res://scripts/map_presets.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/main_menu.gd:4 -> preload(res://scripts/day_night_manager.gd) TARGET_EXISTS
+DYNAMIC scripts/main_menu.gd:75 -> _resume_button.pressed.connect(func(): resume_requested.emit())
+DYNAMIC scripts/main_menu.gd:83 -> _start_button.pressed.connect(func(): start_requested.emit())
+DYNAMIC scripts/main_menu.gd:113 -> map_option.item_selected.connect(func(index: int):
+DYNAMIC scripts/main_menu.gd:133 -> time_option.item_selected.connect(func(index: int):
+DYNAMIC scripts/main_menu.gd:152 -> quality_option.item_selected.connect(func(index: int):
+DYNAMIC scripts/main_menu.gd:160 -> quit_button.pressed.connect(func(): quit_requested.emit())
+DYNAMIC scripts/main_menu.gd:198 -> button.pressed.connect(func(): _select_map(map_id))
+SCRIPT_EDGE scripts/map_layout_scene.gd:5 -> preload(res://scripts/environment_builder.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/map_layout_scene.gd:6 -> preload(res://scripts/map_presets.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/map_layout_scene.gd:7 -> preload(res://scripts/day_night_manager.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/map_layout_scene.gd:8 -> preload(res://scripts/graphics_settings.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/map_layout_scene.gd:9 -> preload(res://scripts/weapon_data.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/map_layout_scene.gd:10 -> preload(res://scripts/weapon_meshes.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/map_layout_scene.gd:11 -> preload(res://scripts/asset_loader.gd) TARGET_EXISTS
+DYNAMIC scripts/map_layout_scene.gd:204 -> if preset.is_empty() or str(preset.get("id", "")) != preset_id:
+DYNAMIC scripts/map_layout_scene.gd:219 -> builder.set("graphics_quality", "MEDIUM")
+DYNAMIC scripts/map_layout_scene.gd:221 -> if not builder.has_method("build_arena"):
+DYNAMIC scripts/map_layout_scene.gd:235 -> builder.call("build_arena", preset_id, get_bunker_xz(), extra_pads, Vector2(-99999.0, -99999.0), terrain_instance, main_anchor_y, auto_snap_bunker_to_terrain, extra_pad_ground_y, extra_pad_yaw)
+DYNAMIC scripts/map_layout_scene.gd:238 -> _terrain = builder.get("terrain") as Node3D
+DYNAMIC scripts/map_layout_scene.gd:257 -> var bunker_floor_mesh := bunker_floor.find_child("*", true, false) as MeshInstance3D if is_instance_valid(bunker_floor) else null
+DYNAMIC scripts/map_layout_scene.gd:268 -> day_manager.call("setup", builder, ["DAY", "DUSK", "NIGHT"][clampi(lighting_mode_index, 0, 2)])
+DYNAMIC scripts/map_layout_scene.gd:366 -> if not is_instance_valid(flak88_anchor) or not is_instance_valid(builder) or not builder.has_method("build_flak88_emplacement"):
+DYNAMIC scripts/map_layout_scene.gd:370 -> var emplacement := builder.call("build_flak88_emplacement", flak88_position, flak88_anchor.global_rotation.y) as Node3D
+DYNAMIC scripts/map_layout_scene.gd:403 -> var turret := model_root.find_child("Turret_Pivot", true, false) as Node3D
+DYNAMIC scripts/map_layout_scene.gd:404 -> var elevation := model_root.find_child("Gun_Elevation_Pivot", true, false) as Node3D
+DYNAMIC scripts/map_layout_scene.gd:446 -> var turret := flak88_model_root.find_child("Turret_Pivot", true, false) as Node3D
+DYNAMIC scripts/map_layout_scene.gd:447 -> var elevation := flak88_model_root.find_child("Gun_Elevation_Pivot", true, false) as Node3D
+DYNAMIC scripts/map_layout_scene.gd:474 -> var weapon_id := str(weapon.get("id", ""))
+DYNAMIC scripts/map_layout_scene.gd:482 -> _flak_elevation_pivot = model_root.find_child("Elevation_Pivot", true, false) as Node3D
+DYNAMIC scripts/map_layout_scene.gd:485 -> var sight := model_root.find_child("AASightPoint", true, false) as Node3D
+DYNAMIC scripts/map_layout_scene.gd:490 -> mount_pos = parts.get("viewmodel_offset", mount_pos)
+DYNAMIC scripts/map_layout_scene.gd:527 -> if auto_snap_bunker_to_terrain and is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
+DYNAMIC scripts/map_layout_scene.gd:528 -> return float(_terrain.call("get_terrain_height", anchor.global_position.x, anchor.global_position.z))
+DYNAMIC scripts/map_layout_scene.gd:537 -> var bunker_floor := _preview_root.find_child("BunkerFloor", true, false) as Node3D if is_instance_valid(_preview_root) else null
+DYNAMIC scripts/map_layout_scene.gd:608 -> if auto_snap_bunker_to_terrain and is_instance_valid(terrain_ref) and terrain_ref.has_method("get_terrain_height"):
+DYNAMIC scripts/map_layout_scene.gd:609 -> result.y = float(terrain_ref.call("get_terrain_height", result.x, result.z))
+DYNAMIC scripts/map_layout_scene.gd:642 -> var tower := _preview_root.find_child("DualAABunkerTower", true, false) as Node3D
+DYNAMIC scripts/map_layout_scene.gd:648 -> var weapon := _preview_root.find_child("DualAABunkerWeaponPreview", true, false) as Node3D
+DYNAMIC scripts/map_layout_scene.gd:666 -> if auto_snap_bunker_to_terrain and is_instance_valid(terrain_ref) and terrain_ref.has_method("get_terrain_height"):
+DYNAMIC scripts/map_layout_scene.gd:667 -> result.y = float(terrain_ref.call("get_terrain_height", result.x, result.z))
+DYNAMIC scripts/map_layout_scene.gd:686 -> if auto_snap_bunker_to_terrain and is_instance_valid(terrain_ref) and terrain_ref.has_method("get_terrain_height"):
+DYNAMIC scripts/map_layout_scene.gd:687 -> result.y = float(terrain_ref.call("get_terrain_height", result.x, result.z))
+DYNAMIC scripts/map_layout_scene.gd:728 -> if not is_instance_valid(terrain_ref) or not terrain_ref.has_method("get_beachhead_shoreline_z"):
+DYNAMIC scripts/map_layout_scene.gd:737 -> marker_world.z = float(terrain_ref.call("get_beachhead_shoreline_z", marker_world.x))
+DYNAMIC scripts/model_calibration.gd:15 -> return bool(USE_EXTERNAL_GLB.get(asset_id, true))
+DYNAMIC scripts/model_calibration.gd:49 -> var group: Dictionary = CONFIG.get(category, {})
+DYNAMIC scripts/model_calibration.gd:50 -> return group.get(asset_id, {"rotation_degrees": Vector3.ZERO, "position_offset": Vector3.ZERO, "target_size": 1.0, "muzzle_offset": Vector3.ZERO, "run_anim": "idle"}).duplicate(true)
+DYNAMIC scripts/model_calibration.gd:82 -> var rot_deg: Vector3 = config.get("rotation_degrees", Vector3.ZERO)
+DYNAMIC scripts/model_calibration.gd:93 -> instance.position = config.get("position_offset", Vector3.ZERO)
+DYNAMIC scripts/model_calibration.gd:97 -> var fit_scale := float(config.get("target_size", 1.15)) / maxf(extent, 0.001) * requested_scale
+DYNAMIC scripts/model_calibration.gd:100 -> var position_offset: Vector3 = config.get("position_offset", Vector3.ZERO)
+PATH_CHECK scripts/pbr_materials.gd:76 -> res://assets/textures/%s_%s.png NOT_FOUND_IN_TRACKED_TREE
+SCRIPT_EDGE scripts/player/combat/player_ballistics.gd:7 -> preload(res://scripts/enemy.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/player/combat/player_ballistics.gd:8 -> preload(res://scripts/weapons/dual_aa/dual_aa_ballistics.gd) TARGET_EXISTS
+DYNAMIC scripts/player/combat/player_ballistics.gd:36 -> if target.is_in_group("landing_craft") and target.has_method("apply_weapon_damage"):
+DYNAMIC scripts/player/combat/player_ballistics.gd:37 -> return bool(target.call("apply_weapon_damage", amount, armor_pen, weapon_id, hit_pos))
+DYNAMIC scripts/player/combat/player_ballistics.gd:38 -> if target.has_method("take_damage"):
+DYNAMIC scripts/player/combat/player_ballistics.gd:39 -> return bool(target.call("take_damage", amount, armor_pen, hit_pos))
+DYNAMIC scripts/player/combat/player_ballistics.gd:57 -> var direct_enemy: Node = direct_target if is_instance_valid(direct_target) and direct_target.has_method("take_damage") else null
+DYNAMIC scripts/player/combat/player_ballistics.gd:59 -> var direct_type: Variant = direct_enemy.get("enemy_type")
+DYNAMIC scripts/player/combat/player_ballistics.gd:78 -> for supply in tree.get_nodes_in_group("airdrops"):
+DYNAMIC scripts/player/combat/player_ballistics.gd:83 -> if supply_center.distance_to(pos) <= radius + 2.0 and supply_node.has_method("take_damage"):
+DYNAMIC scripts/player/combat/player_ballistics.gd:84 -> supply_node.call("take_damage", damage, armor_pen)
+DYNAMIC scripts/player/combat/player_ballistics.gd:89 -> if not is_instance_valid(enemy) or enemy == direct_enemy or not enemy.has_method("take_damage"):
+DYNAMIC scripts/player/combat/player_ballistics.gd:94 -> var enemy_type: Variant = enemy_node.get("enemy_type")
