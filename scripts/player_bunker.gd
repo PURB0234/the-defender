@@ -338,11 +338,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var zoom_mult: float = 0.55 if is_zoomed else 1.0
 		var sens: float = mouse_sensitivity * zoom_mult
 		if selected_weapon_id == "flakvierling_38":
-			_aim_target_yaw -= event.relative.x * sens
-			_aim_target_pitch = clampf(_aim_target_pitch - event.relative.y * sens, deg_to_rad(-65.0), deg_to_rad(65.0))
-			_flak_sway_target.y = clampf(-event.relative.x * 0.00095, deg_to_rad(-2.2), deg_to_rad(2.2))
-			_flak_sway_target.x = clampf(event.relative.y * 0.00085, deg_to_rad(-2.2), deg_to_rad(2.2))
-			_flak_sway_target.z = clampf(-event.relative.x * 0.00055, deg_to_rad(-1.5), deg_to_rad(1.5))
+			Flak38Controller.apply_mouse_motion(self, event.relative, sens)
 		else:
 			yaw_rad -= event.relative.x * sens
 			_aim_target_yaw = yaw_rad
@@ -375,29 +371,7 @@ func _physics_process(delta: float) -> void:
 
 	var current_weapon_id := get_current_weapon_id()
 	if current_weapon_id == "flakvierling_38":
-		var traverse_speed: float = 16.0 if is_zoomed else 20.0
-		var follow := 1.0 - exp(-traverse_speed * delta)
-		var yaw_error := wrapf(_aim_target_yaw - yaw_rad, -PI, PI)
-		var pitch_error := _aim_target_pitch - pitch_rad
-		var previous_yaw: float = yaw_rad
-		var previous_pitch: float = pitch_rad
-		yaw_rad += yaw_error * follow
-		pitch_rad = clampf(pitch_rad + pitch_error * follow, deg_to_rad(-65.0), deg_to_rad(65.0))
-		_aim_yaw_velocity = wrapf(yaw_rad - previous_yaw, -PI, PI) / maxf(delta, 0.0001)
-		_aim_pitch_velocity = (pitch_rad - previous_pitch) / maxf(delta, 0.0001)
-		if absf(yaw_error) < 0.0008 and absf(_aim_yaw_velocity) < 0.004:
-			yaw_rad = _aim_target_yaw
-			_aim_yaw_velocity = 0.0
-		if absf(pitch_error) < 0.0008 and absf(_aim_pitch_velocity) < 0.004:
-			pitch_rad = _aim_target_pitch
-			_aim_pitch_velocity = 0.0
-		yaw_pivot.rotation.y = yaw_rad
-		var lag_limit := deg_to_rad(0.35 if is_zoomed else 0.8)
-		var desired_lag_yaw := clampf(-_aim_yaw_velocity * 0.0045, -lag_limit, lag_limit)
-		var desired_lag_pitch := clampf(_aim_pitch_velocity * 0.0045, -lag_limit, lag_limit)
-		var lag_follow := 1.0 - exp(-18.0 * delta)
-		_visual_lag_yaw = lerpf(_visual_lag_yaw, desired_lag_yaw, lag_follow)
-		_visual_lag_pitch = lerpf(_visual_lag_pitch, desired_lag_pitch, lag_follow)
+		Flak38Controller.update_aim(self, delta)
 	else:
 		_aim_yaw_velocity = 0.0
 		_aim_pitch_velocity = 0.0
@@ -429,13 +403,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			weapon_mount.position = _base_mount_pos
 	elif current_weapon_id == "flakvierling_38":
-		weapon_mount.position.x = _base_mount_pos.x
-		weapon_mount.position.y = _base_mount_pos.y + sin(dual_ads_curve * PI) * -0.015
-		weapon_mount.position.z = _base_mount_pos.z
-		if is_instance_valid(_dual_aa_sight_point):
-			_dual_aa_sight_local_pos = weapon_mount.to_local(_dual_aa_sight_point.global_position)
-			var desired_sight_mount_pos: Vector3 = PlayerViewmodelBuilder.FLAK38_ADS_SIGHT_TARGET - _dual_aa_sight_local_pos
-			weapon_mount.position = _base_mount_pos.lerp(desired_sight_mount_pos, dual_ads_curve)
+		Flak38Controller.update_ads_mount(self, dual_ads_curve)
 
 	weapon_mount.rotation.x = _visual_lag_pitch if current_weapon_id == "flakvierling_38" else 0.0
 	weapon_mount.rotation.y = _visual_lag_yaw if current_weapon_id == "flakvierling_38" else 0.0

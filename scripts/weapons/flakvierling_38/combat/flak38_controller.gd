@@ -1,8 +1,52 @@
 extends RefCounted
 
+const PlayerViewmodelBuilder = preload("res://scripts/player/viewmodel/player_viewmodel_builder.gd")
+
 # Runtime helpers khusus Flakvierling 38.
 # PlayerBunker tetap menjadi pemilik state; modul ini hanya menjalankan
 # operasi barrel recoil, sway, dan pemilihan muzzle yang sudah ada.
+
+static func apply_mouse_motion(player: Variant, relative: Vector2, sens: float) -> void:
+	player._aim_target_yaw -= relative.x * sens
+	player._aim_target_pitch = clampf(player._aim_target_pitch - relative.y * sens, deg_to_rad(-65.0), deg_to_rad(65.0))
+	player._flak_sway_target.y = clampf(-relative.x * 0.00095, deg_to_rad(-2.2), deg_to_rad(2.2))
+	player._flak_sway_target.x = clampf(relative.y * 0.00085, deg_to_rad(-2.2), deg_to_rad(2.2))
+	player._flak_sway_target.z = clampf(-relative.x * 0.00055, deg_to_rad(-1.5), deg_to_rad(1.5))
+
+static func update_aim(player: Variant, delta: float) -> void:
+	var traverse_speed: float = 16.0 if player.is_zoomed else 20.0
+	var follow := 1.0 - exp(-traverse_speed * delta)
+	var yaw_error := wrapf(player._aim_target_yaw - player.yaw_rad, -PI, PI)
+	var pitch_error := player._aim_target_pitch - player.pitch_rad
+	var previous_yaw: float = player.yaw_rad
+	var previous_pitch: float = player.pitch_rad
+	player.yaw_rad += yaw_error * follow
+	player.pitch_rad = clampf(player.pitch_rad + pitch_error * follow, deg_to_rad(-65.0), deg_to_rad(65.0))
+	player._aim_yaw_velocity = wrapf(player.yaw_rad - previous_yaw, -PI, PI) / maxf(delta, 0.0001)
+	player._aim_pitch_velocity = (player.pitch_rad - previous_pitch) / maxf(delta, 0.0001)
+	if absf(yaw_error) < 0.0008 and absf(player._aim_yaw_velocity) < 0.004:
+		player.yaw_rad = player._aim_target_yaw
+		player._aim_yaw_velocity = 0.0
+	if absf(pitch_error) < 0.0008 and absf(player._aim_pitch_velocity) < 0.004:
+		player.pitch_rad = player._aim_target_pitch
+		player._aim_pitch_velocity = 0.0
+	player.yaw_pivot.rotation.y = player.yaw_rad
+	var lag_limit := deg_to_rad(0.35 if player.is_zoomed else 0.8)
+	var desired_lag_yaw := clampf(-player._aim_yaw_velocity * 0.0045, -lag_limit, lag_limit)
+	var desired_lag_pitch := clampf(player._aim_pitch_velocity * 0.0045, -lag_limit, lag_limit)
+	var lag_follow := 1.0 - exp(-18.0 * delta)
+	player._visual_lag_yaw = lerpf(player._visual_lag_yaw, desired_lag_yaw, lag_follow)
+	player._visual_lag_pitch = lerpf(player._visual_lag_pitch, desired_lag_pitch, lag_follow)
+
+static func update_ads_mount(player: Variant, ads_curve: float) -> void:
+	player.weapon_mount.position.x = player._base_mount_pos.x
+	player.weapon_mount.position.y = player._base_mount_pos.y + sin(ads_curve * PI) * -0.015
+	player.weapon_mount.position.z = player._base_mount_pos.z
+	if is_instance_valid(player._dual_aa_sight_point):
+		player._dual_aa_sight_local_pos = player.weapon_mount.to_local(player._dual_aa_sight_point.global_position)
+		var desired_sight_mount_pos: Vector3 = PlayerViewmodelBuilder.FLAK38_ADS_SIGHT_TARGET - player._dual_aa_sight_local_pos
+		player.weapon_mount.position = player._base_mount_pos.lerp(desired_sight_mount_pos, ads_curve)
+
 
 static func update_recoil_and_sway(player: Variant, delta: float, ads_curve: float) -> void:
 	var ads_damping: float = lerpf(1.0, 0.2, ads_curve)
