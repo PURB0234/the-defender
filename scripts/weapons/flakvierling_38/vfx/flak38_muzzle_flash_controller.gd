@@ -45,7 +45,7 @@ static func hide_flash_rigs(player: Variant) -> void:
 static func _hide_flash_node(flak_flash: Variant, hidden: Dictionary) -> void:
 	if not is_instance_valid(flak_flash):
 		return
-	var instance_id := flak_flash.get_instance_id()
+	var instance_id: int = flak_flash.get_instance_id()
 	if hidden.has(instance_id):
 		return
 	hidden[instance_id] = true
