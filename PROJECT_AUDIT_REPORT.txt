@@ -857,3 +857,452 @@ SELURUH FUNGSI (6):
 55: static func buy_leopard_single(leopard_tank: Node3D, coins: int, ammo_id: String, quantity: int) -> Dictionary: — Langkah awal: return {"ok": false, "coins": coins, "banner": ""}
 64: static func buy_leopard_batch(leopard_tank: Node3D, coins: int, orders: Dictionary) -> Dictionary: — Langkah awal: return {"ok": false, "coins": coins, "banner": ""}
 85: static func get_upgrade_costs(upgrades: Dictionary) -> Dictionary: — Langkah awal: var ids: Array[String] = ["bunker_armor", "weapon_damage"]
+
+---
+FILE: scripts/core/wave_roster_builder.gd
+BARIS: 64
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Visual Builder
+PRELOAD/LOAD:
+7: const EnemyScript = preload("res://scripts/enemy.gd")
+SIGNAL:
+(tidak ada)
+ENUM:
+(tidak ada)
+STATE VAR/CONST TOP-LEVEL:
+7: const EnemyScript = preload("res://scripts/enemy.gd")
+SELURUH FUNGSI (1):
+9: static func build_wave_plan(wave_number: int, beachhead_only: bool) -> Dictionary: — Langkah awal: var enemies_to_spawn: Array[int] = []
+
+---
+FILE: scripts/core/wave_ticket_tracker.gd
+BARIS: 132
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Utility/Component
+PRELOAD/LOAD:
+(tidak ada)
+SIGNAL:
+(tidak ada)
+ENUM:
+(tidak ada)
+STATE VAR/CONST TOP-LEVEL:
+7: var active_tickets: Dictionary = {}
+8: var _watchdog_timer: float = 0.0
+9: var _watchdog_reported: bool = false
+SELURUH FUNGSI (8):
+11: func reset() -> void: — Langkah awal: active_tickets.clear()
+16: func get_active_count() -> int: — Langkah awal: return active_tickets.size()
+19: func mark_progress() -> void: — Langkah awal: _watchdog_timer = 0.0
+23: func register_ticket(node: Node3D, kind: String, source: String, current_wave: int, elapsed_time: float) -> void: — Langkah awal: if not is_instance_valid(node):
+41: func resolve_ticket(node: Node3D, reason: String, current_wave: int) -> void: — Langkah awal: if not is_instance_valid(node):
+55: func reconcile(delta: float, current_wave: int, enemies_pending: int, boat_manifests_count: int, lcm_manifests_count: int) -> void: — Langkah awal: _watchdog_timer += delta
+107: func _wave_watchdog_ready() -> bool: — Langkah awal: return _watchdog_timer < 12.0
+110: static func _get_ticket_state(node: Node3D, kind: String) -> String: — Langkah awal: if kind == "lcvp_craft" or kind == "lcm3_carrier":
+
+---
+FILE: scripts/damage_indicator.gd
+BARIS: 53
+EXTENDS: extends Control
+CLASS_NAME: (none)
+PERAN (heuristik): Utility/Component
+PRELOAD/LOAD:
+(tidak ada)
+SIGNAL:
+(tidak ada)
+ENUM:
+(tidak ada)
+STATE VAR/CONST TOP-LEVEL:
+6: var player_yaw: float = 0.0
+7: var _hits: Array[Dictionary] = []
+SELURUH FUNGSI (4):
+9: func _ready() -> void: — Langkah awal: mouse_filter = Control.MOUSE_FILTER_IGNORE
+17: func register_hit(source_world_pos: Vector3) -> void: — Langkah awal: var world_ang := atan2(source_world_pos.x, -source_world_pos.z)
+25: func _process(delta: float) -> void: — Langkah awal: if _hits.is_empty():
+34: func _draw() -> void: — Langkah awal: if _hits.is_empty():
+
+---
+FILE: scripts/day_night_manager.gd
+BARIS: 99
+EXTENDS: extends Node
+CLASS_NAME: (none)
+PERAN (heuristik): Utility/Component
+PRELOAD/LOAD:
+9: const MapPresetsScript = preload("res://scripts/map_presets.gd")
+SIGNAL:
+4: signal phase_changed(phase_name: String)
+ENUM:
+6: enum Phase { DAY, DUSK, NIGHT }
+STATE VAR/CONST TOP-LEVEL:
+8: const PHASE_NAMES := ["DAY", "DUSK", "NIGHT"]
+9: const MapPresetsScript = preload("res://scripts/map_presets.gd")
+10: const PHASE_DISPLAY_NAMES: Array[String] = [
+17: var auto_cycle: bool = false
+18: var current_phase: int = Phase.DAY
+19: var sun: DirectionalLight3D
+20: var world_environment: WorldEnvironment
+21: var environment_root: Node
+SELURUH FUNGSI (5):
+24: static func normalize_phase_name(raw_name: String) -> String: — Langkah awal: var key := raw_name.strip_edges().to_upper()
+31: func setup(environment_root_node: Node, initial_phase_name: String = "DAY") -> void: — Langkah awal: environment_root = environment_root_node
+38: func set_phase_by_name(phase_name: String, emit_banner: bool = false) -> void: — Langkah awal: var normalized := normalize_phase_name(phase_name)
+47: func get_phase_name() -> String: — Langkah awal: return PHASE_NAMES[current_phase]
+51: func _apply_phase() -> void: — Langkah awal: if environment_root == null:
+
+---
+FILE: scripts/editor_map_preview.gd
+BARIS: 572
+EXTENDS: extends Node3D
+CLASS_NAME: class_name EditorMapPreview
+PERAN (heuristik): Utility/Component
+PRELOAD/LOAD:
+5: const EnvironmentBuilderScript = preload("res://scripts/environment_builder.gd")
+6: const DayNightManagerScript = preload("res://scripts/day_night_manager.gd")
+7: const GraphicsSettingsScript = preload("res://scripts/graphics_settings.gd")
+8: const MapPresetsScript = preload("res://scripts/map_presets.gd")
+9: const WeaponDataScript = preload("res://scripts/weapon_data.gd")
+10: const WeaponMeshesScript = preload("res://scripts/weapon_meshes.gd")
+11: const AssetLoaderScript = preload("res://scripts/asset_loader.gd")
+232: var packed := load(layout_path) as PackedScene
+SIGNAL:
+(tidak ada)
+ENUM:
+(tidak ada)
+STATE VAR/CONST TOP-LEVEL:
+5: const EnvironmentBuilderScript = preload("res://scripts/environment_builder.gd")
+6: const DayNightManagerScript = preload("res://scripts/day_night_manager.gd")
+7: const GraphicsSettingsScript = preload("res://scripts/graphics_settings.gd")
+8: const MapPresetsScript = preload("res://scripts/map_presets.gd")
+9: const WeaponDataScript = preload("res://scripts/weapon_data.gd")
+10: const WeaponMeshesScript = preload("res://scripts/weapon_meshes.gd")
+11: const AssetLoaderScript = preload("res://scripts/asset_loader.gd")
+13: const MAP_IDS: Array[String] = MapPresetsScript.MAP_ORDER
+14: const LIGHTING_MODES: Array[String] = ["DAY", "DUSK", "NIGHT"]
+15: const PREVIEW_ROOT_NAME: StringName = &"_TransientPreviewRoot"
+16: const FLAK38_HIP_SIGHT_TARGET: Vector3 = Vector3(0.0, -0.15, -0.48)
+17: const WEAPON_OPTIONS: Array[String] = [
+22: @export var preview_enabled: bool = true:
+32: var map_preset_index: int = 0:
+43: var lighting_mode_index: int = 0:
+53: @export var show_bunker_marker: bool = true:
+62: @export var show_airspace_guides: bool = false:
+71: @export var show_weapon_preview: bool = true:
+81: var preview_weapon_index: int = 0:
+92: var preview_turret_yaw_deg: float = 0.0:
+102: var preview_turret_pitch_deg: float = 8.0:
+112: var rebuild_preview_button: Callable = _rebuild_preview
+114: var _transient_root: Node3D
+115: var _is_ready: bool = false
+116: var _is_rebuilding: bool = false
+117: var _rebuild_queued: bool = false
+118: var _weapon_rebuild_queued: bool = false
+119: var _weapon_preview_root: Node3D
+120: var _weapon_yaw_pivot: Node3D
+121: var _weapon_pitch_pivot: Node3D
+122: var _flak_elevation_pivot: Node3D
+123: var _weapon_mount: Node3D
+124: var _weapon_angle_tween: Tween
+125: var _preview_bunker_xz: Vector2 = Vector2.ZERO
+126: var _preview_bunker_yaw: float = 0.0
+127: var _preview_bunker_base_y: float = 0.0
+128: var _preview_auto_snap_bunker: bool = true
+129: var _preview_dual_xz: Vector2 = Vector2.ZERO
+130: var _preview_dual_yaw: float = 0.0
+131: var _preview_has_dual: bool = false
+SELURUH FUNGSI (19):
+134: func _ready() -> void: — Langkah awal: if not Engine.is_editor_hint():
+143: func _exit_tree() -> void: — Langkah awal: _is_ready = false
+149: func _schedule_rebuild() -> void: — Langkah awal: if not _is_ready or not Engine.is_editor_hint() or not is_inside_tree():
+158: func _rebuild_preview() -> void: — Langkah awal: _rebuild_queued = false
+217: func _load_layout_preview_data(map_id: String) -> Dictionary: — Langkah awal: var result: Dictionary = {
+264: func _schedule_weapon_rebuild() -> void: — Langkah awal: if not _is_ready or not Engine.is_editor_hint() or not is_inside_tree():
+273: func _rebuild_weapon_preview() -> void: — Langkah awal: _weapon_rebuild_queued = false
+362: func _get_runtime_weapon_mount_position(weapon_id: String) -> Vector3: — Langkah awal: match weapon_id:
+372: func _get_node_local_position(root: Node3D, node: Node3D) -> Vector3: — Langkah awal: var relative := Transform3D.IDENTITY
+382: func _apply_weapon_preview_angles() -> void: — Langkah awal: if not Engine.is_editor_hint():
+409: func _clear_preview() -> void: — Langkah awal: _weapon_preview_root = null
+428: func _get_selected_map_id() -> String: — Langkah awal: return MAP_IDS[clampi(map_preset_index, 0, MAP_IDS.size() - 1)]
+432: func _get_selected_lighting_mode() -> String: — Langkah awal: return LIGHTING_MODES[clampi(lighting_mode_index, 0, LIGHTING_MODES.size() - 1)]
+437: func _build_dual_aa_preview(parent: Node3D, terrain: Node3D) -> void: — Langkah awal: var builder := parent.get_node_or_null("PreviewEnvironment")
+460: func _build_bunker_marker(parent: Node3D, terrain: Node3D, map_id: String) -> void: — Langkah awal: var ground_y: float = 0.0
+524: func _build_airspace_guides(parent: Node3D, terrain: Node3D) -> void: — Langkah awal: var ground_y: float = 0.0
+540: func _add_airspace_ring(parent: Node3D, node_name: String, radius: float, tint: Color) -> void: — Langkah awal: var torus := TorusMesh.new()
+559: func _set_preview_visibility(root: Node) -> void: — Langkah awal: if root is Node3D:
+568: func _clear_generated_owners(root: Node) -> void: — Langkah awal: root.owner = null
+
+---
+FILE: scripts/enemies/enemy_ground_sampler.gd
+BARIS: 68
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Utility/Component
+PRELOAD/LOAD:
+(tidak ada)
+SIGNAL:
+(tidak ada)
+ENUM:
+(tidak ada)
+STATE VAR/CONST TOP-LEVEL:
+(tidak terdeteksi)
+SELURUH FUNGSI (3):
+7: static func terrain_height_at(unit: CharacterBody3D, x: float, z: float) -> float: — ==============================================================================
+12: static func terrain_normal_at(unit: CharacterBody3D, x: float, z: float) -> Vector3: — Langkah awal: if is_instance_valid(unit.terrain) and unit.terrain.has_method("get_terrain_normal"):
+18: static func sample_ground_height(unit: CharacterBody3D, x: float, z: float, reference_y: float, allow_high_search: bool = false) -> float: — Langkah awal: var fallback_y: float = terrain_height_at(unit, x, z)
+
+---
+FILE: scripts/enemies/enemy_visuals_builder.gd
+BARIS: 207
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Visual Builder
+PRELOAD/LOAD:
+7: const AssetLoader = preload("res://scripts/asset_loader.gd")
+8: const EnemyMeshes = preload("res://scripts/enemy_meshes.gd")
+9: const VFX = preload("res://scripts/vfx.gd")
+SIGNAL:
+(tidak ada)
+ENUM:
+(tidak ada)
+STATE VAR/CONST TOP-LEVEL:
+7: const AssetLoader = preload("res://scripts/asset_loader.gd")
+8: const EnemyMeshes = preload("res://scripts/enemy_meshes.gd")
+9: const VFX = preload("res://scripts/vfx.gd")
+SELURUH FUNGSI (6):
+11: static func build_mesh_and_collider(unit: CharacterBody3D) -> void: — Langkah awal: _visual_root = Node3D.new()
+75: static func _calibrate_ground_visual_feet(unit: CharacterBody3D) -> void: — Langkah awal: if not (unit.enemy_type in [0, 4, 1]):
+106: static func _get_transform_relative_to_root(unit: CharacterBody3D, node: Node3D) -> Transform3D: — Langkah awal: var result: Transform3D = Transform3D.IDENTITY
+115: static func _add_variant_marker(unit: CharacterBody3D) -> void: — Langkah awal: if unit.enemy_type in [0, 4, 6]:
+146: static func build_hp_bar(unit: CharacterBody3D) -> void: — Langkah awal: var bar_y := 2.75
+177: static func launch_sherman_turret_cookoff(unit: CharacterBody3D) -> void: — Langkah awal: if _turret_tossed or not is_instance_valid(unit.get_parent()):
+
+---
+FILE: scripts/enemies/heli_controller.gd
+BARIS: 639
+EXTENDS: extends CharacterBody3D
+CLASS_NAME: (none)
+PERAN (heuristik): Controller
+PRELOAD/LOAD:
+5: const AssetLoader = preload("res://scripts/asset_loader.gd")
+6: const EnemyRegistry = preload("res://scripts/enemy.gd")
+7: const CombatScript = preload("res://scripts/helicopter_combat.gd")
+8: const FlightScript = preload("res://scripts/enemies/heli_flight_component.gd")
+9: const HealthScript = preload("res://scripts/components/health_armor_component.gd")
+10: const VFX = preload("res://scripts/vfx.gd")
+11: const SFXScript = preload("res://scripts/sfx_generator.gd")
+SIGNAL:
+38: signal died(enemy: Node3D, reward_coins: int, score_value: int)
+39: signal attacked_bunker(damage: float, source_pos: Vector3)
+ENUM:
+16: enum State {
+28: enum FlightPhase {
+STATE VAR/CONST TOP-LEVEL:
+3: const DEBUG_LOGS: bool = false
+5: const AssetLoader = preload("res://scripts/asset_loader.gd")
+6: const EnemyRegistry = preload("res://scripts/enemy.gd")
+7: const CombatScript = preload("res://scripts/helicopter_combat.gd")
+8: const FlightScript = preload("res://scripts/enemies/heli_flight_component.gd")
+9: const HealthScript = preload("res://scripts/components/health_armor_component.gd")
+10: const VFX = preload("res://scripts/vfx.gd")
+11: const SFXScript = preload("res://scripts/sfx_generator.gd")
+13: static var _fuselage_shape_cache: Dictionary = {}
+14: static var _chin_shape_cache: Dictionary = {}
+41: var enemy_type: int = 3
+42: var max_hp: float = 1700.0
+43: var hp: float = 1700.0
+44: var armor: float = 0.56
+45: var armor_tier: String = "light_armor"
+46: var reward_coins: int = 300
+47: var score_value: int = 680
+48: var sfx: Node
+49: var terrain: Node3D
+50: var state: State = State.TRANSIT
+51: var _is_dead: bool = false
+52: var _heli_lane_progress: float = 0.0
+53: var _has_attack_token: bool = false
+54: var _death_emitted: bool = false
+55: var _combat_ready: bool = false
+56: var _state_timer: float = 0.0
+57: var _orbit_timer: float = 0.0
+58: var _evade_cooldown: float = 0.0
+59: var _personality: Dictionary = {}
+60: var _attack_timer: float = 0.0
+61: var _aim_confirm_timer: float = 0.0
+62: var _followthrough_timer: float = -1.0
+63: var _salvo_completed: bool = false
+64: var _attack_weapon_style: int = 0
+65: var _damage_window_timer: float = 0.0
+66: var _damage_window_amount: float = 0.0
+67: var _evade_pending: bool = false
+68: var _damage_fx_timer: float = 0.0
+69: var _flinch_roll: float = 0.0
+70: var _flinch_timer: float = 0.0
+71: var _navigation_strobe_timer: float = 0.0
+72: var _navigation_lights: Array[MeshInstance3D] = []
+73: var _navigation_strobe_material: StandardMaterial3D
+74: var _health: Node
+75: var _flight: Node
+76: var _combat: Node
+77: var _tilt_pivot: Node3D
+78: var _visual_model: Node3D
+79: var _main_rotor: Node3D
+80: var _tail_rotor: Node3D
+81: var _main_rotor_axis_pivot: Node3D
+82: var _tail_rotor_axis_pivot: Node3D
+83: var _rotor_audio: AudioStreamPlayer3D
+84: var _collider: CollisionShape3D
+85: var _health_bar_fill: MeshInstance3D
+86: var _bunker_target_pos: Vector3 = Vector3(0.0, 1.2, 0.0)
+87: var bunker_origin_xz: Vector2 = Vector2.ZERO
+88: var bunker_base_y: float = 0.0
+89: var _has_external_bunker_anchor: bool = false
+SELURUH FUNGSI (37):
+91: func set_bunker_position(world_position: Vector3) -> void: — Langkah awal: bunker_origin_xz = Vector2(world_position.x, world_position.z)
+97: func get_bunker_position() -> Vector3: — Langkah awal: return _bunker_target_pos
+100: func setup(spawn_pos: Vector3) -> void: — Langkah awal: add_to_group("enemies")
+174: func _stop_model_animations() -> void: — Langkah awal: if not is_instance_valid(_visual_model):
+185: func _ensure_visual_meshes_visible() -> void: — Langkah awal: if not is_instance_valid(_visual_model):
+201: func _verify_nose_orientation() -> void: — Langkah awal: if not is_instance_valid(_visual_model) or not is_instance_valid(_tilt_pivot):
+219: func _setup_rotor_axis_pivots() -> void: — Langkah awal: if not is_instance_valid(_visual_model) or not is_instance_valid(_tilt_pivot):
+263: func _log_calibrated_visual_bounds() -> void: — Langkah awal: if not is_instance_valid(_visual_model):
+287: func _fit_hitbox_to_fuselage() -> void: — Langkah awal: if not is_instance_valid(_visual_model) or not is_instance_valid(_collider):
+312: func _get_cached_convex_shape(source_mesh: Mesh, cache: Dictionary) -> Shape3D: — Langkah awal: var mesh_id := source_mesh.get_instance_id()
+322: func set_terrain(value: Node3D) -> void: — Langkah awal: terrain = value
+325: func set_attack_token(allowed: bool) -> void: — Langkah awal: if _is_dead or state in [State.DISENGAGE, State.EVADE_BREAK, State.CRASHING, State.DESTROYED]:
+333: func is_in_attack_state() -> bool: — Langkah awal: return state == State.ATTACK_HOLD
+336: func can_receive_attack_token() -> bool: — Langkah awal: return not _is_dead and state == State.ALIGN_TO_BUNKER and bool(_flight.call("is_aim_ready"))
+339: func _physics_process(delta: float) -> void: — Langkah awal: if state == State.DESTROYED:
+411: func _begin_attack() -> void: — Langkah awal: if not _has_attack_token or _is_dead or not _combat_ready or not bool(_flight.call("is_aim_ready")):
+425: func _on_attack_salvo_finished() -> void: — Langkah awal: if state == State.ATTACK_HOLD:
+429: func _begin_disengage() -> void: — Langkah awal: if state == State.DISENGAGE or state in [State.CRASHING, State.DESTROYED]:
+441: func _begin_evade_break() -> void: — Langkah awal: _evade_pending = false
+453: func take_damage(raw_damage: float, armor_pen: float = 0.5, _hit_position: Vector3 = Vector3.ZERO) -> bool: — Langkah awal: if _is_dead or not is_instance_valid(_health):
+462: func _on_health_damaged(current_hp: float, maximum_hp: float, amount: float) -> void: — Langkah awal: hp = current_hp
+481: func _on_damage_stage_changed(stage: int) -> void: — Langkah awal: if stage == 0:
+485: func _update_damage_fx(delta: float) -> void: — Langkah awal: if _flinch_timer > 0.0:
+498: func _on_health_depleted() -> void: — Langkah awal: if _death_emitted:
+529: func _on_crash_impact(impact_pos: Vector3, _hit_water: bool) -> void: — Langkah awal: if state != State.CRASHING:
+537: func _setup_navigation_lights() -> void: — Langkah awal: if not is_instance_valid(_tilt_pivot):
+566: func _update_navigation_strobe(delta: float) -> void: — Langkah awal: if not is_instance_valid(_navigation_strobe_material):
+576: func _build_health_bar() -> void: — Langkah awal: var bar_mesh := BoxMesh.new()
+589: func _update_health_bar() -> void: — Langkah awal: if not is_instance_valid(_health_bar_fill):
+597: func _start_rotor_audio() -> void: — Langkah awal: _rotor_audio = AudioStreamPlayer3D.new()
+611: func _update_rotor_audio(delta: float, crashing: bool) -> void: — Langkah awal: if not is_instance_valid(_rotor_audio) or not _rotor_audio.playing:
+618: func _stop_audio() -> void: — Langkah awal: if is_instance_valid(_rotor_audio):
+622: func stop_audio() -> void: — Langkah awal: _stop_audio()
+625: func is_boss() -> bool: — Langkah awal: return false
+628: func get_display_name() -> String: — Langkah awal: return "AH-64 APACHE"
+631: func get_radar_color() -> Color: — Langkah awal: return Color(0.25, 0.88, 1.0)
+634: func _exit_tree() -> void: — Langkah awal: _stop_audio()
+
+---
+FILE: scripts/enemies/heli_flight_component.gd
+BARIS: 537
+EXTENDS: extends Node
+CLASS_NAME: (none)
+PERAN (heuristik): Controller
+PRELOAD/LOAD:
+5: const FlightLanes = preload("res://scripts/helicopter_flight_lanes.gd")
+SIGNAL:
+3: signal crash_impact(impact_pos: Vector3, hit_water: bool)
+ENUM:
+16: enum FlightPhase { INGRESS, TRANSIT, BRAKE_TO_HOVER, ALIGN_TO_BUNKER, ATTACK_HOLD, DISENGAGE, EVADE_BREAK }
+STATE VAR/CONST TOP-LEVEL:
+5: const FlightLanes = preload("res://scripts/helicopter_flight_lanes.gd")
+6: const MIN_GROUND_CLEARANCE: float = 14.0
+7: const BRAKE_DECELERATION: float = 11.5
+8: const MAX_JERK: float = 13.0
+9: const MAX_FORWARD_ACCEL: float = 6.2
+10: const MAX_VERTICAL_ACCEL: float = 7.5
+11: const MAX_CLIMB_RATE: float = 8.5
+12: const MAX_DESCENT_RATE: float = 6.5
+13: const ATTITUDE_OMEGA: float = 5.5
+14: const ATTITUDE_DAMPING: float = 1.0
+18: var lane_index: int = -1
+19: var progress: float = 0.0
+20: var flight_speed: float = 24.0
+21: var approach_speed: float = 30.0
+22: var flight_mode: int = 0
+23: var is_crashing: bool = false
+24: var _root: Node3D
+25: var _tilt_pivot: Node3D
+26: var _main_rotor: Node3D
+27: var _tail_rotor: Node3D
+28: var _terrain: Node3D
+29: var _bunker_pos: Vector3 = Vector3.ZERO
+30: var _forward: Vector3 = Vector3(0.0, 0.0, -1.0)
+31: var _velocity: Vector3 = Vector3.ZERO
+32: var _acceleration: Vector3 = Vector3.ZERO
+33: var _target_pos: Vector3 = Vector3.ZERO
+34: var _hover_anchor: Vector3 = Vector3.ZERO
+35: var _flight_curve: Curve3D
+36: var _curve_progress: float = 0.0
+37: var _curve_length: float = 0.0
+38: var _forward_speed: float = 0.0
+39: var _vertical_speed: float = 0.0
+40: var _pitch_rad: float = 0.0
+41: var _pitch_vel: float = 0.0
+42: var _roll_rad: float = 0.0
+43: var _roll_vel: float = 0.0
+44: var _forward_accel: float = 0.0
+45: var _lateral_slip: float = 0.0
+46: var _accel_ramp: float = 0.0
+47: var _flinch_impulse: float = 0.0
+48: var _separation_altitude: float = 0.0
+49: var _yaw_velocity: float = 0.0
+50: var _max_transit_yaw_speed: float = 0.9
+51: var _max_hover_yaw_speed: float = 0.82
+52: var _yaw_acceleration: float = 1.8
+53: var _cruise_speed: float = 26.0
+54: var _pivot_speed_mult: float = 1.0
+55: var _bank_aggressiveness: float = 1.0
+56: var _preferred_altitude_bias: float = 0.0
+57: var _attack_dwell_min: float = 2.8
+58: var _attack_dwell_max: float = 5.0
+59: var _preferred_weapon_style: int = 0
+60: var _slow_creep_attack: bool = false
+61: var _creep_speed: float = 2.4
+62: var _creep_sign: float = 1.0
+63: var _aim_error: float = PI
+64: var _unstable_modifier: bool = false
+65: var _time: float = 0.0
+66: var _last_yaw_rate: float = 0.0
+67: var _last_speed: float = 0.0
+68: var _crash_velocity: Vector3 = Vector3.ZERO
+69: var _crash_elapsed: float = 0.0
+70: var _crash_impact_sent: bool = false
+71: var _random_phase: float = 0.0
+320: var _flight_phase: int = FlightPhase.TRANSIT
+SELURUH FUNGSI (32):
+73: func configure(root: Node3D, tilt_pivot: Node3D, main_rotor: Node3D, tail_rotor: Node3D, terrain: Node3D, spawn_pos: Vector3, bunker_position: Vector3 = Vector3.ZERO) -> void: — Langkah awal: _root = root
+120: func _randomize_pilot_personality() -> void: — Langkah awal: _cruise_speed = randf_range(22.0, 31.0)
+135: func get_personality_profile() -> Dictionary: — Langkah awal: return {
+149: func request_new_maneuver(mode: int = 0) -> void: — Langkah awal: if is_crashing or not is_instance_valid(_root):
+174: func get_attack_profile() -> Dictionary: — Langkah awal: return {
+184: func update_transit(delta: float, damage_stage: int = 0, evasive: bool = false) -> bool: — Langkah awal: if is_crashing or not is_instance_valid(_root):
+244: func update_brake_to_hover(delta: float, damage_stage: int = 0) -> bool: — Langkah awal: if is_crashing or not is_instance_valid(_root):
+285: func update_align_to_bunker(delta: float, damage_stage: int = 0) -> void: — Langkah awal: if is_crashing or not is_instance_valid(_root):
+299: func update_attack_hold(delta: float, damage_stage: int = 0) -> void: — Langkah awal: if is_crashing or not is_instance_valid(_root):
+314: func is_aim_ready() -> bool: — Langkah awal: return _forward_speed < 3.5 and _aim_error <= deg_to_rad(8.0) and absf(_yaw_velocity) < 0.25
+317: func is_combat_firing_allowed() -> bool: — Langkah awal: return _flight_phase == FlightPhase.ATTACK_HOLD and is_aim_ready()
+322: func set_flight_phase(phase: int) -> void: — Langkah awal: _flight_phase = clampi(phase, FlightPhase.INGRESS, FlightPhase.EVADE_BREAK)
+325: func get_forward_speed() -> float: — Langkah awal: return _forward_speed
+328: func get_yaw_velocity() -> float: — Langkah awal: return _yaw_velocity
+331: func _current_path_target() -> Vector3: — Langkah awal: if _flight_curve == null or _curve_length <= 0.1:
+337: func _update_hover_position(delta: float, creep_speed: float) -> void: — Langkah awal: var forward: Vector3 = -_root.global_transform.basis.z
+358: func _update_yaw(target_yaw: float, delta: float, max_speed: float) -> void: — Langkah awal: var current_yaw: float = _root.rotation.y
+375: func _update_vertical_motion(delta: float, desired_altitude: float, hovering: bool) -> void: — Langkah awal: var altitude_error: float = desired_altitude - _root.global_position.y
+385: func _safe_altitude(base_altitude: float) -> float: — Langkah awal: var current: Vector3 = _root.global_position
+394: func _update_separation_altitude(delta: float) -> void: — Langkah awal: var desired_offset: float = 0.0
+412: func add_flinch_impulse(amount: float) -> void: — Langkah awal: _flinch_impulse = clampf(_flinch_impulse + amount, -deg_to_rad(3.0), deg_to_rad(3.0))
+415: func _apply_attitude(delta: float, damage_stage: int, braking: bool, evasive: bool, flare_ratio: float = 0.0) -> void: — Langkah awal: if not is_instance_valid(_tilt_pivot):
+457: func _advance_position(delta: float) -> void: — Langkah awal: _root.global_position += _velocity * delta
+466: func _yaw_for_direction(direction: Vector3) -> float: — Langkah awal: return atan2(-direction.x, -direction.z)
+469: func set_unstable_modifier(enabled: bool) -> void: — Langkah awal: _unstable_modifier = enabled
+472: func begin_crash() -> void: — Langkah awal: if is_crashing or _crash_impact_sent:
+484: func update_crash(delta: float) -> void: — Langkah awal: if not is_crashing or _crash_impact_sent or not is_instance_valid(_root):
+511: func release_lane() -> void: — Langkah awal: if lane_index >= 0 and is_instance_valid(_root):
+516: func _update_rotors(delta: float, ratio: float) -> void: — Langkah awal: if is_instance_valid(_main_rotor):
+522: func _ground_height(x: float, z: float) -> float: — Langkah awal: if is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
+530: func _ground_height_for_clearance(x: float, z: float) -> float: — Langkah awal: var sample_x: float = clampf(x, -235.0, 235.0)
+535: func _exit_tree() -> void: — Langkah awal: release_lane()
