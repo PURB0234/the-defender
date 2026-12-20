@@ -6,7 +6,7 @@ signal phase_changed(phase_name: String)
 enum Phase { DAY, DUSK, NIGHT }
 
 const PHASE_NAMES := ["DAY", "DUSK", "NIGHT"]
-const MapPresetsScript = preload("res://scripts/map_presets.gd")
+const MapPresetsScript = preload("res://scripts/world/map_presets.gd")
 const PHASE_DISPLAY_NAMES: Array[String] = [
 	"SIANG CERAH (Day)",
 	"SENJA / DUSK (Dusk)",

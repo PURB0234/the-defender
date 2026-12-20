@@ -7,7 +7,7 @@ class_name TerrainSystem
 # - Kaki bukit & cincin pegunungan 360 derajat berlekuk tajam (radius 96..235m) ala The Last Defender
 # - Winding segitiga Godot CW (+Y up) terverifikasi
 
-const MapPresets = preload("res://scripts/map_presets.gd")
+const MapPresets = preload("res://scripts/world/map_presets.gd")
 
 const TERRAIN_SIZE := 470.0
 const GRID_SEGMENTS := 148

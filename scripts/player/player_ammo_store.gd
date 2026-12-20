@@ -4,7 +4,7 @@ extends RefCounted
 # PLAYER BUNKER — AMMO INVENTORY, FLAK 88 STOCK & SAVE/LOAD MIGRATION
 # ==============================================================================
 
-const Flak88AmmoData = preload("res://scripts/flak88_ammo_data.gd")
+const Flak88AmmoData = preload("res://scripts/weapons/flak_88/config/flak88_ammo_data.gd")
 
 static func get_weapon_index_by_id(weapons: Array[Dictionary], weapon_id: String) -> int:
 	for i in range(weapons.size()):

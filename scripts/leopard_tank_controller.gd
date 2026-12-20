@@ -6,7 +6,7 @@ extends CharacterBody3D
 # ==============================================================================
 
 const VFX = preload("res://scripts/vfx.gd")
-const LeopardAmmoData = preload("res://scripts/leopard_ammo_data.gd")
+const LeopardAmmoData = preload("res://scripts/leopard/config/leopard_ammo_data.gd")
 const LeopardConfig = preload("res://scripts/leopard/config/leopard_config.gd")
 const LeopardVfxController = preload("res://scripts/leopard/vfx/leopard_vfx_controller.gd")
 const LeopardBallistics = preload("res://scripts/leopard/combat/leopard_ballistics.gd")

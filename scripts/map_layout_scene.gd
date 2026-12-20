@@ -3,9 +3,9 @@ extends Node3D
 class_name MapLayoutScene
 
 const EnvironmentBuilderScript = preload("res://scripts/environment_builder.gd")
-const MapPresetsScript = preload("res://scripts/map_presets.gd")
-const DayNightManagerScript = preload("res://scripts/day_night_manager.gd")
-const GraphicsSettingsScript = preload("res://scripts/graphics_settings.gd")
+const MapPresetsScript = preload("res://scripts/world/map_presets.gd")
+const DayNightManagerScript = preload("res://scripts/world/day_night_manager.gd")
+const GraphicsSettingsScript = preload("res://scripts/core/graphics_settings.gd")
 const WeaponDataScript = preload("res://scripts/weapon_data.gd")
 const WeaponMeshesScript = preload("res://scripts/weapon_meshes.gd")
 const AssetLoaderScript = preload("res://scripts/asset_loader.gd")

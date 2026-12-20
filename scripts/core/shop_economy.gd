@@ -4,9 +4,9 @@ extends RefCounted
 # CORE — SHOP ECONOMY (AMMO, FLAK 88, LEOPARD 2A7A1, REPAIR, UPGRADES)
 # ==============================================================================
 
-const Flak88AmmoData = preload("res://scripts/flak88_ammo_data.gd")
-const LeopardAmmoData = preload("res://scripts/leopard_ammo_data.gd")
-const UpgradeManager = preload("res://scripts/upgrade_manager.gd")
+const Flak88AmmoData = preload("res://scripts/weapons/flak_88/config/flak88_ammo_data.gd")
+const LeopardAmmoData = preload("res://scripts/leopard/config/leopard_ammo_data.gd")
+const UpgradeManager = preload("res://scripts/core/upgrade_manager.gd")
 
 static func buy_standard_ammo(player: Node3D, coins: int, target_idx: int) -> Dictionary:
 	var idx: int = int(player.get("current_index")) if target_idx < 0 else target_idx

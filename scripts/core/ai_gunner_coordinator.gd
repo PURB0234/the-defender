@@ -5,7 +5,7 @@ extends RefCounted
 # ==============================================================================
 
 const EnvironmentBuilder = preload("res://scripts/environment_builder.gd")
-const AIBunkerGunnerScript = preload("res://scripts/ai_bunker_gunner.gd")
+const AIBunkerGunnerScript = preload("res://scripts/player/ai_bunker_gunner.gd")
 
 var ai_main_gunner: Node3D = null
 var ai_dual_gunner: Node3D = null

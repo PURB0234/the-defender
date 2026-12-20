@@ -4,7 +4,7 @@ extends RefCounted
 # VFX EXPLOSIONS — FLAK 88, STANDARD, FLAK BURST, HELICOPTER & WRECK SMOKE
 # ==============================================================================
 
-const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
+const GraphicsSettings = preload("res://scripts/core/graphics_settings.gd")
 const HeliExplosionVFXModule = preload("res://scripts/vfx/heli_explosion_vfx.gd")
 const VfxCommon = preload("res://scripts/vfx/vfx_common.gd")
 const VfxMuzzle = preload("res://scripts/vfx/vfx_muzzle.gd")

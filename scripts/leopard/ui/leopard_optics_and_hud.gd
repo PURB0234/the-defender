@@ -4,7 +4,7 @@ extends RefCounted
 # LEOPARD 2A7A1 — CAMERAS, OPTICAL SCOPE, RECOIL SPRING & TELEMETRY OVERLAYS
 # ==============================================================================
 
-const LeopardAmmoData = preload("res://scripts/leopard_ammo_data.gd")
+const LeopardAmmoData = preload("res://scripts/leopard/config/leopard_ammo_data.gd")
 const LeopardConfig = preload("res://scripts/leopard/config/leopard_config.gd")
 const LeopardAmmoOverlayScript = preload("res://scripts/leopard/ui/leopard_ammo_overlay.gd")
 const LeopardReticleOverlayScript = preload("res://scripts/leopard/ui/leopard_reticle_overlay.gd")

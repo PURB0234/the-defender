@@ -5,7 +5,7 @@ extends RefCounted
 # ==============================================================================
 
 const EnemyScript = preload("res://scripts/enemy.gd")
-const LeopardAmmoData = preload("res://scripts/leopard_ammo_data.gd")
+const LeopardAmmoData = preload("res://scripts/leopard/config/leopard_ammo_data.gd")
 
 var _probe_timer: float = 0.0
 var has_armor_probe: bool = false

@@ -7,7 +7,7 @@ extends Node3D
 
 const WeaponData = preload("res://scripts/weapon_data.gd")
 const VFX = preload("res://scripts/vfx.gd")
-const Flak88AmmoData = preload("res://scripts/flak88_ammo_data.gd")
+const Flak88AmmoData = preload("res://scripts/weapons/flak_88/config/flak88_ammo_data.gd")
 const PlayerBallistics = preload("res://scripts/player/combat/player_ballistics.gd")
 const PlayerWeaponFiring = preload("res://scripts/player/combat/player_weapon_firing.gd")
 const PlayerAmmoStore = preload("res://scripts/player/player_ammo_store.gd")

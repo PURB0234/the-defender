@@ -4,8 +4,8 @@ extends PanelContainer
 # HUD MENU — ARSENAL, UPGRADE, REPAIR & TOKO AMUNISI FLAK 88 / LEOPARD 2A7A1
 # ==============================================================================
 
-const Flak88AmmoData = preload("res://scripts/flak88_ammo_data.gd")
-const LeopardAmmoData = preload("res://scripts/leopard_ammo_data.gd")
+const Flak88AmmoData = preload("res://scripts/weapons/flak_88/config/flak88_ammo_data.gd")
+const LeopardAmmoData = preload("res://scripts/leopard/config/leopard_ammo_data.gd")
 const HudStyle = preload("res://scripts/hud/hud_style.gd")
 const UnitAmmoShopPanel = preload("res://scripts/hud/shops/unit_ammo_shop_panel.gd")
 

@@ -3,9 +3,9 @@ extends Node3D
 # Proyektil 3D untuk Meriam (Cannon), Rudal Pencari Target (Homing Missile), Mortir (Arc), dan Flak 88 (5 Peluru WoT).
 
 const VFX = preload("res://scripts/vfx.gd")
-const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
+const GraphicsSettings = preload("res://scripts/core/graphics_settings.gd")
 const EnemyScript = preload("res://scripts/enemy.gd")
-const Flak88AmmoData = preload("res://scripts/flak88_ammo_data.gd")
+const Flak88AmmoData = preload("res://scripts/weapons/flak_88/config/flak88_ammo_data.gd")
 const ProjectileVisuals = preload("res://scripts/combat/projectile_visuals.gd")
 
 static var _projectile_pools: Dictionary = {0: [], 1: [], 2: [], 3: [], 4: []}

@@ -1,7 +1,7 @@
 extends CanvasLayer
 
-const MapPresets = preload("res://scripts/map_presets.gd")
-const DayNightScript = preload("res://scripts/day_night_manager.gd")
+const MapPresets = preload("res://scripts/world/map_presets.gd")
+const DayNightScript = preload("res://scripts/world/day_night_manager.gd")
 
 signal start_requested()
 signal resume_requested()
