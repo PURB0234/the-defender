@@ -6235,3 +6235,12 @@ scripts/terrain_system.gd:117 -> res://assets/textures/terrain/terrain_detail_no
 scripts/terrain_system.gd:118 -> res://assets/textures/terrain/terrain_macro_ao.png
 scripts/vehicles/landing_craft.gd:12 -> res://assets/models/vehicles/lcvp_24.glb
 scripts/vehicles/lcm3_sherman_carrier.gd:12 -> res://assets/models/vehicles/lcm_3.glb
+
+ASSET_REFERENCE_SCAN_CHUNK_5
+scripts/weapons/dual_aa/dual_aa_mesh_builder.gd:133 -> res://assets/textures/weapons/aa_ring_sight.png
+scripts/weapons/flak_88/config/flak88_config.gd:15 -> res://assets/icons/ammo/flak88_155mm_bonus.png
+scripts/weapons/flak_88/config/flak88_config.gd:16 -> res://assets/icons/ammo/flak88_he.png
+scripts/weapons/flak_88/config/flak88_config.gd:18 -> res://assets/audio/flak88_155mm_bonus_fire_v4_heavy.wav
+scripts/weapons/flak_88/config/flak88_config.gd:19 -> res://assets/audio/flak88_155mm_bonus_fire_2.wav
+scripts/weapons/flak_88/config/flak88_config.gd:20 -> res://assets/audio/flak88_155mm_bonus_fire.wav
+scripts/weapons/flak_88/config/flak88_config.gd:21 -> res://assets/audio/flak88_155mm_bonus_fire_v4.wav
