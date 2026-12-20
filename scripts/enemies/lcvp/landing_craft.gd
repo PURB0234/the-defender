@@ -2,6 +2,7 @@ extends AnimatableBody3D
 
 const EnemyScript = preload("res://scripts/enemy.gd")
 const VFX = preload("res://scripts/vfx.gd")
+const LcvpVisuals = preload("res://scripts/enemies/lcvp/lcvp_visuals.gd")
 
 enum MotionState { APPROACHING, BEACHING, RAMP_OPENING, DISEMBARKING, RETREATING, DESTROYED }
 
@@ -33,30 +34,8 @@ const HULL_DAMAGE_MULTIPLIERS := {
 }
 const DEFAULT_HULL_DAMAGE_MULTIPLIER := 0.12
 const HULL_ARMOR_FACTOR_MIN := 0.42
-const HP_BAR_WIDTH := 4.8
-const HP_BAR_HEIGHT := 0.16
-const HP_BAR_OFFSET := Vector3(0.0, 4.7, 0.0)
-const HP_BAR_BACKGROUND_DEPTH := 0.055
-const HP_BAR_FILL_DEPTH := 0.07
 const DAMAGE_SMOKE_THRESHOLD := 0.60
 const DAMAGE_FIRE_THRESHOLD := 0.30
-const DAMAGE_PARTICLE_OFFSET := Vector3(0.0, 2.2, 0.0)
-const DAMAGE_PARTICLE_EMISSION_RADIUS := 0.85
-const DAMAGE_PARTICLE_SPREAD := 32.0
-const DAMAGE_PARTICLE_UPWARD_GRAVITY := 1.5
-const SMOKE_PARTICLE_AMOUNT := 10
-const SMOKE_PARTICLE_LIFETIME := 2.8
-const SMOKE_VELOCITY_MIN := 0.7
-const SMOKE_VELOCITY_MAX := 1.4
-const SMOKE_SCALE_MIN := 0.55
-const SMOKE_SCALE_MAX := 1.25
-const FIRE_PARTICLE_AMOUNT := 16
-const FIRE_PARTICLE_LIFETIME := 1.1
-const FIRE_VELOCITY_MIN := 1.5
-const FIRE_VELOCITY_MAX := 3.0
-const FIRE_SCALE_MIN := 0.22
-const FIRE_SCALE_MAX := 0.72
-const DAMAGE_PARTICLE_QUAD_SIZE := 0.8
 
 var motion_state: MotionState = MotionState.APPROACHING
 var enemy_type: int = EnemyScript.EnemyType.LANDING_CRAFT
@@ -101,8 +80,8 @@ var _passenger_lateral_offsets: Array[float] = []
 var _hp_bar_fill: MeshInstance3D
 var _smoke_particles: GPUParticles3D
 var _fire_particles: GPUParticles3D
-var _smoke_started := false
-var _fire_started := false
+var _smoke_started: bool = false
+var _fire_started: bool = false
 var _flak88_hits_taken: int = 0
 var _flak88_hit_events: Array[String] = []
 
@@ -133,7 +112,7 @@ func launch_manifest(manifest: Dictionary, terrain_ref: Node3D, water_y: float, 
 	_retreat_end_z = spawn_z
 	global_position = Vector3(_lane_x, _water_y - 0.32, spawn_z)
 	rotation = Vector3.ZERO
-	var spawn_readback := global_position
+	var spawn_readback: Vector3 = global_position
 	print("[Stage1_LCVP_DIAG] spawn assigned_z=%.2f local_z=%.2f global_z=%.2f sync_to_physics=%s lane_x=%.1f" % [
 		spawn_z, position.z, spawn_readback.z, str(sync_to_physics), _lane_x
 	])
@@ -146,7 +125,7 @@ func launch_manifest(manifest: Dictionary, terrain_ref: Node3D, water_y: float, 
 		push_error("[Stage1_LCVP] Spawn point failed ocean-distance validation: global Z %.2f (expected >= 145)." % spawn_readback.z)
 		return false
 
-	var packed_model := load(MODEL_PATH) as PackedScene
+	var packed_model: PackedScene = load(MODEL_PATH) as PackedScene
 	if packed_model == null:
 		push_warning("[Stage2_LCVP] Unable to load " + MODEL_PATH)
 		return false
@@ -169,8 +148,7 @@ func launch_manifest(manifest: Dictionary, terrain_ref: Node3D, water_y: float, 
 		push_warning("[Stage2_LCVP] Bow_Ramp_Pivot missing from LCVP model.")
 		_model.queue_free()
 		return false
-		
-	# Prefer the actual ramp exit marker; use the bow pivot if the exit marker is absent.
+
 	var bow_marker: Node3D = _ramp_exit if is_instance_valid(_ramp_exit) else _ramp
 	var bow_local: Vector3 = to_local(bow_marker.global_position)
 	var bow_tip_offset: float = maxf(7.9, -bow_local.z)
@@ -182,7 +160,7 @@ func launch_manifest(manifest: Dictionary, terrain_ref: Node3D, water_y: float, 
 	])
 
 	for slot_name in SLOT_NAMES:
-		var slot := _model.find_child(slot_name, true, false) as Node3D
+		var slot: Node3D = _model.find_child(slot_name, true, false) as Node3D
 		if not is_instance_valid(slot):
 			push_warning("[Stage2_LCVP] Missing passenger slot: " + slot_name)
 			_model.queue_free()
@@ -190,11 +168,12 @@ func launch_manifest(manifest: Dictionary, terrain_ref: Node3D, water_y: float, 
 		_slots.append(slot)
 	_ramp.rotation_degrees.x = 0.0
 	if is_instance_valid(_pulley_left) and is_instance_valid(_lug_left):
-		_cable_left = _create_cable("Winch_Cable_L")
+		_cable_left = LcvpVisuals.create_cable(self, "Winch_Cable_L")
 	if is_instance_valid(_pulley_right) and is_instance_valid(_lug_right):
-		_cable_right = _create_cable("Winch_Cable_R")
+		_cable_right = LcvpVisuals.create_cable(self, "Winch_Cable_R")
 	_build_primitive_colliders()
-	_build_hp_bar()
+	_hp_bar_fill = LcvpVisuals.build_hp_bar(self)
+	_update_hp_bar()
 
 	var troops: Array = manifest.get("troops", [])
 	if troops.size() < 6 or troops.size() > SLOT_NAMES.size():
@@ -203,8 +182,8 @@ func launch_manifest(manifest: Dictionary, terrain_ref: Node3D, water_y: float, 
 	var created: Array[Node3D] = []
 	var lateral_offsets: Array[float] = []
 	for i in range(troops.size()):
-		var troop_type := int(troops[i])
-		var soldier := EnemyScript.new() as Node3D
+		var troop_type: int = int(troops[i])
+		var soldier: Node3D = EnemyScript.new() as Node3D
 		if not is_instance_valid(soldier):
 			_cleanup_unannounced_passengers(created)
 			return false
@@ -277,14 +256,13 @@ func apply_flak88_hit(shot_token: String, _hit_position: Vector3 = Vector3.ZERO)
 		return true
 	return false
 
-
-func apply_weapon_damage(amount: float, armor_pen: float, weapon_id: String, hit_position: Vector3 = Vector3.ZERO) -> bool:
+func apply_weapon_damage(amount: float, armor_pen: float, weapon_id: String, _hit_position: Vector3 = Vector3.ZERO) -> bool:
 	if not is_combat_targetable() or amount <= 0.0:
 		return false
-	var penetration := clampf(armor_pen, 0.0, 1.0)
-	var armor_factor := lerpf(HULL_ARMOR_FACTOR_MIN, 1.0, penetration)
-	var weapon_factor := float(HULL_DAMAGE_MULTIPLIERS.get(weapon_id, DEFAULT_HULL_DAMAGE_MULTIPLIER))
-	var applied_damage := amount * armor_factor * weapon_factor
+	var penetration: float = clampf(armor_pen, 0.0, 1.0)
+	var armor_factor: float = lerpf(HULL_ARMOR_FACTOR_MIN, 1.0, penetration)
+	var weapon_factor: float = float(HULL_DAMAGE_MULTIPLIERS.get(weapon_id, DEFAULT_HULL_DAMAGE_MULTIPLIER))
+	var applied_damage: float = amount * armor_factor * weapon_factor
 	hp = maxf(0.0, hp - applied_damage)
 	print("[Beachhead][ShipDamage] ID=%s State=%s Weapon=%s Damage=%.2f HP=%.1f/%.1f Registry=%s" % [
 		name, MotionState.keys()[motion_state], weapon_id, applied_damage, hp, max_hp,
@@ -298,84 +276,16 @@ func apply_weapon_damage(amount: float, armor_pen: float, weapon_id: String, hit
 	return false
 
 func _update_hp_bar() -> void:
-	if not is_instance_valid(_hp_bar_fill):
-		return
-	var ratio := clampf(hp / maxf(max_hp, 1.0), 0.0, 1.0)
-	_hp_bar_fill.scale.x = maxf(ratio, 0.001)
-	_hp_bar_fill.position.x = -HP_BAR_WIDTH * (1.0 - ratio) * 0.5
-	_hp_bar_fill.visible = true
+	LcvpVisuals.update_hp_bar(_hp_bar_fill, hp, max_hp)
 
 func _update_hull_damage_state() -> void:
-	var ratio := hp / maxf(max_hp, 1.0)
+	var ratio: float = hp / maxf(max_hp, 1.0)
 	if ratio <= DAMAGE_SMOKE_THRESHOLD and not _smoke_started:
 		_smoke_started = true
-		_smoke_particles = _create_damage_particles("Hull_Damage_Smoke", Color(0.20, 0.22, 0.21, 0.72), SMOKE_PARTICLE_AMOUNT, SMOKE_PARTICLE_LIFETIME, SMOKE_VELOCITY_MIN, SMOKE_VELOCITY_MAX)
+		_smoke_particles = LcvpVisuals.create_smoke_particles(self)
 	if ratio <= DAMAGE_FIRE_THRESHOLD and not _fire_started:
 		_fire_started = true
-		_fire_particles = _create_damage_particles("Hull_Damage_Fire", Color(1.0, 0.31, 0.055, 0.95), FIRE_PARTICLE_AMOUNT, FIRE_PARTICLE_LIFETIME, FIRE_VELOCITY_MIN, FIRE_VELOCITY_MAX)
-
-func _create_damage_particles(particle_name: String, particle_color: Color, particle_amount: int, particle_lifetime: float, velocity_min: float, velocity_max: float) -> GPUParticles3D:
-	var particles := GPUParticles3D.new()
-	particles.name = particle_name
-	particles.amount = particle_amount
-	particles.lifetime = particle_lifetime
-	particles.position = DAMAGE_PARTICLE_OFFSET
-	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var process_material := ParticleProcessMaterial.new()
-	process_material.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	process_material.emission_sphere_radius = DAMAGE_PARTICLE_EMISSION_RADIUS
-	process_material.direction = Vector3.UP
-	process_material.spread = DAMAGE_PARTICLE_SPREAD
-	process_material.initial_velocity_min = velocity_min
-	process_material.initial_velocity_max = velocity_max
-	process_material.gravity = Vector3(0.0, DAMAGE_PARTICLE_UPWARD_GRAVITY, 0.0)
-	process_material.scale_min = SMOKE_SCALE_MIN if particle_name.contains("Smoke") else FIRE_SCALE_MIN
-	process_material.scale_max = SMOKE_SCALE_MAX if particle_name.contains("Smoke") else FIRE_SCALE_MAX
-	process_material.color = particle_color
-	particles.process_material = process_material
-	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE * DAMAGE_PARTICLE_QUAD_SIZE
-	var particle_material := StandardMaterial3D.new()
-	particle_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	particle_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	particle_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	particle_material.albedo_color = Color.WHITE
-	quad.material = particle_material
-	particles.draw_pass_1 = quad
-	add_child(particles)
-	particles.emitting = true
-	return particles
-
-func _build_hp_bar() -> void:
-	var bar_root := Node3D.new()
-	bar_root.name = "HullHPBar"
-	bar_root.position = HP_BAR_OFFSET
-	add_child(bar_root)
-	var background := MeshInstance3D.new()
-	background.name = "Background"
-	var background_mesh := BoxMesh.new()
-	background_mesh.size = Vector3(HP_BAR_WIDTH, HP_BAR_HEIGHT, HP_BAR_BACKGROUND_DEPTH)
-	background.mesh = background_mesh
-	var background_material := StandardMaterial3D.new()
-	background_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	background_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	background_material.albedo_color = Color(0.035, 0.045, 0.04, 0.88)
-	background_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	background.material_override = background_material
-	bar_root.add_child(background)
-	_hp_bar_fill = MeshInstance3D.new()
-	_hp_bar_fill.name = "Fill"
-	var fill_mesh := BoxMesh.new()
-	fill_mesh.size = Vector3(HP_BAR_WIDTH, HP_BAR_HEIGHT * 0.72, HP_BAR_FILL_DEPTH)
-	_hp_bar_fill.mesh = fill_mesh
-	var fill_material := StandardMaterial3D.new()
-	fill_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fill_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	fill_material.albedo_color = Color(0.18, 0.88, 0.30, 0.96)
-	fill_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_hp_bar_fill.material_override = fill_material
-	bar_root.add_child(_hp_bar_fill)
-	_update_hp_bar()
+		_fire_particles = LcvpVisuals.create_fire_particles(self)
 
 func _physics_process(delta: float) -> void:
 	_time += delta
@@ -402,7 +312,6 @@ func _update_approach(delta: float) -> void:
 		_wake_timer = 0.16
 		VFX.spawn_boat_wake_puff(get_parent(), global_position + Vector3(0.0, 0.12, 6.0), Vector3.BACK)
 
-	# Sensor real-time: hentikan kapal tepat saat dasar pasir di depan haluan menyentuh batas dangkal
 	var hit_shallow_sand: bool = false
 	if is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
 		var bow_check_z: float = global_position.z - _bow_clearance_z
@@ -420,7 +329,7 @@ func _update_beaching() -> void:
 	global_position.z = _stop_z
 	rotation.z = 0.0
 	rotation.x = deg_to_rad(3.5)
-	var bow_sand_y := _water_y
+	var bow_sand_y: float = _water_y
 	if is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
 		bow_sand_y = float(_terrain.call("get_terrain_height", _lane_x, _shore_z))
 	global_position.y = maxf(_water_y - 0.25, bow_sand_y - 0.20)
@@ -430,8 +339,8 @@ func _update_beaching() -> void:
 
 func _update_ramp_opening(delta: float) -> void:
 	_ramp_time = minf(RAMP_OPEN_DURATION, _ramp_time + delta)
-	var weight := clampf(_ramp_time / RAMP_OPEN_DURATION, 0.0, 1.0)
-	var closing := bool(get_meta("closing_ramp", false))
+	var weight: float = clampf(_ramp_time / RAMP_OPEN_DURATION, 0.0, 1.0)
+	var closing: bool = bool(get_meta("closing_ramp", false))
 	_ramp.rotation_degrees.x = lerpf(-92.5 if closing else 0.0, 0.0 if closing else -92.5, weight)
 	_update_cables()
 	if weight >= 1.0:
@@ -451,11 +360,11 @@ func _update_disembarking(delta: float) -> void:
 	if _release_index < _passengers.size():
 		_release_timer -= delta
 		if _release_timer <= 0.0:
-			var passenger := _passengers[_release_index]
+			var passenger: Node3D = _passengers[_release_index]
 			if is_instance_valid(passenger) and int(passenger.get("carrier_state")) == 1:
-				var lateral := _passenger_lateral_offsets[_release_index]
-				var ramp_start := _get_ramp_start_world() + Vector3(lateral, 0.0, 0.0)
-				var exit_pos := _get_ramp_exit_world() + Vector3(lateral, 0.0, 0.0)
+				var lateral: float = _passenger_lateral_offsets[_release_index]
+				var ramp_start: Vector3 = _get_ramp_start_world() + Vector3(lateral, 0.0, 0.0)
+				var exit_pos: Vector3 = _get_ramp_exit_world() + Vector3(lateral, 0.0, 0.0)
 				passenger.call("begin_disembark", ramp_start, exit_pos)
 			_release_index += 1
 			_release_timer = TROOP_RELEASE_INTERVAL
@@ -475,7 +384,6 @@ func _update_disembarking(delta: float) -> void:
 	motion_state = MotionState.RAMP_OPENING
 	set_meta("closing_ramp", true)
 	_update_cables()
-	# The ramp close phase shares RAMP_OPENING's physics-tick interpolation.
 
 func _all_passengers_clear() -> bool:
 	for passenger in _passengers:
@@ -492,7 +400,6 @@ func _update_retreating(delta: float) -> void:
 func _complete_retreat() -> void:
 	if _ticket_resolved or motion_state != MotionState.RETREATING:
 		return
-	# Combat registration is retained until the hull has crossed the exit boundary.
 	_ticket_resolved = true
 	remove_from_group("enemies")
 	remove_from_group("landing_craft")
@@ -539,41 +446,9 @@ func _destroy_craft() -> void:
 		VFX.spawn_water_splash(get_parent(), Vector3(global_position.x, _water_y, global_position.z), 1.15)
 	else:
 		VFX.spawn_burning_wreck(get_parent(), global_position + Vector3.UP * 0.6)
-	_spawn_jolt_debris()
+	LcvpVisuals.spawn_jolt_debris(get_parent(), get_tree(), global_position)
 	died.emit(self, reward_coins, score_value)
 	_destroy_timer = 0.0
-
-func _spawn_jolt_debris() -> void:
-	var debris_material := StandardMaterial3D.new()
-	debris_material.albedo_color = Color(0.20, 0.23, 0.21)
-	debris_material.metallic = 0.52
-	debris_material.roughness = 0.78
-	for i in range(9):
-		var chunk := RigidBody3D.new()
-		chunk.name = "LCVP_Debris_%02d" % i
-		chunk.collision_layer = 0
-		chunk.collision_mask = 1
-		chunk.mass = 0.8
-		var sx := randf_range(0.35, 0.85)
-		var sy := randf_range(0.18, 0.48)
-		var sz := randf_range(0.35, 0.95)
-		var shape := BoxShape3D.new()
-		shape.size = Vector3(sx, sy, sz)
-		var collider := CollisionShape3D.new()
-		collider.shape = shape
-		chunk.add_child(collider)
-		var mesh_node := MeshInstance3D.new()
-		var mesh := BoxMesh.new()
-		mesh.size = shape.size
-		mesh.material = debris_material
-		mesh_node.mesh = mesh
-		chunk.add_child(mesh_node)
-		get_parent().add_child(chunk)
-		chunk.global_position = global_position + Vector3(randf_range(-3.5, 3.5), randf_range(0.5, 2.6), randf_range(-5.0, 5.0))
-		var impulse := Vector3(randf_range(-1.0, 1.0), randf_range(0.45, 1.5), randf_range(-1.0, 1.0)).normalized() * randf_range(3.0, 7.0)
-		chunk.apply_central_impulse(impulse)
-		var cleanup_timer := get_tree().create_timer(4.5)
-		cleanup_timer.timeout.connect(chunk.queue_free)
 
 func _get_ramp_start_world() -> Vector3:
 	if is_instance_valid(_ramp_start):
@@ -581,7 +456,7 @@ func _get_ramp_start_world() -> Vector3:
 	return global_position + Vector3(0.0, 1.0, -5.4)
 
 func _get_ramp_exit_world() -> Vector3:
-	var exit_pos := _ramp_exit.global_position if is_instance_valid(_ramp_exit) else Vector3(_lane_x, _water_y, _shore_z - 1.0)
+	var exit_pos: Vector3 = _ramp_exit.global_position if is_instance_valid(_ramp_exit) else Vector3(_lane_x, _water_y, _shore_z - 1.0)
 	exit_pos.z = minf(exit_pos.z, _shore_z - 2.0)
 	var ground_y: float = _water_y
 	if is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
@@ -594,43 +469,9 @@ func _get_ramp_tip_world() -> Vector3:
 		return _ramp_exit.global_position
 	return global_position + Vector3(0.0, 0.1, -6.0)
 
-func _create_cable(cable_name: String) -> MeshInstance3D:
-	var cable := MeshInstance3D.new()
-	cable.name = cable_name
-	var cylinder := CylinderMesh.new()
-	cylinder.top_radius = 0.018
-	cylinder.bottom_radius = 0.018
-	cylinder.height = 1.0
-	cylinder.radial_segments = 6
-	cable.mesh = cylinder
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.12, 0.13, 0.13)
-	material.metallic = 0.78
-	material.roughness = 0.72
-	cable.material_override = material
-	cable.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(cable)
-	return cable
-
 func _update_cables() -> void:
-	_update_cable(_cable_left, _pulley_left, _lug_left)
-	_update_cable(_cable_right, _pulley_right, _lug_right)
-
-func _update_cable(cable: MeshInstance3D, start: Node3D, finish: Node3D) -> void:
-	if not is_instance_valid(cable) or not is_instance_valid(start) or not is_instance_valid(finish):
-		return
-	var start_pos := start.global_position
-	var end_pos := finish.global_position
-	var delta_pos := end_pos - start_pos
-	var cable_length := delta_pos.length()
-	if cable_length <= 0.01:
-		cable.visible = false
-		return
-	cable.visible = true
-	cable.global_position = (start_pos + end_pos) * 0.5
-	cable.look_at(end_pos, Vector3.UP)
-	cable.rotate_object_local(Vector3.RIGHT, -PI * 0.5)
-	cable.scale = Vector3(1.0, cable_length, 1.0)
+	LcvpVisuals.update_cable(_cable_left, _pulley_left, _lug_left)
+	LcvpVisuals.update_cable(_cable_right, _pulley_right, _lug_right)
 
 func _exit_tree() -> void:
 	EnemyScript.unregister_active_enemy(self)

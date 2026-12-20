@@ -4,7 +4,7 @@ extends RefCounted
 # CORE — BEACHHEAD AMPHIBIOUS LAUNCHER (LCVP-24 & LCM-3 SHERMAN CARRIERS)
 # ==============================================================================
 
-const LCM3CarrierScript = preload("res://scripts/vehicles/lcm3_sherman_carrier.gd")
+const LCM3CarrierScript = preload("res://scripts/enemies/lcm/lcm3_sherman_carrier.gd")
 const DEFAULT_LANDING_LANES: Array[float] = [-49.0, -35.0, -21.0, -7.0, 7.0, 21.0, 35.0, 49.0]
 
 var boat_manifests: Array[Dictionary] = []
@@ -148,9 +148,9 @@ func launch_lcvp_manifest(manifest: Dictionary, ctx: Dictionary) -> bool:
 	var terrain_ref: Node3D = env_builder.get("terrain") as Node3D
 	var map_preset: Dictionary = env_builder.get("current_map_preset")
 	var water_y: float = float(map_preset.get("water_height", 0.0))
-	var craft_script: Script = load("res://scripts/vehicles/landing_craft.gd") as Script
+	var craft_script: Script = load("res://scripts/enemies/lcvp/landing_craft.gd") as Script
 	if craft_script == null:
-		push_error("[Beachhead][LCVP] Cannot load res://scripts/vehicles/landing_craft.gd; troop manifest will be retried.")
+		push_error("[Beachhead][LCVP] Cannot load res://scripts/enemies/lcvp/landing_craft.gd; troop manifest will be retried.")
 		return false
 	if not craft_script.can_instantiate():
 		push_error("[Beachhead][LCVP] landing_craft.gd cannot instantiate; troop manifest will be retried.")
