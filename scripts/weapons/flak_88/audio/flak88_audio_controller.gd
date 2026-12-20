@@ -4,7 +4,7 @@ extends Node
 # 8.8 CM FLAK 36 — AUDIO CONTROLLER (PURE WAV POOL + MASTER LIMITER)
 # ==============================================================================
 
-const Flak88Config = preload("res://scripts/flak_88/config/flak88_config.gd")
+const Flak88Config = preload("res://scripts/weapons/flak_88/config/flak88_config.gd")
 
 static var _bonus_fire_stream: AudioStream = null
 static var _bonus_fire_stream_checked: bool = false
