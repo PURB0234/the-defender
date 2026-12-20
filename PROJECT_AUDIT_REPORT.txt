@@ -6925,3 +6925,24 @@ CLASS_NAME_REFERENCE_SCAN_CHUNK_1
 CLASS_NAME_REFERENCE_SCAN_CHUNK_2
 
 CLASS_NAME_REFERENCE_SCAN_CHUNK_3
+
+CLASS_NAME_REFERENCE_SCAN_CORRECTED_1
+scripts/ai_bunker_gunner.gd:6 references class WeaponMeshes (defined scripts/weapon_meshes.gd)
+scripts/ai_bunker_gunner.gd:9 references class ModelCalibration (defined scripts/model_calibration.gd)
+scripts/ai_bunker_gunner.gd:102 references class WeaponMeshes (defined scripts/weapon_meshes.gd)
+scripts/ai_bunker_gunner.gd:129 references class WeaponMeshes (defined scripts/weapon_meshes.gd)
+scripts/ai_bunker_gunner.gd:153 references class ModelCalibration (defined scripts/model_calibration.gd)
+scripts/combat/projectile_visuals.gd:8 references class GraphicsSettings (defined scripts/graphics_settings.gd)
+scripts/combat/projectile_visuals.gd:326 references class GraphicsSettings (defined scripts/graphics_settings.gd)
+scripts/core/shop_economy.gd:7 references class Flak88AmmoData (defined scripts/flak88_ammo_data.gd)
+scripts/core/shop_economy.gd:8 references class LeopardAmmoData (defined scripts/leopard_ammo_data.gd)
+scripts/core/shop_economy.gd:29 references class Flak88AmmoData (defined scripts/flak88_ammo_data.gd)
+scripts/core/shop_economy.gd:42 references class Flak88AmmoData (defined scripts/flak88_ammo_data.gd)
+scripts/core/shop_economy.gd:58 references class LeopardAmmoData (defined scripts/leopard_ammo_data.gd)
+scripts/core/shop_economy.gd:72 references class LeopardAmmoData (defined scripts/leopard_ammo_data.gd)
+scripts/enemies/enemy_visuals_builder.gd:8 references class EnemyMeshes (defined scripts/enemy_meshes.gd)
+scripts/enemies/enemy_visuals_builder.gd:28 references class EnemyMeshes (defined scripts/enemy_meshes.gd)
+scripts/enemies/enemy_visuals_builder.gd:42 references class EnemyMeshes (defined scripts/enemy_meshes.gd)
+scripts/enemies/enemy_visuals_builder.gd:56 references class EnemyMeshes (defined scripts/enemy_meshes.gd)
+scripts/enemies/enemy_visuals_builder.gd:65 references class EnemyMeshes (defined scripts/enemy_meshes.gd)
+scripts/enemies/heli_controller.gd:141 references class HealthArmorComponent (defined scripts/components/health_armor_component.gd)
