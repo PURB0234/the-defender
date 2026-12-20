@@ -4440,3 +4440,225 @@ STATE VAR/CONST TOP-LEVEL:
 SELURUH FUNGSI (2):
 19: static func get_bonus_icon() -> Texture2D: — Langkah awal: if _bonus_icon_tex != null:
 28: func _draw() -> void: — Langkah awal: var font: Font = ThemeDB.fallback_font
+
+---
+FILE: scripts/weapons/flak_88/ui/flak88_reticle_overlay.gd
+BARIS: 31
+EXTENDS: extends Control
+CLASS_NAME: (none)
+PERAN (heuristik): UI
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: var outer_pos := Vector2.ZERO
+8: var inner_pos := Vector2.ZERO
+9: var has_outer := false
+10: var has_inner := false
+11: var aligned := false
+12: var ammo_count := 0
+SELURUH FUNGSI (1):
+14: func _draw() -> void: — Langkah awal: var center: Vector2 = size * 0.5
+
+---
+FILE: scripts/weapons/flak_88/ui/flak88_scope_overlay.gd
+BARIS: 143
+EXTENDS: extends Control
+CLASS_NAME: (none)
+PERAN (heuristik): UI
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: var reticle_offset := Vector2.ZERO
+8: var gun_reticle_offset := Vector2.ZERO
+9: var gun_aligned := false
+10: var ammo_count := 0
+11: var zoom_level := 4.0
+12: var blast_flash := 0.0
+13: var heading_deg := 0.0
+SELURUH FUNGSI (2):
+15: static func create_scope_mask(viewport_size: Vector2) -> Dictionary: — Langkah awal: var mask := ColorRect.new()
+43: func _draw() -> void: — Langkah awal: var w: float = size.x
+
+---
+FILE: scripts/weapons/flak_88/vfx/flak88_vfx_controller.gd
+BARIS: 583
+EXTENDS: extends Node3D
+CLASS_NAME: (none)
+PERAN (heuristik): VFX
+PRELOAD/LOAD:
+8: const Flak88Config = preload("res://scripts/weapons/flak_88/config/flak88_config.gd")
+9: const Flak88VfxResources = preload("res://scripts/weapons/flak_88/vfx/flak88_vfx_resources.gd")
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+8: const Flak88Config = preload("res://scripts/weapons/flak_88/config/flak88_config.gd")
+9: const Flak88VfxResources = preload("res://scripts/weapons/flak_88/vfx/flak88_vfx_resources.gd")
+11: var world_root: Node3D = null
+12: var muzzle_marker: Node3D = null
+13: var recoil_pivot: Node3D = null
+15: var _barrel_smoke_timer: float = 0.0
+16: var _barrel_smoke_tick: float = 0.0
+17: var _active_smoke_puffs: Array[Dictionary] = []
+18: var _active_fire_puffs: Array[Dictionary] = []
+19: var _active_lances: Array[Dictionary] = []
+20: var _active_shockwaves: Array[Dictionary] = []
+21: var _active_sparks: Array[Dictionary] = []
+22: var _smoke_mmi: MultiMeshInstance3D = null
+23: var _fire_mmi: MultiMeshInstance3D = null
+24: var _lance_mmi: MultiMeshInstance3D = null
+25: var _shockwave_mmi: MultiMeshInstance3D = null
+26: var _spark_mmi: MultiMeshInstance3D = null
+27: var _fx_prewarm_frames: int = 0
+28: var _fire_light: OmniLight3D = null
+29: var _fire_light_age: float = 1.0
+SELURUH FUNGSI (16):
+31: func setup(world_ref: Node3D, muzzle_ref: Node3D, recoil_ref: Node3D) -> void: — Langkah awal: world_root = world_ref
+38: func reset_burst_fx() -> void: — Langkah awal: _barrel_smoke_timer = 0.0
+43: func _ensure_fire_light() -> void: — Langkah awal: if not is_instance_valid(world_root) or is_instance_valid(_fire_light):
+57: func _create_fx_mmi(node_name: String, mesh_res: Mesh, mat_res: ShaderMaterial, max_count: int, use_colors: bool) -> MultiMeshInstance3D: — --- GPU HARDWARE-INSTANCED MULTIMESH SYSTEM (5 DRAW CALLS TOTAL!) ---
+82: func _ensure_fx_multimeshes() -> void: — Langkah awal: if not is_instance_valid(world_root):
+98: func _spawn_flame_lance(pos: Vector3, dir: Vector3, start_w: float, end_w: float, start_l: float, end_l: float, lifetime: float, intensity: float, is_side_wing: bool, roll_rad: float) -> void: — Langkah awal: if _active_lances.size() >= Flak88Config.MAX_ACTIVE_LANCES:
+110: func _spawn_fire_billboard(pos: Vector3, vel: Vector3, start_scale: float, end_scale: float, lifetime: float, intensity: float, drag: float = 11.0) -> void: — Langkah awal: if _active_fire_puffs.size() >= Flak88Config.MAX_ACTIVE_FIRE_PUFFS:
+119: func _spawn_shockwave_ring(pos: Vector3, normal_dir: Vector3, start_scale: float, end_scale: float, lifetime: float, peak_alpha: float, tint: Color, forward_speed: float = 0.0) -> void: — Langkah awal: if _active_shockwaves.size() >= Flak88Config.MAX_ACTIVE_SHOCKWAVES:
+129: func _spawn_volumetric_smoke(pos: Vector3, vel: Vector3, start_scale: float, end_scale: float, lifetime: float, peak_alpha: float, base_col: Color, fire_glow: float = 0.0, drag: float = 2.6, rise_bias: float = 1.0) -> void: — Langkah awal: if _active_smoke_puffs.size() >= Flak88Config.MAX_ACTIVE_SMOKE_PUFFS:
+139: func _spawn_cordite_spark(pos: Vector3, vel: Vector3, thickness: float, streak_len: float, lifetime: float) -> void: — Langkah awal: if _active_sparks.size() >= Flak88Config.MAX_ACTIVE_SPARKS:
+147: func clear_fire_puffs() -> void: — Langkah awal: _active_lances.clear()
+161: func destroy() -> void: — Langkah awal: _active_smoke_puffs.clear()
+180: func _probe_ground_height(muzzle_pos: Vector3, barrel_dir: Vector3) -> float: — Langkah awal: var fallback_y := global_position.y
+197: func trigger_fire_burst(barrel_dir: Vector3) -> void: — Langkah awal: if not is_instance_valid(muzzle_marker):
+267: func trigger_smoke_burst(barrel_dir: Vector3) -> void: — Langkah awal: if not is_instance_valid(muzzle_marker):
+368: func update(dt: float) -> void: — Langkah awal: if _fx_prewarm_frames > 0:
+
+---
+FILE: scripts/weapons/flak_88/vfx/flak88_vfx_resources.gd
+BARIS: 400
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): VFX
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: static var ready: bool = false
+8: static var unit_quad_mesh: QuadMesh = null
+9: static var crossed_lance_mesh: ArrayMesh = null
+10: static var crossed_spark_mesh: ArrayMesh = null
+11: static var noise_tex_main: ImageTexture = null
+12: static var noise_tex_warp: ImageTexture = null
+13: static var flame_lance_mat: ShaderMaterial = null
+14: static var fire_billboard_mat: ShaderMaterial = null
+15: static var smoke_volumetric_mat: ShaderMaterial = null
+16: static var shockwave_mat: ShaderMaterial = null
+17: static var spark_mat: ShaderMaterial = null
+SELURUH FUNGSI (4):
+19: static func safe_up_for_dir(dir: Vector3) -> Vector3: — Langkah awal: return Vector3.RIGHT if absf(dir.normalized().dot(Vector3.UP)) > 0.94 else Vector3.UP
+22: static func _build_crossed_planes_mesh(plane_count: int) -> ArrayMesh: — Langkah awal: var st := SurfaceTool.new()
+54: static func _build_seamless_noise_tex(size: int, seed_val: int, freq: float, octaves: int) -> ImageTexture: — Langkah awal: var fn := FastNoiseLite.new()
+73: static func ensure_ready() -> void: — Langkah awal: if ready:
+
+---
+FILE: scripts/weapons/flakvierling_38/ai/flak38_ai_profile.gd
+BARIS: 14
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Data/Config
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+(none)
+SELURUH FUNGSI (2):
+5: static func is_in_range(gunner: Node3D, target: Node3D) -> bool: — Kriteria jarak dan arc AI untuk Flakvierling 38 pada bunker utama.
+10: static func within_weapon_arc(gunner: Node3D, target: Node3D) -> bool: — Langkah awal: var delta := target.global_position - gunner.global_position
+
+---
+FILE: scripts/weapons/flakvierling_38/combat/flak38_controller.gd
+BARIS: 93
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Controller
+PRELOAD/LOAD:
+3: const PlayerViewmodelBuilder = preload("res://scripts/player/viewmodel/player_viewmodel_builder.gd")
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+3: const PlayerViewmodelBuilder = preload("res://scripts/player/viewmodel/player_viewmodel_builder.gd")
+SELURUH FUNGSI (6):
+9: static func apply_mouse_motion(player: Variant, relative: Vector2, sens: float) -> void: — operasi barrel recoil, sway, dan pemilihan muzzle yang sudah ada.
+16: static func update_aim(player: Variant, delta: float) -> void: — Langkah awal: var traverse_speed: float = 16.0 if player.is_zoomed else 20.0
+41: static func update_ads_mount(player: Variant, ads_curve: float) -> void: — Langkah awal: player.weapon_mount.position.x = player._base_mount_pos.x
+51: static func update_recoil_and_sway(player: Variant, delta: float, ads_curve: float) -> void: — Langkah awal: var ads_damping: float = lerpf(1.0, 0.2, ads_curve)
+75: static func settle_sway(player: Variant, delta: float) -> void: — Langkah awal: player._flak_sway = player._flak_sway.lerp(Vector3.ZERO, 1.0 - exp(-16.0 * delta))
+82: static func prepare_shot(player: Variant) -> void: — Langkah awal: if player._flak_barrels.is_empty() or player._flak_muzzles.size() != player._flak_barrels.size():
+
+---
+FILE: scripts/weapons/flakvierling_38/config/flak38_weapon_data.gd
+BARIS: 30
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Data/Config
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+(none)
+SELURUH FUNGSI (1):
+7: static func create_weapon(fire_type: int) -> Dictionary: — Nilai dipertahankan identik dengan registry weapon sebelumnya.
+
+---
+FILE: scripts/weapons/flakvierling_38/vfx/flak38_muzzle_flash_controller.gd
+BARIS: 64
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): VFX
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+(none)
+SELURUH FUNGSI (4):
+6: static func show_shot_flash(player: Variant, weapon_id: String, flash_roll: float) -> bool: — Shared muzzle light/timer and non-Flak weapon effects remain owned by PlayerBunker.
+31: static func hide_flash_rigs(player: Variant) -> void: — Langkah awal: var hidden: Dictionary = {}
+45: static func _hide_flash_node(flak_flash: Variant, hidden: Dictionary) -> void: — Langkah awal: if not is_instance_valid(flak_flash):
+55: static func clear_all_flash(player: Variant) -> void: — Langkah awal: hide_flash_rigs(player)
+
+---
+FILE: scripts/weapons/flakvierling_38/viewmodel/flak38_mesh_builder.gd
+BARIS: 44
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Visual Builder
+PRELOAD/LOAD:
+5: const MP = preload("res://scripts/mesh_primitives.gd")
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+5: const MP = preload("res://scripts/mesh_primitives.gd")
+SELURUH FUNGSI (1):
+7: static func build(parent: Node3D, parts: Dictionary) -> void: — Langkah awal: var gunmetal := MP.make_receiver_metal(Color.WHITE)
