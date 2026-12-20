@@ -13,6 +13,7 @@ const PlayerBallistics = preload("res://scripts/player/combat/player_ballistics.
 const PlayerViewmodelBuilder = preload("res://scripts/player/viewmodel/player_viewmodel_builder.gd")
 const Flak38Controller = preload("res://scripts/weapons/flakvierling_38/combat/flak38_controller.gd")
 const Flak38MuzzleFlashController = preload("res://scripts/weapons/flakvierling_38/vfx/flak38_muzzle_flash_controller.gd")
+const Flak38ViewmodelBinding = preload("res://scripts/weapons/flakvierling_38/viewmodel/flak38_viewmodel_binding.gd")
 const DualAAController = preload("res://scripts/weapons/dual_aa/dual_aa_controller.gd")
 
 signal weapon_changed(weapon: Dictionary, index: int)
@@ -781,18 +782,7 @@ func _rebuild_weapon_viewmodel(w: Dictionary) -> void:
 	_dual_barrel_kick_amount = float(entry.get("dual_barrel_kick_amount", 0.22))
 	_dual_aa_sight_point = entry.get("dual_aa_sight_marker") as Node3D
 	_dual_aa_sight_local_pos = entry.get("dual_aa_sight_local_pos", Vector3.ZERO)
-	_flak_barrels.assign(entry.get("flak_barrels", []))
-	_flak_muzzles.assign(entry.get("flak_muzzles", []))
-	_flak_flash_rigs.assign(entry.get("flak_flash_rigs", []))
-	_flak_barrel_base_positions.assign(entry.get("flak_barrel_base_positions", []))
-	_flak_recoil_offsets.assign(entry.get("flak_recoil_offsets", []))
-	_flak_barrel_velocities.assign(entry.get("flak_barrel_velocities", []))
-	_flak_vm_root = vm_root if wid == "flakvierling_38" else null
-	_flak_vm_base_position = vm_root.position
-	_flak_vm_base_rotation = vm_root.rotation
-	_flak_barrel_next_index = 0
-	if wid == "flakvierling_38" and not _flak_muzzles.is_empty():
-		muzzle_point.global_position = _flak_muzzles[0].global_position
+	Flak38ViewmodelBinding.bind_cached_entry(self, entry, vm_root, wid)
 	_dual_autocannon_external = bool(entry.get("dual_autocannon_external", false))
 	_dual_left_recoil = 0.0
 	_dual_right_recoil = 0.0
