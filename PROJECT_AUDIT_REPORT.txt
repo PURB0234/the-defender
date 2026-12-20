@@ -7209,6 +7209,9 @@ BAGIAN 5: AUDIT KESEHATAN PARSER & RUNTIME GODOT 4
 - Tidak ada hasil Godot headless/editor parser dalam sesi ini. Temuan ini static audit, bukan konfirmasi runtime.
 
 5.2 Path aset literal yang benar-benar tidak ditemukan
+[K5-01 KRITIS] Lima icon amunisi Leopard yang dirujuk LeopardAmmoData tidak ditemukan. Fallback icon perlu diuji.
+[K5-02 KRITIS] Tiga alternatif audio bonus Flak 88 tidak ditemukan; hanya flak88_155mm_bonus_fire.wav yang ditemukan di antara daftar tersebut.
+[K5-03 KRITIS] Kedua alternatif helicopter loop heli_loop.ogg dan heli_loop.wav tidak ditemukan.
 - scripts/leopard_ammo_data.gd:44 -> res://assets/icons/ammo/leopard_ap.png
 - scripts/leopard_ammo_data.gd:67 -> res://assets/icons/ammo/leopard_apcr.png
 - scripts/leopard_ammo_data.gd:90 -> res://assets/icons/ammo/leopard_heat.png
@@ -7235,7 +7238,7 @@ Dampak yang perlu diverifikasi:
 Sebagian adalah folder prefix dan template yang sengaja dibentuk saat runtime (AssetLoader dan PBRMaterials). Jangan memperlakukannya sebagai missing file tanpa mengecek nilai argumen aktual.
 
 5.4 Parser/type hazards spesifik
-- scripts/enemies/enemy_ground_sampler.gd:20,46,64 menulis _cached_ground_normal, tetapi tidak ada deklarasi variabel tersebut di file. Script ini juga mengakses unit.terrain dan unit.enemy_type padahal parameter dideklarasikan sebagai CharacterBody3D; properti tersebut tidak didefinisikan oleh CharacterBody3D. Karena file tidak direferensikan, ini merupakan hazard pada orphan script dan bukan bukti game runtime gagal saat ini.
+[K5-04 KRITIS] scripts/enemies/enemy_ground_sampler.gd:20,46,64 menulis _cached_ground_normal, tetapi tidak ada deklarasi variabel tersebut di file. Script ini juga mengakses unit.terrain dan unit.enemy_type padahal parameter dideklarasikan sebagai CharacterBody3D; properti tersebut tidak didefinisikan oleh CharacterBody3D. Karena file tidak direferensikan, ini merupakan hazard pada orphan script dan bukan bukti game runtime gagal saat ini.
 - Kandidat := diinventarisasikan lengkap dalam bagian PARSER_STATIC_SCAN_CHUNK_1 sampai PARSER_STATIC_SCAN_CHUNK_6. Kandidat bukan otomatis error: perlu cek tipe ekspresi dan konteks lokal sebelum memberi anotasi eksplisit.
 - Tidak ditemukan pola as Array[...] atau Script.get(...) pada 94 file yang dipindai.
 - Tidak ditemukan return kosong di fungsi bertipe non-void pada heuristic scan.
