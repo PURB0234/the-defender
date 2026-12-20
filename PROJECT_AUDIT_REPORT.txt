@@ -6267,3 +6267,6 @@ scripts/world/world_beachhead_builder.gd:158 -> res://assets/textures/weapons/re
 scripts/world/world_beachhead_builder.gd:271 -> res://assets/textures/weapons/receiver_detail.png
 scripts/world/world_bunker_builder.gd:123 -> res://assets/textures/terrain/crate_wood_military.png
 scripts/world/world_bunker_builder.gd:252 -> res://assets/textures/terrain/crate_wood_military.png
+
+ASSET_REFERENCE_SCAN_SCENES_SHADERS_PROJECT
+scenes/maps/beachhead_assault.tscn:4 -> res://assets/models/maps/beachhead_terrain.glb
