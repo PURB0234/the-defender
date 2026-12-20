@@ -6862,3 +6862,34 @@ VARIANT_INFERENCE_CANDIDATE scripts/vfx/vfx_explosions.gd:457: var terrain_node 
 VARIANT_INFERENCE_CANDIDATE scripts/vfx/vfx_explosions.gd:458: var has_ocean := is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean"))
 VARIANT_INFERENCE_CANDIDATE scripts/vfx/vfx_explosions.gd:459: var water_level := float(terrain_node.get("_water_level")) if has_ocean else -INF
 EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_explosions.gd:469
+
+PARSER_STATIC_SCAN_CHUNK_5
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_muzzle.gd:319
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_muzzle.gd:368
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_water_and_impacts.gd:37
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_water_and_impacts.gd:67
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_water_and_impacts.gd:74
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_water_and_impacts.gd:94
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_water_and_impacts.gd:156
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_water_and_impacts.gd:189
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_water_and_impacts.gd:192
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_water_and_impacts.gd:224
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_water_and_impacts.gd:227
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_water_and_impacts.gd:232
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_water_and_impacts.gd:246
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_water_and_impacts.gd:324
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_water_and_impacts.gd:352
+EMPTY_RETURN_CANDIDATE scripts/weapons/flak_88/audio/flak88_audio_controller.gd:37
+EMPTY_RETURN_CANDIDATE scripts/weapons/flak_88/audio/flak88_audio_controller.gd:55
+EMPTY_RETURN_CANDIDATE scripts/weapons/flak_88/combat/flak88_ballistics.gd:25
+EMPTY_RETURN_CANDIDATE scripts/weapons/flak_88/combat/flak88_ballistics.gd:112
+EMPTY_RETURN_CANDIDATE scripts/weapons/flak_88/ui/flak88_bonus_overlay.gd:31
+EMPTY_RETURN_CANDIDATE scripts/weapons/flak_88/vfx/flak88_vfx_controller.gd:45
+EMPTY_RETURN_CANDIDATE scripts/weapons/flak_88/vfx/flak88_vfx_controller.gd:84
+EMPTY_RETURN_CANDIDATE scripts/weapons/flak_88/vfx/flak88_vfx_controller.gd:199
+EMPTY_RETURN_CANDIDATE scripts/weapons/flak_88/vfx/flak88_vfx_controller.gd:269
+EMPTY_RETURN_CANDIDATE scripts/weapons/flak_88/vfx/flak88_vfx_controller.gd:381
+EMPTY_RETURN_CANDIDATE scripts/weapons/flak_88/vfx/flak88_vfx_controller.gd:561
+EMPTY_RETURN_CANDIDATE scripts/weapons/flak_88/vfx/flak88_vfx_controller.gd:565
+EMPTY_RETURN_CANDIDATE scripts/weapons/flak_88/vfx/flak88_vfx_controller.gd:568
+EMPTY_RETURN_CANDIDATE scripts/weapons/flak_88/vfx/flak88_vfx_resources.gd:75
