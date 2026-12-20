@@ -5,7 +5,7 @@ extends RefCounted
 # ==============================================================================
 
 const EnemyScript = preload("res://scripts/enemy.gd")
-const DUAL_AA_ARMOR_PEN: float = 1.25
+const DualAABallistics = preload("res://scripts/weapons/dual_aa/dual_aa_ballistics.gd")
 
 static func resolve_enemy_node(collider: Object) -> Node:
 	var cur := collider as Node
@@ -28,30 +28,7 @@ static func resolve_supply_node(collider: Object) -> Node:
 	return null
 
 static func compute_dual_aa_target_damage(enemy: Node, base_damage: float, falloff: float, is_primary_hit: bool) -> float:
-	if not is_instance_valid(enemy):
-		return base_damage * falloff
-	var enemy_type_value: Variant = enemy.get("enemy_type")
-	var target_max_hp_value: Variant = enemy.get("max_hp")
-	var target_armor_value: Variant = enemy.get("armor")
-	if target_max_hp_value == null:
-		return base_damage * falloff
-	var target_max_hp: float = maxf(1.0, float(target_max_hp_value))
-	var target_armor: float = maxf(0.0, float(target_armor_value)) if target_armor_value != null else 0.0
-	var effective_damage_factor: float = maxf(1.0 - maxf(0.0, target_armor - DUAL_AA_ARMOR_PEN * 0.65), 0.15)
-	var guaranteed_actual_damage: float = 0.0
-	match int(enemy_type_value):
-		0, 4:
-			if is_primary_hit or falloff >= 0.35:
-				guaranteed_actual_damage = target_max_hp * 1.15
-		3:
-			if is_primary_hit or falloff >= 0.55:
-				guaranteed_actual_damage = target_max_hp * 1.15
-		2, 7:
-			if is_primary_hit or falloff >= 0.65:
-				guaranteed_actual_damage = target_max_hp * 0.57
-	if guaranteed_actual_damage > 0.0:
-		return guaranteed_actual_damage / effective_damage_factor
-	return base_damage * falloff
+	return DualAABallistics.compute_target_damage(enemy, base_damage, falloff, is_primary_hit)
 
 static func apply_weapon_damage_to_target(target: Node, amount: float, armor_pen: float, hit_pos: Vector3, weapon_id: String) -> bool:
 	if not is_instance_valid(target):
