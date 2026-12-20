@@ -7,6 +7,8 @@ const WeaponMeshes = preload("res://scripts/weapon_meshes.gd")
 const WeaponData = preload("res://scripts/weapon_data.gd")
 const AssetLoader = preload("res://scripts/asset_loader.gd")
 const ModelCalibration = preload("res://scripts/model_calibration.gd")
+const DualAAAIProfile = preload("res://scripts/weapons/dual_aa/dual_aa_ai_profile.gd")
+const Flak38AIProfile = preload("res://scripts/weapons/flakvierling_38/flak38_ai_profile.gd")
 const ProjectileScript = preload("res://scripts/projectile.gd")
 const VFX = preload("res://scripts/vfx.gd")
 
@@ -308,25 +310,7 @@ func _is_valid_target(target: Node3D) -> bool:
 	return hp_value == null or float(hp_value) > 0.0
 
 func _is_valid_dual_aa_ai_target(candidate: Variant) -> bool:
-	# Accept Variant so a freed Object reference can be rejected here instead of
-	# failing GDScript's Node3D argument type check before this function runs.
-	if not is_instance_valid(candidate) or not candidate is Node3D:
-		return false
-	if not candidate.is_inside_tree() or candidate.is_queued_for_deletion():
-		return false
-	# The helicopter controller is the only accepted runtime class; group and enum checks
-	# provide an explicit hostile-aircraft contract and reject jets/ground Enemy nodes.
-	if candidate.get_script() != HelicopterControllerScript:
-		return false
-	if not candidate.is_in_group("enemies") or not candidate.is_in_group("helicopters"):
-		return false
-	var enemy_type_value: Variant = candidate.get("enemy_type")
-	if enemy_type_value == null or int(enemy_type_value) != 3:
-		return false
-	if bool(candidate.get("_is_dead")):
-		return false
-	var hp_value: Variant = candidate.get("hp")
-	return hp_value != null and float(hp_value) > 0.0
+	return DualAAAIProfile.is_valid_target(candidate, HelicopterControllerScript)
 
 func _target_in_role_arc(target: Node3D) -> bool:
 	if role == "dual_aa":
@@ -334,21 +318,15 @@ func _target_in_role_arc(target: Node3D) -> bool:
 	return _within_main_weapon_arc(target)
 
 func _target_in_role_range(target: Node3D) -> bool:
-	var d := global_position.distance_to(target.global_position)
-	var is_air := target.is_in_group("helicopters") or int(target.get("enemy_type")) == 6
 	if role == "dual_aa":
-		return _is_valid_dual_aa_ai_target(target) and d >= 25.0 and d <= 360.0
-	return d >= (18.0 if is_air else 10.0) and d <= 220.0
+		return DualAAAIProfile.is_in_range(self, target, HelicopterControllerScript)
+	return Flak38AIProfile.is_in_range(self, target)
 
 func _within_dual_aa_helicopter_arc(target: Node3D) -> bool:
-	var delta := target.global_position - global_position
-	var elevation := rad_to_deg(atan2(delta.y, Vector2(delta.x, delta.z).length()))
-	return elevation >= -14.0 and elevation <= 78.0
+	return DualAAAIProfile.within_helicopter_arc(self, target)
 
 func _within_main_weapon_arc(target: Node3D) -> bool:
-	var delta := target.global_position - global_position
-	var elevation := rad_to_deg(atan2(delta.y, Vector2(delta.x, delta.z).length()))
-	return elevation >= -16.0 and elevation <= 68.0
+	return Flak38AIProfile.within_weapon_arc(self, target)
 
 func _update_aim(delta: float) -> void:
 	if not is_instance_valid(_target):
