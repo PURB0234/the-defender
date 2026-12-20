@@ -61,7 +61,7 @@ static func snap_to_terrain_immediate(tank: CharacterBody3D) -> void:
 static func step_physics(tank: CharacterBody3D, delta: float) -> void:
 	if tank._ballistics != null:
 		tank._ballistics.step_active_shells(delta, tank.damage_multiplier)
-	if not tank._active or get_tree().paused:
+	if not tank._active or tank.get_tree().paused:
 		return
 
 	# Timers modul
