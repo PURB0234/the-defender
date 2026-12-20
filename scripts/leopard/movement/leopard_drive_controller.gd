@@ -76,7 +76,7 @@ static func step_physics(tank: CharacterBody3D, delta: float) -> void:
 			if is_instance_valid(tank.exhaust_left):
 				VFX.spawn_smoke_puff(tank.world_root, tank.exhaust_left.global_position)
 			if is_instance_valid(tank.exhaust_right):
-				VFX.spawn_smoke_puff(world_root, tank.exhaust_right.global_position)
+				VFX.spawn_smoke_puff(tank.world_root, tank.exhaust_right.global_position)
 
 	# Gerak WASD (terkunci jika tracks putus atau pemilih ammo sedang terbuka)
 	var throttle: float = 0.0
