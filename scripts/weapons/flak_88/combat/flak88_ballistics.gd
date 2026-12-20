@@ -4,7 +4,7 @@ extends RefCounted
 # 8.8 CM FLAK 36 — BALISTIK & DAMPAK LEDAKAN 155MM BONUS (TOP-ATTACK / SPLASH)
 # ==============================================================================
 
-const Flak88Config = preload("res://scripts/flak_88/config/flak88_config.gd")
+const Flak88Config = preload("res://scripts/weapons/flak_88/config/flak88_config.gd")
 const VFX = preload("res://scripts/vfx.gd")
 
 static func _is_same_or_related(a: Node, b: Node) -> bool:
