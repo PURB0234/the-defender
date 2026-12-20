@@ -431,11 +431,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			muzzle_flash.scale = _muzzle_flash_base_scale * lerpf(0.65, 1.0, flash_ratio)
 		if _muzzle_flash_timer <= 0.0:
-			muzzle_flash.visible = false
-			if is_instance_valid(_heavy_aa_muzzle_flash):
-				_heavy_aa_muzzle_flash.visible = false
-			Flak38MuzzleFlashController.hide_flash_rigs(self)
-			muzzle_light.light_energy = 0.0
+			Flak38MuzzleFlashController.clear_all_flash(self)
 
 	if _fire_cooldown > 0.0:
 		_fire_cooldown -= delta
@@ -466,6 +462,9 @@ func _physics_process(delta: float) -> void:
 func select_weapon(index: int) -> void:
 	if index < 0 or index >= weapons.size():
 		return
+	# Clear the outgoing weapon's flash before _rebuild_weapon_viewmodel()
+	# replaces the active Flakvierling rig references with the next weapon's.
+	Flak38MuzzleFlashController.clear_all_flash(self)
 	_dual_aa_ads_blend = 0.0
 	ads_blend_changed.emit(0.0)
 	_fire_input_lock = true
@@ -523,14 +522,7 @@ func select_weapon(index: int) -> void:
 	ammo_changed.emit(weapons[current_index])
 
 func clear_transient_weapon_effects() -> void:
-	_muzzle_flash_timer = 0.0
-	if is_instance_valid(muzzle_flash):
-		muzzle_flash.visible = false
-	if is_instance_valid(_heavy_aa_muzzle_flash):
-		_heavy_aa_muzzle_flash.visible = false
-	Flak38MuzzleFlashController.hide_flash_rigs(self)
-	if is_instance_valid(muzzle_light):
-		muzzle_light.light_energy = 0.0
+	Flak38MuzzleFlashController.clear_all_flash(self)
 	if is_instance_valid(camera):
 		camera.h_offset = 0.0
 		camera.v_offset = 0.0
