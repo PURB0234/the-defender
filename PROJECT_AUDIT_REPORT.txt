@@ -7048,3 +7048,11 @@ scripts/vfx/vfx_explosions.gd:238 references class TerrainSystem (defined script
 scripts/vfx/vfx_explosions.gd:457 references class TerrainSystem (defined scripts/terrain_system.gd)
 scripts/vfx/vfx_explosions.gd:529 references class GraphicsSettings (defined scripts/graphics_settings.gd)
 scripts/vfx/vfx_explosions.gd:557 references class GraphicsSettings (defined scripts/graphics_settings.gd)
+
+CLASS_NAME_REFERENCE_SCAN_CORRECTED_5
+scripts/vfx/vfx_muzzle.gd:7 references class GraphicsSettings (defined scripts/graphics_settings.gd)
+scripts/vfx/vfx_muzzle.gd:361 references class GraphicsSettings (defined scripts/graphics_settings.gd)
+scripts/vfx/vfx_muzzle.gd:382 references class GraphicsSettings (defined scripts/graphics_settings.gd)
+scripts/vfx/vfx_water_and_impacts.gd:7 references class GraphicsSettings (defined scripts/graphics_settings.gd)
+scripts/vfx/vfx_water_and_impacts.gd:236 references class GraphicsSettings (defined scripts/graphics_settings.gd)
+scripts/vfx/vfx_water_and_impacts.gd:333 references class GraphicsSettings (defined scripts/graphics_settings.gd)
