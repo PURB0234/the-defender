@@ -2919,3 +2919,512 @@ SELURUH FUNGSI (7):
 201: func _select_map(map_id: String) -> void: — Langkah awal: _selected_map_id = MapPresets.normalize_id(map_id)
 209: func _card_style(selected: bool) -> StyleBoxFlat: — Langkah awal: var style := StyleBoxFlat.new()
 221: func _panel_style() -> StyleBoxFlat: — Langkah awal: var style := StyleBoxFlat.new()
+
+---
+FILE: scripts/map_layout_scene.gd
+BARIS: 739
+EXTENDS: extends Node3D
+CLASS_NAME: class_name MapLayoutScene
+PERAN (heuristik): Utility/Component
+PRELOAD/LOAD:
+5: const EnvironmentBuilderScript = preload("res://scripts/environment_builder.gd")
+6: const MapPresetsScript = preload("res://scripts/map_presets.gd")
+7: const DayNightManagerScript = preload("res://scripts/day_night_manager.gd")
+8: const GraphicsSettingsScript = preload("res://scripts/graphics_settings.gd")
+9: const WeaponDataScript = preload("res://scripts/weapon_data.gd")
+10: const WeaponMeshesScript = preload("res://scripts/weapon_meshes.gd")
+11: const AssetLoaderScript = preload("res://scripts/asset_loader.gd")
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+5: const EnvironmentBuilderScript = preload("res://scripts/environment_builder.gd")
+6: const MapPresetsScript = preload("res://scripts/map_presets.gd")
+7: const DayNightManagerScript = preload("res://scripts/day_night_manager.gd")
+8: const GraphicsSettingsScript = preload("res://scripts/graphics_settings.gd")
+9: const WeaponDataScript = preload("res://scripts/weapon_data.gd")
+10: const WeaponMeshesScript = preload("res://scripts/weapon_meshes.gd")
+11: const AssetLoaderScript = preload("res://scripts/asset_loader.gd")
+13: const PREVIEW_ROOT_NAME: StringName = &"_TransientPreviewRoot"
+14: const FLAK38_HIP_SIGHT_TARGET: Vector3 = Vector3(0.0, -0.15, -0.48)
+15: const WEAPON_OPTIONS: Array[String] = [
+19: @export var preview_enabled: bool = true:
+29: @export var map_preset_id: String = "BEACHHEAD":
+36: var lighting_mode_index: int = 0:
+42: @export var show_weapon_preview: bool = true:
+49: var preview_weapon_index: int = 0:
+56: var preview_turret_yaw_deg: float = 0.0:
+63: var preview_turret_pitch_deg: float = 8.0:
+69: @export var auto_snap_bunker_to_terrain: bool = true:
+76: var rebuild_map_preview_button: Callable = _rebuild_preview
+78: var _is_ready: bool = false
+79: var _rebuild_queued: bool = false
+80: var _is_rebuilding: bool = false
+81: var _preview_root: Node3D
+82: var _preview_rebuild_failed: bool = false
+83: var _preview_weapon_root: Node3D
+84: var _flak88_emplacement_preview: Node3D
+85: var _yaw_pivot: Node3D
+86: var _pitch_pivot: Node3D
+87: var _flak_elevation_pivot: Node3D
+88: var _flak88_preview: bool = false
+89: var _flak88_turret_base_rotation: Vector3 = Vector3.ZERO
+90: var _flak88_elevation_base_rotation: Vector3 = Vector3.ZERO
+91: var _terrain: Node3D
+92: var _last_anchor_transform: Transform3D
+93: var _last_dual_anchor_transform: Transform3D
+94: var _last_flak88_anchor_transform: Transform3D
+95: var _drag_pending: bool = false
+96: var _dual_drag_pending: bool = false
+97: var _flak88_drag_pending: bool = false
+98: var _drag_idle_time: float = 0.0
+99: var _dual_drag_idle_time: float = 0.0
+100: var _flak88_drag_idle_time: float = 0.0
+SELURUH FUNGSI (37):
+102: func _ready() -> void: — Langkah awal: if not Engine.is_editor_hint():
+112: func _exit_tree() -> void: — Langkah awal: _is_ready = false
+116: func _process(delta: float) -> void: — Langkah awal: if not Engine.is_editor_hint() or not preview_enabled:
+177: func _schedule_rebuild() -> void: — Langkah awal: if not _is_ready or not Engine.is_editor_hint() or not is_inside_tree() or _rebuild_queued:
+183: func _rebuild_preview() -> void: — Langkah awal: _rebuild_queued = false
+314: func _fail_preview_rebuild(step: String, detail: String) -> void: — Langkah awal: push_error("[MapLayoutScene] Preview failed for preset '%s' at %s: %s" % [map_preset_id, step, detail])
+320: func _count_preview_geometry(node: Node) -> Array[int]: — Langkah awal: var mesh_count := 0
+340: func _force_preview_model_visible(model_root: Node3D) -> int: — Langkah awal: if not is_instance_valid(model_root):
+363: func _build_flak88_emplacement_preview(parent: Node3D) -> bool: — Langkah awal: var flak88_anchor := get_node_or_null("Flak88BunkerAnchor") as Marker3D
+397: func _configure_flak88_weapon_preview() -> bool: — Langkah awal: if not is_instance_valid(_flak88_emplacement_preview):
+419: func _build_weapon_preview(parent: Node3D) -> bool: — Langkah awal: if not is_instance_valid(_terrain):
+496: func _runtime_mount_position(weapon_id: String) -> Vector3: — Langkah awal: match weapon_id:
+502: func _node_local_position(root: Node3D, node: Node3D) -> Vector3: — Langkah awal: var relative := Transform3D.IDENTITY
+511: func _update_weapon_angles() -> void: — Langkah awal: if not Engine.is_editor_hint() or not is_instance_valid(_yaw_pivot) or not is_instance_valid(_pitch_pivot):
+524: func _resolve_anchor_ground_y(anchor: Node3D) -> float: — Langkah awal: if not is_instance_valid(anchor):
+532: func _update_preview_anchor_position() -> void: — Langkah awal: var anchor := _get_flak_anchor()
+557: func _update_flak88_preview_position() -> void: — Langkah awal: if map_preset_id.strip_edges().to_upper() != "BEACHHEAD" or not is_instance_valid(_flak88_emplacement_preview):
+566: func _clear_preview() -> void: — Langkah awal: _preview_weapon_root = null
+590: func _clear_generated_owners(node: Node) -> void: — Langkah awal: node.owner = null
+596: func has_dual_aa_bunker() -> bool: — Langkah awal: return is_instance_valid(get_node_or_null("DualAABunkerAnchor"))
+599: func get_dual_aa_bunker_xz() -> Vector2: — Langkah awal: var anchor := get_node_or_null("DualAABunkerAnchor") as Marker3D
+603: func get_dual_aa_bunker_world_position(terrain_ref: Node) -> Vector3: — Langkah awal: var anchor := get_node_or_null("DualAABunkerAnchor") as Marker3D
+612: func get_dual_aa_bunker_initial_yaw() -> float: — Langkah awal: var anchor := get_node_or_null("DualAABunkerAnchor") as Marker3D
+616: func _build_dual_aa_weapon_preview(parent: Node3D) -> void: — Langkah awal: var anchor := get_node_or_null("DualAABunkerAnchor") as Marker3D
+638: func _update_dual_aa_preview_position() -> void: — Langkah awal: var anchor := get_node_or_null("DualAABunkerAnchor") as Marker3D
+654: func has_flak88_bunker() -> bool: — Langkah awal: return is_instance_valid(get_node_or_null("Flak88BunkerAnchor"))
+657: func get_flak88_bunker_xz() -> Vector2: — Langkah awal: var anchor := get_node_or_null("Flak88BunkerAnchor") as Marker3D
+661: func get_flak88_bunker_world_position(terrain_ref: Node) -> Vector3: — Langkah awal: var anchor := get_node_or_null("Flak88BunkerAnchor") as Marker3D
+670: func get_flak88_bunker_initial_yaw() -> float: — Langkah awal: var anchor := get_node_or_null("Flak88BunkerAnchor") as Marker3D
+675: func get_bunker_xz() -> Vector2: — Langkah awal: var anchor := _get_flak_anchor()
+681: func get_bunker_world_position(terrain_ref: Node) -> Vector3: — Langkah awal: var anchor := _get_flak_anchor()
+690: func get_bunker_initial_yaw() -> float: — Langkah awal: var anchor := _get_flak_anchor()
+694: func _get_flak_anchor() -> Marker3D: — Langkah awal: var anchor := get_node_or_null("FlakBunkerAnchor") as Marker3D
+701: func get_custom_props_container() -> Node3D: — Langkah awal: return get_node_or_null("CustomProps") as Node3D
+705: func get_terrain_instance() -> Node3D: — Langkah awal: return get_node_or_null("BeachheadTerrain") as Node3D
+709: func get_landing_lanes() -> Array[Vector3]: — Langkah awal: var result: Array[Vector3] = []
+727: func sync_landing_lanes_to_shoreline(terrain_ref: Node) -> void: — Langkah awal: if not is_instance_valid(terrain_ref) or not terrain_ref.has_method("get_beachhead_shoreline_z"):
+
+---
+FILE: scripts/map_presets.gd
+BARIS: 165
+EXTENDS: extends RefCounted
+CLASS_NAME: class_name MapPresets
+PERAN (heuristik): Data/Config
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+5: const MAP_ORDER := ["AIRFIELD", "DESERT", "HIGHLAND", "BEACHHEAD"]
+9: const BEACHHEAD_FOG_VISIBILITY_DISTANCE: float = 580.0
+10: const APPLY_BEACHHEAD_VISIBILITY_TO_ALL_MAPS: bool = false
+11: const HIGH_QUALITY_BLOOM_STRENGTH: float = 0.10
+SELURUH FUNGSI (4):
+13: static func get_fog_depth_range(map_id: String, phase: int = 0) -> Vector2: — Langkah awal: var normalized_id: String = normalize_id(map_id)
+26: static func get_display_names() -> Array[String]: — Langkah awal: return [
+34: static func normalize_id(raw_id: String) -> String: — Langkah awal: var key := raw_id.strip_edges().to_upper()
+40: static func get_preset(map_id: String) -> Dictionary: — Langkah awal: var key := normalize_id(map_id)
+
+---
+FILE: scripts/mesh_primitives.gd
+BARIS: 334
+EXTENDS: extends RefCounted
+CLASS_NAME: class_name MeshPrimitives
+PERAN (heuristik): Visual Builder
+PRELOAD/LOAD:
+15: var tex := load(path) as Texture2D
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+8: static var _mat_cache: Dictionary = {}
+9: static var _tex_cache: Dictionary = {}
+SELURUH FUNGSI (20):
+11: static func load_tex(path: String) -> Texture2D: — Langkah awal: if _tex_cache.has(path):
+20: static func make_gunmetal(tint: Color = Color.WHITE, metallic: float = 0.72, roughness: float = 0.42) -> StandardMaterial3D: — Langkah awal: var key := "gm_%s_%.2f_%.2f" % [tint.to_html(false), metallic, roughness]
+36: static func make_olive_armor(tint: Color = Color.WHITE, metallic: float = 0.25, roughness: float = 0.68) -> StandardMaterial3D: — Langkah awal: var key := "ol_%s_%.2f_%.2f" % [tint.to_html(false), metallic, roughness]
+51: static func make_wood(tint: Color = Color.WHITE) -> StandardMaterial3D: — Langkah awal: var key := "wd_%s" % tint.to_html(false)
+63: static func make_tread() -> StandardMaterial3D: — Langkah awal: if _mat_cache.has("tread"):
+74: static func make_camo(tint: Color = Color.WHITE) -> StandardMaterial3D: — Langkah awal: var key := "cm_%s" % tint.to_html(false)
+86: static func make_solid(color: Color, roughness: float = 0.72, metallic: float = 0.15) -> StandardMaterial3D: — Langkah awal: var key := "sol_%s_%.2f_%.2f" % [color.to_html(false), roughness, metallic]
+97: static func make_emissive(color: Color, energy: float = 2.6) -> StandardMaterial3D: — Langkah awal: var m := StandardMaterial3D.new()
+107: static func _cached_weapon_material(key: String, albedo_path: String, normal_path: String, tint: Color, metallic: float, roughness: float) -> StandardMaterial3D: — Langkah awal: if _mat_cache.has(key):
+123: static func make_receiver_metal(tint: Color = Color.WHITE) -> StandardMaterial3D: — Langkah awal: return _cached_weapon_material("receiver_%s" % tint.to_html(false), "res://assets/textures/weapons/receiver_detail.png", "res://assets/textures/weapon
+126: static func make_heatshield() -> StandardMaterial3D: — Langkah awal: var mat := _cached_weapon_material("heatshield", "res://assets/textures/weapons/heatshield_perforated.png", "res://assets/textures/weapons/heatshield_
+131: static func make_cannon_hydraulic() -> StandardMaterial3D: — Langkah awal: var key := "cannon_hydraulic"
+143: static func add_curved_ammo_belt(parent: Node3D, count: int, start_pos: Vector3, mid_pos: Vector3, end_pos: Vector3, brass_mat: Material, tip_mat: Material, link_mat: Material) -> Node3D: — Langkah awal: var root := Node3D.new()
+166: static func tapered_prism( — Langkah awal: bottom_w: float,
+215: static func _add_quad(st: SurfaceTool, v0: Vector3, v1: Vector3, v2: Vector3, v3: Vector3) -> void: — Langkah awal: st.set_uv(Vector2(0.0, 1.0)); st.add_vertex(v0)
+225: static func dome_mesh(radius: float, height: float, segments: int = 16, rings: int = 7) -> ArrayMesh: — Langkah awal: var st := SurfaceTool.new()
+251: static func add_prism( — Langkah awal: parent: Node3D,
+271: static func add_cyl( — Langkah awal: parent: Node3D,
+294: static func add_capsule( — Langkah awal: parent: Node3D,
+315: static func add_sphere( — Langkah awal: parent: Node3D,
+
+---
+FILE: scripts/model_calibration.gd
+BARIS: 121
+EXTENDS: extends RefCounted
+CLASS_NAME: class_name ModelCalibration
+PERAN (heuristik): Utility/Component
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+5: const USE_EXTERNAL_GLB := {
+21: const CONFIG := {
+SELURUH FUNGSI (4):
+12: static func is_external_enabled(category: String, asset_id: String) -> bool: — Langkah awal: if category != "weapons":
+48: static func get_config(category: String, asset_id: String) -> Dictionary: — Langkah awal: var group: Dictionary = CONFIG.get(category, {})
+53: static func measure_bounds(root: Node3D) -> AABB: — Langkah awal: var result := AABB()
+74: static func calibrate_instance(instance: Node3D, category: String, asset_id: String, requested_scale: float = 1.0) -> AABB: — Langkah awal: if category == "vehicles" and asset_id in ["lcvp_24", "lcm_3"]:
+
+---
+FILE: scripts/pbr_materials.gd
+BARIS: 102
+EXTENDS: extends RefCounted
+CLASS_NAME: class_name PBRMaterials
+PERAN (heuristik): Utility/Component
+PRELOAD/LOAD:
+78: var external_texture := load(base_path) as Texture2D
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+6: static var _cache: Dictionary = {}
+7: static var _texture_cache: Dictionary = {}
+SELURUH FUNGSI (2):
+9: static func get_material(kind: String, tint: Color = Color.WHITE) -> StandardMaterial3D: — Langkah awal: var key := "%s_%s" % [kind, tint.to_html(false)]
+72: static func _texture_or_noise(kind: String, map_type: String, dark: Color, light: Color, normal_map: bool = false) -> Texture2D: — Langkah awal: var cache_key := "%s_%s" % [kind, map_type]
+
+---
+FILE: scripts/player/combat/player_ballistics.gd
+BARIS: 119
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Controller
+PRELOAD/LOAD:
+7: const EnemyScript = preload("res://scripts/enemy.gd")
+8: const DualAABallistics = preload("res://scripts/weapons/dual_aa/dual_aa_ballistics.gd")
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: const EnemyScript = preload("res://scripts/enemy.gd")
+8: const DualAABallistics = preload("res://scripts/weapons/dual_aa/dual_aa_ballistics.gd")
+SELURUH FUNGSI (5):
+10: static func resolve_enemy_node(collider: Object) -> Node: — Langkah awal: var cur := collider as Node
+20: static func resolve_supply_node(collider: Object) -> Node: — Langkah awal: var cur := collider as Node
+30: static func compute_dual_aa_target_damage(enemy: Node, base_damage: float, falloff: float, is_primary_hit: bool) -> float: — Langkah awal: return DualAABallistics.compute_target_damage(enemy, base_damage, falloff, is_primary_hit)
+33: static func apply_weapon_damage_to_target(target: Node, amount: float, armor_pen: float, hit_pos: Vector3, weapon_id: String) -> bool: — Langkah awal: if not is_instance_valid(target):
+42: static func apply_splash_damage( — Langkah awal: tree: SceneTree,
+
+---
+FILE: scripts/player/viewmodel/player_viewmodel_builder.gd
+BARIS: 189
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Visual Builder
+PRELOAD/LOAD:
+7: const AssetLoader = preload("res://scripts/asset_loader.gd")
+8: const WeaponMeshes = preload("res://scripts/weapon_meshes.gd")
+9: const VFX = preload("res://scripts/vfx.gd")
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: const AssetLoader = preload("res://scripts/asset_loader.gd")
+8: const WeaponMeshes = preload("res://scripts/weapon_meshes.gd")
+9: const VFX = preload("res://scripts/vfx.gd")
+11: const DUAL_AA_HIPFIRE_MOUNT_OFFSET: Vector3 = Vector3(0.0, -0.52, -1.28)
+12: const DUAL_AA_CAMERA_CLEARANCE_Z: float = -0.35
+13: const DUAL_AA_RETICLE_CLEARANCE_Y: float = -0.14
+14: const FLAK38_HIP_SIGHT_TARGET: Vector3 = Vector3(0.0, -0.15, -0.48)
+15: const FLAK38_ADS_SIGHT_TARGET: Vector3 = Vector3(0.0, 0.0, -0.38)
+SELURUH FUNGSI (6):
+17: static func get_weapon_base_mount_pos(weapon_id: String) -> Vector3: — Langkah awal: if weapon_id == "dual_autocannon":
+22: static func get_local_transform_relative_to(root: Node3D, node: Node3D) -> Transform3D: — Langkah awal: var relative := Transform3D.IDENTITY
+31: static func get_node_local_pos_in_root(node: Node3D, root: Node3D) -> Vector3: — Langkah awal: return get_local_transform_relative_to(root, node).origin
+34: static func measure_dual_aa_camera_clearance(model_root: Node3D) -> Vector3: — Langkah awal: var combined_bounds := AABB()
+57: static func get_or_build(weapon_mount: Node3D, cache: Dictionary, w: Dictionary) -> Dictionary: — Langkah awal: var wid := str(w.get("id", ""))
+171: static func reset_recoil(entry: Dictionary) -> void: — Langkah awal: var left_barrel := entry.get("dual_barrel_left") as Node3D
+
+---
+FILE: scripts/player_bunker.gd
+BARIS: 827
+EXTENDS: extends Node3D
+CLASS_NAME: (none)
+PERAN (heuristik): Utility/Component
+PRELOAD/LOAD:
+8: const WeaponData = preload("res://scripts/weapon_data.gd")
+9: const ProjectileScript = preload("res://scripts/projectile.gd")
+10: const VFX = preload("res://scripts/vfx.gd")
+11: const Flak88AmmoData = preload("res://scripts/flak88_ammo_data.gd")
+12: const PlayerBallistics = preload("res://scripts/player/combat/player_ballistics.gd")
+13: const PlayerViewmodelBuilder = preload("res://scripts/player/viewmodel/player_viewmodel_builder.gd")
+14: const Flak38Controller = preload("res://scripts/weapons/flakvierling_38/combat/flak38_controller.gd")
+15: const Flak38MuzzleFlashController = preload("res://scripts/weapons/flakvierling_38/vfx/flak38_muzzle_flash_controller.gd")
+16: const Flak38ViewmodelBinding = preload("res://scripts/weapons/flakvierling_38/viewmodel/flak38_viewmodel_binding.gd")
+17: const DualAAController = preload("res://scripts/weapons/dual_aa/dual_aa_controller.gd")
+SIGNAL:
+19: signal weapon_changed(weapon: Dictionary, index: int)
+20: signal ammo_changed(weapon: Dictionary)
+21: signal hit_confirmed(is_kill: bool)
+22: signal zoom_changed(is_zoomed: bool)
+23: signal ads_blend_changed(blend: float)
+24: signal station_changed(is_dual_station: bool, transitioning: bool)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+8: const WeaponData = preload("res://scripts/weapon_data.gd")
+9: const ProjectileScript = preload("res://scripts/projectile.gd")
+10: const VFX = preload("res://scripts/vfx.gd")
+11: const Flak88AmmoData = preload("res://scripts/flak88_ammo_data.gd")
+12: const PlayerBallistics = preload("res://scripts/player/combat/player_ballistics.gd")
+13: const PlayerViewmodelBuilder = preload("res://scripts/player/viewmodel/player_viewmodel_builder.gd")
+14: const Flak38Controller = preload("res://scripts/weapons/flakvierling_38/combat/flak38_controller.gd")
+15: const Flak38MuzzleFlashController = preload("res://scripts/weapons/flakvierling_38/vfx/flak38_muzzle_flash_controller.gd")
+16: const Flak38ViewmodelBinding = preload("res://scripts/weapons/flakvierling_38/viewmodel/flak38_viewmodel_binding.gd")
+17: const DualAAController = preload("res://scripts/weapons/dual_aa/dual_aa_controller.gd")
+26: var camera: Camera3D
+27: var yaw_pivot: Node3D
+28: var pitch_pivot: Node3D
+29: var weapon_mount: Node3D
+30: var muzzle_point: Marker3D
+31: var muzzle_light: OmniLight3D
+32: var muzzle_flash: Node3D
+33: var _heavy_aa_muzzle_flash: Node3D = null
+35: var weapons: Array[Dictionary] = []
+36: var current_index: int = 0
+37: var _viewmodel_cache: Dictionary = {}
+38: var _active_viewmodel_id: String = ""
+39: var _weapons_warmed_up: bool = false
+40: var sfx: Node = null
+41: var shell_pool: Node = null
+42: var world_root: Node3D = null
+43: var bunker_origin_xz: Vector2 = Vector2.ZERO
+44: var bunker_initial_yaw: float = 0.0
+45: var bunker_anchor_y: float = 0.0
+46: var auto_snap_bunker_to_terrain: bool = true
+47: var dual_aa_station_position: Vector3 = Vector3.ZERO
+48: var dual_aa_station_yaw: float = 0.0
+49: var has_dual_aa_station: bool = false
+50: var flak88_station_position: Vector3 = Vector3.ZERO
+51: var flak88_station_yaw: float = 0.0
+52: var has_flak88_station: bool = false
+53: var _station_is_dual: bool = false
+54: var _station_is_flak88: bool = false
+55: var _station_target_id: String = "main"
+56: var _station_transition_tween: Tween
+57: var _station_transitioning: bool = false
+59: var yaw_rad: float = 0.0
+60: var pitch_rad: float = 0.0
+61: var _aim_target_yaw: float = 0.0
+62: var _aim_target_pitch: float = 0.0
+63: var _aim_yaw_velocity: float = 0.0
+64: var _aim_pitch_velocity: float = 0.0
+65: var _visual_lag_yaw: float = 0.0
+66: var _visual_lag_pitch: float = 0.0
+67: var mouse_sensitivity: float = 0.0024
+68: var damage_multiplier: float = 1.0
+69: var is_zoomed: bool = false
+70: var flak88_scoped: bool = false
+71: var flak88_ammo_menu_open: bool = false
+72: var flak88_ammo: Dictionary = Flak88AmmoData.create_default_stock()
+73: var flak88_active_ammo: String = "BONUS_155"
+74: var controls_enabled: bool = true:
+92: var _fire_cooldown: float = 0.0
+93: var _fire_input_lock: bool = false
+94: var _shake_strength: float = 0.0
+95: var _external_shake_strength: float = 0.0
+96: var _muzzle_flash_timer: float = 0.0
+97: var _muzzle_flash_max_time: float = 0.055
+98: var _muzzle_flash_base_scale: Vector3 = Vector3.ONE
+99: var _heavy_aa_flash_base_scale: Vector3 = Vector3.ONE
+101: var _base_mount_pos: Vector3 = Vector3(0.0, -0.43, -0.84)
+102: var _dual_barrel_next_left: bool = true
+103: var _dual_autocannon_external: bool = false
+104: var _dual_aa_ads_blend: float = 0.0
+105: var _dual_aa_sight_point: Node3D = null
+106: var _dual_aa_sight_local_pos: Vector3 = Vector3.ZERO
+107: var _muzzle_left_pos: Vector3 = Vector3(-0.145, 0.03, -1.60)
+108: var _muzzle_right_pos: Vector3 = Vector3(0.145, 0.03, -1.60)
+109: var _dual_barrel_left: Node3D = null
+110: var _dual_barrel_right: Node3D = null
+111: var _dual_barrel_left_base_pos: Vector3 = Vector3.ZERO
+112: var _dual_barrel_right_base_pos: Vector3 = Vector3.ZERO
+113: var _dual_barrel_recoil_axis: Vector3 = Vector3(0.0, 0.0, 1.0)
+114: var _dual_barrel_kick_amount: float = 0.22
+115: var _dual_left_recoil: float = 0.0
+116: var _dual_right_recoil: float = 0.0
+118: var _flak_barrels: Array[Node3D] = []
+119: var _flak_muzzles: Array[Node3D] = []
+120: var _flak_flash_rigs: Array[Node3D] = []
+121: var _flak_last_fired_index: int = 0
+122: var _flak_barrel_base_positions: Array[Vector3] = []
+123: var _flak_recoil_offsets: Array[float] = []
+124: var _flak_barrel_velocities: Array[float] = []
+125: var _flak_vm_root: Node3D = null
+126: var _flak_vm_base_position: Vector3 = Vector3.ZERO
+127: var _flak_vm_base_rotation: Vector3 = Vector3.ZERO
+128: var _flak_sway: Vector3 = Vector3.ZERO
+129: var _flak_sway_target: Vector3 = Vector3.ZERO
+130: var _flak_barrel_next_index: int = 0
+132: var _dynamic_spread: float = 0.0
+SELURUH FUNGSI (42):
+134: func _notification(what: int) -> void: — Langkah awal: if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+139: func set_bunker_anchor(origin_xz: Vector2, initial_yaw: float, anchor_y: float = 0.0, auto_snap: bool = true) -> void: — Langkah awal: bunker_origin_xz = origin_xz
+146: func get_bunker_position() -> Vector3: — Langkah awal: return global_position
+149: func is_dual_station_active() -> bool: — Langkah awal: return _station_is_dual
+152: func get_current_weapon_id() -> String: — Langkah awal: if weapons.is_empty() or current_index < 0 or current_index >= weapons.size():
+157: func get_weapon_index_by_id(weapon_id: String) -> int: — Langkah awal: for i in range(weapons.size()):
+163: func configure_dual_aa_station(world_position: Vector3, initial_yaw: float, enabled: bool = true) -> void: — Langkah awal: has_dual_aa_station = enabled
+172: func configure_flak88_station(world_position: Vector3, initial_yaw: float, enabled: bool = true) -> void: — Langkah awal: has_flak88_station = enabled
+178: func _start_station_glide(target_id: String) -> void: — Langkah awal: if target_id == "dual" and not has_dual_aa_station:
+227: func _apply_station_glide(t: float, start_position: Vector3, destination: Vector3, arc_lift: float, start_yaw: float, destination_yaw: float) -> void: — Langkah awal: var eased := t * t * (3.0 - 2.0 * t)
+236: func _ready() -> void: — Langkah awal: var terrain_node := world_root.find_child("TerrainSystem", true, false) if is_instance_valid(world_root) else null
+278: func add_external_shake(trauma: float) -> void: — Langkah awal: _external_shake_strength = maxf(_external_shake_strength, clampf(trauma, 0.0, 0.18))
+281: func sync_aim_targets() -> void: — Langkah awal: _aim_target_yaw = yaw_rad
+287: func sync_ground_height() -> void: — Langkah awal: var terrain_node := world_root.find_child("TerrainSystem", true, false) if is_instance_valid(world_root) else null
+298: func _input(event: InputEvent) -> void: — Langkah awal: if not controls_enabled or weapons.is_empty():
+321: func _unhandled_input(event: InputEvent) -> void: — Langkah awal: if not controls_enabled:
+370: func _physics_process(delta: float) -> void: — Langkah awal: if controls_enabled and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+463: func select_weapon(index: int) -> void: — Langkah awal: if index < 0 or index >= weapons.size():
+525: func clear_transient_weapon_effects() -> void: — Langkah awal: Flak38MuzzleFlashController.clear_all_flash(self)
+531: func get_current_weapon() -> Dictionary: — Langkah awal: return weapons[current_index]
+534: func _sync_flak88_weapon_slot() -> void: — Langkah awal: var f88_idx := get_weapon_index_by_id("flak88_station")
+540: func get_flak88_ammo_stock() -> Dictionary: — Langkah awal: return flak88_ammo.duplicate()
+543: func get_flak88_ammo_count(ammo_id: String) -> int: — Langkah awal: return maxi(0, int(flak88_ammo.get(ammo_id, 0)))
+546: func set_flak88_active_ammo(ammo_id: String) -> void: — Langkah awal: if not flak88_ammo.has(ammo_id):
+555: func add_flak88_ammo(ammo_id: String, amount: int) -> void: — Langkah awal: if not flak88_ammo.has(ammo_id) or amount <= 0:
+564: func consume_flak88_ammo(ammo_id: String, amount: int = 1) -> bool: — Langkah awal: if not flak88_ammo.has(ammo_id) or amount <= 0:
+577: func get_ammo_save_data() -> Dictionary: — Langkah awal: var ammo_data: Dictionary = {}
+585: func load_ammo_save_data(ammo_data: Dictionary) -> void: — Langkah awal: for weapon in weapons:
+612: func add_ammo(index: int, amount: int) -> void: — Langkah awal: if index < 0 or index >= weapons.size() or amount <= 0:
+621: func consume_weapon_ammo(index: int, amount: int = 1) -> bool: — Langkah awal: if index < 0 or index >= weapons.size() or amount <= 0:
+635: func _try_fire() -> void: — Langkah awal: if _station_transitioning:
+687: func _fire_projectile(w: Dictionary, grav: float, is_flak: bool, p_flak_radius: float, is_heavy_kinetic: bool) -> void: — Langkah awal: if world_root == null:
+733: func _on_projectile_exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool, direct_target: Node, proximity_trigger: bool, suppress_explosion_shake: bool = false, is_dual_aa_projectile: bool = false, weapon_id: String = "") -> void: — Langkah awal: if not suppress_explosion_shake and get_current_weapon_id() != "flakvierling_38":
+744: static func resolve_enemy_node(collider: Object) -> Node: — Langkah awal: return PlayerBallistics.resolve_enemy_node(collider)
+747: static func resolve_supply_node(collider: Object) -> Node: — Langkah awal: return PlayerBallistics.resolve_supply_node(collider)
+750: func apply_splash_damage(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool = false, direct_target: Node = null, proximity_trigger: bool = false, is_dual_aa: bool = false, weapon_id: String = "") -> void: — Langkah awal: var res := PlayerBallistics.apply_splash_damage(get_tree(), sfx, pos, radius, damage, armor_pen, airburst, direct_target, proximity_trigger, is_dual_a
+755: func _rebuild_weapon_viewmodel(w: Dictionary) -> void: — Langkah awal: if not _active_viewmodel_id.is_empty() and _viewmodel_cache.has(_active_viewmodel_id):
+790: func warmup_weapons() -> void: — Langkah awal: if _weapons_warmed_up or not is_instance_valid(weapon_mount) or not is_instance_valid(muzzle_point):
+809: func _exit_tree() -> void: — Langkah awal: _viewmodel_cache.clear()
+813: func get_crosshair_spread() -> float: — Langkah awal: return _dynamic_spread
+816: func is_dual_aa_ads_active() -> bool: — Langkah awal: return controls_enabled and _dual_aa_ads_blend > 0.65 and get_current_weapon_id() in ["dual_autocannon", "flakvierling_38"]
+819: func get_aim_distance() -> float: — Langkah awal: if camera == null or not is_inside_tree():
+
+---
+FILE: scripts/projectile.gd
+BARIS: 584
+EXTENDS: extends Node3D
+CLASS_NAME: (none)
+PERAN (heuristik): Utility/Component
+PRELOAD/LOAD:
+5: const VFX = preload("res://scripts/vfx.gd")
+6: const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
+7: const EnemyScript = preload("res://scripts/enemy.gd")
+8: const HelicopterControllerScript = preload("res://scripts/enemies/heli_controller.gd")
+9: const Flak88AmmoData = preload("res://scripts/flak88_ammo_data.gd")
+10: const ProjectileVisuals = preload("res://scripts/combat/projectile_visuals.gd")
+168: var projectile_script := load("res://scripts/projectile.gd") as Script
+SIGNAL:
+15: signal exploded(pos: Vector3, radius: float, damage: float, armor_pen: float, airburst: bool, direct_target: Node, proximity_trigger: bool)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+5: const VFX = preload("res://scripts/vfx.gd")
+6: const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
+7: const EnemyScript = preload("res://scripts/enemy.gd")
+8: const HelicopterControllerScript = preload("res://scripts/enemies/heli_controller.gd")
+9: const Flak88AmmoData = preload("res://scripts/flak88_ammo_data.gd")
+10: const ProjectileVisuals = preload("res://scripts/combat/projectile_visuals.gd")
+12: static var _projectile_pools: Dictionary = {0: [], 1: [], 2: [], 3: [], 4: []}
+13: const MAX_POOL_PER_TYPE: int = 24
+17: var velocity: Vector3 = Vector3.ZERO
+18: var gravity_scale: float = 0.0
+19: var damage: float = 100.0
+20: var splash_radius: float = 8.0
+21: var armor_pen: float = 1.0
+22: var is_flak_shell: bool = false
+23: var is_flak_round: bool = false
+24: var is_heavy_aa_kinetic: bool = false
+25: var is_flakvierling_round: bool = false
+26: var is_flak88_round: bool = false
+27: var is_chain_gun: bool = false
+28: var ignore_supply_drops: bool = false
+29: var flak88_ammo_type: String = "AP"
+30: var flak88_launch_pos: Vector3 = Vector3.ZERO
+31: var flak88_last_impact_dir: Vector3 = Vector3.FORWARD
+32: var flak88_last_hit_normal: Vector3 = Vector3.UP
+33: var flak88_last_travel_dist: float = 0.0
+34: var flak88_sherman_hit: Dictionary = {}
+35: var _heavy_aa_tracer: MeshInstance3D = null
+36: var _heavy_aa_tracer_length: float = 2.2
+37: var _heavy_aa_gravity: float = 6.0
+38: var suppress_explosion_shake: bool = false
+39: var airburst_radius: float = 4.5
+40: var homing_target: Node3D = null
+41: var homing_turn_rate: float = 6.5
+42: var speed: float = 60.0
+43: var lifetime: float = 6.0
+44: var _smoke_timer: float = 0.0
+45: var _exploded: bool = false
+46: var _thruster_flame: MeshInstance3D
+47: var _flame_material: StandardMaterial3D
+48: var _tracer_streak: Node3D
+49: var _airburst_scan_timer: float = 0.0
+50: var _airburst_scan_origin: Vector3 = Vector3.ZERO
+51: var _pool_key: int = 0
+52: var _is_pooled: bool = false
+53: var ray_collision_mask: int = 3
+54: var owner_exclude: RID = RID()
+55: var _visual_built: bool = false
+56: var _glow_material: StandardMaterial3D = null
+57: var _tracer_streak_elapsed: float = 0.0
+58: var _flame_clock: float = 0.0
+SELURUH FUNGSI (18):
+60: func setup( — Langkah awal: start_pos: Vector3,
+134: func configure_flak88_shell(ammo_id: String, launch_pos: Vector3) -> void: — Langkah awal: flak88_ammo_type = ammo_id
+143: static func clear_pool() -> void: — Langkah awal: for pool_key in [0, 1, 2, 3, 4]:
+153: static func acquire(parent: Node, p_is_flak: bool = false, p_is_heavy_kinetic: bool = false, p_is_chain_gun: bool = false, p_is_flak88: bool = false) -> Node3D: — Langkah awal: if not is_instance_valid(parent):
+178: func _update_reused_visual(color: Color) -> void: — Langkah awal: if is_instance_valid(_glow_material):
+193: func _return_to_pool() -> void: — Langkah awal: if _is_pooled:
+232: func _build_visual(color: Color) -> void: — Langkah awal: if is_heavy_aa_kinetic:
+248: func _physics_process(delta: float) -> void: — Langkah awal: if _exploded:
+369: func _find_flak88_sherman_armor_hit(from_pos: Vector3, to_pos: Vector3) -> Dictionary: — Langkah awal: var best_enemy: Node3D = null
+394: func _find_flak88_swept_hit(from_pos: Vector3, to_pos: Vector3) -> Dictionary: — Langkah awal: var segment := to_pos - from_pos
+434: static func resolve_enemy_node(collider: Object) -> Node: — Langkah awal: var cur := collider as Node
+444: static func resolve_supply_node(collider: Object) -> Node: — Langkah awal: var cur := collider as Node
+455: func _is_air_enemy(enemy: Object) -> bool: — Langkah awal: if enemy == null or not is_instance_valid(enemy) or not enemy is Node:
+465: func _build_heavy_aa_kinetic_visual() -> void: — Langkah awal: var res := ProjectileVisuals.build_heavy_aa_kinetic_visual(self, velocity)
+470: func _update_heavy_aa_tracer_orientation() -> void: — Langkah awal: ProjectileVisuals.update_heavy_aa_tracer_orientation(_heavy_aa_tracer, velocity, _heavy_aa_tracer_length)
+473: func _physics_process_heavy_kinetic(delta: float) -> void: — Langkah awal: lifetime -= delta
+550: func _is_valid_flak_heli_target(candidate: Variant) -> bool: — Langkah awal: if not is_flakvierling_round or not is_instance_valid(candidate) or not candidate is Node3D:
+568: func _detonate(pos: Vector3, airburst: bool = false, direct_target: Node = null, proximity_trigger: bool = false) -> void: — Langkah awal: if _exploded:
