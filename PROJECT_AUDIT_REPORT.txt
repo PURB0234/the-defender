@@ -2307,3 +2307,615 @@ STATE VAR/CONST TOP-LEVEL:
 50: const MAX_SHELL_POOL: int = 16
 SELURUH FUNGSI (0):
 (none)
+
+---
+FILE: scripts/leopard/movement/leopard_drive_controller.gd
+BARIS: 136
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Controller
+PRELOAD/LOAD:
+7: const LeopardConfig = preload("res://scripts/leopard/config/leopard_config.gd")
+8: const VFX = preload("res://scripts/vfx.gd")
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: const LeopardConfig = preload("res://scripts/leopard/config/leopard_config.gd")
+8: const VFX = preload("res://scripts/vfx.gd")
+SELURUH FUNGSI (4):
+10: static func sample_terrain_height(tank: CharacterBody3D, x: float, z: float, allow_high_search: bool = false) -> float: — Langkah awal: var fallback_y: float = 0.0
+56: static func sample_terrain_normal(tank: CharacterBody3D, _x: float, _z: float) -> Vector3: — Langkah awal: return tank._cached_ground_normal
+59: static func snap_to_terrain_immediate(tank: CharacterBody3D) -> void: — Langkah awal: tank.global_position.y = sample_terrain_height(tank, tank.global_position.x, tank.global_position.z, true)
+62: static func step_physics(tank: CharacterBody3D, delta: float) -> void: — Langkah awal: if tank._ballistics != null:
+
+---
+FILE: scripts/leopard/ui/leopard_ammo_overlay.gd
+BARIS: 130
+EXTENDS: extends Control
+CLASS_NAME: (none)
+PERAN (heuristik): UI
+PRELOAD/LOAD:
+7: const LeopardConfig = preload("res://scripts/leopard/config/leopard_config.gd")
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: const LeopardConfig = preload("res://scripts/leopard/config/leopard_config.gd")
+9: var slot_entries: Array = []
+10: var active_ammo: String = "AP"
+11: var selector_open: bool = false
+12: var selector_idx: int = 0
+13: var switch_timer: float = 0.0
+14: var switch_duration: float = 3.0
+15: var pending_ammo: String = ""
+16: var fire_cooldown: float = 0.0
+17: var fire_interval: float = 2.15
+18: var feedback_text: String = ""
+19: var feedback_color: Color = Color.WHITE
+20: var probe_text: String = ""
+21: var probe_color: Color = Color(0.28, 0.98, 0.45, 0.94)
+22: var range_m: float = 0.0
+23: var tank_hp: float = 280.0
+24: var tank_max_hp: float = 280.0
+25: var speed_kmh: float = 0.0
+26: var tracks_down: float = 0.0
+27: var engine_down: float = 0.0
+SELURUH FUNGSI (1):
+29: func _draw() -> void: — Langkah awal: var font: Font = ThemeDB.fallback_font
+
+---
+FILE: scripts/leopard/ui/leopard_reticle_overlay.gd
+BARIS: 34
+EXTENDS: extends Control
+CLASS_NAME: (none)
+PERAN (heuristik): UI
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: var outer_pos: Vector2 = Vector2.ZERO
+8: var inner_pos: Vector2 = Vector2.ZERO
+9: var has_outer: bool = false
+10: var has_inner: bool = false
+11: var aligned: bool = false
+12: var ammo_count: int = 0
+13: var active_ammo: String = "AP"
+14: var has_probe: bool = false
+15: var probe_color: Color = Color(0.28, 0.98, 0.45, 0.94)
+SELURUH FUNGSI (1):
+17: func _draw() -> void: — Langkah awal: var center: Vector2 = size * 0.5
+
+---
+FILE: scripts/leopard/ui/leopard_scope_overlay.gd
+BARIS: 149
+EXTENDS: extends Control
+CLASS_NAME: (none)
+PERAN (heuristik): UI
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+35: var reticle_offset: Vector2 = Vector2.ZERO
+36: var gun_reticle_offset: Vector2 = Vector2.ZERO
+37: var gun_aligned: bool = false
+38: var ammo_count: int = 0
+39: var active_ammo: String = "AP"
+40: var has_probe: bool = false
+41: var probe_color: Color = Color(0.28, 0.98, 0.45, 0.92)
+42: var zoom_level: float = 4.0
+43: var blast_flash: float = 0.0
+44: var heading_deg: float = 0.0
+SELURUH FUNGSI (2):
+7: static func create_scope_mask(viewport_size: Vector2) -> Dictionary: — ==============================================================================
+46: func _draw() -> void: — Langkah awal: var w: float = size.x
+
+---
+FILE: scripts/leopard/vfx/leopard_vfx_controller.gd
+BARIS: 380
+EXTENDS: extends Node3D
+CLASS_NAME: (none)
+PERAN (heuristik): VFX
+PRELOAD/LOAD:
+7: const LeopardConfig = preload("res://scripts/leopard/config/leopard_config.gd")
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: const LeopardConfig = preload("res://scripts/leopard/config/leopard_config.gd")
+9: static var _fx_resources_ready: bool = false
+10: static var _cached_smoke_textures: Array = []
+11: static var _cached_fire_core_textures: Array = []
+12: static var _cached_fire_core_materials: Array = []
+13: static var _cached_fire_plume_textures: Array = []
+14: static var _cached_fire_plume_materials: Array = []
+15: static var _cached_ember_texture: ImageTexture = null
+16: static var _cached_ember_material: StandardMaterial3D = null
+18: var world_root: Node3D = null
+19: var muzzle_marker: Node3D = null
+20: var _barrel_smoke_timer: float = 0.0
+21: var _barrel_smoke_tick: float = 0.0
+22: var _active_smoke_puffs: Array = []
+23: var _active_fire_puffs: Array = []
+24: var _smoke_sprite_pool: Array[Sprite3D] = []
+25: var _fire_sprite_pool: Array[Sprite3D] = []
+26: var _fire_light: OmniLight3D = null
+SELURUH FUNGSI (21):
+28: func setup(world_ref: Node3D, muzzle_ref: Node3D) -> void: — Langkah awal: world_root = world_ref
+34: func reset_barrel_smoke() -> void: — Langkah awal: _barrel_smoke_timer = 0.0
+38: func destroy() -> void: — Langkah awal: var active_lists: Array[Array] = [_active_smoke_puffs, _active_fire_puffs]
+58: func _ensure_fire_light() -> void: — Langkah awal: if not is_instance_valid(world_root) or is_instance_valid(_fire_light):
+69: static func _hash2(ix: int, iy: int, seed_val: int) -> float: — Langkah awal: var n: int = ix * 374761393 + iy * 668265263 + seed_val * 1442695041
+75: static func _value_noise(x: float, y: float, seed_val: int) -> float: — Langkah awal: var ix: int = int(floor(x))
+88: static func _fbm(x: float, y: float, seed_val: int, octaves: int = 4) -> float: — Langkah awal: var val: float = 0.0
+98: static func _make_additive_fire_material(tex: Texture2D, priority: int) -> StandardMaterial3D: — Langkah awal: var mat := StandardMaterial3D.new()
+112: static func ensure_resources() -> void: — Langkah awal: if _fx_resources_ready:
+133: static func _build_fbm_smoke_texture(size: int, seed_val: int) -> ImageTexture: — Langkah awal: var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+148: static func _build_fbm_fire_texture(size: int, seed_val: int, spiky_plume: bool) -> ImageTexture: — Langkah awal: var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+163: static func _build_ember_texture(size: int) -> ImageTexture: — Langkah awal: var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+174: func _acquire_smoke_sprite() -> Sprite3D: — Langkah awal: while not _smoke_sprite_pool.is_empty():
+190: func _release_smoke_sprite(sprite: Sprite3D) -> void: — Langkah awal: if not is_instance_valid(sprite):
+199: func _acquire_fire_sprite() -> Sprite3D: — Langkah awal: while not _fire_sprite_pool.is_empty():
+210: func _release_fire_sprite(sprite: Sprite3D) -> void: — Langkah awal: if not is_instance_valid(sprite):
+219: func spawn_smoke(pos: Vector3, vel: Vector3, start_scale: float, end_scale: float, lifetime: float, peak_alpha: float, tint: Color, fire_lit: bool) -> void: — Langkah awal: if not is_instance_valid(world_root) or _cached_smoke_textures.is_empty():
+237: func _spawn_fire(pos: Vector3, vel: Vector3, start_scale: float, end_scale: float, lifetime: float, peak_alpha: float, tint: Color, kind: String, drag: float = 9.5, gravity: float = 0.0) -> void: — Langkah awal: if not is_instance_valid(world_root):
+273: func trigger_muzzle_fire_burst(barrel_dir: Vector3) -> void: — Langkah awal: if not is_instance_valid(muzzle_marker):
+295: func trigger_muzzle_smoke_burst(barrel_dir: Vector3) -> void: — Langkah awal: if not is_instance_valid(muzzle_marker):
+308: func update(dt: float) -> void: — Langkah awal: if is_instance_valid(_fire_light) and _fire_light.light_energy > 0.02:
+
+---
+FILE: scripts/leopard_ammo_data.gd
+BARIS: 575
+EXTENDS: extends RefCounted
+CLASS_NAME: class_name LeopardAmmoData
+PERAN (heuristik): Data/Config
+PRELOAD/LOAD:
+165: tex = load(path) as Texture2D
+167: tex = load(fb) as Texture2D
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+8: const CALIBER_MM: float = 120.0
+9: const AMMO_SWITCH_TIME: float = 3.0
+10: const SHOP_SLIDER_MAX: int = 200
+11: const INITIAL_AMMO_COUNT: int = 80
+13: const AMMO_ORDER: Array[String] = ["AP", "APCR", "HEAT", "HESH", "HE"]
+15: const AMMO_PRICES: Dictionary = {
+23: const AMMO_SPECS: Dictionary = {
+141: static var _icon_cache: Dictionary = {}
+SELURUH FUNGSI (13):
+143: static func create_default_stock() -> Dictionary: — Langkah awal: var stock: Dictionary = {}
+149: static func get_spec(ammo_id: String) -> Dictionary: — Langkah awal: if AMMO_SPECS.has(ammo_id):
+154: static func get_unit_price(ammo_id: String) -> int: — Langkah awal: return int(AMMO_PRICES.get(ammo_id, 1000))
+157: static func get_icon(ammo_id: String) -> Texture2D: — Langkah awal: if _icon_cache.has(ammo_id):
+171: static func get_penetration_at_distance(ammo_id: String, dist_m: float) -> float: — Langkah awal: var spec: Dictionary = get_spec(ammo_id)
+183: static func evaluate_incoming_hit_on_leopard(tank_node: Node3D, source_pos: Vector3, raw_damage: float) -> Dictionary: — ==============================================================================
+233: static func _intersect_ray_aabb_local(ro: Vector3, rd: Vector3, bmin: Vector3, bmax: Vector3) -> Dictionary: — ==============================================================================
+275: static func _get_sherman_transforms(sherman: Node3D) -> Dictionary: — Langkah awal: var hull_node: Node3D = null
+302: static func _classify_hull_plate(local_pos: Vector3, box_normal: Vector3, is_lower: bool) -> Dictionary: — Langkah awal: if is_lower:
+321: static func _classify_turret_plate(local_pos: Vector3, box_normal: Vector3) -> Dictionary: — Langkah awal: if box_normal.y > 0.7:
+335: static func evaluate_sherman_ray_hit(sherman: Node3D, ray_from: Vector3, ray_to: Vector3) -> Dictionary: — Langkah awal: if not is_instance_valid(sherman):
+426: static func _check_internal_module_hit(hull_xform: Transform3D, entry_world: Vector3, ray_dir: Vector3) -> String: — Langkah awal: var travel_len: float = maxf(0.6, (CALIBER_MM * 10.0) / 1000.0)
+439: static func resolve_sherman_ballistics( — Langkah awal: ammo_id: String,
+
+---
+FILE: scripts/leopard_tank_controller.gd
+BARIS: 889
+EXTENDS: extends CharacterBody3D
+CLASS_NAME: class_name LeopardTankController
+PERAN (heuristik): Controller
+PRELOAD/LOAD:
+8: const AssetLoader = preload("res://scripts/asset_loader.gd")
+9: const VFX = preload("res://scripts/vfx.gd")
+10: const EnemyScript = preload("res://scripts/enemy.gd")
+11: const LeopardAmmoData = preload("res://scripts/leopard_ammo_data.gd")
+12: const LeopardConfig = preload("res://scripts/leopard/config/leopard_config.gd")
+13: const LeopardAmmoOverlayScript = preload("res://scripts/leopard/ui/leopard_ammo_overlay.gd")
+14: const LeopardReticleOverlayScript = preload("res://scripts/leopard/ui/leopard_reticle_overlay.gd")
+15: const LeopardScopeOverlayScript = preload("res://scripts/leopard/ui/leopard_scope_overlay.gd")
+16: const LeopardVfxController = preload("res://scripts/leopard/vfx/leopard_vfx_controller.gd")
+17: const LeopardBallistics = preload("res://scripts/leopard/combat/leopard_ballistics.gd")
+18: const LeopardDriveController = preload("res://scripts/leopard/movement/leopard_drive_controller.gd")
+187: var packed := load(glb_path) as PackedScene
+SIGNAL:
+20: signal hit_confirmed(is_kill: bool)
+21: signal tank_destroyed()
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+8: const AssetLoader = preload("res://scripts/asset_loader.gd")
+9: const VFX = preload("res://scripts/vfx.gd")
+10: const EnemyScript = preload("res://scripts/enemy.gd")
+11: const LeopardAmmoData = preload("res://scripts/leopard_ammo_data.gd")
+12: const LeopardConfig = preload("res://scripts/leopard/config/leopard_config.gd")
+13: const LeopardAmmoOverlayScript = preload("res://scripts/leopard/ui/leopard_ammo_overlay.gd")
+14: const LeopardReticleOverlayScript = preload("res://scripts/leopard/ui/leopard_reticle_overlay.gd")
+15: const LeopardScopeOverlayScript = preload("res://scripts/leopard/ui/leopard_scope_overlay.gd")
+16: const LeopardVfxController = preload("res://scripts/leopard/vfx/leopard_vfx_controller.gd")
+17: const LeopardBallistics = preload("res://scripts/leopard/combat/leopard_ballistics.gd")
+18: const LeopardDriveController = preload("res://scripts/leopard/movement/leopard_drive_controller.gd")
+23: @export var tank_visual_scale: float = 1.0
+24: @export var commander_cam_offset: Vector3 = Vector3(0.0, 3.6, 10.5)
+25: @export var scope_eye_offset: Vector3 = Vector3(0.0, 0.0, -0.45)
+27: var world_root: Node3D = null
+28: var terrain: Node3D = null
+29: var sfx: Node = null
+30: var shell_pool: Node = null
+31: var damage_multiplier: float = 1.0
+32: var is_beachhead_map: bool = false
+34: var max_hp: float = 280.0
+35: var hp: float = 280.0
+36: var _tracks_disabled_timer: float = 0.0
+37: var _engine_damaged_timer: float = 0.0
+38: var _engine_smoke_timer: float = 0.0
+39: var _forward_speed: float = 0.0
+40: var _hull_yaw: float = 0.0
+41: var _target_ground_pitch: float = 0.0
+42: var _target_ground_roll: float = 0.0
+43: var _terrain_align_timer: float = 0.0
+45: var model_root: Node3D = null
+46: var turret_pivot: Node3D = null
+47: var elevation_pivot: Node3D = null
+48: var recoil_pivot: Node3D = null
+49: var muzzle_marker: Node3D = null
+50: var sight_anchor: Node3D = null
+51: var commander_anchor: Node3D = null
+52: var exhaust_left: Node3D = null
+53: var exhaust_right: Node3D = null
+55: var scope_camera: Camera3D = null
+56: var commander_camera: Camera3D = null
+57: var _turret_base_rotation: Vector3 = Vector3.ZERO
+58: var _elevation_base_rotation: Vector3 = Vector3.ZERO
+59: var _recoil_base_position: Vector3 = Vector3.ZERO
+60: var _scope_cam_base_pos: Vector3 = Vector3.ZERO
+61: var _scope_cam_base_rot: Vector3 = Vector3.ZERO
+62: var _cmd_cam_base_pos: Vector3 = Vector3.ZERO
+63: var _cmd_cam_base_rot: Vector3 = Vector3.ZERO
+65: var _active: bool = false
+66: var _scoped: bool = false
+67: var _ready_for_use: bool = false
+68: var _yaw_target: float = 0.0
+69: var _pitch_target: float = 0.0
+70: var _yaw_current: float = 0.0
+71: var _pitch_current: float = 0.0
+72: var _reticle_offset: Vector2 = Vector2.ZERO
+73: var _fire_cooldown: float = 0.0
+74: var _fire_requires_release: bool = false
+75: var _recoil_amount: float = 0.0
+76: var _recoil_tween: Tween = null
+77: var _scope_zoom_target: float = LeopardConfig.SCOPE_ZOOM_DEFAULT
+78: var _scope_zoom_current: float = LeopardConfig.SCOPE_ZOOM_DEFAULT
+79: var _scope_recoil_offset: Vector3 = Vector3.ZERO
+80: var _scope_recoil_velocity: Vector3 = Vector3.ZERO
+81: var _scope_fov_offset: float = 0.0
+82: var _scope_eye_punch: float = 0.0
+83: var _scope_shake_time: float = 0.0
+84: var _last_horiz_sign: float = 1.0
+86: var ammo_stock: Dictionary = LeopardAmmoData.create_default_stock()
+87: var active_ammo_type: String = "AP"
+88: var _ammo_selector_open: bool = false
+89: var _ammo_selector_index: int = 0
+90: var _ammo_switch_timer: float = 0.0
+91: var _pending_ammo_type: String = ""
+92: var _hit_feedback_text: String = ""
+93: var _hit_feedback_color: Color = Color.WHITE
+94: var _hit_feedback_timer: float = 0.0
+95: var _pen_probe_timer: float = 0.0
+96: var _has_armor_probe: bool = false
+97: var _armor_probe_color: Color = Color(0.28, 0.98, 0.45, 0.94)
+98: var _armor_probe_text: String = ""
+99: var _aim_range_m: float = 0.0
+100: var _ammo_slot_entries: Array = []
+102: var _cmd_reticle_layer: CanvasLayer = null
+103: var _cmd_reticle_overlay: LeopardReticleOverlayScript = null
+104: var _scope_layer: CanvasLayer = null
+105: var _scope_overlay: LeopardScopeOverlayScript = null
+106: var _scope_mask_material: ShaderMaterial = null
+107: var _ammo_hud_layer: CanvasLayer = null
+108: var _ammo_hud_overlay: LeopardAmmoOverlayScript = null
+109: var _vfx: LeopardVfxController = null
+110: var _ballistics: LeopardBallistics = null
+564: var _cached_ground_normal: Vector3 = Vector3.UP
+SELURUH FUNGSI (38):
+112: static func prewarm_fx_resources() -> void: — Langkah awal: LeopardVfxController.ensure_resources()
+115: func configure(world_ref: Node3D, terrain_ref: Node3D, sfx_ref: Node, shell_pool_ref: Node, spawn_pos: Vector3, initial_yaw: float, beachhead: bool = false) -> void: — Langkah awal: world_root = world_ref
+125: func _ready() -> void: — Langkah awal: collision_layer = 4
+155: func _exit_tree() -> void: — Langkah awal: if is_instance_valid(_vfx):
+161: func _init_ammo_slot_entries() -> void: — Langkah awal: _ammo_slot_entries.clear()
+172: func _build_tank_model_and_collider() -> void: — Langkah awal: var col := CollisionShape3D.new()
+217: func _calibrate_ground_visual_feet() -> void: — Langkah awal: if not is_instance_valid(model_root):
+246: func _get_transform_relative_to_root(node: Node3D) -> Transform3D: — Langkah awal: var result: Transform3D = Transform3D.IDENTITY
+255: func _build_cameras_and_ui() -> void: — Langkah awal: var scope_parent: Node3D = sight_anchor if is_instance_valid(sight_anchor) else (elevation_pivot if is_instance_valid(elevation_pivot) else self)
+324: func _zoom_to_fov(zoom_level: float) -> float: — Langkah awal: var safe_zoom: float = clampf(zoom_level, LeopardConfig.SCOPE_ZOOM_MIN, LeopardConfig.SCOPE_ZOOM_MAX)
+332: func is_active() -> bool: — ==============================================================================
+335: func activate() -> bool: — Langkah awal: if not _ready_for_use or hp <= 0.0:
+363: func deactivate() -> void: — Langkah awal: if not _active:
+382: func repair_full() -> void: — Langkah awal: hp = max_hp
+387: func get_ammo_stock() -> Dictionary: — Langkah awal: return ammo_stock.duplicate()
+390: func get_active_ammo() -> String: — Langkah awal: return active_ammo_type
+393: func add_ammo(ammo_id: String, quantity: int) -> void: — Langkah awal: if quantity <= 0 or not ammo_stock.has(ammo_id):
+398: func get_ammo_save_data() -> Dictionary: — Langkah awal: return {"stock": ammo_stock.duplicate(), "active": active_ammo_type}
+401: func load_ammo_save_data(data: Dictionary) -> void: — Langkah awal: ammo_stock = LeopardAmmoData.create_default_stock()
+411: func apply_incoming_enemy_hit(raw_damage: float, source_pos: Vector3) -> Dictionary: — Langkah awal: if hp <= 0.0:
+448: func _set_ammo_selector_open(open_state: bool) -> void: — ==============================================================================
+457: func _confirm_ammo_selection() -> void: — Langkah awal: var chosen: String = LeopardAmmoData.AMMO_ORDER[_ammo_selector_index]
+473: func _input(event: InputEvent) -> void: — Langkah awal: if not _active or get_tree().paused:
+521: func _unhandled_input(event: InputEvent) -> void: — Langkah awal: if not _active or get_tree().paused:
+542: func _set_scoped(value: bool) -> void: — Langkah awal: if not _active or _scoped == value:
+566: func _sample_terrain_height(x: float, z: float, allow_high_search: bool = false) -> float: — Langkah awal: return LeopardDriveController.sample_terrain_height(self, x, z, allow_high_search)
+569: func _sample_terrain_normal(x: float, z: float) -> Vector3: — Langkah awal: return LeopardDriveController.sample_terrain_normal(self, x, z)
+572: func _snap_to_terrain_immediate() -> void: — Langkah awal: LeopardDriveController.snap_to_terrain_immediate(self)
+575: func _physics_process(delta: float) -> void: — Langkah awal: LeopardDriveController.step_physics(self, delta)
+578: func _process(delta: float) -> void: — Langkah awal: var dt: float = minf(delta, 0.05)
+662: func _update_armor_and_range_probe(dt: float) -> void: — Langkah awal: _pen_probe_timer -= dt
+712: func _update_overlays(flash_ratio: float, ui_visible: bool) -> void: — Langkah awal: var active_cam: Camera3D = scope_camera if (_scoped and is_instance_valid(scope_camera)) else commander_camera
+805: func _push_hit_feedback(msg: String, col: Color, duration: float = 2.4) -> void: — Langkah awal: _hit_feedback_text = msg
+813: func _emit_hit_confirmed(is_kill: bool) -> void: — ==============================================================================
+816: func _fire_120mm_shell() -> void: — Langkah awal: if not _active or _fire_cooldown > 0.0 or _ammo_switch_timer > 0.0:
+850: func _play_recoil() -> void: — Langkah awal: if is_instance_valid(recoil_pivot):
+875: func _set_recoil_amount(value: float) -> void: — Langkah awal: _recoil_amount = value
+880: func _reset_recoil_state() -> void: — Langkah awal: _scope_recoil_offset = Vector3.ZERO
+
+---
+FILE: scripts/main.gd
+BARIS: 1379
+EXTENDS: extends Node3D
+CLASS_NAME: (none)
+PERAN (heuristik): Utility/Component
+PRELOAD/LOAD:
+7: const EnvironmentBuilder = preload("res://scripts/environment_builder.gd")
+8: const MapPresetsScript = preload("res://scripts/map_presets.gd")
+9: const PlayerBunkerScript = preload("res://scripts/player_bunker.gd")
+10: const EnemyScript = preload("res://scripts/enemy.gd")
+11: const HelicopterControllerScript = preload("res://scripts/enemies/heli_controller.gd")
+12: const HelicopterFlightLanes = preload("res://scripts/helicopter_flight_lanes.gd")
+13: const SupplyAirdropScript = preload("res://scripts/supply_airdrop.gd")
+14: const HUDScript = preload("res://scripts/hud.gd")
+15: const SFXScript = preload("res://scripts/sfx_generator.gd")
+16: const VFX = preload("res://scripts/vfx.gd")
+17: const SaveManager = preload("res://scripts/save_manager.gd")
+18: const UpgradeManager = preload("res://scripts/upgrade_manager.gd")
+19: const DayNightScript = preload("res://scripts/day_night_manager.gd")
+20: const TacticalData = preload("res://scripts/tactical_data.gd")
+21: const ShellPoolScript = preload("res://scripts/shell_pool.gd")
+22: const ProjectileScript = preload("res://scripts/projectile.gd")
+23: const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
+24: const MainMenuScript = preload("res://scripts/main_menu.gd")
+25: const AIBunkerGunnerScript = preload("res://scripts/ai_bunker_gunner.gd")
+26: const LCM3CarrierScript = preload("res://scripts/vehicles/lcm3_sherman_carrier.gd")
+27: const Flak88StationScript = preload("res://scripts/flak88_station.gd")
+28: const Flak88AmmoData = preload("res://scripts/flak88_ammo_data.gd")
+29: const LeopardTankScript = preload("res://scripts/leopard_tank_controller.gd")
+30: const LeopardAmmoData = preload("res://scripts/leopard_ammo_data.gd")
+31: const MapLayoutLoader = preload("res://scripts/core/map_layout_loader.gd")
+32: const EngagementDirector = preload("res://scripts/core/engagement_director.gd")
+33: const WaveRosterBuilder = preload("res://scripts/core/wave_roster_builder.gd")
+34: const WaveTicketTracker = preload("res://scripts/core/wave_ticket_tracker.gd")
+35: const ShopEconomy = preload("res://scripts/core/shop_economy.gd")
+833: var craft_script := load("res://scripts/vehicles/landing_craft.gd") as Script
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: const EnvironmentBuilder = preload("res://scripts/environment_builder.gd")
+8: const MapPresetsScript = preload("res://scripts/map_presets.gd")
+9: const PlayerBunkerScript = preload("res://scripts/player_bunker.gd")
+10: const EnemyScript = preload("res://scripts/enemy.gd")
+11: const HelicopterControllerScript = preload("res://scripts/enemies/heli_controller.gd")
+12: const HelicopterFlightLanes = preload("res://scripts/helicopter_flight_lanes.gd")
+13: const SupplyAirdropScript = preload("res://scripts/supply_airdrop.gd")
+14: const HUDScript = preload("res://scripts/hud.gd")
+15: const SFXScript = preload("res://scripts/sfx_generator.gd")
+16: const VFX = preload("res://scripts/vfx.gd")
+17: const SaveManager = preload("res://scripts/save_manager.gd")
+18: const UpgradeManager = preload("res://scripts/upgrade_manager.gd")
+19: const DayNightScript = preload("res://scripts/day_night_manager.gd")
+20: const TacticalData = preload("res://scripts/tactical_data.gd")
+21: const ShellPoolScript = preload("res://scripts/shell_pool.gd")
+22: const ProjectileScript = preload("res://scripts/projectile.gd")
+23: const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
+24: const MainMenuScript = preload("res://scripts/main_menu.gd")
+25: const AIBunkerGunnerScript = preload("res://scripts/ai_bunker_gunner.gd")
+26: const LCM3CarrierScript = preload("res://scripts/vehicles/lcm3_sherman_carrier.gd")
+27: const Flak88StationScript = preload("res://scripts/flak88_station.gd")
+28: const Flak88AmmoData = preload("res://scripts/flak88_ammo_data.gd")
+29: const LeopardTankScript = preload("res://scripts/leopard_tank_controller.gd")
+30: const LeopardAmmoData = preload("res://scripts/leopard_ammo_data.gd")
+31: const MapLayoutLoader = preload("res://scripts/core/map_layout_loader.gd")
+32: const EngagementDirector = preload("res://scripts/core/engagement_director.gd")
+33: const WaveRosterBuilder = preload("res://scripts/core/wave_roster_builder.gd")
+34: const WaveTicketTracker = preload("res://scripts/core/wave_ticket_tracker.gd")
+35: const ShopEconomy = preload("res://scripts/core/shop_economy.gd")
+37: const MAX_ACTIVE_ENEMIES := 48
+38: const REPAIR_COST := 250
+40: var world_node: Node3D
+41: var env_builder: Node3D
+42: var map_layout: Node3D
+43: var bunker_origin_xz: Vector2 = Vector2.ZERO
+44: var bunker_initial_yaw: float = 0.0
+45: var bunker_anchor_y: float = 0.0
+46: var auto_snap_bunker_to_terrain: bool = true
+47: var has_dual_aa_bunker: bool = false
+48: var dual_aa_origin_xz: Vector2 = Vector2.ZERO
+49: var dual_aa_initial_yaw: float = 0.0
+50: var dual_aa_anchor_y: float = 0.0
+51: var dual_aa_ground_y: float = 0.0
+52: var has_flak88_bunker: bool = false
+53: var flak88_origin_xz: Vector2 = Vector2.ZERO
+54: var flak88_initial_yaw: float = 0.0
+55: var flak88_anchor_y: float = 0.0
+56: var flak88_emplacement: Node3D
+57: var leopard_tank: Node3D = null
+58: var is_driving_leopard: bool = false
+59: var _pre_tank_weapon_index: int = 0
+60: var ai_main_gunner: Node3D
+61: var ai_dual_gunner: Node3D
+62: var player: Node3D
+63: var hud: CanvasLayer
+64: var main_menu: CanvasLayer
+65: var sfx: Node
+66: var day_night: Node
+67: var shell_pool: Node3D
+68: var save_data: Dictionary = {}
+69: var upgrades: Dictionary = {}
+71: var max_bunker_hp: float = 100.0
+72: var bunker_hp: float = 100.0
+73: var coins: int = 350
+74: var score: int = 0
+75: var total_kills: int = 0
+76: var saved_session_kills: int = 0
+77: var elapsed_time: float = 0.0
+78: var _hud_refresh_timer: float = 0.0
+79: var _last_timer_second: int = -1
+81: var combo_count: int = 0
+82: var combo_timer: float = 0.0
+83: var airdrop_timer: float = 28.0
+84: var active_boss: Node3D = null
+86: var current_wave: int = 0
+87: var enemies_to_spawn: Array[int] = []
+88: var beachhead_boat_manifests: Array[Dictionary] = []
+89: var beachhead_lcm_manifests: Array[Dictionary] = []
+90: var _beachhead_launch_timer: float = 0.0
+91: var _beachhead_lcm_launch_timer: float = 2.5
+92: var _beachhead_lane_cursor: int = 0
+93: const BEACHHEAD_LANDING_LANES := [-49.0, -35.0, -21.0, -7.0, 7.0, 21.0, 35.0, 49.0]
+94: var _beachhead_landing_lanes: Array[Vector3] = []
+95: var active_enemies: int = 0
+96: var _wave_tickets: WaveTicketTracker = WaveTicketTracker.new()
+97: var spawn_timer: float = 0.0
+98: var next_wave_delay: float = 0.0
+100: var is_main_menu_open: bool = true
+101: var is_weapon_menu_open: bool = false
+102: var is_paused: bool = false
+103: var is_game_over: bool = false
+104: var ai_flakvierling_assist_enabled: bool = true
+105: var _has_active_session: bool = false
+106: var _auto_repair_cooldown: float = 0.0
+107: var _auto_repair_warning_timer: float = 0.0
+109: var _engagement_director: EngagementDirector = EngagementDirector.new()
+SELURUH FUNGSI (76):
+111: func _notification(what: int) -> void: — Langkah awal: if what == NOTIFICATION_WM_CLOSE_REQUEST:
+115: func _ready() -> void: — Langkah awal: process_mode = Node.PROCESS_MODE_ALWAYS
+140: func _setup_scene() -> void: — Langkah awal: world_node = Node3D.new()
+245: func _load_map_layout(map_id: String) -> void: — Langkah awal: if is_instance_valid(map_layout):
+267: func _mount_layout_custom_props() -> void: — Langkah awal: MapLayoutLoader.mount_custom_props(map_layout, env_builder)
+270: func _get_next_beachhead_lane_x() -> float: — Langkah awal: if not _beachhead_landing_lanes.is_empty():
+276: func get_bunker_position() -> Vector3: — Langkah awal: if is_instance_valid(player) and player.has_method("get_bunker_position"):
+289: func _configure_dual_bunker_system() -> void: — Langkah awal: if not is_instance_valid(player) or not is_instance_valid(env_builder):
+313: func _remove_ai_gunners() -> void: — Langkah awal: for gunner in [ai_main_gunner, ai_dual_gunner]:
+320: func _on_player_station_changed(is_dual_station: bool, transitioning: bool) -> void: — Langkah awal: if not has_dual_aa_bunker:
+350: func _set_ai_gunners_enabled(enabled: bool) -> void: — Langkah awal: if enabled:
+359: func _toggle_flakvierling_ai_assist() -> void: — Langkah awal: ai_flakvierling_assist_enabled = not ai_flakvierling_assist_enabled
+369: func _apply_flakvierling_ai_assist_state() -> void: — Langkah awal: if not is_instance_valid(ai_main_gunner) or not is_instance_valid(player):
+380: func _spawn_leopard_tank() -> void: — Langkah awal: if is_driving_leopard:
+408: func _toggle_leopard_tank_mode() -> void: — Langkah awal: if not is_instance_valid(leopard_tank):
+417: func _enter_leopard_tank_mode() -> void: — Langkah awal: if is_driving_leopard or not is_instance_valid(leopard_tank):
+447: func _exit_leopard_tank_mode(restore_weapon: bool = true) -> void: — Langkah awal: if not is_driving_leopard:
+474: func _on_leopard_destroyed() -> void: — Langkah awal: _exit_leopard_tank_mode(true)
+478: func _setup_main_menu() -> void: — Langkah awal: main_menu = MainMenuScript.new()
+494: func _on_start_game_requested() -> void: — Langkah awal: if _has_active_session:
+505: func _resume_from_main_menu() -> void: — Langkah awal: if not _has_active_session or is_game_over:
+516: func _show_main_menu_from_pause() -> void: — Langkah awal: if not _has_active_session or is_game_over:
+529: func _refresh_flak88_shop_ui() -> void: — Langkah awal: if is_instance_valid(hud) and is_instance_valid(player) and hud.has_method("refresh_flak88_ammo_shop"):
+535: func _start_new_game() -> void: — Langkah awal: cleanup_session()
+589: func _input(event: InputEvent) -> void: — Langkah awal: if is_main_menu_open or is_game_over:
+603: func _unhandled_input(event: InputEvent) -> void: — Langkah awal: if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F11:
+637: func _process(delta: float) -> void: — Langkah awal: _auto_repair_cooldown = maxf(0.0, _auto_repair_cooldown - delta)
+735: func _start_next_wave() -> void: — Langkah awal: current_wave += 1
+752: func _is_beachhead_map() -> bool: — Langkah awal: return MapPresetsScript.normalize_id(str(env_builder.get("current_map_id"))) == "BEACHHEAD" if is_instance_valid(env_builder) else false
+755: func _get_wave_remaining_count() -> int: — Langkah awal: var pending_troops := 0
+763: func _register_wave_ticket(node: Node3D, kind: String, source: String) -> void: — Langkah awal: _wave_tickets.register_ticket(node, kind, source, current_wave, elapsed_time)
+767: func _resolve_wave_ticket(node: Node3D, reason: String) -> void: — Langkah awal: _wave_tickets.resolve_ticket(node, reason, current_wave)
+771: func _sync_active_enemy_count() -> void: — Langkah awal: active_enemies = _wave_tickets.get_active_count()
+774: func _mark_wave_progress() -> void: — Langkah awal: _wave_tickets.mark_progress()
+777: func _reconcile_wave_tickets(delta: float) -> void: — Langkah awal: _wave_tickets.reconcile(delta, current_wave, enemies_to_spawn.size(), beachhead_boat_manifests.size(), beachhead_lcm_manifests.size())
+781: func _launch_beachhead_lcm_manifest(_manifest: Dictionary) -> bool: — Langkah awal: var lane_x: float = _get_next_beachhead_lane_x()
+810: func _on_lcm3_passenger_spawned(enemy: Node3D) -> void: — Langkah awal: if not is_instance_valid(enemy):
+819: func _on_lcm3_retreated(craft: Node3D) -> void: — Langkah awal: _unregister_director_enemy(craft)
+824: func _launch_beachhead_lcvp_manifest(manifest: Dictionary) -> bool: — Langkah awal: var troops: Array = manifest.get("troops", [])
+891: func _on_lcvp_passenger_spawned(enemy: Node3D) -> void: — Langkah awal: if not is_instance_valid(enemy):
+900: func _on_lcvp_retreated(craft: Node3D) -> void: — Langkah awal: _unregister_director_enemy(craft)
+905: func _spawn_enemy(e_type: int) -> void: — Langkah awal: var recommendation := TacticalData.get_recommendation(e_type)
+915: func _get_enemy_spawn_position(e_type: int) -> Vector3: — Langkah awal: if e_type == EnemyScript.EnemyType.HELICOPTER:
+928: func _spawn_enemy_at(e_type: int, spawn_pos: Vector3) -> void: — Langkah awal: var enemy: Node3D
+956: func _debug_spawn_test_sherman() -> void: — Langkah awal: if not is_instance_valid(world_node) or not is_instance_valid(player):
+973: func _register_director_enemy(enemy: Node3D) -> void: — Langkah awal: _engagement_director.register_enemy(enemy)
+976: func _unregister_director_enemy(enemy: Node3D) -> void: — Langkah awal: _engagement_director.unregister_enemy(enemy)
+979: func _update_engagement_director(delta: float) -> void: — Langkah awal: _engagement_director.update(delta)
+982: func _spawn_supply_airdrop() -> void: — Langkah awal: var ang := randf_range(0.0, TAU)
+994: func _on_airdrop_claimed(reward_type: String, amount: int, label_text: String) -> void: — Langkah awal: sfx.play("airdrop", -3.0, 0.04)
+1012: func _on_enemy_died(enemy: Node3D, reward_coins: int, score_val: int) -> void: — Langkah awal: _unregister_director_enemy(enemy)
+1042: func _on_bunker_damaged(dmg: float, source_pos: Vector3 = Vector3.ZERO) -> void: — Langkah awal: if is_game_over:
+1065: func _try_auto_repair_bunker() -> void: — Langkah awal: if bunker_hp <= 0.0 or bunker_hp / maxf(max_bunker_hp, 1.0) > 0.30 or _auto_repair_cooldown > 0.0:
+1082: func _trigger_game_over() -> void: — Langkah awal: is_game_over = true
+1094: func _on_weapon_changed(w: Dictionary, idx: int) -> void: — Langkah awal: hud.update_weapon(w)
+1099: func _on_ammo_changed(w: Dictionary) -> void: — Langkah awal: hud.update_weapon(w)
+1105: func _toggle_weapon_menu() -> void: — Langkah awal: is_weapon_menu_open = not is_weapon_menu_open
+1121: func _toggle_pause() -> void: — Langkah awal: if is_main_menu_open or is_game_over:
+1130: func _on_map_selected(map_id: String) -> void: — Langkah awal: save_data["selected_map"] = map_id
+1184: func _on_time_selected(phase_name: String) -> void: — Langkah awal: var normalized := DayNightScript.normalize_phase_name(phase_name)
+1192: func _on_graphics_quality_requested(level: String) -> void: — Langkah awal: var applied := GraphicsSettings.apply(level, env_builder)
+1198: func _on_menu_weapon_selected(index: int) -> void: — Langkah awal: player.select_weapon(index)
+1202: func _on_buy_ammo(target_idx: int) -> void: — Langkah awal: var res := ShopEconomy.buy_standard_ammo(player, coins, target_idx)
+1214: func _on_buy_flak88_ammo(ammo_id: String, quantity: int) -> void: — Langkah awal: var res := ShopEconomy.buy_flak88_single(player, coins, ammo_id, quantity)
+1228: func _on_buy_flak88_ammo_batch(orders: Dictionary) -> void: — Langkah awal: var res := ShopEconomy.buy_flak88_batch(player, coins, orders)
+1242: func _on_buy_leopard_ammo(ammo_id: String, quantity: int) -> void: — Langkah awal: var res := ShopEconomy.buy_leopard_single(leopard_tank, coins, ammo_id, quantity)
+1255: func _on_buy_leopard_ammo_batch(orders: Dictionary) -> void: — Langkah awal: var res := ShopEconomy.buy_leopard_batch(leopard_tank, coins, orders)
+1268: func _on_repair_bunker() -> void: — Langkah awal: var cost := REPAIR_COST
+1284: func hud_phase_changed(phase_name: String) -> void: — Langkah awal: hud.update_phase(phase_name)
+1288: func _get_upgrade_costs() -> Dictionary: — Langkah awal: return ShopEconomy.get_upgrade_costs(upgrades)
+1291: func _on_upgrade_requested(upgrade_id: String) -> void: — Langkah awal: var result: Dictionary = UpgradeManager.purchase(upgrades, upgrade_id, coins)
+1314: func _save_progress() -> void: — Langkah awal: var pending_save: Dictionary = save_data.duplicate(true)
+1329: func _clear_session_world() -> void: — Langkah awal: cleanup_session()
+1332: func _show_main_menu_after_game_over() -> void: — Langkah awal: if not is_game_over:
+1347: func cleanup_session() -> void: — Langkah awal: _set_ai_gunners_enabled(false)
+1373: func _restart_scene() -> void: — Langkah awal: _save_progress()
+
+---
+FILE: scripts/main_menu.gd
+BARIS: 232
+EXTENDS: extends CanvasLayer
+CLASS_NAME: (none)
+PERAN (heuristik): UI
+PRELOAD/LOAD:
+3: const MapPresets = preload("res://scripts/map_presets.gd")
+4: const DayNightScript = preload("res://scripts/day_night_manager.gd")
+190: icon.texture = load(icon_path) as Texture2D
+SIGNAL:
+6: signal start_requested()
+7: signal resume_requested()
+8: signal graphics_quality_requested(level: String)
+9: signal map_selected(map_id: String)
+10: signal time_selected(phase_name: String)
+11: signal quit_requested()
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+3: const MapPresets = preload("res://scripts/map_presets.gd")
+4: const DayNightScript = preload("res://scripts/day_night_manager.gd")
+13: var quality_option: OptionButton
+14: var map_option: OptionButton
+15: var time_option: OptionButton
+16: var _selected_map_id: String = "AIRFIELD"
+17: var _start_button: Button
+18: var _resume_button: Button
+SELURUH FUNGSI (7):
+20: func _ready() -> void: — Langkah awal: process_mode = Node.PROCESS_MODE_ALWAYS
+24: func setup(current_quality: String = "MEDIUM", current_map: String = "AIRFIELD", current_time: String = "DAY") -> void: — Langkah awal: _selected_map_id = MapPresets.normalize_id(current_map)
+171: func set_active_session(active: bool) -> void: — Langkah awal: if is_instance_valid(_resume_button):
+177: func _add_map_card(parent: HBoxContainer, title_text: String, subtitle_text: String, icon_path: String, map_id: String) -> void: — Langkah awal: var card := PanelContainer.new()
+201: func _select_map(map_id: String) -> void: — Langkah awal: _selected_map_id = MapPresets.normalize_id(map_id)
+209: func _card_style(selected: bool) -> StyleBoxFlat: — Langkah awal: var style := StyleBoxFlat.new()
+221: func _panel_style() -> StyleBoxFlat: — Langkah awal: var style := StyleBoxFlat.new()
