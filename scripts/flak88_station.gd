@@ -3,7 +3,7 @@ extends Node3D
 # ==============================================================================
 # 8.8 CM FLAK 36 — MAIN STATION CONTROLLER (MODULAR ARCHITECTURE)
 # Entry point utama untuk Flak 88 (tetap kompatibel 100% dengan main.gd & HUD).
-# Sub-sistem terpisah di res://scripts/flak_88/:
+# Sub-sistem terpisah di res://scripts/weapons/flak_88/:
 #   - config/flak88_config.gd
 #   - audio/flak88_audio_controller.gd
 #   - combat/flak88_ballistics.gd
@@ -12,14 +12,14 @@ extends Node3D
 # ==============================================================================
 
 const ProjectileScript = preload("res://scripts/projectile.gd")
-const Flak88Config = preload("res://scripts/flak_88/config/flak88_config.gd")
-const Flak88AudioController = preload("res://scripts/flak_88/audio/flak88_audio_controller.gd")
-const Flak88Ballistics = preload("res://scripts/flak_88/combat/flak88_ballistics.gd")
-const Flak88BonusOverlayScript = preload("res://scripts/flak_88/ui/flak88_bonus_overlay.gd")
-const Flak88ReticleOverlay = preload("res://scripts/flak_88/ui/flak88_reticle_overlay.gd")
-const Flak88ScopeOverlay = preload("res://scripts/flak_88/ui/flak88_scope_overlay.gd")
-const Flak88VfxResources = preload("res://scripts/flak_88/vfx/flak88_vfx_resources.gd")
-const Flak88VfxController = preload("res://scripts/flak_88/vfx/flak88_vfx_controller.gd")
+const Flak88Config = preload("res://scripts/weapons/flak_88/config/flak88_config.gd")
+const Flak88AudioController = preload("res://scripts/weapons/flak_88/audio/flak88_audio_controller.gd")
+const Flak88Ballistics = preload("res://scripts/weapons/flak_88/combat/flak88_ballistics.gd")
+const Flak88BonusOverlayScript = preload("res://scripts/weapons/flak_88/ui/flak88_bonus_overlay.gd")
+const Flak88ReticleOverlay = preload("res://scripts/weapons/flak_88/ui/flak88_reticle_overlay.gd")
+const Flak88ScopeOverlay = preload("res://scripts/weapons/flak_88/ui/flak88_scope_overlay.gd")
+const Flak88VfxResources = preload("res://scripts/weapons/flak_88/vfx/flak88_vfx_resources.gd")
+const Flak88VfxController = preload("res://scripts/weapons/flak_88/vfx/flak88_vfx_controller.gd")
 
 @export var scope_eye_offset: Vector3 = Vector3(0.0, 0.0, -0.55)
 @export var hip_pov_offset: Vector3 = Vector3(1.15, 0.42, -1.10)
