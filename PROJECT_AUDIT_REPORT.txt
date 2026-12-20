@@ -511,7 +511,26 @@ _karantina_hapus/scripts/mortar_targeting.gd
 _karantina_hapus/scripts/mortar_targeting.gd.uid
 
 1.5 File .gd >=500 baris
-Akan diisi dari hitungan baris konten file aktual pada inventaris Bagian 2.
+1. scripts/main.gd: 1379 lines
+2. scripts/hud.gd: 926 lines
+3. scripts/leopard_tank_controller.gd: 889 lines
+4. scripts/enemy.gd: 836 lines
+5. scripts/player_bunker.gd: 827 lines
+6. scripts/asset_loader.gd: 758 lines
+7. scripts/flak88_station.gd: 748 lines
+8. scripts/map_layout_scene.gd: 739 lines
+9. scripts/sfx_generator.gd: 731 lines
+10. scripts/heli_explosion_vfx.gd: 719 lines
+11. scripts/enemies/heli_controller.gd: 639 lines
+12. scripts/vehicles/landing_craft.gd: 637 lines
+13. scripts/vfx/vfx_explosions.gd: 593 lines
+14. scripts/projectile.gd: 584 lines
+15. scripts/weapons/flak_88/vfx/flak88_vfx_controller.gd: 583 lines
+16. scripts/leopard_ammo_data.gd: 575 lines
+17. scripts/editor_map_preview.gd: 572 lines
+18. scripts/terrain_system.gd: 543 lines
+19. scripts/enemies/heli_flight_component.gd: 537 lines
+20. scripts/ai_bunker_gunner.gd: 525 lines
 
 ========================================================================
 BAGIAN 2: INVENTARIS LENGKAP SEMUA FILE .gd & DAFTAR FUNGSINYA
@@ -7085,3 +7104,553 @@ TYPED_RETURN_SCAN_CHUNK_4
 TYPED_RETURN_SCAN_CHUNK_5
 
 TYPED_RETURN_SCAN_CHUNK_6
+
+========================================================================
+BAGIAN 4: AUDIT DUPLIKASI, PEMECAHAN SETENGAH JALAN & ZOMBIE CODE
+========================================================================
+
+4.1 Temuan half-split / facade aktif
+- scripts/vfx.gd (103 baris) adalah facade aktif: mem-preload scripts/vfx/vfx_explosions.gd dan meneruskan fungsi ledakan, damage puff, crash, smoke, dan flak burst. Wrapper root masih dipanggil oleh sistem lain; jangan hapus facade tanpa rewire seluruh pemanggil.
+- scripts/projectile.gd (584 baris) mem-preload scripts/combat/projectile_visuals.gd. Pembangunan visual standar, chain gun, Flak 88, heavy AA dan orientasi tracer didelegasikan ke ProjectileVisuals. projectile.gd tetap pemilik lifecycle projectile, physics, collision, pooling, detonation, dan target routing. Ini pemecahan parsial yang aktif, bukan alasan menghapus projectile.gd.
+- scripts/weapon_data.gd (40 baris) adalah facade aktif yang mem-preload scripts/weapons/flakvierling_38/config/flak38_weapon_data.gd dan scripts/weapons/dual_aa/dual_aa_weapon_data.gd. Pemanggil utama scripts/player_bunker.gd masih memanggil WeaponData.get_weapons(); jangan hapus facade tanpa mengubah pemanggil.
+- scripts/weapon_meshes.gd (23 baris) adalah facade yang mem-preload DualAAMeshBuilder dan Flak38MeshBuilder. Dipakai oleh scripts/ai_bunker_gunner.gd dan root lain; jangan hapus.
+- scripts/player_bunker.gd (827 baris) sudah mendelegasikan Flakvierling aim/ADS/recoil-sway/prepare-shot ke Flak38Controller (preload line 14; callsite lines 343, 376, 408, 414, 416, 653), flash ke Flak38MuzzleFlashController (preload line 15; callsite 435, 468, 526, 665), dan cached viewmodel binding ke Flak38ViewmodelBinding (preload line 16; callsite 785). Fungsi koordinator dan firing lifecycle tetap aktif di player_bunker.gd.
+- scripts/hud.gd (926 baris) sudah mem-preload HudStyle, UnitAmmoShopPanel, HudMenusBuilder, dan HudCombatWidgets pada baris 11-14. Modul widgets menerima beberapa update HUD di sekitar baris 907-923; root HUD masih memiliki build/menu/weapon/shop/pause/game-over responsibilities. Ini modularisasi parsial; jangan menghapus root HUD.
+- scripts/leopard_tank_controller.gd (889 baris) mem-preload LeopardConfig, ammo/reticle/scope overlays, LeopardVfxController, LeopardBallistics, dan LeopardDriveController pada baris 12-18. Fungsi physics/terrain sudah meneruskan ke LeopardDriveController di baris 566-575. Controller root tetap menjadi lifecycle dan state facade.
+- scripts/flak88_station.gd (748 baris) mem-preload modul Flak88 config/audio/ballistics/UI/VFX pada baris 15-22. Station root masih mengelola input, scope, recoil, shell lifecycle, dan integrasi player. Modul tidak menggantikan station.
+- scripts/environment_builder.gd (498 baris) mem-preload world builders (world_bunker_builder, world_beachhead_builder, world_base_props_builder) tetapi masih mengatur environment, lighting, terrain, shoreline-dependent placement dan orchestration. Ini split aktif, bukan script yatim.
+
+4.2 Duplikasi / zombie code terkonfirmasi
+[K4-01 KRITIS] Circular preload:
+- scripts/enemies/heli_controller.gd -> scripts/helicopter_combat.gd -> scripts/projectile.gd -> scripts/enemies/heli_controller.gd
+Rangkaian preload ini harus diputus sebelum refactor lebih jauh. Rekomendasi: ubah salah satu sisi menjadi dependency injection/Callable atau pindahkan interface bersama ke modul netral; jangan hanya mengganti preload menjadi load tanpa menguji lifecycle.
+
+[K4-02 KRITIS] scripts/enemies/enemy_ground_sampler.gd adalah orphan dari seluruh referensi preload/load, scene attachment, class_name use, dan project.godot yang terdeteksi. Fungsinya menduplikasi helper terrain yang masih aktif di scripts/enemy.gd (_terrain_height_at line 220 dan _terrain_normal_at line 225). Modul helper juga menulis _cached_ground_normal pada baris 20, 46, 64 tanpa deklarasi state yang terlihat dalam file. Jangan menghapus enemy.gd; modul baru ini belum terintegrasi dan tampak setengah jadi.
+
+[K4-03 KRITIS] _karantina_hapus/scripts/mortar_targeting.gd tidak direferensikan project/scene/script lain. Script quarantine memanggil MeshPrimitives.make_mortar_target_ring() dan make_mortar_laser_mat(), tetapi kedua method tidak ada di inventaris fungsi scripts/mesh_primitives.gd. File quarantine ini bukan sistem aktif dan tidak boleh dipakai sebagai dasar wiring baru.
+
+4.3 Kandidat script tidak terhubung
+- _karantina_hapus/scripts/mortar_targeting.gd
+- scripts/enemies/enemy_ground_sampler.gd
+- scripts/generate_sfx_audio.gd
+- scripts/texture_baker.gd
+Interpretasi:
+- _karantina_hapus/scripts/mortar_targeting.gd: kandidat hapus paling kuat; tetap cek riwayat/branch lain sebelum menghapus.
+- scripts/enemies/enemy_ground_sampler.gd: kandidat hapus atau integrasikan ulang setelah perbaikan; saat ini orphan dan duplikasi helper.
+- scripts/generate_sfx_audio.gd: tidak dipanggil oleh runtime project, tetapi merupakan entry point CLI SceneTree untuk generate audio. Jangan hapus jika workflow generator masih dipakai.
+- scripts/texture_baker.gd: tidak ada referensi scene/script/class-name yang ditemukan, tetapi @tool class_name TextureBaker dapat dipakai manual dari editor atau tool lain. Jangan hapus sebelum memastikan workflow editor.
+
+Class_name declarations tanpa penggunaan eksternal yang ditemukan:
+- MortarTargeting (quarantine)
+- TextureBaker (tool)
+Catatan: penggunaan melalui script eksternal, editor, plugin, atau branch lain tidak terlihat dalam snapshot ini.
+
+4.4 Sisa fitur/senjata legacy yang terverifikasi
+- Mortar: sisa implementasi visual/targeting berada di _karantina_hapus/scripts/mortar_targeting.gd; scripts/sfx_generator.gd menyebut mortar.mp3 hanya dalam komentar contoh durasi. Tidak ada bukti mortar terhubung ke runtime.
+- Missile/ATGM: masih aktif sebagai subsistem helicopter; scripts/helicopter_combat.gd mem-preload scripts/helicopter_atgm.gd dan menjalankan missile. Jangan dihapus sebagai legacy tanpa perubahan desain.
+- Minigun, airstrike, Javelin: tidak ada bukti keterhubungan runtime yang cukup dalam pemetaan preload/scene yang dikumpulkan untuk menyatakan aktif atau aman dihapus. Perlu pencarian khusus nama/asset jika fitur tersebut memang ditargetkan.
+- Assets audio bernama missile/cannon atau comment-only names tidak otomatis membuktikan fitur aktif.
+
+4.5 File root scripts/ yang masih perlu dipertimbangkan pengelompokan tematik
+- scripts/ai_bunker_gunner.gd
+- scripts/asset_loader.gd
+- scripts/damage_indicator.gd
+- scripts/day_night_manager.gd
+- scripts/editor_map_preview.gd
+- scripts/enemy.gd
+- scripts/enemy_meshes.gd
+- scripts/environment_builder.gd
+- scripts/flak88_ammo_data.gd
+- scripts/flak88_station.gd
+- scripts/generate_sfx_audio.gd
+- scripts/graphics_settings.gd
+- scripts/heli_explosion_vfx.gd
+- scripts/helicopter_atgm.gd
+- scripts/helicopter_combat.gd
+- scripts/helicopter_flight_lanes.gd
+- scripts/hud.gd
+- scripts/leopard_ammo_data.gd
+- scripts/leopard_tank_controller.gd
+- scripts/main.gd
+- scripts/main_menu.gd
+- scripts/map_layout_scene.gd
+- scripts/map_presets.gd
+- scripts/mesh_primitives.gd
+- scripts/model_calibration.gd
+- scripts/pbr_materials.gd
+- scripts/player_bunker.gd
+- scripts/projectile.gd
+- scripts/radar.gd
+- scripts/save_manager.gd
+- scripts/sfx_generator.gd
+- scripts/shell_pool.gd
+- scripts/supply_airdrop.gd
+- scripts/tactical_data.gd
+- scripts/terrain_system.gd
+- scripts/texture_baker.gd
+- scripts/upgrade_manager.gd
+- scripts/vfx.gd
+- scripts/weapon_data.gd
+- scripts/weapon_meshes.gd
+Rekomendasi folder tujuan bersifat konseptual: helicopter combat/ATGM/flight lanes ke scripts/enemies/helicopter/; heli_explosion_vfx.gd ke scripts/vfx/ atau scripts/enemies/vfx/; enemy_meshes.gd ke scripts/enemies/; leopard_ammo_data.gd ke scripts/leopard/config/; flak88_ammo_data.gd ke scripts/weapons/flak_88/config/; ai_bunker_gunner.gd ke scripts/ai/ atau scripts/player/ai/; radar.gd dan damage_indicator.gd ke scripts/hud/widgets/; map_layout_scene.gd/map_presets.gd ke scripts/world/ atau scripts/maps/. Pertahankan facade publik di root bila dipakai banyak callsite.
+
+
+========================================================================
+BAGIAN 5: AUDIT KESEHATAN PARSER & RUNTIME GODOT 4
+========================================================================
+
+5.1 Ringkasan hasil static scan
+- Seluruh 94 file .gd dipindai untuk pola := yang hasilnya berasal dari .get(), .call(), get_node(), find_child(), get_nodes_in_group(), atau dispatch generik.
+- Kandidat inferensi Variant/generic yang tercatat: 167. Daftar lengkap per file: disertakan pada scan parser di bawah laporan ini (PARSER_STATIC_SCAN_CHUNK_1 s.d. 6).
+- Cast pattern "as Array[...]" dan "Script.get(...)" yang terdeteksi: 0.
+- Return kosong dalam fungsi dengan return type non-void yang terdeteksi: 0. Empty return pada fungsi void bukan error dan tidak dihitung sebagai temuan.
+- Path string yang tidak cocok dengan file tracked tree: 17. Dari jumlah tersebut, 10 adalah file aset literal yang benar-benar tidak ada; 7 sisanya adalah folder prefix/template dinamis dan bukan path file konkret.
+- Circular preload: 1 cycle (lihat Bagian 4).
+- Tidak ada hasil Godot headless/editor parser dalam sesi ini. Temuan ini static audit, bukan konfirmasi runtime.
+
+5.2 Path aset literal yang benar-benar tidak ditemukan
+- scripts/leopard_ammo_data.gd:44 -> res://assets/icons/ammo/leopard_ap.png
+- scripts/leopard_ammo_data.gd:67 -> res://assets/icons/ammo/leopard_apcr.png
+- scripts/leopard_ammo_data.gd:90 -> res://assets/icons/ammo/leopard_heat.png
+- scripts/leopard_ammo_data.gd:113 -> res://assets/icons/ammo/leopard_hesh.png
+- scripts/leopard_ammo_data.gd:136 -> res://assets/icons/ammo/leopard_he.png
+- scripts/weapons/flak_88/config/flak88_config.gd:18 -> res://assets/audio/flak88_155mm_bonus_fire_v4_heavy.wav
+- scripts/weapons/flak_88/config/flak88_config.gd:19 -> res://assets/audio/flak88_155mm_bonus_fire_2.wav
+- scripts/weapons/flak_88/config/flak88_config.gd:21 -> res://assets/audio/flak88_155mm_bonus_fire_v4.wav
+- scripts/sfx_generator.gd:101 -> res://assets/audio/heli_loop.ogg
+- scripts/sfx_generator.gd:101 -> res://assets/audio/heli_loop.wav
+Dampak yang perlu diverifikasi:
+- Leopard ammo icons: LeopardAmmoData.get_icon() akan mencoba file yang tidak ada lalu fallback ke icon flak88 bila tersedia; UI mungkin menampilkan fallback, bukan icon spesifik Leopard.
+- Flak 88 bonus fire audio: tiga path alternatif tidak ada; path alternatif ke flak88_155mm_bonus_fire.wav harus diverifikasi karena satu file tersebut ditemukan.
+- Helicopter loop audio: kedua alternatif heli_loop.ogg/wav tidak ada; jika code tidak menemukan stream, helicopter loop audio dapat tidak dipasang.
+
+5.3 Path checks yang bukan path file literal
+- PATH_CHECK scripts/asset_loader.gd:158 -> res://assets/models/weapons/ NOT_FOUND_IN_TRACKED_TREE
+- PATH_CHECK scripts/asset_loader.gd:159 -> res://assets/models/ NOT_FOUND_IN_TRACKED_TREE
+- PATH_CHECK scripts/asset_loader.gd:161 -> res://assets/models/%s/ NOT_FOUND_IN_TRACKED_TREE
+- PATH_CHECK scripts/asset_loader.gd:754 -> res://assets/audio/%s.%s NOT_FOUND_IN_TRACKED_TREE
+- PATH_CHECK scripts/hud/hud_style.gd:7 -> res://assets/icons/ NOT_FOUND_IN_TRACKED_TREE
+- PATH_CHECK scripts/pbr_materials.gd:76 -> res://assets/textures/%s_%s.png NOT_FOUND_IN_TRACKED_TREE
+- PATH_CHECK scripts/sfx_generator.gd:8 -> res://assets/audio/ NOT_FOUND_IN_TRACKED_TREE
+Sebagian adalah folder prefix dan template yang sengaja dibentuk saat runtime (AssetLoader dan PBRMaterials). Jangan memperlakukannya sebagai missing file tanpa mengecek nilai argumen aktual.
+
+5.4 Parser/type hazards spesifik
+- scripts/enemies/enemy_ground_sampler.gd:20,46,64 menulis _cached_ground_normal, tetapi tidak ada deklarasi variabel tersebut di file. Script ini juga mengakses unit.terrain dan unit.enemy_type padahal parameter dideklarasikan sebagai CharacterBody3D; properti tersebut tidak didefinisikan oleh CharacterBody3D. Karena file tidak direferensikan, ini merupakan hazard pada orphan script dan bukan bukti game runtime gagal saat ini.
+- Kandidat := diinventarisasikan lengkap dalam bagian PARSER_STATIC_SCAN_CHUNK_1 sampai PARSER_STATIC_SCAN_CHUNK_6. Kandidat bukan otomatis error: perlu cek tipe ekspresi dan konteks lokal sebelum memberi anotasi eksplisit.
+- Tidak ditemukan pola as Array[...] atau Script.get(...) pada 94 file yang dipindai.
+- Tidak ditemukan return kosong di fungsi bertipe non-void pada heuristic scan.
+- Jumlah argumen static/facade dan keberadaan method/signal target tidak dapat dibuktikan lengkap hanya dari regex karena GDScript memakai Variant, Callable, signal string, dan dynamic dispatch. Dynamic callsite lengkap tercantum di Bagian 3; semua perlu dibandingkan dengan target sebelum penghapusan/rewire.
+
+5.5 Rekomendasi verifikasi parser
+Jalankan Godot 4.7.2 headless pada checkout branch yang sama, lalu import project dan jalankan parser scan/editor. Audit ini tidak mengklaim parser lulus karena engine tidak dijalankan di lingkungan ini.
+
+
+========================================================================
+BAGIAN 6: AUDIT ASET (assets/)
+========================================================================
+
+6.1 Statistik aset tracked
+- Total entries di assets/: 672 (336 file aset aktual + 336 file sidecar .import).
+- File aset aktual (tanpa .import): 336.
+- .glb: 9 file, 89.442 MB
+- .jpg: 2 file, 4.327 MB
+- .mp3: 2 file, 0.602 MB
+- .png: 307 file, 93.163 MB
+- .wav: 16 file, 1.674 MB
+- Path aset yang memiliki referensi literal langsung dari .gd/.tscn/.gdshader/project.godot: 63 unik.
+- Path aset tanpa referensi literal langsung: 273 kandidat. Karena AssetLoader, PBRMaterials, audio loader, dan referensi tekstur internal GLB membangun path secara dinamis, kandidat ini BUKAN daftar aman hapus.
+
+6.2 Aset aktif dengan referensi literal langsung
+- assets/audio/flak88_155mm_bonus_fire.wav (0.589 MB) <- scripts/weapons/flak_88/config/flak88_config.gd:20
+- assets/icons/ammo/flak88_155mm_bonus.png (0.001 MB) <- scripts/flak88_ammo_data.gd:40; scripts/weapons/flak_88/config/flak88_config.gd:15
+- assets/icons/ammo/flak88_ap.png (0.009 MB) <- scripts/leopard_ammo_data.gd:45
+- assets/icons/ammo/flak88_apcr.png (0.009 MB) <- scripts/leopard_ammo_data.gd:68
+- assets/icons/ammo/flak88_he.png (0.009 MB) <- scripts/flak88_ammo_data.gd:68; scripts/flak88_ammo_data.gd:69; scripts/leopard_ammo_data.gd:137; scripts/weapons/flak_88/config/flak88_config.gd:16
+- assets/icons/ammo/flak88_heat.png (0.009 MB) <- scripts/leopard_ammo_data.gd:91
+- assets/icons/ammo/flak88_hesh.png (0.009 MB) <- scripts/leopard_ammo_data.gd:114
+- assets/icons/map_beachhead.png (0.001 MB) <- scripts/main_menu.gd:97
+- assets/icons/map_mainland.png (0.001 MB) <- scripts/main_menu.gd:96
+- assets/models/maps/beachhead_terrain.glb (13.300 MB) <- scripts/terrain_system.gd:31; scenes/maps/beachhead_assault.tscn:4
+- assets/models/vehicles/Tank_Leopard_2A7A1.glb (9.604 MB) <- scripts/leopard_tank_controller.gd:185
+- assets/models/vehicles/lcm_3.glb (9.445 MB) <- scripts/vehicles/lcm3_sherman_carrier.gd:12
+- assets/models/vehicles/lcvp_24.glb (8.977 MB) <- scripts/vehicles/landing_craft.gd:12
+- assets/textures/terrain/airfield_dirt_worn.png (1.796 MB) <- scripts/map_presets.gd:49; scripts/map_presets.gd:114; scripts/map_presets.gd:143
+- assets/textures/terrain/airfield_grass_dry.png (1.818 MB) <- scripts/map_presets.gd:142
+- assets/textures/terrain/airfield_mountain_cliff.png (1.568 MB) <- scripts/map_presets.gd:51; scripts/map_presets.gd:145
+- assets/textures/terrain/airfield_mud_dark.png (0.383 MB) <- scripts/map_presets.gd:50; scripts/map_presets.gd:87; scripts/map_presets.gd:144
+- assets/textures/terrain/asphalt_cracked.png (0.407 MB) <- scripts/map_presets.gd:52; scripts/map_presets.gd:89; scripts/map_presets.gd:117; scripts/map_presets.gd:146
+- assets/textures/terrain/barrel_hazard_red.png (0.058 MB) <- scripts/world/world_base_props_builder.gd:69
+- assets/textures/terrain/beach_wet_sand.png (0.328 MB) <- scripts/map_presets.gd:48
+- assets/textures/terrain/beach_wet_sand_normal.png (0.553 MB) <- scripts/map_presets.gd:76
+- assets/textures/terrain/boulder_rock_albedo.png (0.251 MB) <- scripts/environment_builder.gd:289
+- assets/textures/terrain/boulder_rock_normal.png (0.461 MB) <- scripts/environment_builder.gd:291
+- assets/textures/terrain/cliff_rock_normal.png (0.408 MB) <- scripts/terrain_system.gd:116
+- assets/textures/terrain/crate_wood_military.png (0.068 MB) <- scripts/supply_airdrop.gd:44; scripts/world/world_base_props_builder.gd:42; scripts/world/world_bunker_builder.gd:123; scripts/world/world_bunker_builder.gd:252
+- assets/textures/terrain/desert_canyon_rock.png (1.657 MB) <- scripts/map_presets.gd:88
+- assets/textures/terrain/desert_gravel_dark.png (0.152 MB) <- scripts/map_presets.gd:86
+- assets/textures/terrain/desert_sand_packed.png (1.612 MB) <- scripts/map_presets.gd:85
+- assets/textures/terrain/foliage_tuft_albedo.png (0.041 MB) <- scripts/environment_builder.gd:353
+- assets/textures/terrain/ground_normal.png (0.276 MB) <- scripts/terrain_system.gd:114
+- assets/textures/terrain/ground_splat_macro.png (0.151 MB) <- scripts/terrain_system.gd:113
+- assets/textures/terrain/hangar_rusted.png (0.097 MB) <- scripts/world/world_base_props_builder.gd:245
+- assets/textures/terrain/highland_moss_grass.png (1.681 MB) <- scripts/map_presets.gd:113
+- assets/textures/terrain/highland_mud_wet.png (0.087 MB) <- scripts/map_presets.gd:115
+- assets/textures/terrain/highland_slate_rock.png (1.546 MB) <- scripts/map_presets.gd:116
+- assets/textures/terrain/ocean_water_albedo.png (0.213 MB) <- scripts/map_presets.gd:74; scripts/world/world_beachhead_builder.gd:24; scripts/world/world_beachhead_builder.gd:98
+- assets/textures/terrain/ocean_water_normal.png (0.434 MB) <- scripts/map_presets.gd:75; scripts/world/world_beachhead_builder.gd:26; scripts/world/world_beachhead_builder.gd:101
+- assets/textures/terrain/roof_tar_dark.png (0.333 MB) <- scripts/world/world_base_props_builder.gd:130; scripts/world/world_base_props_builder.gd:251
+- assets/textures/terrain/silo_weathered.png (0.087 MB) <- scripts/world/world_base_props_builder.gd:339
+- assets/textures/terrain/sky_airfield_day.png (0.094 MB) <- scripts/environment_builder.gd:123; scripts/map_presets.gd:147
+- assets/textures/terrain/sky_beach_day.png (0.092 MB) <- scripts/map_presets.gd:53
+- assets/textures/terrain/sky_clouds_dusk.png (0.111 MB) <- scripts/environment_builder.gd:124
+- assets/textures/terrain/sky_clouds_night.png (0.079 MB) <- scripts/environment_builder.gd:125
+- assets/textures/terrain/sky_desert_day.png (0.068 MB) <- scripts/map_presets.gd:90
+- assets/textures/terrain/sky_highland_day.png (0.123 MB) <- scripts/map_presets.gd:118
+- assets/textures/terrain/tarp_red_white_worn.png (0.148 MB) <- scripts/world/world_base_props_builder.gd:153
+- assets/textures/terrain/terrain_detail_normal.png (0.554 MB) <- scripts/terrain_system.gd:117
+- assets/textures/terrain/terrain_macro_ao.png (0.293 MB) <- scripts/terrain_system.gd:118
+- assets/textures/terrain/wall_bunker_dark.png (0.342 MB) <- scripts/world/world_base_props_builder.gd:90; scripts/world/world_base_props_builder.gd:199
+- assets/textures/terrain/wall_concrete_grungy.png (0.320 MB) <- scripts/world/world_base_props_builder.gd:124; scripts/world/world_base_props_builder.gd:193
+- assets/textures/weapons/aa_ring_sight.png (0.066 MB) <- scripts/asset_loader.gd:597; scripts/weapons/dual_aa/dual_aa_mesh_builder.gd:133
+- assets/textures/weapons/cannon_hydraulic_brass.png (0.119 MB) <- scripts/mesh_primitives.gd:136
+- assets/textures/weapons/gunmetal_normal.png (0.108 MB) <- scripts/asset_loader.gd:631; scripts/asset_loader.gd:631; scripts/mesh_primitives.gd:28; scripts/mesh_primitives.gd:44; scripts/mesh_primitives.gd:124
+- assets/textures/weapons/gunmetal_worn.png (0.329 MB) <- scripts/asset_loader.gd:630; scripts/asset_loader.gd:630; scripts/mesh_primitives.gd:26
+- assets/textures/weapons/heatshield_normal.png (0.015 MB) <- scripts/mesh_primitives.gd:127
+- assets/textures/weapons/heatshield_perforated.png (0.092 MB) <- scripts/mesh_primitives.gd:127
+- assets/textures/weapons/landing_craft_metal.png (0.089 MB) <- scripts/world/world_beachhead_builder.gd:150
+- assets/textures/weapons/landing_craft_normal.png (0.070 MB) <- scripts/world/world_beachhead_builder.gd:153
+- assets/textures/weapons/olive_painted_metal.png (0.351 MB) <- scripts/mesh_primitives.gd:42
+- assets/textures/weapons/receiver_detail.png (0.076 MB) <- scripts/mesh_primitives.gd:124; scripts/world/world_beachhead_builder.gd:158; scripts/world/world_beachhead_builder.gd:271
+- assets/textures/weapons/soldier_camo.png (0.171 MB) <- scripts/mesh_primitives.gd:80
+- assets/textures/weapons/tank_tread.png (0.061 MB) <- scripts/mesh_primitives.gd:67
+- assets/textures/weapons/wood_stock.png (0.123 MB) <- scripts/mesh_primitives.gd:57
+
+6.3 Aset tanpa referensi literal langsung (kandidat yatim; jangan hapus sebelum validasi dynamic loader/GLB/import)
+- assets/audio/autocannon_01.wav — 0.052 MB
+- assets/audio/autocannon_02.wav — 0.052 MB
+- assets/audio/bunker_hit_01.wav — 0.027 MB
+- assets/audio/bunker_hit_02.wav — 0.027 MB
+- assets/audio/cannon.mp3 — 0.165 MB
+- assets/audio/cannon_01.wav — 0.119 MB
+- assets/audio/cannon_02.wav — 0.119 MB
+- assets/audio/empty.wav — 0.006 MB
+- assets/audio/enemy_fire_01.wav — 0.030 MB
+- assets/audio/enemy_fire_02.wav — 0.030 MB
+- assets/audio/explosion_01.wav — 0.136 MB
+- assets/audio/explosion_02.wav — 0.136 MB
+- assets/audio/jet_flyby.wav — 0.139 MB
+- assets/audio/missile.mp3 — 0.437 MB
+- assets/audio/missile_01.wav — 0.099 MB
+- assets/audio/missile_02.wav — 0.099 MB
+- assets/audio/switch.wav — 0.012 MB
+- assets/icons/icon_ammo.png — 0.021 MB
+- assets/icons/icon_cannon.png — 0.036 MB
+- assets/icons/icon_dual_autocannon.png — 0.043 MB
+- assets/icons/icon_repair.png — 0.037 MB
+- assets/models/enemies/helicopter.glb — 3.615 MB
+- assets/models/enemies/helicopter_0.png — 0.087 MB
+- assets/models/enemies/helicopter_1.png — 0.238 MB
+- assets/models/enemies/helicopter_2.png — 0.780 MB
+- assets/models/enemies/helicopter_3.png — 1.789 MB
+- assets/models/enemies/helicopter_4.png — 0.031 MB
+- assets/models/enemies/helicopter_5.png — 0.083 MB
+- assets/models/maps/beachhead_terrain_Tex_Mat_Beachhead_CliffRock_PBR_Base.png — 0.191 MB
+- assets/models/maps/beachhead_terrain_Tex_Mat_Beachhead_CliffRock_PBR_Norm.png — 0.209 MB
+- assets/models/maps/beachhead_terrain_Tex_Mat_Beachhead_CliffRock_PBR_ORM.png — 0.191 MB
+- assets/models/maps/beachhead_terrain_Tex_Mat_Beachhead_Ocean_PBR_Base.png — 0.618 MB
+- assets/models/maps/beachhead_terrain_Tex_Mat_Beachhead_Ocean_PBR_Norm.png — 1.571 MB
+- assets/models/maps/beachhead_terrain_Tex_Mat_Beachhead_Ocean_PBR_ORM.png — 0.609 MB
+- assets/models/maps/beachhead_terrain_Tex_Mat_Beachhead_Terrain_PBR_Base.png — 1.988 MB
+- assets/models/maps/beachhead_terrain_Tex_Mat_Beachhead_Terrain_PBR_Norm.png — 3.575 MB
+- assets/models/maps/beachhead_terrain_Tex_Mat_Beachhead_Terrain_PBR_ORM.png — 2.014 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_APS_Base.png — 0.072 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_APS_Norm.png — 0.152 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_APS_ORM.png — 0.086 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_Accent_Base.png — 0.215 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_Accent_Norm.png — 0.563 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_Accent_ORM.png — 0.293 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_Armor_Base.png — 0.737 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_Armor_Norm.png — 1.726 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_Armor_ORM.png — 0.874 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_IronCross.png — 0.019 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_Optic_Base.png — 0.022 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_Optic_Norm.png — 0.039 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_Optic_ORM.png — 0.021 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_Red_Base.png — 0.019 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_Red_Norm.png — 0.039 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_Red_ORM.png — 0.024 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_Rubber_Base.png — 0.060 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_Rubber_Norm.png — 0.152 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_Rubber_ORM.png — 0.083 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_Steel_Base.png — 0.203 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_Steel_Norm.png — 0.562 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_Steel_ORM.png — 0.269 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_Track_Base.png — 0.216 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_Track_Norm.png — 0.562 MB
+- assets/models/vehicles/Tank_Leopard_2A7A1_Tex_Mat_Leo2A7_Track_ORM.png — 0.283 MB
+- assets/models/vehicles/Tank_M4_Sherman.glb — 7.119 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_AlliedStar.png — 0.015 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_GlassLens_Base.png — 0.023 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_GlassLens_Norm.png — 0.035 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_GlassLens_ORM.png — 0.021 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_Gunmetal_Base.png — 0.149 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_Gunmetal_Norm.png — 0.347 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_Gunmetal_ORM.png — 0.218 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_NumberA14.png — 0.005 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_RubberTire_Base.png — 0.047 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_RubberTire_Norm.png — 0.117 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_RubberTire_ORM.png — 0.062 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_StarPlain.png — 0.007 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_StowageOD_Base.png — 0.060 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_StowageOD_Norm.png — 0.117 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_StowageOD_ORM.png — 0.057 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_TrackIron_Base.png — 0.177 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_TrackIron_Norm.png — 0.349 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_TrackIron_ORM.png — 0.225 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_WW2_Accent_Base.png — 0.454 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_WW2_Accent_Norm.png — 0.836 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_WW2_Accent_ORM.png — 0.632 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_WW2_Armor_Base.png — 0.575 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_WW2_Armor_Norm.png — 0.858 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_WW2_Armor_ORM.png — 0.637 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_WoodCrate_Base.png — 0.054 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_WoodCrate_Norm.png — 0.104 MB
+- assets/models/vehicles/Tank_M4_Sherman_Tex_Mat_Tank_WoodCrate_ORM.png — 0.057 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_Brass_Base.png — 0.069 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_Brass_Norm.png — 0.116 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_Brass_ORM.png — 0.066 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_CanvasOD_Base.png — 0.180 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_CanvasOD_Norm.png — 0.320 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_CanvasOD_ORM.png — 0.168 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_GunBlack_Base.png — 0.146 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_GunBlack_Norm.png — 0.338 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_GunBlack_ORM.png — 0.215 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_HelmetM1_Base.png — 0.057 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_HelmetM1_Norm.png — 0.118 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_HelmetM1_ORM.png — 0.070 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_Leather_Base.png — 0.052 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_Leather_Norm.png — 0.116 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_Leather_ORM.png — 0.067 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_Lifebuoy_Base.png — 0.064 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_Lifebuoy_Norm.png — 0.117 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_Lifebuoy_ORM.png — 0.059 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_RopeHemp_Base.png — 0.063 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_RopeHemp_Norm.png — 0.115 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_RopeHemp_ORM.png — 0.055 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_Skin_Base.png — 0.071 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_Skin_Norm.png — 0.116 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_Skin_ORM.png — 0.059 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_Uniform_Base.png — 0.054 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_Uniform_Norm.png — 0.116 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_Uniform_ORM.png — 0.057 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_Vest_Base.png — 0.063 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_Vest_Norm.png — 0.116 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_Vest_ORM.png — 0.057 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_VisorDark_Base.png — 0.011 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_VisorDark_Norm.png — 0.035 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_VisorDark_ORM.png — 0.021 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_WW2_Accent_Base.png — 0.434 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_WW2_Accent_Norm.png — 0.822 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_WW2_Accent_ORM.png — 0.629 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_WW2_Main_Base.png — 0.569 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_WW2_Main_Norm.png — 0.828 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_WW2_Main_ORM.png — 0.621 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_WoodBench_Base.png — 0.170 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_WoodBench_Norm.png — 0.287 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_LCM3_WoodBench_ORM.png — 0.174 MB
+- assets/models/vehicles/lcm_3_Tex_Mat_Stencil_LCM3.png — 0.013 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_Gunner_HelmetM1_Base.png — 0.056 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_Gunner_HelmetM1_Norm.png — 0.116 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_Gunner_HelmetM1_ORM.png — 0.069 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_Gunner_Leather_Base.png — 0.051 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_Gunner_Leather_Norm.png — 0.115 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_Gunner_Leather_ORM.png — 0.068 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_Gunner_Skin_Base.png — 0.071 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_Gunner_Skin_Norm.png — 0.114 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_Gunner_Skin_ORM.png — 0.059 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_Gunner_Uniform_Base.png — 0.054 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_Gunner_Uniform_Norm.png — 0.114 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_Gunner_Uniform_ORM.png — 0.056 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_Gunner_Vest_Base.png — 0.063 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_Gunner_Vest_Norm.png — 0.115 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_Gunner_Vest_ORM.png — 0.057 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_LCVP_Brass_Base.png — 0.069 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_LCVP_Brass_Norm.png — 0.115 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_LCVP_Brass_ORM.png — 0.066 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_LCVP_CanvasOD_Base.png — 0.179 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_LCVP_CanvasOD_Norm.png — 0.315 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_LCVP_CanvasOD_ORM.png — 0.168 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_LCVP_GunBlack_Base.png — 0.148 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_LCVP_GunBlack_Norm.png — 0.333 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_LCVP_GunBlack_ORM.png — 0.215 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_LCVP_RopeHemp_Base.png — 0.062 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_LCVP_RopeHemp_Norm.png — 0.115 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_LCVP_RopeHemp_ORM.png — 0.055 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_LCVP_WW2_Accent_Base.png — 0.420 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_LCVP_WW2_Accent_Norm.png — 0.800 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_LCVP_WW2_Accent_ORM.png — 0.622 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_LCVP_WW2_Main_Base.png — 0.570 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_LCVP_WW2_Main_Norm.png — 0.819 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_LCVP_WW2_Main_ORM.png — 0.613 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_LCVP_WoodBench_Base.png — 0.170 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_LCVP_WoodBench_Norm.png — 0.285 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_LCVP_WoodBench_ORM.png — 0.173 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_Stencil_LCVP24.png — 0.008 MB
+- assets/models/vehicles/lcvp_24_Tex_Mat_Stencil_USNAVY.png — 0.008 MB
+- assets/models/weapons/dual_autocannon.glb — 17.906 MB
+- assets/models/weapons/dual_autocannon_dual_autocannon_basecolor.jpg — 2.439 MB
+- assets/models/weapons/dual_autocannon_dual_autocannon_normal.png — 1.715 MB
+- assets/models/weapons/dual_autocannon_dual_autocannon_rm.jpg — 1.888 MB
+- assets/models/weapons/flak_88.glb — 6.362 MB
+- assets/models/weapons/flak_88_Tex_Mat_Flak88_Accent_Base.png — 0.483 MB
+- assets/models/weapons/flak_88_Tex_Mat_Flak88_Accent_Norm.png — 0.832 MB
+- assets/models/weapons/flak_88_Tex_Mat_Flak88_Accent_ORM.png — 0.651 MB
+- assets/models/weapons/flak_88_Tex_Mat_Flak88_Brass_Base.png — 0.072 MB
+- assets/models/weapons/flak_88_Tex_Mat_Flak88_Brass_Norm.png — 0.117 MB
+- assets/models/weapons/flak_88_Tex_Mat_Flak88_Brass_ORM.png — 0.066 MB
+- assets/models/weapons/flak_88_Tex_Mat_Flak88_Gunmetal_Base.png — 0.153 MB
+- assets/models/weapons/flak_88_Tex_Mat_Flak88_Gunmetal_Norm.png — 0.338 MB
+- assets/models/weapons/flak_88_Tex_Mat_Flak88_Gunmetal_ORM.png — 0.213 MB
+- assets/models/weapons/flak_88_Tex_Mat_Flak88_KillRing_Base.png — 0.076 MB
+- assets/models/weapons/flak_88_Tex_Mat_Flak88_KillRing_Norm.png — 0.117 MB
+- assets/models/weapons/flak_88_Tex_Mat_Flak88_KillRing_ORM.png — 0.067 MB
+- assets/models/weapons/flak_88_Tex_Mat_Flak88_Main_Base.png — 0.583 MB
+- assets/models/weapons/flak_88_Tex_Mat_Flak88_Main_Norm.png — 0.831 MB
+- assets/models/weapons/flak_88_Tex_Mat_Flak88_Main_ORM.png — 0.638 MB
+- assets/models/weapons/flak_88_Tex_Mat_Flak88_Optics_Base.png — 0.019 MB
+- assets/models/weapons/flak_88_Tex_Mat_Flak88_Optics_Norm.png — 0.035 MB
+- assets/models/weapons/flak_88_Tex_Mat_Flak88_Optics_ORM.png — 0.018 MB
+- assets/models/weapons/flak_88_Tex_Mat_Flak88_RecoilRod_Base.png — 0.071 MB
+- assets/models/weapons/flak_88_Tex_Mat_Flak88_RecoilRod_Norm.png — 0.117 MB
+- assets/models/weapons/flak_88_Tex_Mat_Flak88_RecoilRod_ORM.png — 0.065 MB
+- assets/models/weapons/flak_88_Tex_Mat_Flak88_WoodCrate_Base.png — 0.054 MB
+- assets/models/weapons/flak_88_Tex_Mat_Flak88_WoodCrate_Norm.png — 0.101 MB
+- assets/models/weapons/flak_88_Tex_Mat_Flak88_WoodCrate_ORM.png — 0.056 MB
+- assets/models/weapons/flakvierling_38.glb — 13.114 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_AgedSteel_Base.png — 0.187 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_AgedSteel_BaseColor.png — 0.199 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_AgedSteel_Norm.png — 0.345 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_AgedSteel_Normal.png — 0.406 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_AgedSteel_ORM.png — 0.207 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_CARCGreen_454B37_BaseColor.png — 0.681 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_CARCGreen_454B37_Normal.png — 1.673 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_CARCGreen_454B37_ORM.png — 0.561 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_CARC_454B37_Base.png — 0.515 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_CARC_454B37_Norm.png — 0.824 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_CARC_454B37_ORM.png — 0.575 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_DarkLeather_Base.png — 0.148 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_DarkLeather_BaseColor.png — 0.151 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_DarkLeather_Norm.png — 0.323 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_DarkLeather_Normal.png — 0.404 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_DarkLeather_ORM.png — 0.189 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_DarkOlive_3B3E2B_BaseColor.png — 0.394 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_DarkOlive_3B3E2B_Normal.png — 1.066 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_DarkOlive_3B3E2B_ORM.png — 0.310 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_GunmetalParkerized_BaseColor.png — 0.597 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_GunmetalParkerized_Normal.png — 1.047 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_GunmetalParkerized_ORM.png — 0.555 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_Gunmetal_Base.png — 0.488 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_Gunmetal_Norm.png — 0.855 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_Gunmetal_ORM.png — 0.624 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_GunnerSkin_Base.png — 0.067 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_GunnerSkin_Norm.png — 0.118 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_GunnerSkin_ORM.png — 0.057 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_GunnerUniform_Base.png — 0.053 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_GunnerUniform_Norm.png — 0.117 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_GunnerUniform_ORM.png — 0.055 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_KhakiDrab_54503B_BaseColor.png — 0.401 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_KhakiDrab_54503B_Normal.png — 1.013 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_KhakiDrab_54503B_ORM.png — 0.213 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_Khaki_54503B_Base.png — 0.539 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_Khaki_54503B_Norm.png — 0.829 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_Khaki_54503B_ORM.png — 0.573 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_MutedBrass_Base.png — 0.195 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_MutedBrass_Norm.png — 0.303 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_MutedBrass_ORM.png — 0.184 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_MutedBronze_BaseColor.png — 0.162 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_MutedBronze_Normal.png — 0.209 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_MutedBronze_ORM.png — 0.117 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_Olive_3B3E2B_Base.png — 0.484 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_Olive_3B3E2B_Norm.png — 0.831 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_Olive_3B3E2B_ORM.png — 0.585 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_OpticGlassDark_BaseColor.png — 0.020 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_OpticGlassDark_Normal.png — 0.001 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_OpticGlassDark_ORM.png — 0.001 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_OpticGlass_Base.png — 0.022 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_OpticGlass_Norm.png — 0.001 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_OpticGlass_ORM.png — 0.001 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_RubberBlack_Base.png — 0.021 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_RubberBlack_BaseColor.png — 0.026 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_RubberBlack_Norm.png — 0.118 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_RubberBlack_Normal.png — 0.140 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_RubberBlack_ORM.png — 0.058 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_SightRedDot_Base.png — 0.006 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_SightRedDot_BaseColor.png — 0.001 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_SightRedDot_Norm.png — 0.010 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_SightRedDot_Normal.png — 0.000 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_SightRedDot_ORM.png — 0.006 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_StencilTan_Base.png — 0.063 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_StencilTan_BaseColor.png — 0.035 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_StencilTan_Norm.png — 0.118 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_StencilTan_Normal.png — 0.034 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_StencilTan_ORM.png — 0.060 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_WeatheredWood_Base.png — 0.163 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_WeatheredWood_BaseColor.png — 0.167 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_WeatheredWood_Norm.png — 0.305 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_WeatheredWood_Normal.png — 0.251 MB
+- assets/models/weapons/flakvierling_38_Tex_Mat_WeatheredWood_ORM.png — 0.172 MB
+
+6.4 Batas audit aset
+- AssetLoader membentuk path model dari category/asset_id pada scripts/asset_loader.gd:158-161; karena itu .glb yang dipanggil lewat try_add_model tidak selalu memiliki literal res:// path pada caller.
+- AssetLoader.load_audio membentuk path audio dari asset_id dan extension pada scripts/asset_loader.gd:752-756.
+- PBRMaterials membentuk path texture dari kind/map_type pada scripts/pbr_materials.gd:76-78.
+- Tekstur yang dipakai internal oleh GLB dapat tersimpan sebagai dependency import/embedded reference yang tidak tampak sebagai string res:// dalam file teks.
+- Karena itu, aset yang tidak tercantum di 6.2 hanya boleh disebut "tidak ditemukan referensi literal"; penghapusan harus menunggu audit pemanggilan dinamis dan import dependency.
+
+
+========================================================================
+BAGIAN 7: REKOMENDASI LANGKAH CLEANING & REFACTORING BERURUTAN
+========================================================================
+
+7.1 [AMAN DIHAPUS LANGSUNG]
+Tidak ada file aktif yang dapat dinyatakan aman dihapus tanpa verifikasi manual tambahan. Kandidat paling kuat:
+- _karantina_hapus/scripts/mortar_targeting.gd — nol referensi aktif yang terdeteksi, berada di folder karantina, dan memanggil dua API MeshPrimitives yang tidak ada. Tetap pastikan tidak ada branch lain yang memerlukannya sebelum delete.
+Tidak ada aset yang aman dihapus hanya berdasarkan scan literal karena dynamic loader dan embedded GLB dependencies.
+
+7.2 [JANGAN HAPUS DULU — PERLU REWIRE]
+- scripts/vfx.gd: facade aktif dipanggil oleh scripts/main.gd, scripts/enemy.gd, scripts/projectile.gd, scripts/ai_bunker_gunner.gd, scripts/helicopter_combat.gd, dan root lain. Rewire seluruh callsite ke scripts/vfx/* sebelum menghapus facade.
+- scripts/projectile.gd: dipakai scripts/main.gd, scripts/player_bunker.gd, scripts/flak88_station.gd, scripts/ai_bunker_gunner.gd, scripts/helicopter_combat.gd, serta preload dari scripts/enemies/heli_controller.gd. Jangan hapus; tetap pemilik lifecycle projectile.
+- scripts/weapon_data.gd: dipakai player_bunker.gd dan AI; rewire ke config per senjata baru hanya jika kontrak weapon list dipertahankan.
+- scripts/weapon_meshes.gd: dipakai enemy/AI/player model builders; jangan dihapus sebelum seluruh pemanggil diarahkan ke builder spesifik.
+- scripts/enemy.gd: masih memuat enemy lifecycle, movement, landing craft, damage, death, dan signals; enemy_ground_sampler.gd belum menggantikan helper aktif.
+- scripts/heli_explosion_vfx.gd: aktif melalui scripts/vfx/vfx_explosions.gd:8, 448, 451. Jika dipindah, update preload path dan seluruh resource UID.
+- scripts/leopard_tank_controller.gd, scripts/flak88_station.gd, scripts/hud.gd: facade/controller root masih memiliki callsite runtime dari main.gd dan scene; jangan hapus setelah melihat modul subfolder.
+- scripts/generate_sfx_audio.gd: entry point CLI, bukan runtime scene; simpan bila audio generator dipakai.
+- scripts/texture_baker.gd: @tool class_name helper, tidak punya referensi yang terdeteksi; cek workflow editor/manual sebelum hapus.
+- Semua 273 asset kandidat tanpa literal ref: cek AssetLoader.load_audio, AssetLoader.try_add_model, PBRMaterials, material texture dependency GLB, dan ResourceLoader.exists sebelum hapus.
+
+7.3 [PEMECAHAN TANGGUNG JAWAB LANJUTAN]
+Urutan aman:
+1. Putus circular preload heli_controller -> helicopter_combat -> projectile -> heli_controller melalui interface/dependency injection; jalankan parser setelah perubahan.
+2. Putuskan nasib enemy_ground_sampler.gd: integrasikan helper dengan typed state yang benar atau hapus setelah memastikan tidak ada branch/tool pemakai; jangan biarkan extraction setengah jadi.
+3. Audit root main.gd (1.379 baris): pisahkan orchestration map setup, wave lifecycle, spawn routing, shop/economy, vehicle/landing craft integration, dan save/settings ke modul yang sudah ada. Pertahankan main.gd sebagai coordinator.
+4. Audit hud.gd (926 baris): lanjutkan pemisahan overlay construction, weapon grid, pause/game-over, status widgets, dan shop panels; pertahankan signal contract sebagai facade.
+5. Audit leopard_tank_controller.gd (889 baris): lanjutkan pemisahan input/aim, turret recoil/fire lifecycle, armor probe, damage feedback, dan vehicle state; Drive/Ballistics/UI/VFX modules yang sudah ada tetap menjadi owner domain.
+6. Audit enemy.gd (836 baris): pisahkan movement per enemy type, landing craft deploy state, visual/mesh build, health/damage, dan terrain sampling. Hindari modul terrain sampler duplikat tanpa callsite.
+7. Audit player_bunker.gd (827 baris): lanjutkan satu domain Flakvierling per commit (recoil/sway lifecycle berikutnya), jangan memindahkan shared Dual AA state atau shared viewmodel builder ke modul khusus Flakvierling.
+8. Audit asset_loader.gd (758 baris): pecah model path resolution, weapon mesh cache, audio resolution, dan material cache menjadi service terpisah bila kontrak publik stabil.
+9. Audit flak88_station.gd (748 baris): pisahkan station input/scope, firing lifecycle, recoil, dan ammo bridge; jangan menyentuh Flakvierling/Dual AA.
+10. Audit sfx_generator.gd (731 baris): pisahkan audio synthesis, external stream resolution, loop deck state, and one-shot pool. Pertahankan generate_sfx_audio.gd sebagai entry point CLI.
+11. Pindahkan file root yang benar-benar milik domain ke folder tematik secara bertahap; update seluruh preload/load, scene resource path, UID, dan tool entrypoint pada commit terpisah.
+12. Setelah setiap tahap: git diff --check, Godot import/headless parse, jalankan main scene, tes semua senjata/station yang terpengaruh, lalu baru lanjut ke modul berikutnya.
+
+7.4 Ringkasan temuan yang dapat dihitung
+- File .gd diaudit: 94
+- Fungsi/static func yang terinventaris: 1.019
+- Script-to-script preload/load edges: 201 (198 preload dan 8 load total seluruh target)
+- Dynamic callsites .call/.call_deferred/.get/.set/has_method/connect/find_child/get_node/get_nodes_in_group: 1115
+- Circular preload cycle: 1
+- Orphan/unreferenced script candidates: 4
+- Asset files without literal text reference: 273 candidates (not safe-to-delete)
+- [KRITIS] Bagian 4: 3 finding groups (K4-01 s.d. K4-03)
+- [KRITIS] Bagian 5: 4 finding groups (missing Leopard icons, missing Flak88 bonus audio, missing helicopter loop audio, orphan enemy_ground_sampler type/state hazards)
