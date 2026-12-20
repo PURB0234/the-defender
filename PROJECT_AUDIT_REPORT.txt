@@ -1857,3 +1857,453 @@ SELURUH FUNGSI (6):
 109: func _physics_process(delta: float) -> void: — Langkah awal: if not _active:
 130: func take_damage(raw_damage: float, _armor_pen: float = 1.0, hit_position: Vector3 = Vector3.ZERO) -> bool: — Langkah awal: if not _active:
 139: func _detonate(pos: Vector3, intercepted: bool) -> void: — Langkah awal: if not _active:
+
+---
+FILE: scripts/helicopter_combat.gd
+BARIS: 343
+EXTENDS: extends Node
+CLASS_NAME: (none)
+PERAN (heuristik): Controller
+PRELOAD/LOAD:
+7: const ProjectileScript = preload("res://scripts/projectile.gd")
+8: const VFX = preload("res://scripts/vfx.gd")
+9: const ATGMScript = preload("res://scripts/helicopter_atgm.gd")
+SIGNAL:
+5: signal attack_salvo_finished()
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+3: const DEBUG_LOGS: bool = false
+7: const ProjectileScript = preload("res://scripts/projectile.gd")
+8: const VFX = preload("res://scripts/vfx.gd")
+9: const ATGMScript = preload("res://scripts/helicopter_atgm.gd")
+11: var _heli: Node3D = null
+12: var _flight_component: Node = null
+13: var _model: Node3D = null
+14: var _sfx: Node = null
+15: var _hardpoints: Dictionary = {}
+16: var _active: bool = false
+17: var _gun_timer: float = 0.0
+18: var _gun_shots_left: int = 0
+19: var _gun_burst_cooldown: float = 0.0
+20: var _bursts_left: int = 0
+21: var _rocket_timer: float = 0.0
+22: var _rocket_cooldown: float = 0.0
+23: var _rockets_left: int = 0
+24: var _rocket_side: int = 0
+25: var _atgm_lock_timer: float = 0.0
+26: var _atgm_cooldown: float = 0.0
+27: var _atgm_active: bool = false
+28: var _atgm_side: int = 0
+29: var _lock_beep_timer: float = 0.0
+30: var _attack_elapsed: float = 0.0
+31: var _lock_indicator: MeshInstance3D = null
+32: var _chin_gun_pivot: Node3D = null
+33: var _chin_gun_base_rotation: Vector3 = Vector3.ZERO
+34: var _salvo_finished_emitted: bool = true
+SELURUH FUNGSI (22):
+36: func setup(heli: Node3D, _pivot_node: Node3D, model: Node3D, sfx_node: Node = null) -> void: — Langkah awal: _heli = heli
+42: func set_flight_component(component: Node) -> void: — Langkah awal: _flight_component = component
+45: func _flight_authorizes_fire() -> bool: — Langkah awal: return is_instance_valid(_flight_component) and bool(_flight_component.call("is_combat_firing_allowed"))
+48: func _build_hardpoints() -> void: — Langkah awal: if not is_instance_valid(_model):
+112: func has_hardpoint(point_name: String) -> bool: — Langkah awal: return is_instance_valid(_hardpoints.get(point_name) as Marker3D)
+115: func get_hardpoint_position(point_name: String) -> Vector3: — Langkah awal: var marker := _hardpoints.get(point_name) as Marker3D
+121: func get_damage_origin(critical: bool) -> Vector3: — Langkah awal: var left := get_hardpoint_position("Socket_Exhaust_L")
+128: func update_cooldowns(delta: float) -> void: — Langkah awal: if _atgm_cooldown > 0.0:
+134: func begin_attack(pattern: int) -> void: — Langkah awal: if not _flight_authorizes_fire():
+154: func end_attack() -> void: — Langkah awal: _active = false
+163: func cancel_atgm_lock() -> void: — Langkah awal: if _atgm_lock_timer > 0.0:
+171: func is_attack_complete() -> bool: — Langkah awal: return not _active or (_gun_shots_left <= 0 and _bursts_left <= 0 and _rockets_left <= 0 and _atgm_lock_timer <= 0.0)
+174: func update_combat(delta: float, firing_window: bool, target_pos: Vector3, _tactical_profile: int = -1) -> void: — Langkah awal: if not firing_window or not is_instance_valid(_heli) or not _flight_authorizes_fire():
+233: func _finish_attack() -> void: — Langkah awal: _active = false
+244: func _update_chin_gun(target_pos: Vector3, delta: float) -> void: — Langkah awal: if not is_instance_valid(_chin_gun_pivot):
+253: func _fire_chin_round(target_pos: Vector3) -> void: — Langkah awal: if not _flight_authorizes_fire() or not has_hardpoint("Socket_ChinGun"):
+271: func _fire_hydra_rocket(target_pos: Vector3) -> void: — Langkah awal: if not _flight_authorizes_fire():
+293: func _fire_atgm(target_pos: Vector3) -> void: — Langkah awal: if _atgm_active or not _flight_authorizes_fire():
+312: func _connect_owned_signal(source: Object, signal_name: String, method_name: String) -> void: — Langkah awal: var old_connections := source.get_signal_connection_list(signal_name)
+322: func _on_projectile_exploded(pos: Vector3, radius: float, damage_value: float, _armor_pen_value: float, _airburst: bool, _direct_target: Node, _proximity_trigger: bool) -> void: — Langkah awal: if not is_instance_valid(_heli):
+332: func _on_atgm_detonated(pos: Vector3, damage_value: float, intercepted: bool) -> void: — Langkah awal: _atgm_active = false
+340: func _play_sfx(sound_id: String, volume_db: float, pitch: float) -> void: — Langkah awal: if is_instance_valid(_sfx) and _sfx.has_method("play"):
+
+---
+FILE: scripts/helicopter_flight_lanes.gd
+BARIS: 366
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Controller
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+4: const DEBUG_LOGS: bool = false
+5: const MAP_LIMIT: float = 225.0
+6: const MIN_RELOCATION_DISTANCE: float = 95.0
+7: const MIN_SPAWN_SEPARATION_DEG: float = 50.0
+8: const INNER_EXCLUSION_RADIUS: float = 48.0
+9: const SPAWN_RADIUS_MIN: float = 310.0
+10: const SPAWN_RADIUS_MAX: float = 690.0
+11: const TERRAIN_HALF_SIZE: float = 235.0
+13: const _SECTOR_NAMES: Array[String] = [
+17: const _SECTOR_ANGLES: Array[float] = [
+20: const _ALTITUDE_BANDS: Array[Vector2] = [
+24: static var _rng: RandomNumberGenerator
+25: static var _rng_ready: bool = false
+26: static var _owners: Dictionary = {}
+27: static var _history: Dictionary = {}
+28: static var _orbit_directions: Dictionary = {}
+29: static var _roaming_styles: Dictionary = {}
+30: static var _last_spawn_angle: float = INF
+31: static var _next_slot: int = 0
+SELURUH FUNGSI (22):
+33: static func _ensure_rng() -> void: — Langkah awal: if not _rng_ready:
+39: static func acquire(owner: Node3D, _bunker_pos: Vector3 = Vector3.ZERO) -> Dictionary: — Langkah awal: _ensure_rng()
+53: static func release(owner: Node3D, _lane: int = -1) -> void: — Langkah awal: if not is_instance_valid(owner):
+62: static func clear() -> void: — Langkah awal: _owners.clear()
+70: static func cleanup_all_lanes() -> void: — Langkah awal: clear()
+73: static func get_active_count() -> int: — Langkah awal: _prune_owners()
+77: static func _prune_owners() -> void: — Langkah awal: for key: Variant in _owners.keys():
+86: static func generate_spawn(bunker_pos: Vector3, terrain: Node3D, _forward: Vector3) -> Vector3: — Langkah awal: _ensure_rng()
+117: static func _get_active_fog_end(terrain: Node3D) -> float: — Langkah awal: if is_instance_valid(terrain) and terrain.get_parent() is Node:
+124: static func generate_path(owner: Node3D, bunker_pos: Vector3, terrain: Node3D, forward: Vector3, mode: int = 0) -> Array[Vector3]: — Langkah awal: _ensure_rng()
+261: static func _choose_radius_band(roaming_style: int) -> Vector2: — Langkah awal: var roll: float = _rng.randf()
+281: static func _choose_altitude_band(sector_index: int, roaming_style: int, mode: int) -> Vector2: — Langkah awal: if mode == 1:
+294: static func _segment_distance_to_origin(a: Vector2, b: Vector2) -> float: — Langkah awal: var segment: Vector2 = b - a
+302: static func _segment_terrain_ceiling(terrain: Node3D, a: Vector3, b: Vector3, clearance: float) -> float: — Langkah awal: var max_ground: float = -1000.0
+310: static func _sector_occupied(owner: Node3D, point: Vector3) -> bool: — Langkah awal: if not is_instance_valid(owner) or not owner.is_inside_tree():
+321: static func constrain_point(point: Vector3, bunker_pos: Vector3, forward: Vector3) -> Vector3: — Langkah awal: var offset: Vector2 = Vector2(point.x - bunker_pos.x, point.z - bunker_pos.z)
+338: static func sample(lane: int, progress: float, bunker_pos: Vector3 = Vector3.ZERO) -> Vector3: — Langkah awal: var angle: float = TAU * float(posmod(lane, 8)) / 8.0 + progress * 0.001
+342: static func sample_ahead(lane: int, progress: float, distance: float = 6.0, bunker_pos: Vector3 = Vector3.ZERO) -> Vector3: — Langkah awal: return sample(lane, progress + distance, bunker_pos)
+345: static func length(_lane: int) -> float: — Langkah awal: return 420.0
+348: static func is_attack_zone(_lane: int, _progress: float) -> bool: — Langkah awal: return true
+351: static func _flat_forward(forward: Vector3) -> Vector3: — Langkah awal: var flat: Vector3 = Vector3(forward.x, 0.0, forward.z)
+357: static func _ground_height(terrain: Node3D, x: float, z: float) -> float: — Langkah awal: if not is_instance_valid(terrain) or not terrain.has_method("get_terrain_height"):
+
+---
+FILE: scripts/hud.gd
+BARIS: 926
+EXTENDS: extends CanvasLayer
+CLASS_NAME: (none)
+PERAN (heuristik): UI
+PRELOAD/LOAD:
+8: const RadarScript = preload("res://scripts/radar.gd")
+9: const Flak88AmmoData = preload("res://scripts/flak88_ammo_data.gd")
+10: const LeopardAmmoData = preload("res://scripts/leopard_ammo_data.gd")
+11: const HudStyle = preload("res://scripts/hud/hud_style.gd")
+12: const UnitAmmoShopPanel = preload("res://scripts/hud/shops/unit_ammo_shop_panel.gd")
+13: const HudMenusBuilder = preload("res://scripts/hud/menus/hud_menus_builder.gd")
+14: const HudCombatWidgets = preload("res://scripts/hud/widgets/hud_combat_widgets.gd")
+SIGNAL:
+18: signal weapon_button_selected(index: int)
+19: signal buy_ammo_requested(index: int)
+20: signal buy_flak88_ammo_requested(ammo_id: String, quantity: int)
+21: signal buy_flak88_ammo_batch_requested(orders: Dictionary)
+22: signal buy_leopard_ammo_requested(ammo_id: String, quantity: int)
+23: signal buy_leopard_ammo_batch_requested(orders: Dictionary)
+24: signal repair_bunker_requested()
+25: signal restart_requested()
+26: signal resume_requested()
+27: signal main_menu_requested()
+28: signal quit_requested()
+29: signal game_over_main_menu_requested()
+30: signal upgrade_requested(upgrade_id: String)
+31: signal graphics_quality_requested(level: String)
+32: signal ai_assist_toggle_requested()
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+8: const RadarScript = preload("res://scripts/radar.gd")
+9: const Flak88AmmoData = preload("res://scripts/flak88_ammo_data.gd")
+10: const LeopardAmmoData = preload("res://scripts/leopard_ammo_data.gd")
+11: const HudStyle = preload("res://scripts/hud/hud_style.gd")
+12: const UnitAmmoShopPanel = preload("res://scripts/hud/shops/unit_ammo_shop_panel.gd")
+13: const HudMenusBuilder = preload("res://scripts/hud/menus/hud_menus_builder.gd")
+14: const HudCombatWidgets = preload("res://scripts/hud/widgets/hud_combat_widgets.gd")
+16: const ACTIVE_WEAPON_IDS: Array[String] = ["flakvierling_38", "dual_autocannon", "flak88_station"]
+34: var radar: Control
+35: var hp_bar: ProgressBar
+36: var hp_label: Label
+37: var coin_label: Label
+38: var ammo_label: Label
+39: var weapon_name_label: Label
+40: var wave_label: Label
+41: var timer_label: Label
+42: var phase_label: Label
+43: var tactical_hint_label: Label
+44: var compass_label: Label
+45: var rangefinder_label: Label
+46: var crosshair_parts: Array[ColorRect] = []
+47: var _crosshair_gap: float = 14.0
+48: var _target_crosshair_gap: float = 14.0
+49: var upgrade_buttons: Array[Button] = []
+50: var banner_label: Label
+52: var crosshair_root: Control
+53: var hitmarker_label: Label
+54: var zoom_overlay: ColorRect
+55: var damage_flash: ColorRect
+57: var weapon_menu_panel: PanelContainer
+58: var weapon_menu_buttons: Array[Button] = []
+59: var weapon_menu_icons: Array[TextureRect] = []
+60: var weapon_menu_names: Array[Label] = []
+61: var weapon_menu_ammo: Array[Label] = []
+62: var weapon_menu_fallbacks: Array[Label] = []
+63: var active_weapon_icon: TextureRect
+64: var active_weapon_fallback: Label
+65: var weapon_strip_icons: Array[TextureRect] = []
+66: var ammo_buy_btn: Button
+68: var _flak88_shop_panel: UnitAmmoShopPanel
+69: var _leopard_shop_panel: UnitAmmoShopPanel
+70: var _is_driving_leopard_mode: bool = false
+71: var _last_active_weapon_idx: int = 0
+72: var _last_active_weapon_id: String = "flakvierling_38"
+74: var pause_panel: PanelContainer
+75: var pause_backdrop: ColorRect
+76: var game_over_panel: PanelContainer
+77: var game_over_stats: Label
+78: var _combat_widgets: HudCombatWidgets
+80: var _hitmarker_timer: float = 0.0
+81: var _banner_timer: float = 0.0
+82: var _damage_flash_alpha: float = 0.0
+83: var _dual_aa_ads_blend: float = 0.0
+84: var _dual_aa_crosshair_alpha: float = 1.0
+85: var _dual_aa_ads_mode: bool = false
+86: var _flak_38_ads_mode: bool = false
+87: var _zoomed_state: bool = false
+89: var ai_assist_badge: PanelContainer
+90: var ai_assist_label: Label
+91: var ai_assist_menu_btn: Button
+SELURUH FUNGSI (41):
+93: func _ready() -> void: — Langkah awal: process_mode = Node.PROCESS_MODE_ALWAYS
+121: func _process(delta: float) -> void: — Langkah awal: var ads_t := _dual_aa_ads_blend
+150: func _build_overlays() -> void: — Langkah awal: zoom_overlay = ColorRect.new()
+211: func _build_top_hud() -> void: — Langkah awal: var left_box := VBoxContainer.new()
+341: func _build_crosshair() -> void: — Langkah awal: crosshair_root = Control.new()
+362: func _add_ch_rect(pos: Vector2, sz: Vector2, c: Color) -> ColorRect: — Langkah awal: var r := ColorRect.new()
+371: func _build_compass() -> void: — Langkah awal: compass_label = Label.new()
+387: func update_compass(yaw_rad: float) -> void: — Langkah awal: if compass_label == null:
+395: func _build_controls_hint() -> void: — Langkah awal: var hint := Label.new()
+463: func _build_weapon_grid_menu() -> void: — Langkah awal: weapon_menu_panel = PanelContainer.new()
+706: func set_leopard_driving_mode(driving: bool) -> void: — Langkah awal: _is_driving_leopard_mode = driving
+710: func _update_shop_panel_visibility() -> void: — Langkah awal: var show_leopard := _is_driving_leopard_mode
+726: func refresh_flak88_ammo_shop(stock: Dictionary, active_ammo: String, current_coins: int) -> void: — Langkah awal: if is_instance_valid(_flak88_shop_panel):
+730: func refresh_leopard_ammo_shop(stock: Dictionary, active_ammo: String, current_coins: int) -> void: — Langkah awal: if is_instance_valid(_leopard_shop_panel):
+734: func update_hp(cur: float, maximum: float) -> void: — Langkah awal: hp_bar.max_value = maximum
+739: func update_coins(coins: int) -> void: — Langkah awal: coin_label.text = "KOIN: %06d" % coins
+742: func update_weapon(w: Dictionary) -> void: — Langkah awal: var weapon_id := str(w.get("id", ""))
+760: func refresh_weapon_grid(weapons: Array[Dictionary], active_idx: int) -> void: — Langkah awal: _last_active_weapon_idx = active_idx
+793: func update_tactical_hint(message: String) -> void: — Langkah awal: if tactical_hint_label:
+797: func update_phase(phase_name: String) -> void: — Langkah awal: if phase_label:
+801: func refresh_upgrade_buttons(upgrades: Dictionary, costs: Dictionary) -> void: — Langkah awal: var ids: Array[String] = ["bunker_armor", "weapon_damage"]
+811: func update_wave(wave: int, remaining: int) -> void: — Langkah awal: wave_label.text = "WAVE %d  |  MUSUH TERSISA: %d" % [wave, remaining]
+814: func update_ai_assist_status(enabled: bool) -> void: — Langkah awal: var state_text := "ON" if enabled else "OFF"
+830: func update_timer(seconds: float) -> void: — Langkah awal: var mins := int(seconds) / 60
+835: func show_hitmarker(is_kill: bool) -> void: — Langkah awal: hitmarker_label.visible = true
+840: func flash_damage() -> void: — Langkah awal: _damage_flash_alpha = 0.42
+843: func show_banner(msg: String, duration: float = 2.6) -> void: — Langkah awal: banner_label.text = msg
+848: func set_zoomed(state: bool) -> void: — Langkah awal: _zoomed_state = state
+854: func set_dual_aa_ads_blend(blend: float) -> void: — Langkah awal: _dual_aa_ads_blend = clampf(blend, 0.0, 1.0)
+862: func update_scope_range(distance: float) -> void: — Langkah awal: if rangefinder_label:
+866: func _refresh_crosshair_alpha() -> void: — Langkah awal: if is_instance_valid(crosshair_root):
+873: func update_crosshair(spread: float, zoomed: bool = false) -> void: — Langkah awal: _refresh_crosshair_alpha()
+883: func set_weapon_menu_visible(vis: bool) -> void: — Langkah awal: weapon_menu_panel.visible = vis
+889: func set_pause_visible(vis: bool) -> void: — Langkah awal: pause_backdrop.visible = vis
+894: func show_game_over(wave: int, kills: int, score: int, record_score: int = 0, lifetime_kills: int = 0) -> void: — Langkah awal: game_over_stats.text = "Bertahan sampai Wave %d
+903: func _animate_card(card: Control, target_scale: Vector2) -> void: — Langkah awal: var tween := create_tween()
+907: func show_directional_damage(source_world_pos: Vector3) -> void: — Langkah awal: if is_instance_valid(_combat_widgets):
+911: func update_damage_indicator_yaw(yaw_rad: float) -> void: — Langkah awal: if is_instance_valid(_combat_widgets):
+915: func update_boss_bar(visible_state: bool, boss_title: String = "", cur_hp: float = 0.0, max_hp_val: float = 100.0) -> void: — Langkah awal: if is_instance_valid(_combat_widgets):
+919: func show_combo(combo_count: int) -> void: — Langkah awal: if is_instance_valid(_combat_widgets):
+923: func push_killfeed(text_line: String, tint: Color = Color(0.88, 0.98, 0.86)) -> void: — Langkah awal: if is_instance_valid(_combat_widgets):
+
+---
+FILE: scripts/hud/hud_style.gd
+BARIS: 40
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): UI
+PRELOAD/LOAD:
+33: return load(path) as Texture2D
+39: return load(path) as Texture2D
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: const ICON_ROOT := "res://assets/icons/"
+8: const WEAPON_ICON_FILES := {
+SELURUH FUNGSI (3):
+14: static func make_box_style(bg: Color, border: Color, border_w: int = 2, radius: int = 6) -> StyleBoxFlat: — Langkah awal: var sb := StyleBoxFlat.new()
+26: static func load_weapon_icon(weapon_id: String) -> Texture2D: — Langkah awal: var file_name := str(WEAPON_ICON_FILES.get(weapon_id, ""))
+35: static func load_action_icon(action_id: String) -> Texture2D: — Langkah awal: var path := ICON_ROOT + ("icon_repair.png" if action_id == "repair" else "icon_ammo.png")
+
+---
+FILE: scripts/hud/menus/hud_menus_builder.gd
+BARIS: 117
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Visual Builder
+PRELOAD/LOAD:
+7: const HudStyle = preload("res://scripts/hud/hud_style.gd")
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: const HudStyle = preload("res://scripts/hud/hud_style.gd")
+SELURUH FUNGSI (2):
+9: static func build_pause_menu(parent: Node, callbacks: Dictionary) -> Dictionary: — Langkah awal: var pause_backdrop := ColorRect.new()
+77: static func build_game_over_menu(parent: Node, callbacks: Dictionary) -> Dictionary: — Langkah awal: var game_over_panel := PanelContainer.new()
+
+---
+FILE: scripts/hud/shops/unit_ammo_shop_panel.gd
+BARIS: 209
+EXTENDS: extends PanelContainer
+CLASS_NAME: (none)
+PERAN (heuristik): UI
+PRELOAD/LOAD:
+7: const HudStyle = preload("res://scripts/hud/hud_style.gd")
+SIGNAL:
+9: signal buy_single_requested(ammo_id: String, quantity: int)
+10: signal buy_batch_requested(orders: Dictionary)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: const HudStyle = preload("res://scripts/hud/hud_style.gd")
+12: var _ammo_data_script: Script = null
+13: var _ammo_order: Array[String] = []
+14: var _rows: Dictionary = {}
+15: var _total_label: Label = null
+16: var _buy_all_btn: Button = null
+17: var _current_coins: int = 0
+SELURUH FUNGSI (3):
+19: func build_shop(config: Dictionary) -> void: — Langkah awal: _ammo_data_script = config["ammo_data"] as Script
+174: func refresh_shop(stock: Dictionary, active_ammo: String, current_coins: int) -> void: — Langkah awal: _current_coins = current_coins
+188: func _update_totals() -> void: — Langkah awal: if _ammo_data_script == null:
+
+---
+FILE: scripts/hud/widgets/hud_combat_widgets.gd
+BARIS: 132
+EXTENDS: extends Control
+CLASS_NAME: (none)
+PERAN (heuristik): UI
+PRELOAD/LOAD:
+7: const DamageIndicatorScript = preload("res://scripts/damage_indicator.gd")
+8: const HudStyle = preload("res://scripts/hud/hud_style.gd")
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: const DamageIndicatorScript = preload("res://scripts/damage_indicator.gd")
+8: const HudStyle = preload("res://scripts/hud/hud_style.gd")
+10: var damage_indicator: Control
+11: var boss_panel: PanelContainer
+12: var boss_name_label: Label
+13: var boss_hp_bar: ProgressBar
+14: var combo_label: Label
+15: var killfeed_box: VBoxContainer
+16: var _killfeed_entries: Array[Dictionary] = []
+17: var _combo_fade_timer: float = 0.0
+SELURUH FUNGSI (7):
+19: func _ready() -> void: — Langkah awal: set_anchors_preset(Control.PRESET_FULL_RECT)
+78: func step_timers(delta: float) -> void: — Langkah awal: if _combo_fade_timer > 0.0:
+92: func show_directional_damage(source_world_pos: Vector3) -> void: — Langkah awal: if is_instance_valid(damage_indicator) and damage_indicator.has_method("register_hit"):
+96: func update_damage_indicator_yaw(yaw_rad: float) -> void: — Langkah awal: if is_instance_valid(damage_indicator):
+100: func update_boss_bar(visible_state: bool, boss_title: String = "", cur_hp: float = 0.0, max_hp_val: float = 100.0) -> void: — Langkah awal: if not is_instance_valid(boss_panel):
+109: func show_combo(combo_count: int) -> void: — Langkah awal: if not is_instance_valid(combo_label):
+117: func push_killfeed(text_line: String, tint: Color = Color(0.88, 0.98, 0.86)) -> void: — Langkah awal: if not is_instance_valid(killfeed_box):
+
+---
+FILE: scripts/leopard/combat/leopard_ballistics.gd
+BARIS: 327
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Controller
+PRELOAD/LOAD:
+7: const VFX = preload("res://scripts/vfx.gd")
+8: const EnemyScript = preload("res://scripts/enemy.gd")
+9: const LeopardAmmoData = preload("res://scripts/leopard_ammo_data.gd")
+10: const LeopardConfig = preload("res://scripts/leopard/config/leopard_config.gd")
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: const VFX = preload("res://scripts/vfx.gd")
+8: const EnemyScript = preload("res://scripts/enemy.gd")
+9: const LeopardAmmoData = preload("res://scripts/leopard_ammo_data.gd")
+10: const LeopardConfig = preload("res://scripts/leopard/config/leopard_config.gd")
+12: static var _shell_mesh: CylinderMesh = null
+14: var owner_tank: CharacterBody3D = null
+15: var world_root: Node3D = null
+16: var sfx: Node = null
+17: var terrain_height_cb: Callable
+18: var hit_confirmed_cb: Callable
+19: var feedback_cb: Callable
+21: var _active_shells: Array = []
+22: var _shell_visual_pool: Array[MeshInstance3D] = []
+SELURUH FUNGSI (9):
+24: func setup( — Langkah awal: tank_ref: CharacterBody3D,
+39: func destroy() -> void: — Langkah awal: for s in _active_shells:
+50: func _acquire_shell_visual(color: Color) -> MeshInstance3D: — Langkah awal: if _shell_mesh == null:
+81: func _release_shell_visual(node: MeshInstance3D) -> void: — Langkah awal: if not is_instance_valid(node):
+90: func spawn_shell(start_pos: Vector3, dir: Vector3, ammo_id: String, spec: Dictionary) -> void: — Langkah awal: if not is_instance_valid(world_root):
+108: func step_active_shells(delta: float, damage_multiplier: float) -> void: — Langkah awal: if _active_shells.is_empty():
+188: func _find_swept_enemy_hit(from_pos: Vector3, to_pos: Vector3) -> Dictionary: — Langkah awal: var seg: Vector3 = to_pos - from_pos
+216: func _resolve_sherman_impact(sherman: Node3D, ammo_id: String, impact_pos: Vector3, impact_dir: Vector3, travel_dist: float, pre_hit: Dictionary, damage_multiplier: float) -> void: — Langkah awal: var ray_from: Vector3 = impact_pos - impact_dir * 4.0
+289: func _resolve_non_sherman_impact(impact_pos: Vector3, ammo_id: String, base_dmg: float, splash_r: float, direct_target: Node3D, hit_normal: Vector3, damage_multiplier: float) -> void: — Langkah awal: if is_instance_valid(world_root):
+
+---
+FILE: scripts/leopard/config/leopard_config.gd
+BARIS: 51
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Data/Config
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+8: const MAX_FORWARD_SPEED: float = 15.5
+9: const MAX_REVERSE_SPEED: float = 7.5
+10: const HULL_ACCEL: float = 5.2
+11: const HULL_BRAKE: float = 9.5
+12: const HULL_TURN_SPEED: float = 1.05
+13: const ARENA_BOUND_XZ: float = 88.0
+14: const BEACHHEAD_WATER_LIMIT_Z: float = 38.0
+17: const AIM_SENSITIVITY: float = 0.0021
+18: const FIRE_INTERVAL: float = 2.15
+19: const PITCH_MIN_DEG: float = -30.0
+20: const PITCH_MAX_DEG: float = 45.0
+21: const TURRET_YAW_SPEED_HIP: float = 1.55
+22: const ELEVATION_PITCH_SPEED_HIP: float = 1.15
+23: const TURRET_YAW_SPEED_ADS: float = 0.88
+24: const ELEVATION_PITCH_SPEED_ADS: float = 0.65
+25: const LEO_HELI_KILL_RADIUS: float = 8.5
+28: const SCOPE_FOV_BASE: float = 19.0
+29: const HIP_FOV_BASE: float = 62.0
+30: const SCOPE_ZOOM_MIN: float = 2.0
+31: const SCOPE_ZOOM_MAX: float = 15.0
+32: const SCOPE_ZOOM_DEFAULT: float = 4.0
+33: const SCOPE_ZOOM_STEP: float = 1.0
+34: const SCOPE_ZOOM_LERP_SPEED: float = 12.0
+35: const SCOPE_FOV_KICK: float = 0.95
+36: const SCOPE_EYE_PUNCH_Z: float = 0.14
+37: const SCOPE_RECOIL_STIFFNESS: float = 74.0
+38: const SCOPE_RECOIL_DAMPING: float = 8.8
+39: const SCOPE_BLAST_SHAKE_DURATION: float = 0.20
+42: const BARREL_SMOKE_DURATION: float = 1.85
+43: const BARREL_SMOKE_INTERVAL_MIN: float = 0.16
+44: const BARREL_SMOKE_INTERVAL_MAX: float = 0.28
+45: const SMOKE_WIND_DRIFT: Vector3 = Vector3(0.55, 1.15, -0.20)
+46: const FIRE_LIGHT_PEAK_ENERGY: float = 28.0
+47: const FIRE_LIGHT_DECAY_RATE: float = 16.0
+48: const MAX_ACTIVE_SMOKE_PUFFS: int = 44
+49: const MAX_ACTIVE_FIRE_PUFFS: int = 52
+50: const MAX_SHELL_POOL: int = 16
+SELURUH FUNGSI (0):
+(none)
