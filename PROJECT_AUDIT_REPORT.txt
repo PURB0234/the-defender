@@ -7075,3 +7075,5 @@ scripts/world/world_bunker_builder.gd:249 references class PBRMaterials (defined
 scripts/world/world_bunker_builder.gd:250 references class PBRMaterials (defined scripts/pbr_materials.gd)
 
 TYPED_RETURN_SCAN_CHUNK_1
+
+TYPED_RETURN_SCAN_CHUNK_2
