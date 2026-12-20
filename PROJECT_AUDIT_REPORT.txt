@@ -6110,3 +6110,36 @@ DYNAMIC scripts/world/world_bunker_builder.gd:81 -> var elevation_pivot := model
 DYNAMIC scripts/world/world_bunker_builder.gd:82 -> var recoil_pivot := model_root.find_child("Barrel_Recoil_Pivot", true, false) as Node3D
 DYNAMIC scripts/world/world_bunker_builder.gd:83 -> var muzzle_marker := model_root.find_child("Muzzle_88mm", true, false) as Node3D
 DYNAMIC scripts/world/world_bunker_builder.gd:84 -> var sight_anchor := model_root.find_child("Aim_Sight_Camera", true, false) as Node3D
+
+========================================================================
+BAGIAN 3A: PEMETAAN SCENE -> SCRIPT DAN RESOURCE
+========================================================================
+
+FILE scenes/main.tscn (12 lines)
+  SCRIPT ATTACH line 3: res://scripts/main.gd
+  RESOURCE line 3: res://scripts/main.gd
+  SCRIPT ATTACH line 4: res://scripts/editor_map_preview.gd
+  RESOURCE line 4: res://scripts/editor_map_preview.gd
+
+FILE scenes/maps/beachhead_assault.tscn (48 lines)
+  SCRIPT ATTACH line 3: res://scripts/map_layout_scene.gd
+  RESOURCE line 3: res://scripts/map_layout_scene.gd
+  RESOURCE line 4: res://assets/models/maps/beachhead_terrain.glb
+
+FILE scenes/maps/desert_border.tscn (24 lines)
+  SCRIPT ATTACH line 3: res://scripts/map_layout_scene.gd
+  RESOURCE line 3: res://scripts/map_layout_scene.gd
+
+FILE scenes/maps/highland_defense.tscn (24 lines)
+  SCRIPT ATTACH line 3: res://scripts/map_layout_scene.gd
+  RESOURCE line 3: res://scripts/map_layout_scene.gd
+
+FILE scenes/maps/mainland_defense.tscn (24 lines)
+  SCRIPT ATTACH line 3: res://scripts/map_layout_scene.gd
+  RESOURCE line 3: res://scripts/map_layout_scene.gd
+
+FILE shaders/beachhead_ocean.gdshader (131 lines)
+
+FILE shaders/realistic_sky.gdshader (62 lines)
+
+FILE shaders/terrain.gdshader (143 lines)
