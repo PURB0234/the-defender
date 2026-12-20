@@ -6575,3 +6575,146 @@ EMPTY_RETURN_CANDIDATE scripts/hud/shops/unit_ammo_shop_panel.gd:190
 EMPTY_RETURN_CANDIDATE scripts/hud/widgets/hud_combat_widgets.gd:102
 EMPTY_RETURN_CANDIDATE scripts/hud/widgets/hud_combat_widgets.gd:111
 EMPTY_RETURN_CANDIDATE scripts/hud/widgets/hud_combat_widgets.gd:119
+
+PARSER_STATIC_SCAN_CHUNK_3
+EMPTY_RETURN_CANDIDATE scripts/leopard/combat/leopard_ballistics.gd:83
+EMPTY_RETURN_CANDIDATE scripts/leopard/combat/leopard_ballistics.gd:92
+EMPTY_RETURN_CANDIDATE scripts/leopard/combat/leopard_ballistics.gd:110
+EMPTY_RETURN_CANDIDATE scripts/leopard/combat/leopard_ballistics.gd:221
+EMPTY_RETURN_CANDIDATE scripts/leopard/movement/leopard_drive_controller.gd:66
+EMPTY_RETURN_CANDIDATE scripts/leopard/ui/leopard_ammo_overlay.gd:32
+EMPTY_RETURN_CANDIDATE scripts/leopard/vfx/leopard_vfx_controller.gd:60
+EMPTY_RETURN_CANDIDATE scripts/leopard/vfx/leopard_vfx_controller.gd:114
+EMPTY_RETURN_CANDIDATE scripts/leopard/vfx/leopard_vfx_controller.gd:192
+EMPTY_RETURN_CANDIDATE scripts/leopard/vfx/leopard_vfx_controller.gd:212
+EMPTY_RETURN_CANDIDATE scripts/leopard/vfx/leopard_vfx_controller.gd:221
+EMPTY_RETURN_CANDIDATE scripts/leopard/vfx/leopard_vfx_controller.gd:239
+EMPTY_RETURN_CANDIDATE scripts/leopard/vfx/leopard_vfx_controller.gd:259
+EMPTY_RETURN_CANDIDATE scripts/leopard/vfx/leopard_vfx_controller.gd:275
+EMPTY_RETURN_CANDIDATE scripts/leopard/vfx/leopard_vfx_controller.gd:297
+EMPTY_RETURN_CANDIDATE scripts/leopard/vfx/leopard_vfx_controller.gd:371
+EMPTY_RETURN_CANDIDATE scripts/leopard/vfx/leopard_vfx_controller.gd:375
+EMPTY_RETURN_CANDIDATE scripts/leopard_tank_controller.gd:197
+EMPTY_RETURN_CANDIDATE scripts/leopard_tank_controller.gd:219
+EMPTY_RETURN_CANDIDATE scripts/leopard_tank_controller.gd:365
+EMPTY_RETURN_CANDIDATE scripts/leopard_tank_controller.gd:395
+EMPTY_RETURN_CANDIDATE scripts/leopard_tank_controller.gd:450
+EMPTY_RETURN_CANDIDATE scripts/leopard_tank_controller.gd:462
+EMPTY_RETURN_CANDIDATE scripts/leopard_tank_controller.gd:467
+EMPTY_RETURN_CANDIDATE scripts/leopard_tank_controller.gd:475
+EMPTY_RETURN_CANDIDATE scripts/leopard_tank_controller.gd:481
+EMPTY_RETURN_CANDIDATE scripts/leopard_tank_controller.gd:486
+EMPTY_RETURN_CANDIDATE scripts/leopard_tank_controller.gd:490
+EMPTY_RETURN_CANDIDATE scripts/leopard_tank_controller.gd:494
+EMPTY_RETURN_CANDIDATE scripts/leopard_tank_controller.gd:511
+EMPTY_RETURN_CANDIDATE scripts/leopard_tank_controller.gd:523
+EMPTY_RETURN_CANDIDATE scripts/leopard_tank_controller.gd:544
+EMPTY_RETURN_CANDIDATE scripts/leopard_tank_controller.gd:583
+EMPTY_RETURN_CANDIDATE scripts/leopard_tank_controller.gd:665
+EMPTY_RETURN_CANDIDATE scripts/leopard_tank_controller.gd:670
+EMPTY_RETURN_CANDIDATE scripts/leopard_tank_controller.gd:704
+EMPTY_RETURN_CANDIDATE scripts/leopard_tank_controller.gd:818
+EMPTY_RETURN_CANDIDATE scripts/leopard_tank_controller.gd:824
+EMPTY_RETURN_CANDIDATE scripts/leopard_tank_controller.gd:826
+EMPTY_RETURN_CANDIDATE scripts/leopard_tank_controller.gd:830
+VARIANT_INFERENCE_CANDIDATE scripts/main.gd:150: var selected_map_id := str(save_data.get("selected_map", "AIRFIELD"))
+VARIANT_INFERENCE_CANDIDATE scripts/main.gd:177: var terrain_for_flak88 := env_builder.get("terrain") as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/main.gd:280: var terrain_ref := env_builder.get("terrain") as Node3D if is_instance_valid(env_builder) else null
+EMPTY_RETURN_CANDIDATE scripts/main.gd:291
+VARIANT_INFERENCE_CANDIDATE scripts/main.gd:292: var terrain_ref := env_builder.get("terrain") as Node3D
+EMPTY_RETURN_CANDIDATE scripts/main.gd:300
+EMPTY_RETURN_CANDIDATE scripts/main.gd:322
+VARIANT_INFERENCE_CANDIDATE scripts/main.gd:323: var player_yaw := float(player.get("yaw_rad")) if is_instance_valid(player) else 0.0
+VARIANT_INFERENCE_CANDIDATE scripts/main.gd:324: var player_pitch := float(player.get("pitch_rad")) if is_instance_valid(player) else 0.0
+VARIANT_INFERENCE_CANDIDATE scripts/main.gd:326: var main_yaw := float(ai_main_gunner.call("get_turret_yaw"))
+VARIANT_INFERENCE_CANDIDATE scripts/main.gd:327: var main_pitch := float(ai_main_gunner.call("get_turret_pitch"))
+VARIANT_INFERENCE_CANDIDATE scripts/main.gd:339: var dual_yaw := float(ai_dual_gunner.call("get_turret_yaw"))
+VARIANT_INFERENCE_CANDIDATE scripts/main.gd:340: var dual_pitch := float(ai_dual_gunner.call("get_turret_pitch"))
+EMPTY_RETURN_CANDIDATE scripts/main.gd:353
+EMPTY_RETURN_CANDIDATE scripts/main.gd:371
+EMPTY_RETURN_CANDIDATE scripts/main.gd:387
+VARIANT_INFERENCE_CANDIDATE scripts/main.gd:388: var terrain_ref := env_builder.get("terrain") as Node3D if is_instance_valid(env_builder) else null
+EMPTY_RETURN_CANDIDATE scripts/main.gd:411
+EMPTY_RETURN_CANDIDATE scripts/main.gd:419
+EMPTY_RETURN_CANDIDATE scripts/main.gd:422
+VARIANT_INFERENCE_CANDIDATE scripts/main.gd:428: var w_mount := player.get("weapon_mount") as Node3D
+EMPTY_RETURN_CANDIDATE scripts/main.gd:449
+VARIANT_INFERENCE_CANDIDATE scripts/main.gd:457: var p_cam := player.get("camera") as Camera3D
+VARIANT_INFERENCE_CANDIDATE scripts/main.gd:460: var w_mount := player.get("weapon_mount") as Node3D
+EMPTY_RETURN_CANDIDATE scripts/main.gd:507
+EMPTY_RETURN_CANDIDATE scripts/main.gd:518
+EMPTY_RETURN_CANDIDATE scripts/main.gd:591
+EMPTY_RETURN_CANDIDATE scripts/main.gd:597
+EMPTY_RETURN_CANDIDATE scripts/main.gd:601
+EMPTY_RETURN_CANDIDATE scripts/main.gd:609
+EMPTY_RETURN_CANDIDATE scripts/main.gd:611
+EMPTY_RETURN_CANDIDATE scripts/main.gd:641
+VARIANT_INFERENCE_CANDIDATE scripts/main.gd:784: var terrain_ref := env_builder.get("terrain") as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/main.gd:786: var water_y := float(map_preset.get("water_height", 0.0))
+EMPTY_RETURN_CANDIDATE scripts/main.gd:812
+VARIANT_INFERENCE_CANDIDATE scripts/main.gd:830: var terrain_ref := env_builder.get("terrain") as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/main.gd:832: var water_y := float(map_preset.get("water_height", 0.0))
+EMPTY_RETURN_CANDIDATE scripts/main.gd:893
+VARIANT_INFERENCE_CANDIDATE scripts/main.gd:917: var heli_terrain := env_builder.get("terrain") as Node3D
+EMPTY_RETURN_CANDIDATE scripts/main.gd:958
+VARIANT_INFERENCE_CANDIDATE scripts/main.gd:965: var terrain_ref := env_builder.get("terrain") as Node3D if is_instance_valid(env_builder) else null
+VARIANT_INFERENCE_CANDIDATE scripts/main.gd:1006: var pack := int(player.weapons[idx].get("ammo_pack", 6))
+EMPTY_RETURN_CANDIDATE scripts/main.gd:1044
+EMPTY_RETURN_CANDIDATE scripts/main.gd:1052
+EMPTY_RETURN_CANDIDATE scripts/main.gd:1067
+EMPTY_RETURN_CANDIDATE scripts/main.gd:1123
+VARIANT_INFERENCE_CANDIDATE scripts/main.gd:1157: var terrain_for_flak88 := env_builder.get("terrain") as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/main.gd:1175: var active_wid := str(player.call("get_current_weapon_id"))
+EMPTY_RETURN_CANDIDATE scripts/main.gd:1207
+EMPTY_RETURN_CANDIDATE scripts/main.gd:1219
+EMPTY_RETURN_CANDIDATE scripts/main.gd:1233
+EMPTY_RETURN_CANDIDATE scripts/main.gd:1247
+EMPTY_RETURN_CANDIDATE scripts/main.gd:1260
+EMPTY_RETURN_CANDIDATE scripts/main.gd:1272
+EMPTY_RETURN_CANDIDATE scripts/main.gd:1275
+EMPTY_RETURN_CANDIDATE scripts/main.gd:1298
+EMPTY_RETURN_CANDIDATE scripts/main.gd:1334
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:106
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:118
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:129
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:137
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:165
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:179
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:186
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:202
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:206
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:217
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:223
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:241
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:248
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:252
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:255
+VARIANT_INFERENCE_CANDIDATE scripts/map_layout_scene.gd:257: var bunker_floor_mesh := bunker_floor.find_child("*", true, false) as MeshInstance3D if is_instance_valid(bunker_floor) else null
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:260
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:265
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:276
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:280
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:298
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:302
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:306
+VARIANT_INFERENCE_CANDIDATE scripts/map_layout_scene.gd:370: var emplacement := builder.call("build_flak88_emplacement", flak88_position, flak88_anchor.global_rotation.y) as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/map_layout_scene.gd:403: var turret := model_root.find_child("Turret_Pivot", true, false) as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/map_layout_scene.gd:404: var elevation := model_root.find_child("Gun_Elevation_Pivot", true, false) as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/map_layout_scene.gd:446: var turret := flak88_model_root.find_child("Turret_Pivot", true, false) as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/map_layout_scene.gd:447: var elevation := flak88_model_root.find_child("Gun_Elevation_Pivot", true, false) as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/map_layout_scene.gd:474: var weapon_id := str(weapon.get("id", ""))
+VARIANT_INFERENCE_CANDIDATE scripts/map_layout_scene.gd:485: var sight := model_root.find_child("AASightPoint", true, false) as Node3D
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:513
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:535
+VARIANT_INFERENCE_CANDIDATE scripts/map_layout_scene.gd:537: var bunker_floor := _preview_root.find_child("BunkerFloor", true, false) as Node3D if is_instance_valid(_preview_root) else null
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:542
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:550
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:559
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:562
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:619
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:641
+VARIANT_INFERENCE_CANDIDATE scripts/map_layout_scene.gd:642: var tower := _preview_root.find_child("DualAABunkerTower", true, false) as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/map_layout_scene.gd:648: var weapon := _preview_root.find_child("DualAABunkerWeaponPreview", true, false) as Node3D
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:729
+EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:732
+VARIANT_INFERENCE_CANDIDATE scripts/model_calibration.gd:97: var fit_scale := float(config.get("target_size", 1.15)) / maxf(extent, 0.001) * requested_scale
