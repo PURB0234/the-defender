@@ -6221,3 +6221,17 @@ scripts/mesh_primitives.gd:127 -> res://assets/textures/weapons/heatshield_perfo
 scripts/mesh_primitives.gd:127 -> res://assets/textures/weapons/heatshield_normal.png
 scripts/mesh_primitives.gd:136 -> res://assets/textures/weapons/cannon_hydraulic_brass.png
 scripts/pbr_materials.gd:76 -> res://assets/textures/%s_%s.png
+
+ASSET_REFERENCE_SCAN_CHUNK_4
+scripts/sfx_generator.gd:8 -> res://assets/audio/
+scripts/sfx_generator.gd:101 -> res://assets/audio/heli_loop.ogg
+scripts/sfx_generator.gd:101 -> res://assets/audio/heli_loop.wav
+scripts/supply_airdrop.gd:44 -> res://assets/textures/terrain/crate_wood_military.png
+scripts/terrain_system.gd:31 -> res://assets/models/maps/beachhead_terrain.glb
+scripts/terrain_system.gd:113 -> res://assets/textures/terrain/ground_splat_macro.png
+scripts/terrain_system.gd:114 -> res://assets/textures/terrain/ground_normal.png
+scripts/terrain_system.gd:116 -> res://assets/textures/terrain/cliff_rock_normal.png
+scripts/terrain_system.gd:117 -> res://assets/textures/terrain/terrain_detail_normal.png
+scripts/terrain_system.gd:118 -> res://assets/textures/terrain/terrain_macro_ao.png
+scripts/vehicles/landing_craft.gd:12 -> res://assets/models/vehicles/lcvp_24.glb
+scripts/vehicles/lcm3_sherman_carrier.gd:12 -> res://assets/models/vehicles/lcm_3.glb
