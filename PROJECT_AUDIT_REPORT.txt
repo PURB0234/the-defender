@@ -6072,3 +6072,41 @@ PATH_CHECK scripts/weapons/flak_88/config/flak88_config.gd:21 -> res://assets/au
 SCRIPT_EDGE scripts/weapons/flak_88/ui/flak88_bonus_overlay.gd:7 -> preload(res://scripts/weapons/flak_88/config/flak88_config.gd) TARGET_EXISTS
 SCRIPT_EDGE scripts/weapons/flak_88/vfx/flak88_vfx_controller.gd:8 -> preload(res://scripts/weapons/flak_88/config/flak88_config.gd) TARGET_EXISTS
 SCRIPT_EDGE scripts/weapons/flak_88/vfx/flak88_vfx_controller.gd:9 -> preload(res://scripts/weapons/flak_88/vfx/flak88_vfx_resources.gd) TARGET_EXISTS
+
+SCAN CHUNK 6 (scripts 86-94)
+DYNAMIC scripts/weapons/flakvierling_38/ai/flak38_ai_profile.gd:7 -> var is_air := target.is_in_group("helicopters") or int(target.get("enemy_type")) == 6
+SCRIPT_EDGE scripts/weapons/flakvierling_38/combat/flak38_controller.gd:3 -> preload(res://scripts/player/viewmodel/player_viewmodel_builder.gd) TARGET_EXISTS
+DYNAMIC scripts/weapons/flakvierling_38/vfx/flak38_muzzle_flash_controller.gd:41 -> var cached_rigs: Array = entry.get("flak_flash_rigs", [])
+SCRIPT_EDGE scripts/weapons/flakvierling_38/viewmodel/flak38_mesh_builder.gd:5 -> preload(res://scripts/mesh_primitives.gd) TARGET_EXISTS
+DYNAMIC scripts/weapons/flakvierling_38/viewmodel/flak38_viewmodel_binding.gd:8 -> player._flak_barrels.assign(entry.get("flak_barrels", []))
+DYNAMIC scripts/weapons/flakvierling_38/viewmodel/flak38_viewmodel_binding.gd:9 -> player._flak_muzzles.assign(entry.get("flak_muzzles", []))
+DYNAMIC scripts/weapons/flakvierling_38/viewmodel/flak38_viewmodel_binding.gd:10 -> player._flak_flash_rigs.assign(entry.get("flak_flash_rigs", []))
+DYNAMIC scripts/weapons/flakvierling_38/viewmodel/flak38_viewmodel_binding.gd:11 -> player._flak_barrel_base_positions.assign(entry.get("flak_barrel_base_positions", []))
+DYNAMIC scripts/weapons/flakvierling_38/viewmodel/flak38_viewmodel_binding.gd:12 -> player._flak_recoil_offsets.assign(entry.get("flak_recoil_offsets", []))
+DYNAMIC scripts/weapons/flakvierling_38/viewmodel/flak38_viewmodel_binding.gd:13 -> player._flak_barrel_velocities.assign(entry.get("flak_barrel_velocities", []))
+SCRIPT_EDGE scripts/world/world_base_props_builder.gd:8 -> preload(res://scripts/pbr_materials.gd) TARGET_EXISTS
+DYNAMIC scripts/world/world_base_props_builder.gd:122 -> var wall_tint: Color = env.current_map_preset.get("wall_tint", Color(0.90, 0.89, 0.85))
+DYNAMIC scripts/world/world_base_props_builder.gd:191 -> var wall_tint: Color = env.current_map_preset.get("wall_tint", Color(0.90, 0.89, 0.85))
+DYNAMIC scripts/world/world_base_props_builder.gd:243 -> var hangar_tint: Color = env.current_map_preset.get("hangar_tint", Color(0.88, 0.87, 0.84))
+DYNAMIC scripts/world/world_base_props_builder.gd:337 -> var wall_tint: Color = env.current_map_preset.get("wall_tint", Color(0.90, 0.89, 0.85))
+SCRIPT_EDGE scripts/world/world_beachhead_builder.gd:8 -> preload(res://scripts/pbr_materials.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/world/world_beachhead_builder.gd:9 -> preload(res://scripts/world/world_base_props_builder.gd) TARGET_EXISTS
+DYNAMIC scripts/world/world_beachhead_builder.gd:22 -> var water_height := float(env.current_map_preset.get("water_height", 0.0))
+DYNAMIC scripts/world/world_beachhead_builder.gd:24 -> env._ocean_material.albedo_texture = env._load_tex(str(env.current_map_preset.get("ocean_albedo", "res://assets/textures/terrain/ocean_water_albedo.png")))
+DYNAMIC scripts/world/world_beachhead_builder.gd:26 -> env._ocean_material.normal_texture = env._load_tex(str(env.current_map_preset.get("ocean_normal", "res://assets/textures/terrain/ocean_water_normal.png")))
+SCRIPT_EDGE scripts/world/world_beachhead_builder.gd:78 -> load(res://shaders/beachhead_ocean.gdshader) TARGET_EXISTS
+DYNAMIC scripts/world/world_beachhead_builder.gd:122 -> var candidate := search_root.find_child("Beachhead_Ocean", true, false)
+DYNAMIC scripts/world/world_beachhead_builder.gd:125 -> candidate = search_root.find_child("OceanSurface", true, false)
+DYNAMIC scripts/world/world_beachhead_builder.gd:133 -> if is_instance_valid(env.terrain.find_child("Beachhead_Ocean", true, false)):
+DYNAMIC scripts/world/world_beachhead_builder.gd:135 -> if is_instance_valid(env.terrain.find_child("OceanSurface", true, false)):
+DYNAMIC scripts/world/world_beachhead_builder.gd:141 -> if is_instance_valid(env._beachhead_layout_root.find_child("Beachhead_Ocean", true, false)):
+DYNAMIC scripts/world/world_beachhead_builder.gd:143 -> if is_instance_valid(env._beachhead_layout_root.find_child("OceanSurface", true, false)):
+DYNAMIC scripts/world/world_beachhead_builder.gd:174 -> pivot.position = Vector3(world_pos.x, float(env.current_map_preset.get("water_height", 0.0)) - 0.2, world_pos.z)
+SCRIPT_EDGE scripts/world/world_bunker_builder.gd:8 -> preload(res://scripts/pbr_materials.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/world/world_bunker_builder.gd:9 -> preload(res://scripts/asset_loader.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/world/world_bunker_builder.gd:10 -> preload(res://scripts/model_calibration.gd) TARGET_EXISTS
+DYNAMIC scripts/world/world_bunker_builder.gd:80 -> var turret_pivot := model_root.find_child("Turret_Pivot", true, false) as Node3D
+DYNAMIC scripts/world/world_bunker_builder.gd:81 -> var elevation_pivot := model_root.find_child("Gun_Elevation_Pivot", true, false) as Node3D
+DYNAMIC scripts/world/world_bunker_builder.gd:82 -> var recoil_pivot := model_root.find_child("Barrel_Recoil_Pivot", true, false) as Node3D
+DYNAMIC scripts/world/world_bunker_builder.gd:83 -> var muzzle_marker := model_root.find_child("Muzzle_88mm", true, false) as Node3D
+DYNAMIC scripts/world/world_bunker_builder.gd:84 -> var sight_anchor := model_root.find_child("Aim_Sight_Camera", true, false) as Node3D
