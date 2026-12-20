@@ -19,7 +19,7 @@ const AUTO_LOOP_WINDOWS: Dictionary = {}
 const ONE_SHOT_START_OFFSET: Dictionary = {"cannon": 0.08}
 
 # Batas durasi maksimum tiap suara senjata one-shot (detik) dengan fade-out halus.
-# Mencegah rekaman MP3 panjang (mis. missile.mp3 22.9 dtk, cannon.mp3 5.4 dtk, mortar.mp3 4.8 dtk)
+# Mencegah rekaman MP3 panjang (mis. missile.mp3 22.9 dtk, cannon.mp3 5.4 dtk)
 # memblokir tembakan berikutnya atau terus berbunyi terlalu lama setelah satu tembakan.
 const MAX_ONE_SHOT_DURATION: Dictionary = {
 	"flakvierling": 0.38,
@@ -76,7 +76,6 @@ var _last_variant_idx: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
 var _pool_active_sounds: Dictionary = {}
 var _pool_index: int = 0
-var _motor_player: AudioStreamPlayer
 var _weapon_one_shot_pools: Dictionary = {}
 var _weapon_one_shot_cursor: Dictionary = {}
 var _one_shot_envelopes: Array[Dictionary] = []
@@ -234,10 +233,6 @@ func _ready() -> void:
 		add_child(player)
 		_pool.append(player)
 
-	_motor_player = AudioStreamPlayer.new()
-	_motor_player.volume_db = -36.0
-	_motor_player.bus = "CombatSFX"
-	add_child(_motor_player)
 
 	for sound_id in ["cannon", "missile", "autocannon", "flakvierling", "flak88"]:
 		var voices: Array[AudioStreamPlayer] = []
@@ -550,22 +545,7 @@ func stop_weapon_audio() -> void:
 			var player := player_variant as AudioStreamPlayer
 			if is_instance_valid(player) and player.playing:
 				player.stop()
-	if is_instance_valid(_motor_player) and _motor_player.playing:
-		_motor_player.stop()
 
-
-func update_minigun_motor(spin_ratio: float) -> void:
-	if _motor_player == null or _motor_player.stream == null:
-		return
-	var ratio := clampf(spin_ratio, 0.0, 1.0)
-	if ratio <= 0.035:
-		if _motor_player.playing:
-			_motor_player.stop()
-		return
-	if not _motor_player.playing:
-		_motor_player.play()
-	_motor_player.pitch_scale = lerpf(0.68, 1.16, ratio)
-	_motor_player.volume_db = lerpf(-38.0, -19.0, ratio)
 
 
 func _build_all_sounds() -> void:

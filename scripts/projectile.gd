@@ -5,7 +5,6 @@ extends Node3D
 const VFX = preload("res://scripts/vfx.gd")
 const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
 const EnemyScript = preload("res://scripts/enemy.gd")
-const HelicopterControllerScript = preload("res://scripts/enemies/heli_controller.gd")
 const Flak88AmmoData = preload("res://scripts/flak88_ammo_data.gd")
 const ProjectileVisuals = preload("res://scripts/combat/projectile_visuals.gd")
 
@@ -553,9 +552,9 @@ func _is_valid_flak_heli_target(candidate: Variant) -> bool:
 	var heli := candidate as Node3D
 	if not heli.is_inside_tree() or heli.is_queued_for_deletion():
 		return false
-	if heli.get_script() != HelicopterControllerScript:
-		return false
 	if not heli.is_in_group("enemies") or not heli.is_in_group("helicopters"):
+		return false
+	if not heli.has_method("take_damage"):
 		return false
 	var enemy_type_value: Variant = heli.get("enemy_type")
 	if enemy_type_value == null or int(enemy_type_value) != 3:

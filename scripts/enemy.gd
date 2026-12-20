@@ -88,6 +88,8 @@ var _jet_altitude: float = 28.0
 
 var _visual_root: Node3D
 var _turret_node: Node3D
+var _exhaust_left: Node3D = null
+var _exhaust_right: Node3D = null
 var _wheels: Array[Node3D] = []
 var _afterburners: Array[MeshInstance3D] = []
 var _nav_lights: Array[MeshInstance3D] = []
@@ -124,6 +126,13 @@ var _terrain_sample_timer: float = 0.0
 var _cached_ground_height: float = 0.0
 var _target_ground_pitch: float = 0.0
 var _target_ground_roll: float = 0.0
+
+# --- M4 SHERMAN MODULE DAMAGE STATE (WoT) ---
+var _tracks_disabled_timer: float = 0.0
+var _engine_damaged: bool = false
+var _engine_smoke_timer: float = 0.0
+var _ammo_rack_detonated: bool = false
+var _turret_tossed: bool = false
 
 func set_terrain(surface: Node3D) -> void:
 	terrain = surface
@@ -232,6 +241,13 @@ func _terrain_normal_at(x: float, z: float) -> Vector3:
 func setup(e_type: int, spawn_pos: Vector3) -> void:
 	_wave_ticket_resolved = false
 	_is_dead = false
+	_exhaust_left = null
+	_exhaust_right = null
+	_tracks_disabled_timer = 0.0
+	_engine_damaged = false
+	_engine_smoke_timer = 0.0
+	_ammo_rack_detonated = false
+	_turret_tossed = false
 	carrier_state = CarrierState.NONE
 	_carrier = null
 	_carrier_slot = null
@@ -391,6 +407,8 @@ func _build_mesh_and_collider() -> void:
 					_turret_node = _visual_root.find_child(turret_name, true, false) as Node3D
 					if is_instance_valid(_turret_node):
 						break
+				_exhaust_left = _visual_root.find_child("Engine_Exhaust_L", true, false) as Node3D
+				_exhaust_right = _visual_root.find_child("Engine_Exhaust_R", true, false) as Node3D
 		EnemyType.LANDING_CRAFT:
 			var box := BoxShape3D.new()
 			box.size = Vector3(9.8, 4.8, 18.5)
@@ -485,6 +503,8 @@ func _physics_process(delta: float) -> void:
 	if _is_dead:
 		return
 	_anim_time += delta
+	if _tracks_disabled_timer > 0.0:
+		_tracks_disabled_timer = maxf(0.0, _tracks_disabled_timer - delta)
 	if carrier_state != CarrierState.NONE:
 		_update_carrier_motion(delta)
 		if carrier_state != CarrierState.NONE:
@@ -503,6 +523,19 @@ func _physics_process(delta: float) -> void:
 		for ab in _afterburners:
 			if is_instance_valid(ab):
 				ab.scale = Vector3(1.0, pulse_z, 1.0)
+
+	# Asap knalpot mesin rusak pada M4 Sherman (Engine_Exhaust_L & Engine_Exhaust_R)
+	if enemy_type == EnemyType.SHERMAN and _engine_damaged and is_instance_valid(get_parent()):
+		_engine_smoke_timer -= delta
+		if _engine_smoke_timer <= 0.0:
+			_engine_smoke_timer = 0.18
+			if is_instance_valid(_exhaust_left):
+				VFX.spawn_smoke_puff(get_parent(), _exhaust_left.global_position)
+			if is_instance_valid(_exhaust_right):
+				VFX.spawn_smoke_puff(get_parent(), _exhaust_right.global_position)
+			if not is_instance_valid(_exhaust_left) and not is_instance_valid(_exhaust_right):
+				var rear_pos: Vector3 = global_position + global_transform.basis.z * 2.8 + Vector3(0.0, 1.4, 0.0)
+				VFX.spawn_smoke_puff(get_parent(), rear_pos)
 
 	if enemy_type != EnemyType.INFANTRY and enemy_type != EnemyType.SCOUT and hp < max_hp * 0.45:
 		# Asap kendaraan darat dipertahankan pada ambang lama.
@@ -537,6 +570,7 @@ func _physics_process(delta: float) -> void:
 			_fire_at_bunker()
 
 func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3) -> void:
+	var tracks_broken: bool = enemy_type == EnemyType.SHERMAN and _tracks_disabled_timer > 0.0
 	# Re-evaluate tactics at a staggered 0.20-0.30 s cadence; integrate motion every physics tick.
 	_ai_timer -= delta
 	if _ai_timer <= 0.0:
@@ -550,7 +584,7 @@ func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3)
 
 		var lateral := Vector3(-dir_to_bunker.z, 0.0, dir_to_bunker.x) * _tactic_side
 		var is_infantry := enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT
-		var should_move := flat_dist > stop_distance or not _has_attack_token or _reposition_timer > 0.0
+		var should_move: bool = (not tracks_broken) and (flat_dist > stop_distance or not _has_attack_token or _reposition_timer > 0.0)
 		_ground_move_intent = Vector3.ZERO
 		_ground_move_speed = 0.0
 		if should_move:
@@ -572,11 +606,12 @@ func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3)
 			else:
 				movement = (dir_to_bunker * 0.56 + lateral * 0.83).normalized()
 			_ground_move_intent = movement
-			_ground_move_speed = move_speed * (0.42 if _reposition_timer > 0.0 and not is_infantry else (0.78 if _reposition_timer > 0.0 else 1.0))
+			var engine_factor: float = 0.50 if (enemy_type == EnemyType.SHERMAN and _engine_damaged) else 1.0
+			_ground_move_speed = move_speed * engine_factor * (0.42 if _reposition_timer > 0.0 and not is_infantry else (0.78 if _reposition_timer > 0.0 else 1.0))
 
 	var is_infantry_unit := enemy_type == EnemyType.INFANTRY or enemy_type == EnemyType.SCOUT
 	var min_standoff := 7.5 if is_infantry_unit else 23.0
-	var movement_intent := _ground_move_intent
+	var movement_intent: Vector3 = Vector3.ZERO if tracks_broken else _ground_move_intent
 	if movement_intent.length_squared() > 0.001:
 		# Never command an inward velocity through the stand-off perimeter.
 		if flat_dist <= min_standoff + 2.0:
@@ -587,8 +622,8 @@ func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3)
 				movement_intent += (-dir_to_bunker) * clampf((min_standoff - flat_dist) * 0.8, 0.0, 1.0)
 		if movement_intent.length_squared() > 0.001:
 			movement_intent = movement_intent.normalized()
-	var desired_velocity := movement_intent * _ground_move_speed
-	var acceleration := 5.5 if is_infantry_unit else 1.25
+	var desired_velocity: Vector3 = Vector3.ZERO if tracks_broken else movement_intent * _ground_move_speed
+	var acceleration: float = 8.5 if tracks_broken else (5.5 if is_infantry_unit else 1.25)
 	velocity = velocity.lerp(desired_velocity, 1.0 - exp(-acceleration * delta))
 	global_position += velocity * delta
 	# Resolve only the tiny residual inertia at the perimeter; remove inward momentum.
@@ -610,14 +645,15 @@ func _update_ground_unit(delta: float, flat_dist: float, dir_to_bunker: Vector3)
 	global_position.y = _cached_ground_height + (0.05 if is_infantry_unit else 0.0)
 
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
-	if horizontal_speed > 0.65:
-		var travel_dir := Vector3(velocity.x, 0.0, velocity.z).normalized()
-		var travel_yaw := atan2(-travel_dir.x, -travel_dir.z)
-		var turn_rate := 6.0 if is_infantry_unit else 0.85
-		rotation.y = rotate_toward(rotation.y, travel_yaw, turn_rate * delta)
-	elif _has_attack_token and flat_dist > 0.5:
-		var aim_yaw := atan2(-dir_to_bunker.x, -dir_to_bunker.z)
-		rotation.y = rotate_toward(rotation.y, aim_yaw, (6.0 if is_infantry_unit else 1.1) * delta)
+	if not tracks_broken:
+		if horizontal_speed > 0.65:
+			var travel_dir := Vector3(velocity.x, 0.0, velocity.z).normalized()
+			var travel_yaw := atan2(-travel_dir.x, -travel_dir.z)
+			var turn_rate := 6.0 if is_infantry_unit else 0.85
+			rotation.y = rotate_toward(rotation.y, travel_yaw, turn_rate * delta)
+		elif _has_attack_token and flat_dist > 0.5:
+			var aim_yaw := atan2(-dir_to_bunker.x, -dir_to_bunker.z)
+			rotation.y = rotate_toward(rotation.y, aim_yaw, (6.0 if is_infantry_unit else 1.1) * delta)
 
 	var far_visual_lod := flat_dist > 60.0
 	var update_visuals := not far_visual_lod or Engine.get_physics_frames() % 3 == 0
@@ -724,6 +760,44 @@ func _fire_at_bunker() -> void:
 			_shots_before_reposition = randi_range(1, 2)
 			_reposition_timer = randf_range(1.0, 2.0)
 
+# Dipanggil khusus oleh balistik WoT (Leopard 120mm / Flak 88) ketika rantai terkena (walau 0 HP damage)
+func apply_flak88_track_crit(_hit_position: Vector3 = Vector3.ZERO, duration: float = 5.5) -> void:
+	if _is_dead or enemy_type != EnemyType.SHERMAN:
+		return
+	_tracks_disabled_timer = maxf(_tracks_disabled_timer, duration)
+	_ground_move_intent = Vector3.ZERO
+	_ground_move_speed = 0.0
+	_flash_hit_overlay()
+
+# Dipanggil khusus oleh balistik WoT (Leopard 120mm / Flak 88 155mm BONUS) agar damage penetrasi 1:1 tepat tanpa double-mitigation
+func apply_flak88_ballistic_damage(exact_damage: float, _hit_position: Vector3 = Vector3.ZERO, module_crit: String = "", _ammo_id: String = "AP") -> Dictionary:
+	if _is_dead:
+		return {"killed": false, "ammo_rack_boom": false, "hp_left": 0.0}
+	var applied: float = maxf(0.0, exact_damage)
+	hp -= applied
+
+	if enemy_type == EnemyType.SHERMAN:
+		match module_crit:
+			"TRACKS":
+				_tracks_disabled_timer = maxf(_tracks_disabled_timer, 5.5)
+			"ENGINE":
+				_engine_damaged = true
+			"AMMO RACK":
+				if hp <= 0.0 or (hp < max_hp * 0.32 and randf() < 0.35):
+					_ammo_rack_detonated = true
+					hp = 0.0
+
+	if is_instance_valid(_hp_bar_fill):
+		_hp_bar_fill.visible = true
+		var ratio: float = clampf(hp / max_hp, 0.02, 1.0)
+		_hp_bar_fill.scale.x = ratio
+	_flash_hit_overlay()
+
+	if hp <= 0.0:
+		_die()
+		return {"killed": true, "ammo_rack_boom": _ammo_rack_detonated, "hp_left": 0.0}
+	return {"killed": false, "ammo_rack_boom": false, "hp_left": hp}
+
 func take_damage(raw_damage: float, armor_pen: float = 0.5, hit_position: Vector3 = Vector3.ZERO) -> bool:
 	if _is_dead:
 		return false
@@ -775,6 +849,36 @@ func _apply_overlay_recursive(node: Node, overlay: Material) -> void:
 	for child in node.get_children():
 		_apply_overlay_recursive(child, overlay)
 
+func _launch_sherman_turret_cookoff() -> void:
+	if _turret_tossed or not is_instance_valid(_turret_node):
+		return
+	var parent_world: Node = get_parent()
+	if not is_instance_valid(parent_world):
+		return
+	_turret_tossed = true
+	var turret: Node3D = _turret_node
+	var start_xf: Transform3D = turret.global_transform
+	if turret.get_parent() != null:
+		turret.get_parent().remove_child(turret)
+	parent_world.add_child(turret)
+	turret.global_transform = start_xf
+
+	var drift: Vector3 = Vector3(randf_range(-4.5, 4.5), 0.0, randf_range(-4.5, 4.5))
+	var spin: Vector3 = Vector3(randf_range(-4.2, 4.2), randf_range(-5.0, 5.0), randf_range(-4.2, 4.2))
+	var turret_tween: Tween = turret.create_tween()
+	turret_tween.set_parallel(true)
+	turret_tween.tween_property(turret, "global_position:y", start_xf.origin.y + 8.8, 0.52).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	turret_tween.tween_property(turret, "global_position:x", start_xf.origin.x + drift.x, 1.35)
+	turret_tween.tween_property(turret, "global_position:z", start_xf.origin.z + drift.z, 1.35)
+	turret_tween.tween_property(turret, "rotation", turret.rotation + spin, 1.35)
+	turret_tween.chain().tween_property(turret, "global_position:y", maxf(0.25, start_xf.origin.y - 1.2), 0.72).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	turret_tween.chain().tween_callback(func() -> void:
+		if is_instance_valid(parent_world):
+			VFX.spawn_explosion(parent_world, turret.global_position, 5.8)
+		if is_instance_valid(turret):
+			turret.queue_free()
+	)
+
 func _die() -> void:
 	if _is_dead or _wave_ticket_resolved:
 		return
@@ -803,6 +907,8 @@ func _die() -> void:
 		VFX.spawn_explosion(get_parent(), global_position + Vector3(3.0, 0.5, -2.0), 8.0)
 		queue_free()
 		return
+	if enemy_type == EnemyType.SHERMAN and _ammo_rack_detonated:
+		_launch_sherman_turret_cookoff()
 	VFX.spawn_burning_wreck(get_parent(), global_position + Vector3(0.0, 1.0, 0.0))
 	if _charred_material == null:
 		_charred_material = StandardMaterial3D.new()
