@@ -6919,3 +6919,5 @@ VARIANT_INFERENCE_CANDIDATE scripts/world/world_bunker_builder.gd:81: var elevat
 VARIANT_INFERENCE_CANDIDATE scripts/world/world_bunker_builder.gd:82: var recoil_pivot := model_root.find_child("Barrel_Recoil_Pivot", true, false) as Node3D
 VARIANT_INFERENCE_CANDIDATE scripts/world/world_bunker_builder.gd:83: var muzzle_marker := model_root.find_child("Muzzle_88mm", true, false) as Node3D
 VARIANT_INFERENCE_CANDIDATE scripts/world/world_bunker_builder.gd:84: var sight_anchor := model_root.find_child("Aim_Sight_Camera", true, false) as Node3D
+
+CLASS_NAME_REFERENCE_SCAN_CHUNK_1
