@@ -1,25 +1,27 @@
 extends Node
 
-const AssetLoader = preload("res://scripts/asset_loader.gd")
-const SfxSynthBank = preload("res://scripts/audio/sfx_synth_bank.gd")
+# ==============================================================================
+# SFX GENERATOR — RUNTIME AUDIO PLAYBACK FACADE, VOICE POOL & ENVELOPE MIXER
+# Sub-sistem terpisah di res://scripts/audio/:
+#   - sfx_synth_bank.gd      : Sintesis prosedural WAV (Flakvierling, Flak88, dll.)
+#   - sfx_library_builder.gd : Loader aset audio, loop helikopter & generator WAV
+#   - sfx_loop_deck.gd       : Dual-deck crossfade loop untuk senjata otomatis
+# ==============================================================================
+
+const SfxLibraryBuilder = preload("res://scripts/audio/sfx_library_builder.gd")
+const SfxLoopDeck = preload("res://scripts/audio/sfx_loop_deck.gd")
 
 const SAMPLE_RATE: int = 22050
 const POOL_SIZE: int = 12
 const AUDIO_DIR: String = "res://assets/audio/"
 const TARGET_PEAK: float = 0.88
 
-const EXTERNAL_AUDIO_STEMS: Array[String] = [
-	"cannon", "missile"
-]
-
 const ONE_SHOT_VOICES_PER_WEAPON: int = 3
 const MIN_RETRIGGER_MS: int = 45
-const AUTO_LOOP_RELEASE_SEC: float = 0.065
-const AUTO_LOOP_WINDOWS: Dictionary = {}
 const ONE_SHOT_START_OFFSET: Dictionary = {"cannon": 0.08}
 
 # Batas durasi maksimum tiap suara senjata one-shot (detik) dengan fade-out halus.
-# Mencegah rekaman MP3 panjang (mis. missile.mp3 22.9 dtk, cannon.mp3 5.4 dtk, mortar.mp3 4.8 dtk)
+# Mencegah rekaman MP3 panjang (mis. missile.mp3 22.9 dtk, cannon.mp3 5.4 dtk)
 # memblokir tembakan berikutnya atau terus berbunyi terlalu lama setelah satu tembakan.
 const MAX_ONE_SHOT_DURATION: Dictionary = {
 	"flakvierling": 0.38,
@@ -76,121 +78,14 @@ var _last_variant_idx: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
 var _pool_active_sounds: Dictionary = {}
 var _pool_index: int = 0
-var _motor_player: AudioStreamPlayer
 var _weapon_one_shot_pools: Dictionary = {}
 var _weapon_one_shot_cursor: Dictionary = {}
 var _one_shot_envelopes: Array[Dictionary] = []
 var _last_play_time_ms: Dictionary = {}
-var _weapon_loop_decks: Dictionary = {}
-var _weapon_loop_streams: Dictionary = {}
-var _loop_active_deck: Dictionary = {}
-var _loop_crossfades: Dictionary = {}
-var _loop_release_timers: Dictionary = {}
-var _loop_release_start_db: Dictionary = {}
-var _loop_resume_timers: Dictionary = {}
-var _loop_resume_start_db: Dictionary = {}
-var _loop_base_db: Dictionary = {}
-static var _helicopter_loop_stream: AudioStream = null
-
+var _loop_deck: SfxLoopDeck = SfxLoopDeck.new()
 
 static func get_helicopter_loop_stream() -> AudioStream:
-	if _helicopter_loop_stream != null:
-		return _helicopter_loop_stream
-
-	# Prefer an authored recording when one is present.
-	for external_path in ["res://assets/audio/heli_loop.ogg", "res://assets/audio/heli_loop.wav"]:
-		if ResourceLoader.exists(external_path):
-			var external_stream := load(external_path) as AudioStream
-			if external_stream is AudioStreamWAV:
-				var wav_loop := (external_stream as AudioStreamWAV).duplicate() as AudioStreamWAV
-				wav_loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
-				wav_loop.loop_begin = 0
-				var channel_count := 2 if wav_loop.stereo else 1
-				wav_loop.loop_end = int(wav_loop.data.size() / (2 * channel_count))
-				_helicopter_loop_stream = wav_loop
-				return _helicopter_loop_stream
-			elif external_stream is AudioStreamOggVorbis:
-				var ogg_loop := (external_stream as AudioStreamOggVorbis).duplicate() as AudioStreamOggVorbis
-				ogg_loop.loop = true
-				_helicopter_loop_stream = ogg_loop
-				return _helicopter_loop_stream
-
-	const loop_count: int = 44100
-	const blade_frequency: float = 12.0
-	const filter_passes: int = 5
-	var samples := PackedFloat32Array()
-	samples.resize(loop_count)
-
-	var low_160 := 0.0
-	var low_380 := 0.0
-	var low_280 := 0.0
-	var low_750 := 0.0
-	var low_1100 := 0.0
-	var low_2200 := 0.0
-	var alpha_160 := 1.0 - exp(-TAU * 160.0 / float(SAMPLE_RATE))
-	var alpha_380 := 1.0 - exp(-TAU * 380.0 / float(SAMPLE_RATE))
-	var alpha_280 := 1.0 - exp(-TAU * 280.0 / float(SAMPLE_RATE))
-	var alpha_750 := 1.0 - exp(-TAU * 750.0 / float(SAMPLE_RATE))
-	var alpha_1100 := 1.0 - exp(-TAU * 1100.0 / float(SAMPLE_RATE))
-	var alpha_2200 := 1.0 - exp(-TAU * 2200.0 / float(SAMPLE_RATE))
-
-	for pass_index in range(filter_passes):
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 0x48454C49
-		for i in range(loop_count):
-			var t := float(i) / float(SAMPLE_RATE)
-			var noise := rng.randf_range(-1.0, 1.0)
-			low_160 += (noise - low_160) * alpha_160
-			low_380 += (noise - low_380) * alpha_380
-			low_280 += (noise - low_280) * alpha_280
-			low_750 += (noise - low_750) * alpha_750
-			low_1100 += (noise - low_1100) * alpha_1100
-			low_2200 += (noise - low_2200) * alpha_2200
-
-			var blade_phase := fposmod(t * blade_frequency, 1.0)
-			var blade_envelope := 0.0
-			if blade_phase < 0.13:
-				blade_envelope = 1.0 - exp(-blade_phase * 42.0)
-			else:
-				blade_envelope = exp(-7.2 * (blade_phase - 0.13))
-			blade_envelope = clampf(blade_envelope, 0.0, 1.0)
-
-			var hit_time := blade_phase / blade_frequency
-			var sub_time := minf(hit_time, 0.0108)
-			var sub_cycles := 52.0 * sub_time - (4.0 / 0.0108) * sub_time * sub_time
-			var sub_thump := sin(TAU * sub_cycles) * 0.30
-			var bvi_band := (low_380 - low_160) * 1.25
-			var bvi_layer := (bvi_band * 0.62 + sub_thump) * blade_envelope
-
-			var downwash_band := low_750 - low_280
-			var downwash_mod := 0.78 + 0.22 * (0.5 + 0.5 * sin(TAU * 48.0 * t))
-			var downwash_layer := downwash_band * 0.14 * downwash_mod
-			var turbine_air_band := low_2200 - low_1100
-			var turbine_layer := turbine_air_band * 0.06
-			var combined := tanh((bvi_layer + downwash_layer + turbine_layer) * 1.4)
-			if pass_index == filter_passes - 1:
-				samples[i] = combined
-
-	var peak := 0.0
-	for sample in samples:
-		peak = maxf(peak, absf(sample))
-	var data := PackedByteArray()
-	data.resize(loop_count * 2)
-	var gain := 0.85 / maxf(peak, 0.00001)
-	for i in range(loop_count):
-		data.encode_s16(i * 2, int(round(clampf(samples[i] * gain, -0.96, 0.96) * 32767.0)))
-
-	var generated_loop := AudioStreamWAV.new()
-	generated_loop.format = AudioStreamWAV.FORMAT_16_BITS
-	generated_loop.mix_rate = SAMPLE_RATE
-	generated_loop.stereo = false
-	generated_loop.data = data
-	generated_loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	generated_loop.loop_begin = 0
-	generated_loop.loop_end = loop_count
-	_helicopter_loop_stream = generated_loop
-	return _helicopter_loop_stream
-
+	return SfxLibraryBuilder.get_helicopter_loop_stream()
 
 func play_3d(parent: Node, sound_name: String, world_position: Vector3, volume_db: float = -15.0, pitch_jitter: float = 0.04, reusable_player: AudioStreamPlayer3D = null) -> void:
 	if not is_instance_valid(parent) or not (parent is Node3D) or not _variants.has(sound_name):
@@ -198,8 +93,8 @@ func play_3d(parent: Node, sound_name: String, world_position: Vector3, volume_d
 	var streams: Array = _variants[sound_name]
 	if streams.is_empty():
 		return
-	var player := reusable_player
-	var owns_player := not is_instance_valid(player)
+	var player: AudioStreamPlayer3D = reusable_player
+	var owns_player: bool = not is_instance_valid(player)
 	if owns_player:
 		player = AudioStreamPlayer3D.new()
 		player.name = "AIGunnerGunfire3D"
@@ -226,7 +121,7 @@ func play_3d(parent: Node, sound_name: String, world_position: Vector3, volume_d
 
 func _ready() -> void:
 	_ensure_sfx_bus()
-	for i in range(POOL_SIZE):
+	for _i in range(POOL_SIZE):
 		var player := AudioStreamPlayer.new()
 		player.volume_db = -8.0
 		player.max_polyphony = 1
@@ -234,14 +129,9 @@ func _ready() -> void:
 		add_child(player)
 		_pool.append(player)
 
-	_motor_player = AudioStreamPlayer.new()
-	_motor_player.volume_db = -36.0
-	_motor_player.bus = "CombatSFX"
-	add_child(_motor_player)
-
-	for sound_id in ["cannon", "missile", "autocannon", "flakvierling", "flak88"]:
+	for sound_id: String in ["cannon", "missile", "autocannon", "flakvierling", "flak88"]:
 		var voices: Array[AudioStreamPlayer] = []
-		var voice_count := 4 if sound_id == "flakvierling" else ONE_SHOT_VOICES_PER_WEAPON
+		var voice_count: int = 4 if sound_id == "flakvierling" else ONE_SHOT_VOICES_PER_WEAPON
 		for _v in range(voice_count):
 			var one_shot_player := AudioStreamPlayer.new()
 			one_shot_player.volume_db = -8.0
@@ -252,129 +142,41 @@ func _ready() -> void:
 		_weapon_one_shot_pools[sound_id] = voices
 		_weapon_one_shot_cursor[sound_id] = 0
 
-	var _legacy_loops: Array[String] = []
-	for sound_id: String in _legacy_loops:
-		var decks: Array[AudioStreamPlayer] = []
-		for _deck_index in range(2):
-			var deck := AudioStreamPlayer.new()
-			deck.volume_db = -34.0
-			deck.max_polyphony = 1
-			deck.bus = "CombatSFX"
-			add_child(deck)
-			decks.append(deck)
-		_weapon_loop_decks[sound_id] = decks
-		_loop_active_deck[sound_id] = 0
-		_loop_release_timers[sound_id] = 0.0
-		_loop_resume_timers[sound_id] = 0.0
-		_loop_base_db[sound_id] = -9.0
+	var legacy_loops: Array[String] = []
+	_loop_deck.setup(self, legacy_loops)
 
-	_build_all_sounds()
-	_variants["switch"] = [SfxSynthBank.make_switch_click()]
-
+	_variants = SfxLibraryBuilder.build_all_sounds()
+	for automatic_id: String in legacy_loops:
+		var automatic_variants: Array = _variants.get(automatic_id, [])
+		if not automatic_variants.is_empty():
+			_loop_deck.register_stream(automatic_id, SfxLibraryBuilder.make_one_shot_stream(automatic_variants[0] as AudioStream))
 
 func _process(delta: float) -> void:
-	for id_variant in _weapon_loop_decks.keys():
-		var sound_id := str(id_variant)
-		var decks: Array = _weapon_loop_decks[sound_id]
-		var active_index := int(_loop_active_deck.get(sound_id, 0))
-		var active_deck := decks[active_index] as AudioStreamPlayer
-		var inactive_index := 1 - active_index
-		var inactive_deck := decks[inactive_index] as AudioStreamPlayer
-
-		var release_left := maxf(0.0, float(_loop_release_timers.get(sound_id, 0.0)) - delta)
-		if release_left > 0.0 or float(_loop_release_timers.get(sound_id, 0.0)) > 0.0:
-			_loop_release_timers[sound_id] = release_left
-			var starts: Array = _loop_release_start_db.get(sound_id, [-9.0, -9.0])
-			var ratio := clampf(release_left / AUTO_LOOP_RELEASE_SEC, 0.0, 1.0)
-			for i in range(2):
-				var deck := decks[i] as AudioStreamPlayer
-				if is_instance_valid(deck) and deck.playing:
-					deck.volume_db = lerpf(-34.0, float(starts[i]), ratio)
-			if release_left <= 0.0:
-				for deck_variant in decks:
-					(deck_variant as AudioStreamPlayer).stop()
-				_loop_crossfades.erase(sound_id)
-			continue
-
-		var resume_left := maxf(0.0, float(_loop_resume_timers.get(sound_id, 0.0)) - delta)
-		if resume_left > 0.0 or float(_loop_resume_timers.get(sound_id, 0.0)) > 0.0:
-			_loop_resume_timers[sound_id] = resume_left
-			var ratio := 1.0 - clampf(resume_left / AUTO_LOOP_RELEASE_SEC, 0.0, 1.0)
-			if active_deck.playing:
-				active_deck.volume_db = lerpf(float(_loop_resume_start_db.get(sound_id, -34.0)), float(_loop_base_db[sound_id]), ratio)
-
-		if _loop_crossfades.has(sound_id):
-			var fade: Dictionary = _loop_crossfades[sound_id]
-			var elapsed := minf(float(fade["elapsed"]) + delta, float(fade["duration"]))
-			fade["elapsed"] = elapsed
-			var ratio := clampf(elapsed / maxf(0.001, float(fade["duration"])), 0.0, 1.0)
-			var angle := ratio * PI * 0.5
-			var base_db := float(fade["base_db"])
-			var old_deck := decks[int(fade["old_index"])] as AudioStreamPlayer
-			var new_deck := decks[int(fade["new_index"])] as AudioStreamPlayer
-			old_deck.volume_db = maxf(-34.0, base_db + linear_to_db(maxf(0.0001, cos(angle))))
-			new_deck.volume_db = base_db + linear_to_db(maxf(0.0001, sin(angle)))
-			if ratio >= 1.0:
-				old_deck.stop()
-				new_deck.volume_db = base_db
-				_loop_active_deck[sound_id] = int(fade["new_index"])
-				_loop_crossfades.erase(sound_id)
-				active_index = int(_loop_active_deck[sound_id])
-				active_deck = decks[active_index] as AudioStreamPlayer
-				inactive_index = 1 - active_index
-				inactive_deck = decks[inactive_index] as AudioStreamPlayer
-			else:
-				continue
-
-		if not active_deck.playing:
-			continue
-		var window := _get_auto_loop_window(sound_id, active_deck.stream)
-		if active_deck.get_playback_position() >= float(window["end"]) - float(window["fade"]):
-			inactive_deck.stop()
-			inactive_deck.stream = _weapon_loop_streams[sound_id] as AudioStream
-			inactive_deck.pitch_scale = active_deck.pitch_scale
-			inactive_deck.volume_db = -30.0
-			inactive_deck.play(float(window["start"]))
-			_loop_crossfades[sound_id] = {"old_index": active_index, "new_index": inactive_index, "elapsed": 0.0, "duration": float(window["fade"]), "base_db": float(_loop_base_db[sound_id])}
-
+	_loop_deck.step(delta)
 	for i in range(_one_shot_envelopes.size() - 1, -1, -1):
 		var env: Dictionary = _one_shot_envelopes[i]
-		var player := env.get("player") as AudioStreamPlayer
+		var player: AudioStreamPlayer = env.get("player") as AudioStreamPlayer
 		if not is_instance_valid(player) or not player.playing:
 			_one_shot_envelopes.remove_at(i)
 			continue
-		var remaining := float(env["remaining"]) - delta
+		var remaining: float = float(env["remaining"]) - delta
 		env["remaining"] = remaining
-		var fade_sec := float(env["fade_sec"])
+		var fade_sec: float = float(env["fade_sec"])
 		if remaining <= 0.0:
 			player.stop()
 			_one_shot_envelopes.remove_at(i)
 		elif remaining < fade_sec and fade_sec > 0.001:
 			player.volume_db = lerpf(-36.0, float(env["base_db"]), clampf(remaining / fade_sec, 0.0, 1.0))
 
-
-func _get_auto_loop_window(sound_id: String, stream: AudioStream) -> Dictionary:
-	var requested: Dictionary = AUTO_LOOP_WINDOWS.get(sound_id, {"start": 0.0, "end": 0.0, "fade": 0.08})
-	var length := stream.get_length() if stream != null else 0.0
-	var start_time := float(requested["start"])
-	var end_time := float(requested["end"])
-	var fade_time := float(requested["fade"])
-	if length <= end_time + 0.05:
-		start_time = 0.0
-		end_time = maxf(0.18, length - 0.04)
-	fade_time = minf(fade_time, maxf(0.025, (end_time - start_time) * 0.35))
-	return {"start": start_time, "end": end_time, "fade": fade_time}
-
-
 func _ensure_sfx_bus() -> void:
-	var bus_index := AudioServer.get_bus_index("CombatSFX")
+	var bus_index: int = AudioServer.get_bus_index("CombatSFX")
 	if bus_index < 0:
 		bus_index = AudioServer.bus_count
 		AudioServer.add_bus(bus_index)
 		AudioServer.set_bus_name(bus_index, "CombatSFX")
 		AudioServer.set_bus_send(bus_index, "Master")
 
-	var has_limiter := false
+	var has_limiter: bool = false
 	for effect_index in range(AudioServer.get_bus_effect_count(bus_index)):
 		if AudioServer.get_bus_effect(bus_index, effect_index) is AudioEffectLimiter:
 			has_limiter = true
@@ -385,14 +187,13 @@ func _ensure_sfx_bus() -> void:
 		limiter.ceiling_db = -1.0
 		AudioServer.add_bus_effect(bus_index, limiter)
 
-
 func _register_one_shot_envelope(player: AudioStreamPlayer, sound_name: String, base_db: float) -> void:
 	for i in range(_one_shot_envelopes.size() - 1, -1, -1):
 		if _one_shot_envelopes[i].get("player") == player:
 			_one_shot_envelopes.remove_at(i)
 	if not MAX_ONE_SHOT_DURATION.has(sound_name):
 		return
-	var max_dur := float(MAX_ONE_SHOT_DURATION[sound_name])
+	var max_dur: float = float(MAX_ONE_SHOT_DURATION[sound_name])
 	_one_shot_envelopes.append({
 		"player": player,
 		"remaining": max_dur,
@@ -400,9 +201,8 @@ func _register_one_shot_envelope(player: AudioStreamPlayer, sound_name: String, 
 		"base_db": base_db
 	})
 
-
 func play(sound_name: String, volume_db: float = -6.0, pitch_jitter: float = 0.05) -> void:
-	if _weapon_loop_decks.has(sound_name):
+	if _loop_deck.has_deck(sound_name):
 		return
 	if not _variants.has(sound_name):
 		return
@@ -410,32 +210,32 @@ func play(sound_name: String, volume_db: float = -6.0, pitch_jitter: float = 0.0
 	if streams.is_empty():
 		return
 
-	var now_ms := Time.get_ticks_msec()
-	var last_ms := int(_last_play_time_ms.get(sound_name, -9999))
+	var now_ms: int = Time.get_ticks_msec()
+	var last_ms: int = int(_last_play_time_ms.get(sound_name, -9999))
 	if _weapon_one_shot_pools.has(sound_name):
 		if now_ms - last_ms < MIN_RETRIGGER_MS:
 			return
 	_last_play_time_ms[sound_name] = now_ms
 
-	var variant_index := 0
+	var variant_index: int = 0
 	if streams.size() > 1:
-		var last_index := int(_last_variant_idx.get(sound_name, -1))
+		var last_index: int = int(_last_variant_idx.get(sound_name, -1))
 		variant_index = randi_range(0, streams.size() - 1)
 		if variant_index == last_index:
 			variant_index = (variant_index + randi_range(1, streams.size() - 1)) % streams.size()
 		_last_variant_idx[sound_name] = variant_index
 
 	var player: AudioStreamPlayer = null
-	var is_weapon_one_shot := _weapon_one_shot_pools.has(sound_name)
+	var is_weapon_one_shot: bool = _weapon_one_shot_pools.has(sound_name)
 	if is_weapon_one_shot:
 		var voices: Array = _weapon_one_shot_pools[sound_name]
 		for voice in voices:
-			var candidate := voice as AudioStreamPlayer
+			var candidate: AudioStreamPlayer = voice as AudioStreamPlayer
 			if is_instance_valid(candidate) and not candidate.playing:
 				player = candidate
 				break
 		if player == null:
-			var cursor := int(_weapon_one_shot_cursor.get(sound_name, 0)) % voices.size()
+			var cursor: int = int(_weapon_one_shot_cursor.get(sound_name, 0)) % voices.size()
 			player = voices[cursor] as AudioStreamPlayer
 			_weapon_one_shot_cursor[sound_name] = (cursor + 1) % voices.size()
 			if is_instance_valid(player):
@@ -452,15 +252,15 @@ func play(sound_name: String, volume_db: float = -6.0, pitch_jitter: float = 0.0
 
 	player.stream = streams[variant_index] as AudioStream
 
-	var gain_trim := float(SOUND_GAIN_DB.get(sound_name, -4.0))
-	var random_gain := randf_range(-0.55, 0.40)
-	var final_db := clampf(volume_db + gain_trim + random_gain, -36.0, 0.0)
+	var gain_trim: float = float(SOUND_GAIN_DB.get(sound_name, -4.0))
+	var random_gain: float = randf_range(-0.55, 0.40)
+	var final_db: float = clampf(volume_db + gain_trim + random_gain, -36.0, 0.0)
 	player.volume_db = final_db
 
-	var category_jitter := float(DEFAULT_PITCH_VARIATION.get(sound_name, 0.02))
-	var allowed_jitter := minf(absf(pitch_jitter), category_jitter)
+	var category_jitter: float = float(DEFAULT_PITCH_VARIATION.get(sound_name, 0.02))
+	var allowed_jitter: float = minf(absf(pitch_jitter), category_jitter)
 	player.pitch_scale = randf_range(1.0 - allowed_jitter, 1.0 + allowed_jitter)
-	var start_offset := float(ONE_SHOT_START_OFFSET.get(sound_name, 0.0))
+	var start_offset: float = float(ONE_SHOT_START_OFFSET.get(sound_name, 0.0))
 	if start_offset > 0.0 and player.stream.get_length() > start_offset + 0.35:
 		player.play(start_offset)
 	else:
@@ -468,263 +268,27 @@ func play(sound_name: String, volume_db: float = -6.0, pitch_jitter: float = 0.0
 	if is_weapon_one_shot:
 		_register_one_shot_envelope(player, sound_name, final_db)
 
-
 func set_weapon_fire_loop(sound_name: String, active: bool, immediate_stop: bool = false) -> void:
-	if not _weapon_loop_decks.has(sound_name):
-		return
-	var decks: Array = _weapon_loop_decks[sound_name]
-	if not active:
-		if immediate_stop:
-			_loop_release_timers[sound_name] = 0.0
-			_loop_resume_timers[sound_name] = 0.0
-			_loop_crossfades.erase(sound_name)
-			for deck_variant in decks:
-				var deck := deck_variant as AudioStreamPlayer
-				deck.stop()
-				deck.volume_db = -34.0
-		elif float(_loop_release_timers.get(sound_name, 0.0)) <= 0.0:
-			var starts: Array[float] = []
-			for deck_variant in decks:
-				var deck := deck_variant as AudioStreamPlayer
-				starts.append(deck.volume_db)
-			_loop_release_start_db[sound_name] = starts
-			_loop_release_timers[sound_name] = AUTO_LOOP_RELEASE_SEC
-		return
-
-	for other_id_variant in _weapon_loop_decks.keys():
-		var other_id := str(other_id_variant)
-		if other_id == sound_name:
-			continue
-		for other_variant in _weapon_loop_decks[other_id]:
-			(other_variant as AudioStreamPlayer).stop()
-		_loop_release_timers[other_id] = 0.0
-		_loop_resume_timers[other_id] = 0.0
-		_loop_crossfades.erase(other_id)
-
-	var was_releasing := float(_loop_release_timers.get(sound_name, 0.0)) > 0.0
-	_loop_release_timers[sound_name] = 0.0
-	var active_index := int(_loop_active_deck.get(sound_name, 0))
-	var active_deck := decks[active_index] as AudioStreamPlayer
-	if active_deck.playing:
-		if was_releasing:
-			_loop_resume_start_db[sound_name] = active_deck.volume_db
-			_loop_resume_timers[sound_name] = AUTO_LOOP_RELEASE_SEC
-		return
-	if not _weapon_loop_streams.has(sound_name):
-		return
-	var stream := _weapon_loop_streams[sound_name] as AudioStream
-	var window := _get_auto_loop_window(sound_name, stream)
-	var base_db := clampf(-6.0 + float(SOUND_GAIN_DB.get(sound_name, -4.0)), -30.0, -3.0)
-	_loop_base_db[sound_name] = base_db
-	active_deck.stream = stream
-	active_deck.volume_db = base_db
-	var jitter := float(DEFAULT_PITCH_VARIATION.get(sound_name, 0.02)) * 0.5
-	active_deck.pitch_scale = randf_range(1.0 - jitter, 1.0 + jitter)
-	active_deck.play(float(window["start"]))
-
+	_loop_deck.set_fire_loop(sound_name, active, SOUND_GAIN_DB, DEFAULT_PITCH_VARIATION, immediate_stop)
 
 func stop_weapon_audio() -> void:
 	_one_shot_envelopes.clear()
 	for player in _pool:
 		if not is_instance_valid(player):
 			continue
-		var pooled_sound := str(_pool_active_sounds.get(player.get_instance_id(), ""))
+		var pooled_sound: String = str(_pool_active_sounds.get(player.get_instance_id(), ""))
 		if pooled_sound in ["switch", "empty", "lock_beep"]:
 			player.stop()
 			_pool_active_sounds.erase(player.get_instance_id())
 	for ai_audio in get_tree().get_nodes_in_group("ai_gunner_audio"):
 		if is_instance_valid(ai_audio) and ai_audio is AudioStreamPlayer3D:
 			(ai_audio as AudioStreamPlayer3D).stop()
-	for id_variant in _weapon_loop_decks.keys():
-		var sound_id := str(id_variant)
-		_loop_release_timers[sound_id] = 0.0
-		_loop_resume_timers[sound_id] = 0.0
-		_loop_crossfades.erase(sound_id)
-		for deck_variant in _weapon_loop_decks[sound_id]:
-			var deck := deck_variant as AudioStreamPlayer
-			deck.stop()
-			deck.volume_db = -34.0
-		_loop_active_deck[sound_id] = 0
+	_loop_deck.stop_all()
 	for voices_variant in _weapon_one_shot_pools.values():
 		for player_variant in voices_variant:
-			var player := player_variant as AudioStreamPlayer
+			var player: AudioStreamPlayer = player_variant as AudioStreamPlayer
 			if is_instance_valid(player) and player.playing:
 				player.stop()
-	if is_instance_valid(_motor_player) and _motor_player.playing:
-		_motor_player.stop()
-
-
-func update_minigun_motor(spin_ratio: float) -> void:
-	if _motor_player == null or _motor_player.stream == null:
-		return
-	var ratio := clampf(spin_ratio, 0.0, 1.0)
-	if ratio <= 0.035:
-		if _motor_player.playing:
-			_motor_player.stop()
-		return
-	if not _motor_player.playing:
-		_motor_player.play()
-	_motor_player.pitch_scale = lerpf(0.68, 1.16, ratio)
-	_motor_player.volume_db = lerpf(-38.0, -19.0, ratio)
-
-
-func _build_all_sounds() -> void:
-	var fallback_ids: Array[String] = [
-		"cannon", "missile",
-		"autocannon", "flakvierling", "flak88", "explosion", "enemy_fire", "bunker_hit",
-		"empty", "switch", "jet_flyby"
-	]
-	var file_stems: Dictionary = _audio_file_stems()
-	for sound_id in fallback_ids:
-		var loaded: Array[AudioStream] = []
-		var stems: Array = file_stems.get(sound_id, [])
-		for stem in stems:
-			var stream := AssetLoader.load_audio(str(stem))
-			if stream != null:
-				loaded.append(_make_one_shot_stream(stream) if sound_id in ["cannon", "missile", "autocannon", "flakvierling"] else stream)
-				if str(stem) in EXTERNAL_AUDIO_STEMS:
-					break
-		if loaded.is_empty():
-			var single := AssetLoader.load_audio(sound_id)
-			if single != null:
-				loaded.append(_make_one_shot_stream(single) if sound_id in ["cannon", "missile", "autocannon", "flakvierling"] else single)
-		if loaded.is_empty():
-			loaded.append(_make_one_shot_stream(SfxSynthBank.synthesize_clip(sound_id, 0)) if sound_id in ["cannon", "missile", "flakvierling"] else SfxSynthBank.synthesize_clip(sound_id, 0))
-			if sound_id in ["cannon", "missile", "autocannon", "flakvierling", "explosion", "enemy_fire", "bunker_hit"]:
-				loaded.append(SfxSynthBank.synthesize_clip(sound_id, 1))
-		_variants[sound_id] = loaded
-
-	_variants["flakvierling"] = [
-		SfxSynthBank.make_flakvierling_clip(0),
-		SfxSynthBank.make_flakvierling_clip(1)
-	]
-	_variants["flak88"] = [
-		SfxSynthBank.make_flak88_clip(0),
-		SfxSynthBank.make_flak88_clip(1),
-		SfxSynthBank.make_flak88_clip(2)
-	]
-	_variants["ricochet"] = [
-		SfxSynthBank.make_ricochet_clip(0),
-		SfxSynthBank.make_ricochet_clip(1)
-	]
-	_variants["breech_reload"] = [
-		SfxSynthBank.make_breech_reload_clip()
-	]
-	_variants["ammo_rack"] = [
-		SfxSynthBank.make_ammo_rack_clip()
-	]
-
-	var _auto_ids: Array[String] = []
-	for automatic_id: String in _auto_ids:
-		var automatic_variants: Array = _variants.get(automatic_id, [])
-		if not automatic_variants.is_empty():
-			_weapon_loop_streams[automatic_id] = _make_one_shot_stream(automatic_variants[0] as AudioStream)
-
-	for utility_id in ["hit", "kill", "wave", "airdrop", "lock_beep", "combo"]:
-		var stream := AssetLoader.load_audio(utility_id)
-		if stream != null:
-			_variants[utility_id] = [stream]
-		else:
-			match utility_id:
-				"airdrop":
-					_variants[utility_id] = [SfxSynthBank.make_chime(0.38, 620.0, 930.0, 0.34)]
-				"combo":
-					_variants[utility_id] = [SfxSynthBank.make_chime(0.22, 740.0, 1120.0, 0.30)]
-				"lock_beep":
-					_variants[utility_id] = [SfxSynthBank.make_beep(0.06, 1780.0, 0.24)]
-				"hit":
-					_variants[utility_id] = [SfxSynthBank.make_beep(0.045, 1400.0, 0.25)]
-				"kill":
-					_variants[utility_id] = [SfxSynthBank.make_beep(0.09, 920.0, 0.30)]
-				_:
-					_variants[utility_id] = [SfxSynthBank.make_beep(0.32, 660.0, 0.28)]
-
-
-
-func _make_one_shot_stream(source: AudioStream) -> AudioStream:
-	var one_shot := source.duplicate() as AudioStream
-	if one_shot is AudioStreamMP3:
-		(one_shot as AudioStreamMP3).loop = false
-	elif one_shot is AudioStreamWAV:
-		(one_shot as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_DISABLED
-	elif one_shot is AudioStreamOggVorbis:
-		(one_shot as AudioStreamOggVorbis).loop = false
-	return one_shot
-
-
-func _get_wav_frame_count(wav: AudioStreamWAV) -> int:
-	var bytes_per_sample := 0
-	match wav.format:
-		AudioStreamWAV.FORMAT_8_BITS:
-			bytes_per_sample = 1
-		AudioStreamWAV.FORMAT_16_BITS:
-			bytes_per_sample = 2
-		AudioStreamWAV.FORMAT_IMA_ADPCM:
-			return 0
-		_:
-			return 0
-
-	var channel_count := 2 if wav.stereo else 1
-	return maxi(1, int(wav.data.size() / (bytes_per_sample * channel_count)))
-
-
-func _make_loop_stream(source: AudioStream) -> AudioStream:
-	var loop_stream := source.duplicate() as AudioStream
-	if loop_stream is AudioStreamMP3:
-		(loop_stream as AudioStreamMP3).loop = true
-	elif loop_stream is AudioStreamOggVorbis:
-		(loop_stream as AudioStreamOggVorbis).loop = true
-	elif loop_stream is AudioStreamWAV:
-		var wav := loop_stream as AudioStreamWAV
-		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		wav.loop_begin = 0
-		wav.loop_end = _get_wav_frame_count(wav)
-	return loop_stream
-
-
-func _audio_file_stems() -> Dictionary:
-	return {
-		"cannon": ["cannon", "cannon_01", "cannon_02"],
-		"missile": ["missile", "missile_01", "missile_02"],
-		"autocannon": ["autocannon_01", "autocannon_02"],
-		"explosion": ["explosion_01", "explosion_02"],
-		"enemy_fire": ["enemy_fire_01", "enemy_fire_02"],
-		"bunker_hit": ["bunker_hit_01", "bunker_hit_02"],
-		"empty": ["empty"],
-		"switch": ["switch"],
-		"jet_flyby": ["jet_flyby"]
-	}
-
 
 func generate_audio_assets(force_overwrite: bool = false) -> Dictionary:
-	var directory_path := ProjectSettings.globalize_path(AUDIO_DIR)
-	var make_dir_error := DirAccess.make_dir_recursive_absolute(directory_path)
-	if make_dir_error != OK:
-		push_error("Tidak bisa membuat folder audio: %s (error %d)" % [directory_path, make_dir_error])
-		return {"written": 0, "skipped": 0, "errors": 1}
-
-	var written := 0
-	var skipped := 0
-	var errors := 0
-	var file_map: Dictionary = _audio_file_stems()
-	for sound_id in file_map.keys():
-		var stems: Array = file_map[sound_id]
-		for variant_index in range(stems.size()):
-			var stem := str(stems[variant_index])
-			var output_path := AUDIO_DIR + stem + ".wav"
-			var source_mp3_path := AUDIO_DIR + stem + ".mp3"
-			if ResourceLoader.exists(source_mp3_path):
-				skipped += 1
-				continue
-			if FileAccess.file_exists(output_path) and not force_overwrite:
-				skipped += 1
-				continue
-			var wav := SfxSynthBank.synthesize_clip(str(sound_id), variant_index)
-			var save_error := wav.save_to_wav(ProjectSettings.globalize_path(output_path))
-			if save_error == OK:
-				written += 1
-			else:
-				errors += 1
-				push_error("Gagal menulis %s (error %d)" % [output_path, save_error])
-
-	return {"written": written, "skipped": skipped, "errors": errors}
+	return SfxLibraryBuilder.generate_audio_assets(AUDIO_DIR, force_overwrite)

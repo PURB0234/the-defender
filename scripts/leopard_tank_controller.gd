@@ -5,17 +5,15 @@ extends CharacterBody3D
 # LEOPARD 2A7A1 / 2A7+ — MAIN TANK CONTROLLER (MODULAR ARCHITECTURE)
 # ==============================================================================
 
-const AssetLoader = preload("res://scripts/asset_loader.gd")
 const VFX = preload("res://scripts/vfx.gd")
-const EnemyScript = preload("res://scripts/enemy.gd")
-const LeopardAmmoData = preload("res://scripts/leopard_ammo_data.gd")
+const LeopardAmmoData = preload("res://scripts/leopard/config/leopard_ammo_data.gd")
 const LeopardConfig = preload("res://scripts/leopard/config/leopard_config.gd")
-const LeopardAmmoOverlayScript = preload("res://scripts/leopard/ui/leopard_ammo_overlay.gd")
-const LeopardReticleOverlayScript = preload("res://scripts/leopard/ui/leopard_reticle_overlay.gd")
-const LeopardScopeOverlayScript = preload("res://scripts/leopard/ui/leopard_scope_overlay.gd")
 const LeopardVfxController = preload("res://scripts/leopard/vfx/leopard_vfx_controller.gd")
 const LeopardBallistics = preload("res://scripts/leopard/combat/leopard_ballistics.gd")
+const LeopardArmorProbe = preload("res://scripts/leopard/combat/leopard_armor_probe.gd")
 const LeopardDriveController = preload("res://scripts/leopard/movement/leopard_drive_controller.gd")
+const LeopardModelBuilder = preload("res://scripts/leopard/visuals/leopard_model_builder.gd")
+const LeopardOpticsAndHud = preload("res://scripts/leopard/ui/leopard_optics_and_hud.gd")
 
 signal hit_confirmed(is_kill: bool)
 signal tank_destroyed()
@@ -41,6 +39,7 @@ var _hull_yaw: float = 0.0
 var _target_ground_pitch: float = 0.0
 var _target_ground_roll: float = 0.0
 var _terrain_align_timer: float = 0.0
+var _cached_ground_normal: Vector3 = Vector3.UP
 
 var model_root: Node3D = null
 var turret_pivot: Node3D = null
@@ -57,31 +56,17 @@ var commander_camera: Camera3D = null
 var _turret_base_rotation: Vector3 = Vector3.ZERO
 var _elevation_base_rotation: Vector3 = Vector3.ZERO
 var _recoil_base_position: Vector3 = Vector3.ZERO
-var _scope_cam_base_pos: Vector3 = Vector3.ZERO
-var _scope_cam_base_rot: Vector3 = Vector3.ZERO
-var _cmd_cam_base_pos: Vector3 = Vector3.ZERO
-var _cmd_cam_base_rot: Vector3 = Vector3.ZERO
 
 var _active: bool = false
-var _scoped: bool = false
 var _ready_for_use: bool = false
 var _yaw_target: float = 0.0
 var _pitch_target: float = 0.0
 var _yaw_current: float = 0.0
 var _pitch_current: float = 0.0
-var _reticle_offset: Vector2 = Vector2.ZERO
 var _fire_cooldown: float = 0.0
 var _fire_requires_release: bool = false
 var _recoil_amount: float = 0.0
 var _recoil_tween: Tween = null
-var _scope_zoom_target: float = LeopardConfig.SCOPE_ZOOM_DEFAULT
-var _scope_zoom_current: float = LeopardConfig.SCOPE_ZOOM_DEFAULT
-var _scope_recoil_offset: Vector3 = Vector3.ZERO
-var _scope_recoil_velocity: Vector3 = Vector3.ZERO
-var _scope_fov_offset: float = 0.0
-var _scope_eye_punch: float = 0.0
-var _scope_shake_time: float = 0.0
-var _last_horiz_sign: float = 1.0
 
 var ammo_stock: Dictionary = LeopardAmmoData.create_default_stock()
 var active_ammo_type: String = "AP"
@@ -92,22 +77,11 @@ var _pending_ammo_type: String = ""
 var _hit_feedback_text: String = ""
 var _hit_feedback_color: Color = Color.WHITE
 var _hit_feedback_timer: float = 0.0
-var _pen_probe_timer: float = 0.0
-var _has_armor_probe: bool = false
-var _armor_probe_color: Color = Color(0.28, 0.98, 0.45, 0.94)
-var _armor_probe_text: String = ""
-var _aim_range_m: float = 0.0
-var _ammo_slot_entries: Array = []
 
-var _cmd_reticle_layer: CanvasLayer = null
-var _cmd_reticle_overlay: LeopardReticleOverlayScript = null
-var _scope_layer: CanvasLayer = null
-var _scope_overlay: LeopardScopeOverlayScript = null
-var _scope_mask_material: ShaderMaterial = null
-var _ammo_hud_layer: CanvasLayer = null
-var _ammo_hud_overlay: LeopardAmmoOverlayScript = null
 var _vfx: LeopardVfxController = null
 var _ballistics: LeopardBallistics = null
+var _armor_probe: LeopardArmorProbe = LeopardArmorProbe.new()
+var _optics_hud: LeopardOpticsAndHud = LeopardOpticsAndHud.new()
 
 static func prewarm_fx_resources() -> void:
 	LeopardVfxController.ensure_resources()
@@ -127,13 +101,34 @@ func _ready() -> void:
 	collision_mask = 0
 	add_to_group("player_tank")
 	LeopardVfxController.ensure_resources()
-	_init_ammo_slot_entries()
-	_build_tank_model_and_collider()
-	_build_cameras_and_ui()
+	_optics_hud.init_ammo_slot_entries(ammo_stock)
+
+	var built: Dictionary = LeopardModelBuilder.build_model_and_collider(self, tank_visual_scale)
+	model_root = built["model_root"] as Node3D
+	turret_pivot = built["turret_pivot"] as Node3D
+	elevation_pivot = built["elevation_pivot"] as Node3D
+	recoil_pivot = built["recoil_pivot"] as Node3D
+	muzzle_marker = built["muzzle_marker"] as Node3D
+	sight_anchor = built["sight_anchor"] as Node3D
+	commander_anchor = built["commander_anchor"] as Node3D
+	exhaust_left = built["exhaust_left"] as Node3D
+	exhaust_right = built["exhaust_right"] as Node3D
+	if is_instance_valid(turret_pivot):
+		_turret_base_rotation = turret_pivot.rotation
+	if is_instance_valid(elevation_pivot):
+		_elevation_base_rotation = elevation_pivot.rotation
+	if is_instance_valid(recoil_pivot):
+		_recoil_base_position = recoil_pivot.position
+
+	_optics_hud.build_cameras_and_ui(self, sight_anchor, elevation_pivot, turret_pivot, scope_eye_offset, commander_cam_offset, tank_visual_scale)
+	scope_camera = _optics_hud.scope_camera
+	commander_camera = _optics_hud.commander_camera
+
 	_vfx = LeopardVfxController.new()
 	_vfx.name = "LeopardVfxController"
 	add_child(_vfx)
 	_vfx.setup(world_root, muzzle_marker)
+
 	_ballistics = LeopardBallistics.new()
 	_ballistics.setup(
 		self,
@@ -143,6 +138,7 @@ func _ready() -> void:
 		Callable(self, "_emit_hit_confirmed"),
 		Callable(self, "_push_hit_feedback")
 	)
+
 	_snap_to_terrain_immediate()
 	_ready_for_use = is_instance_valid(turret_pivot) and is_instance_valid(elevation_pivot) and is_instance_valid(muzzle_marker)
 	if not _ready_for_use:
@@ -158,176 +154,8 @@ func _exit_tree() -> void:
 	if _ballistics != null:
 		_ballistics.destroy()
 
-func _init_ammo_slot_entries() -> void:
-	_ammo_slot_entries.clear()
-	for aid in LeopardAmmoData.AMMO_ORDER:
-		var spec: Dictionary = LeopardAmmoData.get_spec(aid)
-		_ammo_slot_entries.append({
-			"id": aid,
-			"qty": int(ammo_stock.get(aid, 0)),
-			"badge_color": spec["badge_color"],
-			"icon": LeopardAmmoData.get_icon(aid),
-		})
-
-func _build_tank_model_and_collider() -> void:
-	var col := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(5.0, 3.8, 9.8)
-	col.shape = box
-	col.position = Vector3(0.0, 1.9, 0.0)
-	add_child(col)
-
-	model_root = Node3D.new()
-	model_root.name = "LeopardModelRoot"
-	add_child(model_root)
-
-	var loaded: bool = false
-	var glb_path: String = "res://assets/models/vehicles/Tank_Leopard_2A7A1.glb"
-	if ResourceLoader.exists(glb_path):
-		var packed := load(glb_path) as PackedScene
-		if packed != null:
-			var inst := packed.instantiate()
-			if inst != null:
-				model_root.add_child(inst)
-				loaded = true
-	if not loaded:
-		loaded = AssetLoader.try_add_model(model_root, "vehicles", "Tank_Leopard_2A7A1", 4.0)
-	if not loaded:
-		push_warning("[Leopard2A7A1] Gagal memuat res://assets/models/vehicles/Tank_Leopard_2A7A1.glb!")
-		return
-
-	turret_pivot = model_root.find_child("Turret_Pivot", true, false) as Node3D
-	elevation_pivot = model_root.find_child("Gun_Elevation_Pivot", true, false) as Node3D
-	recoil_pivot = model_root.find_child("Barrel_Recoil_Pivot", true, false) as Node3D
-	muzzle_marker = model_root.find_child("Muzzle_120mm", true, false) as Node3D
-	sight_anchor = model_root.find_child("Aim_Sight_Camera", true, false) as Node3D
-	commander_anchor = model_root.find_child("Commander_Camera_Anchor", true, false) as Node3D
-	exhaust_left = model_root.find_child("Engine_Exhaust_L", true, false) as Node3D
-	exhaust_right = model_root.find_child("Engine_Exhaust_R", true, false) as Node3D
-
-	if is_instance_valid(turret_pivot):
-		_turret_base_rotation = turret_pivot.rotation
-	if is_instance_valid(elevation_pivot):
-		_elevation_base_rotation = elevation_pivot.rotation
-	if is_instance_valid(recoil_pivot):
-		_recoil_base_position = recoil_pivot.position
-	model_root.scale = Vector3.ONE * tank_visual_scale
-	_calibrate_ground_visual_feet()
-
-func _calibrate_ground_visual_feet() -> void:
-	if not is_instance_valid(model_root):
-		return
-	var min_y: float = INF
-	var mesh_nodes: Array[Node] = model_root.find_children("*", "MeshInstance3D", true, false)
-	for node in mesh_nodes:
-		var mesh_inst: MeshInstance3D = node as MeshInstance3D
-		if not is_instance_valid(mesh_inst) or mesh_inst.mesh == null or not mesh_inst.visible:
-			continue
-		var aabb: AABB = mesh_inst.get_aabb()
-		if aabb.size.length_squared() <= 0.000001:
-			continue
-		var rel_xform: Transform3D = _get_transform_relative_to_root(mesh_inst)
-		var pos: Vector3 = aabb.position
-		var sz: Vector3 = aabb.size
-		for ix in range(2):
-			for iy in range(2):
-				for iz in range(2):
-					var corner := Vector3(
-						pos.x + (sz.x if ix == 1 else 0.0),
-						pos.y + (sz.y if iy == 1 else 0.0),
-						pos.z + (sz.z if iz == 1 else 0.0)
-					)
-					var local_corner: Vector3 = rel_xform * corner
-					min_y = minf(min_y, local_corner.y)
-	if is_finite(min_y):
-		var shift_y: float = clampf(-min_y, -2.5, 4.5)
-		model_root.position.y += shift_y
-
-func _get_transform_relative_to_root(node: Node3D) -> Transform3D:
-	var result: Transform3D = Transform3D.IDENTITY
-	var current: Node = node
-	while is_instance_valid(current) and current != self:
-		if current is Node3D:
-			result = (current as Node3D).transform * result
-		current = current.get_parent()
-	return result
-
-func _build_cameras_and_ui() -> void:
-	# 1. Gunner Optical Scope Camera
-	var scope_parent: Node3D = sight_anchor if is_instance_valid(sight_anchor) else (elevation_pivot if is_instance_valid(elevation_pivot) else self)
-	scope_camera = Camera3D.new()
-	scope_camera.name = "LeopardScopeCamera"
-	scope_camera.position = scope_eye_offset / maxf(tank_visual_scale, 0.1)
-	scope_camera.fov = _zoom_to_fov(LeopardConfig.SCOPE_ZOOM_DEFAULT)
-	scope_camera.near = 0.12
-	scope_camera.far = 950.0
-	scope_camera.current = false
-	scope_parent.add_child(scope_camera)
-	_scope_cam_base_pos = scope_camera.position
-	_scope_cam_base_rot = scope_camera.rotation
-
-	# 2. Commander 3rd-Person Camera (mengikuti putaran turret agar nyaman saat membidik + WASD)
-	var cmd_parent: Node3D = turret_pivot if is_instance_valid(turret_pivot) else self
-	commander_camera = Camera3D.new()
-	commander_camera.name = "LeopardCommanderCamera"
-	commander_camera.position = commander_cam_offset / maxf(tank_visual_scale, 0.1)
-	commander_camera.rotation = Vector3(deg_to_rad(-10.0), 0.0, 0.0)
-	commander_camera.fov = LeopardConfig.HIP_FOV_BASE
-	commander_camera.near = 0.15
-	commander_camera.far = 950.0
-	commander_camera.current = false
-	cmd_parent.add_child(commander_camera)
-	_cmd_cam_base_pos = commander_camera.position
-	_cmd_cam_base_rot = commander_camera.rotation
-
-	# 3. Commander Reticle Layer (layer 36)
-	_cmd_reticle_layer = CanvasLayer.new()
-	_cmd_reticle_layer.name = "LeopardReticleLayer"
-	_cmd_reticle_layer.layer = 36
-	add_child(_cmd_reticle_layer)
-	_cmd_reticle_overlay = LeopardReticleOverlayScript.new()
-	_cmd_reticle_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_cmd_reticle_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_cmd_reticle_layer.add_child(_cmd_reticle_overlay)
-	_cmd_reticle_layer.visible = false
-
-	# 4. Optical Scope Layer (layer 41)
-	_scope_layer = CanvasLayer.new()
-	_scope_layer.name = "LeopardScopeLayer"
-	_scope_layer.layer = 41
-	add_child(_scope_layer)
-
-	var vp: Vector2 = get_viewport().get_visible_rect().size
-	var mask_data: Dictionary = LeopardScopeOverlayScript.create_scope_mask(vp)
-	var mask: ColorRect = mask_data["rect"] as ColorRect
-	_scope_mask_material = mask_data["material"] as ShaderMaterial
-	_scope_layer.add_child(mask)
-
-	_scope_overlay = LeopardScopeOverlayScript.new()
-	_scope_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_scope_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_scope_layer.add_child(_scope_overlay)
-	_scope_layer.visible = false
-
-	# 5. Ammo Switcher & Tank Telemetry HUD Layer (layer 46)
-	_ammo_hud_layer = CanvasLayer.new()
-	_ammo_hud_layer.name = "LeopardAmmoHUDLayer"
-	_ammo_hud_layer.layer = 46
-	add_child(_ammo_hud_layer)
-	_ammo_hud_overlay = LeopardAmmoOverlayScript.new()
-	_ammo_hud_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_ammo_hud_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ammo_hud_overlay.slot_entries = _ammo_slot_entries
-	_ammo_hud_layer.add_child(_ammo_hud_overlay)
-	_ammo_hud_layer.visible = false
-
-func _zoom_to_fov(zoom_level: float) -> float:
-	var safe_zoom: float = clampf(zoom_level, LeopardConfig.SCOPE_ZOOM_MIN, LeopardConfig.SCOPE_ZOOM_MAX)
-	var half_hip_tan: float = tan(deg_to_rad(LeopardConfig.HIP_FOV_BASE * 0.5))
-	return rad_to_deg(2.0 * atan(half_hip_tan / safe_zoom))
-
 # ==============================================================================
-# PUBLIC API (DIPANGGIL MAIN.GD SAAT TEKAN [T] ATAU SAVE/LOAD)
+# PUBLIC API (DIPANGGIL LEOPARD_SESSION_BRIDGE / SHOP_ECONOMY / MAIN.GD)
 # ==============================================================================
 func is_active() -> bool:
 	return _active
@@ -338,25 +166,13 @@ func activate() -> bool:
 	if _active:
 		return true
 	_active = true
-	_scoped = false
 	_ammo_selector_open = false
 	_ammo_switch_timer = 0.0
 	_pending_ammo_type = ""
 	_fire_requires_release = true
-	_scope_zoom_target = LeopardConfig.SCOPE_ZOOM_DEFAULT
-	_scope_zoom_current = LeopardConfig.SCOPE_ZOOM_DEFAULT
 	_reset_recoil_state()
 	_snap_to_terrain_immediate()
-	if is_instance_valid(model_root):
-		model_root.visible = true
-	if is_instance_valid(commander_camera):
-		commander_camera.make_current()
-	if is_instance_valid(_cmd_reticle_layer):
-		_cmd_reticle_layer.visible = true
-	if is_instance_valid(_scope_layer):
-		_scope_layer.visible = false
-	if is_instance_valid(_ammo_hud_layer):
-		_ammo_hud_layer.visible = true
+	_optics_hud.on_activate(model_root)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	return true
 
@@ -364,20 +180,12 @@ func deactivate() -> void:
 	if not _active:
 		return
 	_active = false
-	_scoped = false
 	_ammo_selector_open = false
 	_ammo_switch_timer = 0.0
 	_pending_ammo_type = ""
 	_forward_speed = 0.0
 	_reset_recoil_state()
-	if is_instance_valid(model_root):
-		model_root.visible = true
-	if is_instance_valid(_cmd_reticle_layer):
-		_cmd_reticle_layer.visible = false
-	if is_instance_valid(_scope_layer):
-		_scope_layer.visible = false
-	if is_instance_valid(_ammo_hud_layer):
-		_ammo_hud_layer.visible = false
+	_optics_hud.on_deactivate(model_root)
 
 func repair_full() -> void:
 	hp = max_hp
@@ -443,7 +251,7 @@ func apply_incoming_enemy_hit(raw_damage: float, source_pos: Vector3) -> Diction
 	return {"destroyed": false, "damage": final_dmg}
 
 # ==============================================================================
-# INPUT HANDLING (WASD, MOUSE AIM, RMB SCOPE, [E] AMMO SWITCHER, SCROLL ZOOM)
+# INPUT HANDLING (MOUSE AIM, RMB SCOPE, [E] AMMO SWITCHER, SCROLL ZOOM)
 # ==============================================================================
 func _set_ammo_selector_open(open_state: bool) -> void:
 	if _ammo_selector_open == open_state:
@@ -480,12 +288,13 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if _ammo_selector_open:
+			var ammo_count: int = LeopardAmmoData.AMMO_ORDER.size()
 			if event.keycode == KEY_LEFT or event.physical_keycode == KEY_A:
-				_ammo_selector_index = (_ammo_selector_index - 1 + LeopardAmmoData.AMMO_ORDER.size()) % LeopardAmmoData.AMMO_ORDER.size()
+				_ammo_selector_index = (_ammo_selector_index - 1 + ammo_count) % ammo_count
 				get_viewport().set_input_as_handled()
 				return
 			elif event.keycode == KEY_RIGHT or event.physical_keycode == KEY_D:
-				_ammo_selector_index = (_ammo_selector_index + 1) % LeopardAmmoData.AMMO_ORDER.size()
+				_ammo_selector_index = (_ammo_selector_index + 1) % ammo_count
 				get_viewport().set_input_as_handled()
 				return
 			elif event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
@@ -495,12 +304,13 @@ func _input(event: InputEvent) -> void:
 
 	if _ammo_selector_open:
 		if event is InputEventMouseButton and event.pressed:
+			var ammo_count: int = LeopardAmmoData.AMMO_ORDER.size()
 			match event.button_index:
 				MOUSE_BUTTON_WHEEL_UP:
-					_ammo_selector_index = (_ammo_selector_index - 1 + LeopardAmmoData.AMMO_ORDER.size()) % LeopardAmmoData.AMMO_ORDER.size()
+					_ammo_selector_index = (_ammo_selector_index - 1 + ammo_count) % ammo_count
 					get_viewport().set_input_as_handled()
 				MOUSE_BUTTON_WHEEL_DOWN:
-					_ammo_selector_index = (_ammo_selector_index + 1) % LeopardAmmoData.AMMO_ORDER.size()
+					_ammo_selector_index = (_ammo_selector_index + 1) % ammo_count
 					get_viewport().set_input_as_handled()
 				MOUSE_BUTTON_LEFT:
 					_confirm_ammo_selection()
@@ -510,12 +320,12 @@ func _input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 		return
 
-	if _scoped and event is InputEventMouseButton and event.pressed:
+	if _optics_hud.scoped and event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_scope_zoom_target = clampf(_scope_zoom_target + LeopardConfig.SCOPE_ZOOM_STEP, LeopardConfig.SCOPE_ZOOM_MIN, LeopardConfig.SCOPE_ZOOM_MAX)
+			_optics_hud.step_zoom(1.0)
 			get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_scope_zoom_target = clampf(_scope_zoom_target - LeopardConfig.SCOPE_ZOOM_STEP, LeopardConfig.SCOPE_ZOOM_MIN, LeopardConfig.SCOPE_ZOOM_MAX)
+			_optics_hud.step_zoom(-1.0)
 			get_viewport().set_input_as_handled()
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -524,45 +334,22 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
 		_fire_requires_release = false
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var motion := event as InputEventMouseMotion
-		var sens: float = LeopardConfig.AIM_SENSITIVITY * (clampf(2.8 / maxf(_scope_zoom_current, 1.0), 0.15, 1.0) if _scoped else 1.0)
+		var motion: InputEventMouseMotion = event as InputEventMouseMotion
+		var sens: float = LeopardConfig.AIM_SENSITIVITY * (clampf(2.8 / maxf(_optics_hud.scope_zoom_current, 1.0), 0.15, 1.0) if _optics_hud.scoped else 1.0)
 		_yaw_target = wrapf(_yaw_target - motion.relative.x * sens, -PI, PI)
 		_pitch_target = clampf(_pitch_target - motion.relative.y * sens, deg_to_rad(LeopardConfig.PITCH_MIN_DEG), deg_to_rad(LeopardConfig.PITCH_MAX_DEG))
-		_reticle_offset += Vector2(motion.relative.x * 0.18, motion.relative.y * 0.18)
-		_reticle_offset.x = clampf(_reticle_offset.x, -44.0, 44.0)
-		_reticle_offset.y = clampf(_reticle_offset.y, -44.0, 44.0)
+		_optics_hud.add_aim_reticle_motion(motion.relative)
 	elif event is InputEventMouseButton and event.pressed and not _ammo_selector_open:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
 				get_viewport().set_input_as_handled()
 			MOUSE_BUTTON_RIGHT:
-				_set_scoped(not _scoped)
+				_optics_hud.set_scoped(not _optics_hud.scoped, _active, model_root)
 				get_viewport().set_input_as_handled()
-
-func _set_scoped(value: bool) -> void:
-	if not _active or _scoped == value:
-		return
-	_scoped = value
-	if is_instance_valid(model_root):
-		model_root.visible = not _scoped
-	if is_instance_valid(_scope_layer):
-		_scope_layer.visible = _scoped
-	if is_instance_valid(_cmd_reticle_layer):
-		_cmd_reticle_layer.visible = not _scoped
-	if _scoped:
-		_scope_zoom_current = _scope_zoom_target
-		if is_instance_valid(scope_camera):
-			scope_camera.fov = _zoom_to_fov(_scope_zoom_current)
-			scope_camera.make_current()
-	else:
-		if is_instance_valid(commander_camera):
-			commander_camera.make_current()
 
 # ==============================================================================
 # DRIVING, TERRAIN ALIGNMENT, TURRET TRAVERSE & BALLISTICS UPDATE
 # ==============================================================================
-var _cached_ground_normal: Vector3 = Vector3.UP
-
 func _sample_terrain_height(x: float, z: float, allow_high_search: bool = false) -> float:
 	return LeopardDriveController.sample_terrain_height(self, x, z, allow_high_search)
 
@@ -602,36 +389,11 @@ func _process(delta: float) -> void:
 			if is_instance_valid(sfx) and sfx.has_method("play"):
 				sfx.call("play", "breech_reload", -2.0, 0.02)
 
-	_reticle_offset = _reticle_offset.lerp(Vector2.ZERO, 1.0 - exp(-7.2 * dt))
-	_scope_zoom_current = lerpf(_scope_zoom_current, _scope_zoom_target, 1.0 - exp(-LeopardConfig.SCOPE_ZOOM_LERP_SPEED * dt))
-	_update_armor_and_range_probe(dt)
-
-	# Spring recoil
-	var recoil_accel: Vector3 = -_scope_recoil_offset * LeopardConfig.SCOPE_RECOIL_STIFFNESS - _scope_recoil_velocity * LeopardConfig.SCOPE_RECOIL_DAMPING
-	_scope_recoil_velocity += recoil_accel * dt
-	_scope_recoil_offset += _scope_recoil_velocity * dt
-	if _scope_recoil_offset.length_squared() < 0.000001 and _scope_recoil_velocity.length_squared() < 0.0001:
-		_scope_recoil_offset = Vector3.ZERO
-		_scope_recoil_velocity = Vector3.ZERO
-
-	_scope_fov_offset = lerpf(_scope_fov_offset, 0.0, 1.0 - exp(-11.0 * dt))
-	_scope_eye_punch = lerpf(_scope_eye_punch, 0.0, 1.0 - exp(-12.5 * dt))
-	var shake_angles: Vector3 = Vector3.ZERO
-	var flash_ratio: float = 0.0
-	if _scope_shake_time > 0.0:
-		_scope_shake_time = maxf(0.0, _scope_shake_time - dt)
-		var norm: float = _scope_shake_time / LeopardConfig.SCOPE_BLAST_SHAKE_DURATION
-		flash_ratio = norm * norm
-		var shake_amp: float = deg_to_rad(0.24) * norm
-		shake_angles = Vector3(
-			randf_range(-shake_amp, shake_amp),
-			randf_range(-shake_amp * 1.15, shake_amp * 1.15),
-			randf_range(-shake_amp * 0.85, shake_amp * 0.85)
-		)
+	_armor_probe.update(dt, get_world_3d(), muzzle_marker, active_ammo_type)
 
 	# Heavy Turret Traverse & Gun Elevation
-	var yaw_speed: float = LeopardConfig.TURRET_YAW_SPEED_ADS if _scoped else LeopardConfig.TURRET_YAW_SPEED_HIP
-	var pitch_speed: float = LeopardConfig.ELEVATION_PITCH_SPEED_ADS if _scoped else LeopardConfig.ELEVATION_PITCH_SPEED_HIP
+	var yaw_speed: float = LeopardConfig.TURRET_YAW_SPEED_ADS if _optics_hud.scoped else LeopardConfig.TURRET_YAW_SPEED_HIP
+	var pitch_speed: float = LeopardConfig.ELEVATION_PITCH_SPEED_ADS if _optics_hud.scoped else LeopardConfig.ELEVATION_PITCH_SPEED_HIP
 	var yaw_diff: float = wrapf(_yaw_target - _yaw_current, -PI, PI)
 	var pitch_diff: float = _pitch_target - _pitch_current
 	_yaw_current = wrapf(_yaw_current + clampf(yaw_diff * (1.0 - exp(-6.0 * dt)), -yaw_speed * dt, yaw_speed * dt), -PI, PI)
@@ -642,177 +404,51 @@ func _process(delta: float) -> void:
 	if is_instance_valid(elevation_pivot):
 		elevation_pivot.rotation = _elevation_base_rotation + Vector3(_pitch_current, 0.0, 0.0)
 
-	if _scoped and is_instance_valid(_scope_mask_material):
-		var vp: Vector2 = get_viewport().get_visible_rect().size
-		_scope_mask_material.set_shader_parameter("aspect_ratio", vp.x / maxf(vp.y, 1.0))
-
-	if is_instance_valid(scope_camera):
-		scope_camera.rotation = _scope_cam_base_rot + _scope_recoil_offset + shake_angles
-		scope_camera.position = _scope_cam_base_pos + Vector3(0.0, 0.0, _scope_eye_punch)
-		var base_scope_fov: float = _zoom_to_fov(_scope_zoom_current)
-		var kick_scale: float = clampf(base_scope_fov / LeopardConfig.SCOPE_FOV_BASE, 0.28, 1.65)
-		scope_camera.fov = clampf(base_scope_fov + _scope_fov_offset * kick_scale, 2.5, 70.0)
-
-	if is_instance_valid(commander_camera):
-		commander_camera.rotation = _cmd_cam_base_rot + (_scope_recoil_offset + shake_angles) * 0.45
-		commander_camera.position = _cmd_cam_base_pos + Vector3(0.0, 0.0, _scope_eye_punch * 0.6)
-
-	_update_overlays(flash_ratio, not paused_now)
-
-func _update_armor_and_range_probe(dt: float) -> void:
-	_pen_probe_timer -= dt
-	if _pen_probe_timer > 0.0:
-		return
-	_pen_probe_timer = 0.08
-	_has_armor_probe = false
-	_armor_probe_text = ""
-	if not is_instance_valid(muzzle_marker):
-		return
-	var origin: Vector3 = muzzle_marker.global_position
-	var fwd: Vector3 = (-muzzle_marker.global_transform.basis.z).normalized()
-	var ray_to: Vector3 = origin + fwd * 500.0
-
-	var best_sherman: Node3D = null
-	var best_hit: Dictionary = {}
-	var best_t: float = INF
-	for candidate in EnemyScript.get_active_enemies():
-		if not is_instance_valid(candidate) or candidate.get("_is_dead") == true:
-			continue
-		var et: Variant = candidate.get("enemy_type")
-		if et == null or int(et) != 1:
-			continue
-		var h: Dictionary = LeopardAmmoData.evaluate_sherman_ray_hit(candidate, origin, ray_to)
-		if not h.is_empty() and float(h["t_enter"]) < best_t:
-			best_t = float(h["t_enter"])
-			best_sherman = candidate
-			best_hit = h
-	if is_instance_valid(best_sherman):
-		var dist: float = origin.distance_to(best_hit["world_pos"] as Vector3)
-		_aim_range_m = dist
-		var eval: Dictionary = LeopardAmmoData.resolve_sherman_ballistics(active_ammo_type, best_sherman, origin, ray_to, dist, false, best_hit)
-		if eval.get("hit", false):
-			_has_armor_probe = true
-			_armor_probe_color = eval.get("pen_chance_color", Color(0.28, 0.98, 0.45))
-			var tag: String = "RICOCHET" if str(eval["outcome"]) == "RICOCHET" else ("EFF %dmm" % int(round(float(eval["effective_mm"]))))
-			_armor_probe_text = "M4 SHERMAN %s (%dmm @ %d° -> %s | 120MM PEN %dmm)" % [
-				str(eval["zone_name"]),
-				int(round(float(eval["nominal_mm"]))),
-				int(round(float(eval["impact_angle_deg"]))),
-				tag,
-				int(round(float(eval["pen_nominal"])))
-			]
-		return
-
-	var space_state := get_world_3d().direct_space_state
-	if space_state != null:
-		var q := PhysicsRayQueryParameters3D.create(origin, ray_to, 3)
-		var res := space_state.intersect_ray(q)
-		_aim_range_m = origin.distance_to(res["position"] as Vector3) if not res.is_empty() else 0.0
-
-func _update_overlays(flash_ratio: float, ui_visible: bool) -> void:
-	var active_cam: Camera3D = scope_camera if (_scoped and is_instance_valid(scope_camera)) else commander_camera
 	var vp_size: Vector2 = get_viewport().get_visible_rect().size
-	var screen_center: Vector2 = vp_size * 0.5
-	var yaw_err: float = absf(wrapf(_yaw_target - _yaw_current, -PI, PI))
-	var pitch_err: float = absf(_pitch_target - _pitch_current)
-	var is_aligned: bool = yaw_err <= deg_to_rad(0.95) and pitch_err <= deg_to_rad(0.95)
+	var flash_ratio: float = _optics_hud.step_cameras(dt, vp_size)
 
-	var outer_screen: Vector2 = screen_center
-	var inner_screen: Vector2 = screen_center
-	var has_outer: bool = false
-	var has_inner: bool = false
-
-	if is_instance_valid(active_cam) and is_instance_valid(muzzle_marker):
-		var gun_fwd: Vector3 = (-muzzle_marker.global_transform.basis.z).normalized()
-		var gun_world: Vector3 = muzzle_marker.global_position + gun_fwd * 400.0
-		if not active_cam.is_position_behind(gun_world):
-			inner_screen = active_cam.unproject_position(gun_world)
-			has_inner = true
-
-		var yaw_delta: float = wrapf(_yaw_target - _yaw_current, -PI, PI)
-		var pitch_delta: float = _pitch_target - _pitch_current
-		var right_axis: Vector3 = gun_fwd.cross(Vector3.UP).normalized()
-		if right_axis.length_squared() <= 0.001:
-			right_axis = Vector3.RIGHT
-		var aim_world: Vector3 = muzzle_marker.global_position + (
-			gun_fwd.rotated(Vector3.UP, yaw_delta).rotated(right_axis, pitch_delta).normalized()
-		) * 400.0
-		if not active_cam.is_position_behind(aim_world):
-			outer_screen = active_cam.unproject_position(aim_world)
-			has_outer = true
-
-	var cur_ammo: int = int(ammo_stock.get(active_ammo_type, 0))
-
-	if is_instance_valid(_cmd_reticle_layer):
-		_cmd_reticle_layer.visible = _active and ui_visible and not _scoped
-	if is_instance_valid(_cmd_reticle_overlay) and _cmd_reticle_layer.visible:
-		_cmd_reticle_overlay.outer_pos = outer_screen
-		_cmd_reticle_overlay.inner_pos = inner_screen
-		_cmd_reticle_overlay.has_outer = has_outer
-		_cmd_reticle_overlay.has_inner = has_inner
-		_cmd_reticle_overlay.aligned = is_aligned
-		_cmd_reticle_overlay.ammo_count = cur_ammo
-		_cmd_reticle_overlay.active_ammo = active_ammo_type
-		_cmd_reticle_overlay.has_probe = _has_armor_probe
-		_cmd_reticle_overlay.probe_color = _armor_probe_color
-		_cmd_reticle_overlay.queue_redraw()
-
-	if is_instance_valid(_scope_layer):
-		_scope_layer.visible = _active and ui_visible and _scoped
-	if is_instance_valid(_scope_overlay) and _scope_layer.visible:
-		_scope_overlay.reticle_offset = _reticle_offset
-		var gun_delta: Vector2 = (inner_screen - outer_screen) if (has_outer and has_inner) else Vector2.ZERO
-		gun_delta.x = clampf(gun_delta.x, -vp_size.x * 0.35, vp_size.x * 0.35)
-		gun_delta.y = clampf(gun_delta.y, -vp_size.y * 0.35, vp_size.y * 0.35)
-		_scope_overlay.gun_reticle_offset = _reticle_offset + gun_delta
-		_scope_overlay.gun_aligned = is_aligned
-		_scope_overlay.ammo_count = cur_ammo
-		_scope_overlay.active_ammo = active_ammo_type
-		_scope_overlay.has_probe = _has_armor_probe
-		_scope_overlay.probe_color = _armor_probe_color
-		_scope_overlay.zoom_level = _scope_zoom_current
-		_scope_overlay.blast_flash = flash_ratio
-		if is_instance_valid(turret_pivot):
-			_scope_overlay.heading_deg = fposmod(-rad_to_deg(turret_pivot.global_rotation.y), 360.0)
-		_scope_overlay.queue_redraw()
-
-	if is_instance_valid(_ammo_hud_layer):
-		_ammo_hud_layer.visible = _active and ui_visible
-	if is_instance_valid(_ammo_hud_overlay) and _ammo_hud_layer.visible:
-		for i in range(_ammo_slot_entries.size()):
-			var entry: Dictionary = _ammo_slot_entries[i]
-			entry["qty"] = int(ammo_stock.get(str(entry["id"]), 0))
-		_ammo_hud_overlay.active_ammo = active_ammo_type
-		_ammo_hud_overlay.selector_open = _ammo_selector_open
-		_ammo_hud_overlay.selector_idx = _ammo_selector_index
-		_ammo_hud_overlay.switch_timer = _ammo_switch_timer
-		_ammo_hud_overlay.switch_duration = LeopardAmmoData.AMMO_SWITCH_TIME
-		_ammo_hud_overlay.pending_ammo = _pending_ammo_type
-		_ammo_hud_overlay.fire_cooldown = _fire_cooldown
-		_ammo_hud_overlay.fire_interval = LeopardConfig.FIRE_INTERVAL
-		_ammo_hud_overlay.feedback_text = _hit_feedback_text if _hit_feedback_timer > 0.0 else ""
-		_ammo_hud_overlay.feedback_color = _hit_feedback_color
-		_ammo_hud_overlay.probe_text = _armor_probe_text
-		_ammo_hud_overlay.probe_color = _armor_probe_color
-		_ammo_hud_overlay.range_m = _aim_range_m
-		_ammo_hud_overlay.tank_hp = hp
-		_ammo_hud_overlay.tank_max_hp = max_hp
-		_ammo_hud_overlay.speed_kmh = _forward_speed * 3.6
-		_ammo_hud_overlay.tracks_down = _tracks_disabled_timer
-		_ammo_hud_overlay.engine_down = _engine_damaged_timer
-		_ammo_hud_overlay.queue_redraw()
+	_optics_hud.update_overlays({
+		"active": _active,
+		"ui_visible": not paused_now,
+		"vp_size": vp_size,
+		"turret_pivot": turret_pivot,
+		"muzzle_marker": muzzle_marker,
+		"yaw_target": _yaw_target,
+		"yaw_current": _yaw_current,
+		"pitch_target": _pitch_target,
+		"pitch_current": _pitch_current,
+		"ammo_stock": ammo_stock,
+		"active_ammo_type": active_ammo_type,
+		"has_probe": _armor_probe.has_armor_probe,
+		"probe_color": _armor_probe.armor_probe_color,
+		"probe_text": _armor_probe.armor_probe_text,
+		"range_m": _armor_probe.aim_range_m,
+		"flash_ratio": flash_ratio,
+		"selector_open": _ammo_selector_open,
+		"selector_idx": _ammo_selector_index,
+		"switch_timer": _ammo_switch_timer,
+		"pending_ammo": _pending_ammo_type,
+		"fire_cooldown": _fire_cooldown,
+		"feedback_text": _hit_feedback_text if _hit_feedback_timer > 0.0 else "",
+		"feedback_color": _hit_feedback_color,
+		"tank_hp": hp,
+		"tank_max_hp": max_hp,
+		"speed_kmh": _forward_speed * 3.6,
+		"tracks_down": _tracks_disabled_timer,
+		"engine_down": _engine_damaged_timer,
+	})
 
 func _push_hit_feedback(msg: String, col: Color, duration: float = 2.4) -> void:
 	_hit_feedback_text = msg
 	_hit_feedback_color = col
 	_hit_feedback_timer = duration
 
-# ==============================================================================
-# STANDALONE 120MM L/55A1 FIRING & POOLED BALLISTIC SHELL SIMULATION
-# ==============================================================================
 func _emit_hit_confirmed(is_kill: bool) -> void:
 	hit_confirmed.emit(is_kill)
 
+# ==============================================================================
+# 120MM L/55A1 FIRING & BARREL RECOIL
+# ==============================================================================
 func _fire_120mm_shell() -> void:
 	if not _active or _fire_cooldown > 0.0 or _ammo_switch_timer > 0.0:
 		return
@@ -856,21 +492,7 @@ func _play_recoil() -> void:
 		_recoil_tween.tween_method(Callable(self, "_set_recoil_amount"), start_amount, 0.42, 0.075).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		_recoil_tween.tween_interval(0.05)
 		_recoil_tween.tween_method(Callable(self, "_set_recoil_amount"), 0.42, 0.0, 0.46).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-
-	var horiz_sign: float = -_last_horiz_sign if randf() < 0.72 else _last_horiz_sign
-	_last_horiz_sign = horiz_sign
-	var pitch_peak: float = deg_to_rad(randf_range(1.20, 1.75))
-	var yaw_peak: float = horiz_sign * deg_to_rad(randf_range(0.55, 1.10))
-	var roll_peak: float = -horiz_sign * deg_to_rad(randf_range(0.55, 1.10))
-	const VEL_GAIN: float = 16.5
-	_scope_recoil_velocity += Vector3(pitch_peak * VEL_GAIN, yaw_peak * VEL_GAIN, roll_peak * VEL_GAIN)
-	_scope_shake_time = LeopardConfig.SCOPE_BLAST_SHAKE_DURATION
-	if _scoped:
-		_scope_fov_offset = LeopardConfig.SCOPE_FOV_KICK
-		_scope_eye_punch = LeopardConfig.SCOPE_EYE_PUNCH_Z
-		_reticle_offset += Vector2(-horiz_sign * randf_range(14.0, 22.0), randf_range(12.0, 18.0))
-		_reticle_offset.x = clampf(_reticle_offset.x, -44.0, 44.0)
-		_reticle_offset.y = clampf(_reticle_offset.y, -44.0, 44.0)
+	_optics_hud.trigger_recoil_impulse()
 
 func _set_recoil_amount(value: float) -> void:
 	_recoil_amount = value
@@ -878,11 +500,6 @@ func _set_recoil_amount(value: float) -> void:
 		recoil_pivot.position = _recoil_base_position + Vector3(0.0, 0.0, _recoil_amount)
 
 func _reset_recoil_state() -> void:
-	_scope_recoil_offset = Vector3.ZERO
-	_scope_recoil_velocity = Vector3.ZERO
-	_scope_fov_offset = 0.0
-	_scope_eye_punch = 0.0
-	_scope_shake_time = 0.0
-	_reticle_offset = Vector2.ZERO
+	_optics_hud.reset_recoil()
 	if is_instance_valid(_vfx):
 		_vfx.reset_barrel_smoke()

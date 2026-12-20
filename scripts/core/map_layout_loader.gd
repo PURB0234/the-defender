@@ -4,7 +4,7 @@ extends RefCounted
 # CORE — MAP LAYOUT LOADER & PROPS MOUNTING
 # ==============================================================================
 
-const MapPresetsScript = preload("res://scripts/map_presets.gd")
+const MapPresetsScript = preload("res://scripts/world/map_presets.gd")
 
 static func load_layout(world_node: Node3D, map_id: String) -> Dictionary:
 	var normalized_map_id := MapPresetsScript.normalize_id(map_id)

@@ -4,7 +4,7 @@ extends RefCounted
 # VFX MUZZLE — MUZZLE FLASH RIGS, SPARKS, SMOKE & SOFT GLOW TEXTURES
 # ==============================================================================
 
-const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
+const GraphicsSettings = preload("res://scripts/core/graphics_settings.gd")
 const VfxCommon = preload("res://scripts/vfx/vfx_common.gd")
 
 const MUZZLE_POOL_META: String = "_vfx_muzzle_particle_pool_v1"

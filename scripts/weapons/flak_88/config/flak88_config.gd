@@ -15,10 +15,7 @@ const BONUS_SHELL_NAME := "155mm BONUS"
 const BONUS_SHELL_ICON_PATH := "res://assets/icons/ammo/flak88_155mm_bonus.png"
 const BONUS_SHELL_FALLBACK_ICON_PATH := "res://assets/icons/ammo/flak88_he.png"
 const BONUS_FIRE_SFX_PATHS: Array[String] = [
-	"res://assets/audio/flak88_155mm_bonus_fire_v4_heavy.wav",
-	"res://assets/audio/flak88_155mm_bonus_fire_2.wav",
 	"res://assets/audio/flak88_155mm_bonus_fire.wav",
-	"res://assets/audio/flak88_155mm_bonus_fire_v4.wav",
 ]
 const BONUS_FIRE_SFX_DB := 0.0
 const BONUS_SHELL_SPEED := 780.0

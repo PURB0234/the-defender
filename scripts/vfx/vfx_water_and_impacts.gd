@@ -4,7 +4,7 @@ extends RefCounted
 # VFX WATER, TRACERS & IMPACTS — WAKE, SPLASH, TRACERS & IMPACT PARTICLE POOL
 # ==============================================================================
 
-const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
+const GraphicsSettings = preload("res://scripts/core/graphics_settings.gd")
 const VfxCommon = preload("res://scripts/vfx/vfx_common.gd")
 const VfxMuzzle = preload("res://scripts/vfx/vfx_muzzle.gd")
 

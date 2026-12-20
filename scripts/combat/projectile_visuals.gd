@@ -5,7 +5,7 @@ extends RefCounted
 # ==============================================================================
 
 const VFX = preload("res://scripts/vfx.gd")
-const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
+const GraphicsSettings = preload("res://scripts/core/graphics_settings.gd")
 
 static var _heavy_aa_tracer_mesh: CylinderMesh
 static var _heavy_aa_tracer_material: StandardMaterial3D

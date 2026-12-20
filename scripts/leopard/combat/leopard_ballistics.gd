@@ -6,7 +6,7 @@ extends RefCounted
 
 const VFX = preload("res://scripts/vfx.gd")
 const EnemyScript = preload("res://scripts/enemy.gd")
-const LeopardAmmoData = preload("res://scripts/leopard_ammo_data.gd")
+const LeopardAmmoData = preload("res://scripts/leopard/config/leopard_ammo_data.gd")
 const LeopardConfig = preload("res://scripts/leopard/config/leopard_config.gd")
 
 static var _shell_mesh: CylinderMesh = null
