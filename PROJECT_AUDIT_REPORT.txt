@@ -3428,3 +3428,304 @@ SELURUH FUNGSI (18):
 473: func _physics_process_heavy_kinetic(delta: float) -> void: — Langkah awal: lifetime -= delta
 550: func _is_valid_flak_heli_target(candidate: Variant) -> bool: — Langkah awal: if not is_flakvierling_round or not is_instance_valid(candidate) or not candidate is Node3D:
 568: func _detonate(pos: Vector3, airburst: bool = false, direct_target: Node = null, proximity_trigger: bool = false) -> void: — Langkah awal: if _exploded:
+
+---
+FILE: scripts/radar.gd
+BARIS: 86
+EXTENDS: extends Control
+CLASS_NAME: (none)
+PERAN (heuristik): Utility/Component
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+6: var player_yaw: float = 0.0
+7: var radar_range: float = 115.0
+8: var bunker_position: Vector3 = Vector3.ZERO
+9: var _sweep_angle: float = 0.0
+10: var _pulse_time: float = 0.0
+11: var _redraw_timer: float = 0.0
+SELURUH FUNGSI (2):
+13: func _process(delta: float) -> void: — Langkah awal: _sweep_angle = fmod(_sweep_angle + delta * 2.2, TAU)
+21: func _draw() -> void: — Langkah awal: var rect := Rect2(Vector2.ZERO, size)
+
+---
+FILE: scripts/save_manager.gd
+BARIS: 65
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Utility/Component
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+3: const SAVE_PATH := "user://save_data.json"
+4: const LEGACY_SAVE_PATH := "user://the_last_defender_save.json"
+5: const DEFAULT_DATA := {
+SELURUH FUNGSI (2):
+20: static func load_data() -> Dictionary: — Langkah awal: var source_path := SAVE_PATH if FileAccess.file_exists(SAVE_PATH) else LEGACY_SAVE_PATH
+52: static func save_data(data: Dictionary) -> bool: — Langkah awal: var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+
+---
+FILE: scripts/sfx_generator.gd
+BARIS: 731
+EXTENDS: extends Node
+CLASS_NAME: (none)
+PERAN (heuristik): Audio
+PRELOAD/LOAD:
+3: const AssetLoader = preload("res://scripts/asset_loader.gd")
+4: const SfxSynthBank = preload("res://scripts/audio/sfx_synth_bank.gd")
+103: var external_stream := load(external_path) as AudioStream
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+3: const AssetLoader = preload("res://scripts/asset_loader.gd")
+4: const SfxSynthBank = preload("res://scripts/audio/sfx_synth_bank.gd")
+6: const SAMPLE_RATE: int = 22050
+7: const POOL_SIZE: int = 12
+8: const AUDIO_DIR: String = "res://assets/audio/"
+9: const TARGET_PEAK: float = 0.88
+11: const EXTERNAL_AUDIO_STEMS: Array[String] = [
+15: const ONE_SHOT_VOICES_PER_WEAPON: int = 3
+16: const MIN_RETRIGGER_MS: int = 45
+17: const AUTO_LOOP_RELEASE_SEC: float = 0.065
+18: const AUTO_LOOP_WINDOWS: Dictionary = {}
+19: const ONE_SHOT_START_OFFSET: Dictionary = {"cannon": 0.08}
+24: const MAX_ONE_SHOT_DURATION: Dictionary = {
+31: const ONE_SHOT_FADE_SEC: float = 0.24
+34: const SOUND_GAIN_DB: Dictionary = {
+58: const DEFAULT_PITCH_VARIATION: Dictionary = {
+74: var _variants: Dictionary = {}
+75: var _last_variant_idx: Dictionary = {}
+76: var _pool: Array[AudioStreamPlayer] = []
+77: var _pool_active_sounds: Dictionary = {}
+78: var _pool_index: int = 0
+79: var _motor_player: AudioStreamPlayer
+80: var _weapon_one_shot_pools: Dictionary = {}
+81: var _weapon_one_shot_cursor: Dictionary = {}
+82: var _one_shot_envelopes: Array[Dictionary] = []
+83: var _last_play_time_ms: Dictionary = {}
+84: var _weapon_loop_decks: Dictionary = {}
+85: var _weapon_loop_streams: Dictionary = {}
+86: var _loop_active_deck: Dictionary = {}
+87: var _loop_crossfades: Dictionary = {}
+88: var _loop_release_timers: Dictionary = {}
+89: var _loop_release_start_db: Dictionary = {}
+90: var _loop_resume_timers: Dictionary = {}
+91: var _loop_resume_start_db: Dictionary = {}
+92: var _loop_base_db: Dictionary = {}
+93: static var _helicopter_loop_stream: AudioStream = null
+SELURUH FUNGSI (17):
+96: static func get_helicopter_loop_stream() -> AudioStream: — Langkah awal: if _helicopter_loop_stream != null:
+195: func play_3d(parent: Node, sound_name: String, world_position: Vector3, volume_db: float = -15.0, pitch_jitter: float = 0.04, reusable_player: AudioStreamPlayer3D = null) -> void: — Langkah awal: if not is_instance_valid(parent) or not (parent is Node3D) or not _variants.has(sound_name):
+227: func _ready() -> void: — Langkah awal: _ensure_sfx_bus()
+275: func _process(delta: float) -> void: — Langkah awal: for id_variant in _weapon_loop_decks.keys():
+356: func _get_auto_loop_window(sound_id: String, stream: AudioStream) -> Dictionary: — Langkah awal: var requested: Dictionary = AUTO_LOOP_WINDOWS.get(sound_id, {"start": 0.0, "end": 0.0, "fade": 0.08})
+369: func _ensure_sfx_bus() -> void: — Langkah awal: var bus_index := AudioServer.get_bus_index("CombatSFX")
+389: func _register_one_shot_envelope(player: AudioStreamPlayer, sound_name: String, base_db: float) -> void: — Langkah awal: for i in range(_one_shot_envelopes.size() - 1, -1, -1):
+404: func play(sound_name: String, volume_db: float = -6.0, pitch_jitter: float = 0.05) -> void: — Langkah awal: if _weapon_loop_decks.has(sound_name):
+472: func set_weapon_fire_loop(sound_name: String, active: bool, immediate_stop: bool = false) -> void: — Langkah awal: if not _weapon_loop_decks.has(sound_name):
+526: func stop_weapon_audio() -> void: — Langkah awal: _one_shot_envelopes.clear()
+557: func update_minigun_motor(spin_ratio: float) -> void: — Langkah awal: if _motor_player == null or _motor_player.stream == null:
+571: func _build_all_sounds() -> void: — Langkah awal: var fallback_ids: Array[String] = [
+644: func _make_one_shot_stream(source: AudioStream) -> AudioStream: — Langkah awal: var one_shot := source.duplicate() as AudioStream
+655: func _get_wav_frame_count(wav: AudioStreamWAV) -> int: — Langkah awal: var bytes_per_sample := 0
+671: func _make_loop_stream(source: AudioStream) -> AudioStream: — Langkah awal: var loop_stream := source.duplicate() as AudioStream
+685: func _audio_file_stems() -> Dictionary: — Langkah awal: return {
+699: func generate_audio_assets(force_overwrite: bool = false) -> Dictionary: — Langkah awal: var directory_path := ProjectSettings.globalize_path(AUDIO_DIR)
+
+---
+FILE: scripts/shell_pool.gd
+BARIS: 84
+EXTENDS: extends Node3D
+CLASS_NAME: (none)
+PERAN (heuristik): Utility/Component
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+4: const POOL_SIZE := 28
+5: var _shells: Array[MeshInstance3D] = []
+6: var _velocities: Array[Vector3] = []
+7: var _rotations: Array[Vector3] = []
+8: var _lifetimes: Array[float] = []
+9: var _bounced: Array[bool] = []
+10: var _cursor: int = 0
+SELURUH FUNGSI (4):
+12: func _ready() -> void: — Langkah awal: var brass := StandardMaterial3D.new()
+34: func eject(world_position: Vector3, direction: Vector3, large: bool = false) -> void: — Langkah awal: var index := _cursor
+48: func clear_all() -> void: — Langkah awal: for i in range(_shells.size()):
+59: func _process(delta: float) -> void: — Langkah awal: for i in range(POOL_SIZE):
+
+---
+FILE: scripts/supply_airdrop.gd
+BARIS: 120
+EXTENDS: extends StaticBody3D
+CLASS_NAME: (none)
+PERAN (heuristik): Utility/Component
+PRELOAD/LOAD:
+7: const MP = preload("res://scripts/mesh_primitives.gd")
+8: const VFX = preload("res://scripts/vfx.gd")
+SIGNAL:
+10: signal claimed(reward_type: String, amount: int, label_text: String)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: const MP = preload("res://scripts/mesh_primitives.gd")
+8: const VFX = preload("res://scripts/vfx.gd")
+12: var fall_speed: float = 5.4
+13: var sway_time: float = 0.0
+14: var _beacon_light: MeshInstance3D
+15: var _beacon_mat: StandardMaterial3D
+16: var _claimed: bool = false
+17: var _terrain: Node3D = null
+18: var _ground_timer: float = 16.0
+19: var _landed: bool = false
+20: var _parachute_root: Node3D
+SELURUH FUNGSI (4):
+22: func setup(spawn_pos: Vector3, terrain_ref: Node3D = null) -> void: — Langkah awal: _terrain = terrain_ref
+41: func _build_visual() -> void: — Langkah awal: var crate_m := StandardMaterial3D.new()
+79: func _physics_process(delta: float) -> void: — Langkah awal: if _claimed:
+105: func take_damage(_raw_damage: float, _armor_pen: float = 0.5) -> bool: — Langkah awal: if _claimed:
+
+---
+FILE: scripts/tactical_data.gd
+BARIS: 24
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Data/Config
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+3: const MISSION_BRIEFING := [
+SELURUH FUNGSI (1):
+11: static func get_recommendation(enemy_type: int) -> String: — Langkah awal: match enemy_type:
+
+---
+FILE: scripts/terrain_system.gd
+BARIS: 543
+EXTENDS: extends Node3D
+CLASS_NAME: class_name TerrainSystem
+PERAN (heuristik): Utility/Component
+PRELOAD/LOAD:
+10: const MapPresets = preload("res://scripts/map_presets.gd")
+107: _terrain_material.shader = load("res://shaders/terrain.gdshader") as Shader
+151: var packed: PackedScene = load(BEACHHEAD_GLB_PATH) as PackedScene
+408: return load(path) as Texture2D
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+10: const MapPresets = preload("res://scripts/map_presets.gd")
+12: const TERRAIN_SIZE := 470.0
+13: const GRID_SEGMENTS := 148
+14: const COLLISION_SEGMENTS := 56
+15: const HALF_SIZE := TERRAIN_SIZE * 0.5
+17: var _field_noise := FastNoiseLite.new()
+18: var _mountain_noise := FastNoiseLite.new()
+19: var _ridge_noise := FastNoiseLite.new()
+20: var _erosion_noise := FastNoiseLite.new()
+21: var _crater_noise := FastNoiseLite.new()
+22: var _has_ocean: bool = false
+23: var _water_level: float = 0.0
+24: var _terrain_material: ShaderMaterial
+25: var _preset: Dictionary = {}
+26: var _mountain_height_mult: float = 1.08
+27: var _mountain_ridge_sharpness: float = 1.25
+28: var bunker_origin_xz: Vector2 = Vector2.ZERO
+29: var extra_bunker_pads: Array[Vector2] = []
+31: const BEACHHEAD_GLB_PATH: String = "res://assets/models/maps/beachhead_terrain.glb"
+32: const BEACHHEAD_GRID_RESOLUTION_X: int = 512
+33: const BEACHHEAD_GRID_RESOLUTION_Z: int = 256
+35: var _uses_glb_beachhead: bool = false
+36: var _warned_legacy_beachhead_shoreline: bool = false
+37: var _height_grid: PackedFloat32Array = PackedFloat32Array()
+38: var _shoreline_grid: PackedFloat32Array = PackedFloat32Array()
+39: var _glb_min_x: float = 0.0
+40: var _glb_max_x: float = 0.0
+41: var _glb_min_z: float = 0.0
+42: var _glb_max_z: float = 0.0
+43: var _grid_step_x: float = 0.0
+44: var _grid_step_z: float = 0.0
+45: var _grid_step: float = 1.0
+SELURUH FUNGSI (21):
+47: func _init() -> void: — Langkah awal: _setup_noises(4217)
+50: func _setup_noises(base_seed: int) -> void: — Langkah awal: _field_noise.seed = base_seed
+80: func build(map_preset: Dictionary = {}, bunker_origin: Vector2 = Vector2.ZERO, extra_pads: Array[Vector2] = [], terrain_instance: Node3D = null) -> void: — Langkah awal: bunker_origin_xz = bunker_origin
+105: func _build_procedural_terrain() -> void: — Langkah awal: _terrain_material = ShaderMaterial.new()
+148: func _build_glb_beachhead(existing_instance: Node3D) -> bool: — Langkah awal: var terrain_root: Node3D = existing_instance
+191: func _print_beachhead_layout_samples(terrain_root: Node3D) -> void: — Langkah awal: var layout_node: Node = terrain_root.get_parent()
+210: func _find_mesh_instance(root: Node, target_name: String) -> MeshInstance3D: — Langkah awal: if root is MeshInstance3D and root.name == target_name:
+219: func _ensure_mesh_collision(mesh_instance: MeshInstance3D) -> void: — Langkah awal: var has_body: bool = false
+243: func _bake_beachhead_height_grid(walkable_mesh: MeshInstance3D) -> bool: — Langkah awal: var resolution_x: int = BEACHHEAD_GRID_RESOLUTION_X
+307: func _rasterize_height_triangle(a: Vector3, b: Vector3, c: Vector3) -> void: — Langkah awal: var min_x: float = minf(a.x, minf(b.x, c.x))
+336: func _push_beachhead_bake_error(triangle_count: int, valid_samples: int, total_samples: int) -> void: — Langkah awal: push_error("[TerrainSystem] Beachhead GLB height-grid bake FAILED: triangle_count=%d valid_samples=%d total_samples=%d bounds=X[%.3f..%.3f] Z[%.3f..%.
+341: func _bake_beachhead_shoreline() -> void: — Langkah awal: _shoreline_grid.resize(BEACHHEAD_GRID_RESOLUTION_X)
+363: func _sample_beachhead_grid(x: float, z: float) -> float: — Langkah awal: if _height_grid.is_empty():
+397: func _sample_beachhead_shoreline(x: float) -> float: — Langkah awal: if _shoreline_grid.is_empty():
+406: func _load_tex(path: String, fallback_color: Color = Color(0.30, 0.31, 0.22)) -> Texture2D: — Langkah awal: if path != "" and ResourceLoader.exists(path):
+413: func _create_terrain_mesh(segments: int, with_tangents: bool) -> ArrayMesh: — Langkah awal: var surface := SurfaceTool.new()
+440: func get_terrain_height(x: float, z: float) -> float: — Langkah awal: if _uses_glb_beachhead:
+451: func _get_base_terrain_height(x: float, z: float) -> float: — Langkah awal: var dist := Vector2(x, z).length()
+525: func get_beachhead_shoreline_z(x: float) -> float: — Langkah awal: if _uses_glb_beachhead:
+533: func get_terrain_normal(x: float, z: float) -> Vector3: — Langkah awal: var sample: float = _grid_step if _uses_glb_beachhead else 1.5
+541: func is_water_position(world_pos: Vector3) -> bool: — Langkah awal: return _has_ocean and world_pos.y <= _water_level + 0.35 and get_terrain_height(world_pos.x, world_pos.z) <= _water_level + 0.15
+
+---
+FILE: scripts/texture_baker.gd
+BARIS: 65
+EXTENDS: extends RefCounted
+CLASS_NAME: class_name TextureBaker
+PERAN (heuristik): Utility/Component
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: const SIZE := 256
+8: const MATERIALS := ["grass", "dirt", "rock", "asphalt", "burlap"]
+SELURUH FUNGSI (3):
+10: static func get_or_bake() -> Dictionary: — Langkah awal: var maps: Dictionary = {}
+48: static func _colors(kind: String) -> Array[Color]: — Langkah awal: match kind:
+61: static func _solid_texture(color: Color) -> Texture2D: — Langkah awal: var image := Image.create(1, 1, false, Image.FORMAT_RGBA8)
+
+---
+FILE: scripts/upgrade_manager.gd
+BARIS: 38
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Utility/Component
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+3: const MAX_LEVEL := 5
+4: const COSTS := {
+8: const LABELS := {
+SELURUH FUNGSI (5):
+13: static func get_level(upgrades: Dictionary, upgrade_id: String) -> int: — Langkah awal: return clampi(int(upgrades.get(upgrade_id, 0)), 0, MAX_LEVEL)
+16: static func get_cost(upgrades: Dictionary, upgrade_id: String) -> int: — Langkah awal: if not COSTS.has(upgrade_id):
+24: static func purchase(upgrades: Dictionary, upgrade_id: String, coins: int) -> Dictionary: — Langkah awal: var cost := get_cost(upgrades, upgrade_id)
+33: static func get_bunker_multiplier(upgrades: Dictionary) -> float: — Langkah awal: return 1.0 + get_level(upgrades, "bunker_armor") * 0.12
+36: static func get_weapon_multiplier(upgrades: Dictionary) -> float: — Langkah awal: return 1.0 + get_level(upgrades, "weapon_damage") * 0.08
