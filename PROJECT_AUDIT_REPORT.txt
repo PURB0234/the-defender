@@ -6893,3 +6893,29 @@ EMPTY_RETURN_CANDIDATE scripts/weapons/flak_88/vfx/flak88_vfx_controller.gd:561
 EMPTY_RETURN_CANDIDATE scripts/weapons/flak_88/vfx/flak88_vfx_controller.gd:565
 EMPTY_RETURN_CANDIDATE scripts/weapons/flak_88/vfx/flak88_vfx_controller.gd:568
 EMPTY_RETURN_CANDIDATE scripts/weapons/flak_88/vfx/flak88_vfx_resources.gd:75
+
+PARSER_STATIC_SCAN_CHUNK_6
+VARIANT_INFERENCE_CANDIDATE scripts/weapons/flakvierling_38/ai/flak38_ai_profile.gd:7: var is_air := target.is_in_group("helicopters") or int(target.get("enemy_type")) == 6
+EMPTY_RETURN_CANDIDATE scripts/weapons/flakvierling_38/combat/flak38_controller.gd:84
+EMPTY_RETURN_CANDIDATE scripts/weapons/flakvierling_38/vfx/flak38_muzzle_flash_controller.gd:47
+EMPTY_RETURN_CANDIDATE scripts/weapons/flakvierling_38/vfx/flak38_muzzle_flash_controller.gd:50
+EMPTY_RETURN_CANDIDATE scripts/world/world_base_props_builder.gd:114
+EMPTY_RETURN_CANDIDATE scripts/world/world_base_props_builder.gd:182
+EMPTY_RETURN_CANDIDATE scripts/world/world_base_props_builder.gd:185
+EMPTY_RETURN_CANDIDATE scripts/world/world_base_props_builder.gd:233
+EMPTY_RETURN_CANDIDATE scripts/world/world_base_props_builder.gd:236
+EMPTY_RETURN_CANDIDATE scripts/world/world_base_props_builder.gd:330
+EMPTY_RETURN_CANDIDATE scripts/world/world_base_props_builder.gd:377
+EMPTY_RETURN_CANDIDATE scripts/world/world_beachhead_builder.gd:19
+VARIANT_INFERENCE_CANDIDATE scripts/world/world_beachhead_builder.gd:22: var water_height := float(env.current_map_preset.get("water_height", 0.0))
+EMPTY_RETURN_CANDIDATE scripts/world/world_beachhead_builder.gd:69
+EMPTY_RETURN_CANDIDATE scripts/world/world_beachhead_builder.gd:73
+EMPTY_RETURN_CANDIDATE scripts/world/world_beachhead_builder.gd:76
+EMPTY_RETURN_CANDIDATE scripts/world/world_beachhead_builder.gd:81
+VARIANT_INFERENCE_CANDIDATE scripts/world/world_beachhead_builder.gd:122: var candidate := search_root.find_child("Beachhead_Ocean", true, false)
+EMPTY_RETURN_CANDIDATE scripts/world/world_beachhead_builder.gd:193
+VARIANT_INFERENCE_CANDIDATE scripts/world/world_bunker_builder.gd:80: var turret_pivot := model_root.find_child("Turret_Pivot", true, false) as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/world/world_bunker_builder.gd:81: var elevation_pivot := model_root.find_child("Gun_Elevation_Pivot", true, false) as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/world/world_bunker_builder.gd:82: var recoil_pivot := model_root.find_child("Barrel_Recoil_Pivot", true, false) as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/world/world_bunker_builder.gd:83: var muzzle_marker := model_root.find_child("Muzzle_88mm", true, false) as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/world/world_bunker_builder.gd:84: var sight_anchor := model_root.find_child("Aim_Sight_Camera", true, false) as Node3D
