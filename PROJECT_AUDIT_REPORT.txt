@@ -4757,3 +4757,292 @@ SELURUH FUNGSI (4):
 111: static func build_dual_aa_bunker_tower(env: Node3D, with_collision: bool = true) -> Dictionary: — Langkah awal: var root := Node3D.new()
 243: static func build_sandbag_bunker(env: Node3D, bunker_ground_y: float) -> void: — Langkah awal: var bunker := Node3D.new()
 282: static func _create_sandbag_mesh(env: Node3D) -> ArrayMesh: — Langkah awal: var st := SurfaceTool.new()
+
+========================================================================
+BAGIAN 3: PETA KETERHUBUNGAN (DEPENDENCY & CALL GRAPH)
+========================================================================
+SCAN CHUNK 1 (scripts 1-17)
+SCRIPT_EDGE _karantina_hapus/scripts/mortar_targeting.gd:4 -> preload(res://scripts/mesh_primitives.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/ai_bunker_gunner.gd:4 -> preload(res://scripts/enemy.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/ai_bunker_gunner.gd:5 -> preload(res://scripts/enemies/heli_controller.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/ai_bunker_gunner.gd:6 -> preload(res://scripts/weapon_meshes.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/ai_bunker_gunner.gd:7 -> preload(res://scripts/weapon_data.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/ai_bunker_gunner.gd:8 -> preload(res://scripts/asset_loader.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/ai_bunker_gunner.gd:9 -> preload(res://scripts/model_calibration.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/ai_bunker_gunner.gd:10 -> preload(res://scripts/weapons/dual_aa/dual_aa_ai_profile.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/ai_bunker_gunner.gd:11 -> preload(res://scripts/weapons/flakvierling_38/ai/flak38_ai_profile.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/ai_bunker_gunner.gd:12 -> preload(res://scripts/projectile.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/ai_bunker_gunner.gd:13 -> preload(res://scripts/vfx.gd) TARGET_EXISTS
+DYNAMIC scripts/ai_bunker_gunner.gd:88 -> if str(weapon_entry.get("id", "")) == weapon_id:
+DYNAMIC scripts/ai_bunker_gunner.gd:98 -> _flak_elevation_pivot = _weapon_root.find_child("Elevation_Pivot", true, false) as Node3D
+DYNAMIC scripts/ai_bunker_gunner.gd:99 -> _dual_barrel_left = _weapon_root.find_child("DualBarrelLeft", true, false) as Node3D
+DYNAMIC scripts/ai_bunker_gunner.gd:100 -> _dual_barrel_right = _weapon_root.find_child("DualBarrelRight", true, false) as Node3D
+DYNAMIC scripts/ai_bunker_gunner.gd:103 -> _dual_barrel_left = parts.get("dual_barrel_left") as Node3D
+DYNAMIC scripts/ai_bunker_gunner.gd:104 -> _dual_barrel_right = parts.get("dual_barrel_right") as Node3D
+DYNAMIC scripts/ai_bunker_gunner.gd:112 -> _muzzle_main = _weapon_root.find_child("MuzzlePoint", true, false) as Node3D
+DYNAMIC scripts/ai_bunker_gunner.gd:116 -> _muzzle_main.position = parts.get("muzzle_pos", Vector3(0.0, 0.04, -1.3))
+DYNAMIC scripts/ai_bunker_gunner.gd:135 -> var barrel := _weapon_root.find_child("Barrel_" + suffix, true, false) as Node3D
+DYNAMIC scripts/ai_bunker_gunner.gd:136 -> var muzzle := _weapon_root.find_child("Muzzle_" + suffix, true, false) as Node3D
+DYNAMIC scripts/ai_bunker_gunner.gd:279 -> var et: Variant = enemy.get("enemy_type")
+DYNAMIC scripts/ai_bunker_gunner.gd:293 -> if (candidate.is_in_group("helicopters") or int(candidate.get("enemy_type")) == 6) and bool(candidate.get("_has_attack_token")):
+DYNAMIC scripts/ai_bunker_gunner.gd:307 -> if bool(target.get("_is_dead")):
+DYNAMIC scripts/ai_bunker_gunner.gd:309 -> var hp_value: Variant = target.get("hp")
+DYNAMIC scripts/ai_bunker_gunner.gd:352 -> var velocity_value: Variant = _target.get("velocity")
+DYNAMIC scripts/ai_bunker_gunner.gd:358 -> var effective_projectile_speed := projectile_speed if role == "dual_aa" else float(_weapon_config.get("projectile_speed", 310.0))
+DYNAMIC scripts/ai_bunker_gunner.gd:401 -> _fire_clock = 0.21 if role == "dual_aa" else float(_weapon_config.get("fire_rate", 0.105))
+DYNAMIC scripts/ai_bunker_gunner.gd:436 -> var damage_value := float(_weapon_config.get("damage", 165.0 if is_dual else 260.0)) * damage_scale
+DYNAMIC scripts/ai_bunker_gunner.gd:448 -> projectile.call(
+DYNAMIC scripts/ai_bunker_gunner.gd:458 -> projectile.call(
+DYNAMIC scripts/ai_bunker_gunner.gd:459 -> "setup", projectile_origin, direction, float(_weapon_config.get("projectile_speed", 310.0)),
+DYNAMIC scripts/ai_bunker_gunner.gd:460 -> damage_value, 0.0, float(_weapon_config.get("armor_pen", 2.0)), 0.0, null,
+DYNAMIC scripts/ai_bunker_gunner.gd:468 -> var tower_collision := projectile_parent.find_child("TowerCollision", true, false) as StaticBody3D
+DYNAMIC scripts/ai_bunker_gunner.gd:470 -> projectile.set("owner_exclude", tower_collision.get_rid())
+DYNAMIC scripts/ai_bunker_gunner.gd:471 -> projectile.connect("exploded", Callable(self, "_on_ai_projectile_exploded"))
+DYNAMIC scripts/ai_bunker_gunner.gd:475 -> if is_instance_valid(sfx) and sfx.has_method("play_3d") and is_instance_valid(_ai_audio_player):
+DYNAMIC scripts/ai_bunker_gunner.gd:477 -> sfx.call("play_3d", self, sound_id, muzzle_origin, -12.0, 0.025, _ai_audio_player)
+DYNAMIC scripts/ai_bunker_gunner.gd:495 -> if is_instance_valid(direct_enemy) and _is_valid_target(direct_enemy as Node3D) and direct_enemy.has_method("take_damage"):
+DYNAMIC scripts/ai_bunker_gunner.gd:497 -> var direct_type: Variant = direct_enemy.get("enemy_type")
+DYNAMIC scripts/ai_bunker_gunner.gd:500 -> direct_enemy.call("take_damage", damage * direct_multiplier, armor_pen, pos)
+DYNAMIC scripts/ai_bunker_gunner.gd:513 -> var enemy_type_value: Variant = enemy.get("enemy_type")
+DYNAMIC scripts/ai_bunker_gunner.gd:517 -> if enemy.has_method("is_vehicle") and bool(enemy.call("is_vehicle")):
+DYNAMIC scripts/ai_bunker_gunner.gd:524 -> enemy.call("take_damage", damage * falloff * air_multiplier, armor_pen, pos)
+SCRIPT_EDGE scripts/asset_loader.gd:6 -> preload(res://scripts/model_calibration.gd) TARGET_EXISTS
+DYNAMIC scripts/asset_loader.gd:105 -> var configured_offset: Vector3 = config.get("muzzle_offset", Vector3.ZERO)
+DYNAMIC scripts/asset_loader.gd:118 -> var run_hint := str(config.get("run_anim", "run"))
+DYNAMIC scripts/asset_loader.gd:133 -> var cached := _packed_scene_cache.get(path) as PackedScene
+DYNAMIC scripts/asset_loader.gd:137 -> var cached_mtime := int(_packed_scene_mtime_cache.get(path, -1))
+PATH_CHECK scripts/asset_loader.gd:158 -> res://assets/models/weapons/ NOT_FOUND_IN_TRACKED_TREE
+PATH_CHECK scripts/asset_loader.gd:159 -> res://assets/models/ NOT_FOUND_IN_TRACKED_TREE
+PATH_CHECK scripts/asset_loader.gd:161 -> res://assets/models/%s/ NOT_FOUND_IN_TRACKED_TREE
+DYNAMIC scripts/asset_loader.gd:164 -> for alias in WEAPON_ALIASES.get(asset_id.to_lower(), []):
+DYNAMIC scripts/asset_loader.gd:205 -> var elevation_pivot := root.find_child("Elevation_Pivot", true, false) as Node3D
+DYNAMIC scripts/asset_loader.gd:206 -> var pedestal_group := root.find_child("Pedestal_Group", true, false) as Node3D
+DYNAMIC scripts/asset_loader.gd:207 -> var deck_group := root.find_child("Turret_Deck_Group", true, false) as Node3D
+DYNAMIC scripts/asset_loader.gd:208 -> var gunner_mesh := root.find_child("Gunner_Operator_Mesh", true, false) as Node3D
+DYNAMIC scripts/asset_loader.gd:209 -> var stray_rotor := root.find_child("MainRotor_Pivot", true, false)
+DYNAMIC scripts/asset_loader.gd:237 -> var pedestal_group := model_root.find_child("Pedestal_Group", true, false) as Node3D
+DYNAMIC scripts/asset_loader.gd:238 -> var deck_group := model_root.find_child("Turret_Deck_Group", true, false) as Node3D
+DYNAMIC scripts/asset_loader.gd:239 -> var gunner_mesh := model_root.find_child("Gunner_Operator_Mesh", true, false) as Node3D
+DYNAMIC scripts/asset_loader.gd:240 -> var elevation_pivot := model_root.find_child("Elevation_Pivot", true, false) as Node3D
+DYNAMIC scripts/asset_loader.gd:241 -> var stray_rotor := model_root.find_child("MainRotor_Pivot", true, false)
+DYNAMIC scripts/asset_loader.gd:264 -> var cached_mesh := _weapon_mesh_cache.get(cache_key) as ArrayMesh
+DYNAMIC scripts/asset_loader.gd:339 -> var cached: Dictionary = _dual_autocannon_mesh_cache.get(cache_key, {})
+DYNAMIC scripts/asset_loader.gd:340 -> var body_mesh: ArrayMesh = cached.get("body") as ArrayMesh
+DYNAMIC scripts/asset_loader.gd:341 -> var left_mesh: ArrayMesh = cached.get("left") as ArrayMesh
+DYNAMIC scripts/asset_loader.gd:342 -> var right_mesh: ArrayMesh = cached.get("right") as ArrayMesh
+SCRIPT_EDGE scripts/asset_loader.gd:630 -> load(res://assets/textures/weapons/gunmetal_worn.png) TARGET_EXISTS
+SCRIPT_EDGE scripts/asset_loader.gd:631 -> load(res://assets/textures/weapons/gunmetal_normal.png) TARGET_EXISTS
+DYNAMIC scripts/asset_loader.gd:644 -> var enhanced_material := _enhanced_material_cache.get(cache_key) as BaseMaterial3D
+DYNAMIC scripts/asset_loader.gd:667 -> var fallback_material := _enhanced_material_cache.get(cache_key) as StandardMaterial3D
+DYNAMIC scripts/asset_loader.gd:730 -> var found := child.find_child("MuzzlePoint", true, false)
+DYNAMIC scripts/asset_loader.gd:737 -> var found := child.find_child("MuzzlePoint", true, false)
+DYNAMIC scripts/asset_loader.gd:746 -> var found := root.find_child(marker_name, true, false)
+PATH_CHECK scripts/asset_loader.gd:754 -> res://assets/audio/%s.%s NOT_FOUND_IN_TRACKED_TREE
+DYNAMIC scripts/audio/sfx_synth_bank.gd:316 -> var spec: Dictionary = specs.get(sound_id, specs["autocannon"]).duplicate()
+SCRIPT_EDGE scripts/combat/projectile_visuals.gd:7 -> preload(res://scripts/vfx.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/combat/projectile_visuals.gd:8 -> preload(res://scripts/graphics_settings.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/core/engagement_director.gd:7 -> preload(res://scripts/enemy.gd) TARGET_EXISTS
+DYNAMIC scripts/core/engagement_director.gd:24 -> if enemy.has_method("set_attack_token"):
+DYNAMIC scripts/core/engagement_director.gd:25 -> enemy.call("set_attack_token", false)
+DYNAMIC scripts/core/engagement_director.gd:30 -> if enemy.has_method("set_attack_token"):
+DYNAMIC scripts/core/engagement_director.gd:31 -> enemy.call("set_attack_token", false)
+DYNAMIC scripts/core/engagement_director.gd:60 -> if enemy.get("_is_dead") == true:
+DYNAMIC scripts/core/engagement_director.gd:62 -> var enemy_type_value: Variant = enemy.get("enemy_type")
+DYNAMIC scripts/core/engagement_director.gd:84 -> var cursor := posmod(int(_cursors.get(category_name, 0)), group_size)
+DYNAMIC scripts/core/engagement_director.gd:91 -> if candidate.has_method("is_in_attack_state") and candidate.call("is_in_attack_state") == true:
+DYNAMIC scripts/core/engagement_director.gd:94 -> candidate.call("set_attack_token", true)
+DYNAMIC scripts/core/engagement_director.gd:100 -> var eligible: bool = not enemy.has_method("can_receive_attack_token") or enemy.call("can_receive_attack_token") == true
+DYNAMIC scripts/core/engagement_director.gd:102 -> if enemy.has_method("set_attack_token"):
+DYNAMIC scripts/core/engagement_director.gd:103 -> enemy.call("set_attack_token", allowed)
+DYNAMIC scripts/core/engagement_director.gd:110 -> if enemy.has_method("set_attack_token"):
+DYNAMIC scripts/core/engagement_director.gd:111 -> enemy.call("set_attack_token", allowed)
+SCRIPT_EDGE scripts/core/map_layout_loader.gd:7 -> preload(res://scripts/map_presets.gd) TARGET_EXISTS
+DYNAMIC scripts/core/map_layout_loader.gd:29 -> var layout_path := str(preset.get("layout_scene", ""))
+DYNAMIC scripts/core/map_layout_loader.gd:43 -> if normalized_map_id == "BEACHHEAD" and layout.has_method("get_landing_lanes"):
+DYNAMIC scripts/core/map_layout_loader.gd:44 -> var lane_result: Variant = layout.call("get_landing_lanes")
+DYNAMIC scripts/core/map_layout_loader.gd:56 -> data["auto_snap_bunker_to_terrain"] = layout.get("auto_snap_bunker_to_terrain") == true
+DYNAMIC scripts/core/map_layout_loader.gd:57 -> if layout.has_method("get_bunker_xz"):
+DYNAMIC scripts/core/map_layout_loader.gd:58 -> data["bunker_origin_xz"] = layout.call("get_bunker_xz") as Vector2
+DYNAMIC scripts/core/map_layout_loader.gd:59 -> if layout.has_method("get_bunker_initial_yaw"):
+DYNAMIC scripts/core/map_layout_loader.gd:60 -> data["bunker_initial_yaw"] = float(layout.call("get_bunker_initial_yaw"))
+DYNAMIC scripts/core/map_layout_loader.gd:61 -> if layout.has_method("has_flak88_bunker") and layout.call("has_flak88_bunker") == true:
+DYNAMIC scripts/core/map_layout_loader.gd:63 -> data["flak88_origin_xz"] = layout.call("get_flak88_bunker_xz") as Vector2
+DYNAMIC scripts/core/map_layout_loader.gd:64 -> data["flak88_initial_yaw"] = float(layout.call("get_flak88_bunker_initial_yaw"))
+DYNAMIC scripts/core/map_layout_loader.gd:65 -> var f88_pos: Vector3 = layout.call("get_flak88_bunker_world_position", null)
+DYNAMIC scripts/core/map_layout_loader.gd:67 -> if layout.has_method("has_dual_aa_bunker") and layout.call("has_dual_aa_bunker") == true:
+DYNAMIC scripts/core/map_layout_loader.gd:69 -> data["dual_aa_origin_xz"] = layout.call("get_dual_aa_bunker_xz") as Vector2
+DYNAMIC scripts/core/map_layout_loader.gd:70 -> data["dual_aa_initial_yaw"] = float(layout.call("get_dual_aa_bunker_initial_yaw"))
+DYNAMIC scripts/core/map_layout_loader.gd:71 -> var dual_pos: Vector3 = layout.call("get_dual_aa_bunker_world_position", null)
+DYNAMIC scripts/core/map_layout_loader.gd:79 -> if map_layout.has_method("get_custom_props_container"):
+DYNAMIC scripts/core/map_layout_loader.gd:80 -> props = map_layout.call("get_custom_props_container") as Node3D
+SCRIPT_EDGE scripts/core/shop_economy.gd:7 -> preload(res://scripts/flak88_ammo_data.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/core/shop_economy.gd:8 -> preload(res://scripts/leopard_ammo_data.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/core/shop_economy.gd:9 -> preload(res://scripts/upgrade_manager.gd) TARGET_EXISTS
+DYNAMIC scripts/core/shop_economy.gd:12 -> var idx: int = int(player.get("current_index")) if target_idx < 0 else target_idx
+DYNAMIC scripts/core/shop_economy.gd:13 -> var weapons: Array = player.get("weapons")
+DYNAMIC scripts/core/shop_economy.gd:17 -> var cost := int(w.get("cost_ammo", 0))
+DYNAMIC scripts/core/shop_economy.gd:22 -> player.call("add_ammo", idx, int(w.get("ammo_pack", 0)))
+DYNAMIC scripts/core/shop_economy.gd:32 -> if is_instance_valid(player) and player.has_method("add_flak88_ammo"):
+DYNAMIC scripts/core/shop_economy.gd:33 -> player.call("add_flak88_ammo", target_id, quantity)
+DYNAMIC scripts/core/shop_economy.gd:51 -> if qty > 0 and is_instance_valid(player) and player.has_method("add_flak88_ammo"):
+DYNAMIC scripts/core/shop_economy.gd:52 -> player.call("add_flak88_ammo", aid, qty)
+DYNAMIC scripts/core/shop_economy.gd:61 -> leopard_tank.call("add_ammo", ammo_id, quantity)
+DYNAMIC scripts/core/shop_economy.gd:82 -> leopard_tank.call("add_ammo", aid, qty)
+SCRIPT_EDGE scripts/core/wave_roster_builder.gd:7 -> preload(res://scripts/enemy.gd) TARGET_EXISTS
+DYNAMIC scripts/core/wave_ticket_tracker.gd:51 -> ticket_id, str(metadata.get("kind", "unknown")),
+DYNAMIC scripts/core/wave_ticket_tracker.gd:52 -> int(metadata.get("spawn_wave", current_wave)), reason
+DYNAMIC scripts/core/wave_ticket_tracker.gd:61 -> var node_ref: WeakRef = metadata.get("node_ref") as WeakRef
+DYNAMIC scripts/core/wave_ticket_tracker.gd:65 -> ticket_id, str(metadata.get("kind", "unknown")),
+DYNAMIC scripts/core/wave_ticket_tracker.gd:66 -> int(metadata.get("spawn_wave", -1)), str(metadata.get("source", "unknown")),
+DYNAMIC scripts/core/wave_ticket_tracker.gd:67 -> float(metadata.get("registered_at", 0.0))
+DYNAMIC scripts/core/wave_ticket_tracker.gd:87 -> var node_ref: WeakRef = metadata.get("node_ref") as WeakRef
+DYNAMIC scripts/core/wave_ticket_tracker.gd:96 -> state_text = _get_ticket_state(ticket_node, str(metadata.get("kind", "unknown")))
+DYNAMIC scripts/core/wave_ticket_tracker.gd:98 -> ticket_id, str(metadata.get("kind", "unknown")), validity,
+DYNAMIC scripts/core/wave_ticket_tracker.gd:99 -> position_text, state_text, str(metadata.get("source", "unknown"))
+DYNAMIC scripts/core/wave_ticket_tracker.gd:112 -> match int(node.get("motion_state")):
+DYNAMIC scripts/core/wave_ticket_tracker.gd:120 -> match int(node.get("carrier_state")):
+DYNAMIC scripts/core/wave_ticket_tracker.gd:125 -> match int(node.get("state")):
+SCRIPT_EDGE scripts/day_night_manager.gd:9 -> preload(res://scripts/map_presets.gd) TARGET_EXISTS
+DYNAMIC scripts/day_night_manager.gd:58 -> if environment_root.has_method("get_map_preset"):
+DYNAMIC scripts/day_night_manager.gd:59 -> preset = environment_root.call("get_map_preset")
+DYNAMIC scripts/day_night_manager.gd:61 -> var day_sun_energy: float = float(preset.get("sun_energy", 1.04))
+DYNAMIC scripts/day_night_manager.gd:62 -> var day_sun_color: Color = preset.get("sun_color", Color(0.98, 0.94, 0.86))
+DYNAMIC scripts/day_night_manager.gd:63 -> var day_ambient: float = float(preset.get("ambient_energy", 0.40))
+DYNAMIC scripts/day_night_manager.gd:64 -> var day_fog: Color = preset.get("fog_color", Color(0.58, 0.64, 0.70))
+DYNAMIC scripts/day_night_manager.gd:65 -> var day_exp: float = float(preset.get("exposure", 0.87))
+DYNAMIC scripts/day_night_manager.gd:82 -> var active_map_id: String = str(environment_root.get("current_map_id"))
+DYNAMIC scripts/day_night_manager.gd:84 -> var active_quality: String = str(environment_root.get("graphics_quality")).to_lower()
+DYNAMIC scripts/day_night_manager.gd:92 -> environment_root.set("active_fog_phase", current_phase)
+DYNAMIC scripts/day_night_manager.gd:95 -> if environment_root.has_method("set_sky_phase"):
+DYNAMIC scripts/day_night_manager.gd:96 -> environment_root.call("set_sky_phase", PHASE_NAMES[current_phase])
+DYNAMIC scripts/day_night_manager.gd:97 -> if environment_root.has_method("set_night_lighting"):
+DYNAMIC scripts/day_night_manager.gd:98 -> environment_root.call("set_night_lighting", current_phase == Phase.NIGHT)
+SCRIPT_EDGE scripts/editor_map_preview.gd:5 -> preload(res://scripts/environment_builder.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/editor_map_preview.gd:6 -> preload(res://scripts/day_night_manager.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/editor_map_preview.gd:7 -> preload(res://scripts/graphics_settings.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/editor_map_preview.gd:8 -> preload(res://scripts/map_presets.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/editor_map_preview.gd:9 -> preload(res://scripts/weapon_data.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/editor_map_preview.gd:10 -> preload(res://scripts/weapon_meshes.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/editor_map_preview.gd:11 -> preload(res://scripts/asset_loader.gd) TARGET_EXISTS
+DYNAMIC scripts/editor_map_preview.gd:176 -> _preview_bunker_xz = layout_data.get("bunker_xz", Vector2.ZERO)
+DYNAMIC scripts/editor_map_preview.gd:177 -> _preview_bunker_yaw = float(layout_data.get("bunker_yaw", PI if _get_selected_map_id() == "BEACHHEAD" else 0.0))
+DYNAMIC scripts/editor_map_preview.gd:178 -> _preview_bunker_base_y = float(layout_data.get("bunker_y", 0.0))
+DYNAMIC scripts/editor_map_preview.gd:179 -> _preview_auto_snap_bunker = bool(layout_data.get("auto_snap", true))
+DYNAMIC scripts/editor_map_preview.gd:180 -> _preview_has_dual = bool(layout_data.get("has_dual", false))
+DYNAMIC scripts/editor_map_preview.gd:181 -> _preview_dual_xz = layout_data.get("dual_xz", Vector2.ZERO)
+DYNAMIC scripts/editor_map_preview.gd:182 -> _preview_dual_yaw = float(layout_data.get("dual_yaw", _preview_bunker_yaw))
+DYNAMIC scripts/editor_map_preview.gd:186 -> builder.set("graphics_quality", "MEDIUM")
+DYNAMIC scripts/editor_map_preview.gd:191 -> builder.call("build_arena", _get_selected_map_id(), _preview_bunker_xz, extra_pads)
+DYNAMIC scripts/editor_map_preview.gd:192 -> var custom_props := layout_data.get("custom_props") as Node3D
+DYNAMIC scripts/editor_map_preview.gd:202 -> day_manager.call("setup", builder, _get_selected_lighting_mode())
+DYNAMIC scripts/editor_map_preview.gd:204 -> var terrain := builder.get("terrain") as Node3D
+DYNAMIC scripts/editor_map_preview.gd:229 -> var layout_path := str(preset.get("layout_scene", ""))
+DYNAMIC scripts/editor_map_preview.gd:246 -> if layout_root.has_method("get_bunker_xz"):
+DYNAMIC scripts/editor_map_preview.gd:247 -> var layout_xz: Vector2 = layout_root.call("get_bunker_xz")
+DYNAMIC scripts/editor_map_preview.gd:249 -> if layout_root.has_method("get_bunker_initial_yaw"):
+DYNAMIC scripts/editor_map_preview.gd:250 -> result["bunker_yaw"] = float(layout_root.call("get_bunker_initial_yaw"))
+DYNAMIC scripts/editor_map_preview.gd:253 -> result["auto_snap"] = bool(layout_root.get("auto_snap_bunker_to_terrain"))
+DYNAMIC scripts/editor_map_preview.gd:255 -> if layout_root.has_method("get_custom_props_container"):
+DYNAMIC scripts/editor_map_preview.gd:256 -> props = layout_root.call("get_custom_props_container") as Node3D
+DYNAMIC scripts/editor_map_preview.gd:295 -> var terrain := builder.get("terrain") as Node3D if is_instance_valid(builder) else null
+DYNAMIC scripts/editor_map_preview.gd:305 -> if terrain.has_method("get_terrain_height"):
+DYNAMIC scripts/editor_map_preview.gd:306 -> ground_y = float(terrain.call("get_terrain_height", _preview_bunker_xz.x, _preview_bunker_xz.y))
+DYNAMIC scripts/editor_map_preview.gd:333 -> var weapon_id := str(weapon.get("id", ""))
+DYNAMIC scripts/editor_map_preview.gd:344 -> _flak_elevation_pivot = model_root.find_child("Elevation_Pivot", true, false) as Node3D
+DYNAMIC scripts/editor_map_preview.gd:348 -> var sight := model_root.find_child("AASightPoint", true, false) as Node3D
+DYNAMIC scripts/editor_map_preview.gd:354 -> base_mount_pos = parts.get("viewmodel_offset", base_mount_pos)
+DYNAMIC scripts/editor_map_preview.gd:441 -> var ground_y := float(terrain.call("get_terrain_height", _preview_dual_xz.x, _preview_dual_xz.y))
+DYNAMIC scripts/editor_map_preview.gd:442 -> var tower := builder.find_child("DualAABunkerTower", true, false) as Node3D
+DYNAMIC scripts/editor_map_preview.gd:462 -> if terrain.has_method("get_terrain_height"):
+DYNAMIC scripts/editor_map_preview.gd:463 -> ground_y = float(terrain.call("get_terrain_height", _preview_bunker_xz.x, _preview_bunker_xz.y))
+DYNAMIC scripts/editor_map_preview.gd:526 -> if terrain.has_method("get_terrain_height"):
+DYNAMIC scripts/editor_map_preview.gd:527 -> ground_y = float(terrain.call("get_terrain_height", _preview_bunker_xz.x, _preview_bunker_xz.y))
+DYNAMIC scripts/enemies/enemy_ground_sampler.gd:8 -> if is_instance_valid(unit.terrain) and unit.terrain.has_method("get_terrain_height"):
+DYNAMIC scripts/enemies/enemy_ground_sampler.gd:9 -> return float(unit.terrain.call("get_terrain_height", x, z))
+DYNAMIC scripts/enemies/enemy_ground_sampler.gd:13 -> if is_instance_valid(unit.terrain) and unit.terrain.has_method("get_terrain_normal"):
+DYNAMIC scripts/enemies/enemy_ground_sampler.gd:14 -> var normal: Vector3 = unit.terrain.call("get_terrain_normal", x, z)
+SCRIPT_EDGE scripts/enemies/enemy_visuals_builder.gd:7 -> preload(res://scripts/asset_loader.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/enemies/enemy_visuals_builder.gd:8 -> preload(res://scripts/enemy_meshes.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/enemies/enemy_visuals_builder.gd:9 -> preload(res://scripts/vfx.gd) TARGET_EXISTS
+DYNAMIC scripts/enemies/enemy_visuals_builder.gd:29 -> _leg_l = parts.get("leg_l") as Node3D
+DYNAMIC scripts/enemies/enemy_visuals_builder.gd:30 -> _leg_r = parts.get("leg_r") as Node3D
+DYNAMIC scripts/enemies/enemy_visuals_builder.gd:31 -> _arm_l = parts.get("arm_l") as Node3D
+DYNAMIC scripts/enemies/enemy_visuals_builder.gd:32 -> _arm_r = parts.get("arm_r") as Node3D
+DYNAMIC scripts/enemies/enemy_visuals_builder.gd:43 -> _turret_node = parts.get("turret") as Node3D
+DYNAMIC scripts/enemies/enemy_visuals_builder.gd:46 -> _turret_node = _visual_root.find_child(turret_name, true, false) as Node3D
+DYNAMIC scripts/enemies/enemy_visuals_builder.gd:49 -> _exhaust_left = _visual_root.find_child("Engine_Exhaust_L", true, false) as Node3D
+DYNAMIC scripts/enemies/enemy_visuals_builder.gd:50 -> _exhaust_right = _visual_root.find_child("Engine_Exhaust_R", true, false) as Node3D
+DYNAMIC scripts/enemies/enemy_visuals_builder.gd:57 -> _landing_ramp = parts.get("ramp") as Node3D
+DYNAMIC scripts/enemies/enemy_visuals_builder.gd:58 -> _landing_gun = parts.get("gun") as Node3D
+DYNAMIC scripts/enemies/enemy_visuals_builder.gd:66 -> for ab in parts.get("afterburners", []):
+DYNAMIC scripts/enemies/enemy_visuals_builder.gd:69 -> for n in parts.get("nav_lights", []):
+SCRIPT_EDGE scripts/enemies/heli_controller.gd:5 -> preload(res://scripts/asset_loader.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/enemies/heli_controller.gd:6 -> preload(res://scripts/enemy.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/enemies/heli_controller.gd:7 -> preload(res://scripts/helicopter_combat.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/enemies/heli_controller.gd:8 -> preload(res://scripts/enemies/heli_flight_component.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/enemies/heli_controller.gd:9 -> preload(res://scripts/components/health_armor_component.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/enemies/heli_controller.gd:10 -> preload(res://scripts/vfx.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/enemies/heli_controller.gd:11 -> preload(res://scripts/sfx_generator.gd) TARGET_EXISTS
+DYNAMIC scripts/enemies/heli_controller.gd:127 -> _visual_model = _tilt_pivot.find_child("ExternalModel_helicopter", true, false) as Node3D
+DYNAMIC scripts/enemies/heli_controller.gd:143 -> _health.call("configure", max_hp, armor_tier)
+DYNAMIC scripts/enemies/heli_controller.gd:144 -> _health.connect("damaged", Callable(self, "_on_health_damaged"))
+DYNAMIC scripts/enemies/heli_controller.gd:145 -> _health.connect("damage_stage_changed", Callable(self, "_on_damage_stage_changed"))
+DYNAMIC scripts/enemies/heli_controller.gd:146 -> _health.connect("depleted", Callable(self, "_on_health_depleted"))
+DYNAMIC scripts/enemies/heli_controller.gd:151 -> if not _has_external_bunker_anchor and is_instance_valid(terrain) and terrain.has_method("get_terrain_height"):
+DYNAMIC scripts/enemies/heli_controller.gd:152 -> bunker_base_y = float(terrain.call("get_terrain_height", bunker_origin_xz.x, bunker_origin_xz.y))
+DYNAMIC scripts/enemies/heli_controller.gd:155 -> _flight.call("configure", self, _tilt_pivot, _main_rotor, _tail_rotor, terrain, spawn_pos, flight_bunker_pos)
+DYNAMIC scripts/enemies/heli_controller.gd:156 -> _personality = _flight.call("get_personality_profile")
+DYNAMIC scripts/enemies/heli_controller.gd:157 -> _flight.call("set_flight_phase", FlightPhase.INGRESS)
+DYNAMIC scripts/enemies/heli_controller.gd:158 -> _flight.connect("crash_impact", Callable(self, "_on_crash_impact"))
+DYNAMIC scripts/enemies/heli_controller.gd:164 -> _combat.call("setup", self, _tilt_pivot, _visual_model, sfx)
+DYNAMIC scripts/enemies/heli_controller.gd:165 -> _combat.call("set_flight_component", _flight)
+DYNAMIC scripts/enemies/heli_controller.gd:166 -> _combat.connect("attack_salvo_finished", Callable(self, "_on_attack_salvo_finished"))
+DYNAMIC scripts/enemies/heli_controller.gd:193 -> var fuselage := _visual_model.find_child("Object_5", true, false) as MeshInstance3D
+DYNAMIC scripts/enemies/heli_controller.gd:205 -> var mesh_node := _visual_model.find_child(node_name, true, false) as MeshInstance3D
+DYNAMIC scripts/enemies/heli_controller.gd:222 -> var main_blades := _visual_model.find_child("Object_10", true, false) as MeshInstance3D
+DYNAMIC scripts/enemies/heli_controller.gd:223 -> var main_hub := _visual_model.find_child("Object_11", true, false) as MeshInstance3D
+DYNAMIC scripts/enemies/heli_controller.gd:224 -> var tail_blades := _visual_model.find_child("Object_13", true, false) as MeshInstance3D
+DYNAMIC scripts/enemies/heli_controller.gd:290 -> var fuselage := _visual_model.find_child("Object_5", true, false) as MeshInstance3D
+DYNAMIC scripts/enemies/heli_controller.gd:302 -> var chin_mesh := _visual_model.find_child("Object_8", true, false) as MeshInstance3D
+DYNAMIC scripts/enemies/heli_controller.gd:314 -> var cached := cache.get(mesh_id) as Shape3D
+DYNAMIC scripts/enemies/heli_controller.gd:337 -> return not _is_dead and state == State.ALIGN_TO_BUNKER and bool(_flight.call("is_aim_ready"))
+DYNAMIC scripts/enemies/heli_controller.gd:344 -> _flight.call("update_crash", delta)
+DYNAMIC scripts/enemies/heli_controller.gd:352 -> _flight.call("set_unstable_modifier", hp / maxf(max_hp, 1.0) < 0.35)
+DYNAMIC scripts/enemies/heli_controller.gd:354 -> _combat.call("update_cooldowns", delta)
+DYNAMIC scripts/enemies/heli_controller.gd:357 -> var damage_stage: int = int(_health.get("damage_stage"))
+DYNAMIC scripts/enemies/heli_controller.gd:360 -> if bool(_flight.call("update_transit", delta, damage_stage, false)):
+DYNAMIC scripts/enemies/heli_controller.gd:362 -> _flight.call("set_flight_phase", FlightPhase.BRAKE_TO_HOVER)
+DYNAMIC scripts/enemies/heli_controller.gd:364 -> if bool(_flight.call("update_transit", delta, damage_stage, false)):
+DYNAMIC scripts/enemies/heli_controller.gd:366 -> _flight.call("set_flight_phase", FlightPhase.BRAKE_TO_HOVER)
+DYNAMIC scripts/enemies/heli_controller.gd:368 -> if bool(_flight.call("update_brake_to_hover", delta, damage_stage)):
+DYNAMIC scripts/enemies/heli_controller.gd:372 -> _flight.call("set_flight_phase", FlightPhase.ALIGN_TO_BUNKER)
+DYNAMIC scripts/enemies/heli_controller.gd:374 -> _flight.call("update_align_to_bunker", delta, damage_stage)
+DYNAMIC scripts/enemies/heli_controller.gd:375 -> if bool(_flight.call("is_aim_ready")):
+DYNAMIC scripts/enemies/heli_controller.gd:382 -> _flight.call("update_attack_hold", delta, damage_stage)
+DYNAMIC scripts/enemies/heli_controller.gd:383 -> _combat.call("update_combat", delta, bool(_flight.call("is_combat_firing_allowed")), _bunker_target_pos)
+DYNAMIC scripts/enemies/heli_controller.gd:396 -> _flight.call("update_transit", delta, damage_stage, false)
+DYNAMIC scripts/enemies/heli_controller.gd:400 -> _flight.call("set_flight_phase", FlightPhase.TRANSIT)
+DYNAMIC scripts/enemies/heli_controller.gd:402 -> _flight.call("update_transit", delta, damage_stage, true)
+DYNAMIC scripts/enemies/heli_controller.gd:406 -> _flight.call("set_flight_phase", FlightPhase.TRANSIT)
+DYNAMIC scripts/enemies/heli_controller.gd:412 -> if not _has_attack_token or _is_dead or not _combat_ready or not bool(_flight.call("is_aim_ready")):
+DYNAMIC scripts/enemies/heli_controller.gd:416 -> _flight.call("set_flight_phase", FlightPhase.ATTACK_HOLD)
+DYNAMIC scripts/enemies/heli_controller.gd:417 -> _attack_timer = randf_range(float(_personality.get("attack_dwell_min", 2.8)), float(_personality.get("attack_dwell_max", 5.0)))
+DYNAMIC scripts/enemies/heli_controller.gd:421 -> var preferred_style: int = int(_personality.get("preferred_weapon_style", 0))
+DYNAMIC scripts/enemies/heli_controller.gd:423 -> _combat.call("begin_attack", _attack_weapon_style)
+DYNAMIC scripts/enemies/heli_controller.gd:435 -> _flight.call("set_flight_phase", FlightPhase.DISENGAGE)
+DYNAMIC scripts/enemies/heli_controller.gd:437 -> _combat.call("end_attack")
+DYNAMIC scripts/enemies/heli_controller.gd:439 -> _flight.call("request_new_maneuver", 3)
+DYNAMIC scripts/enemies/heli_controller.gd:447 -> _flight.call("set_flight_phase", FlightPhase.EVADE_BREAK)
+DYNAMIC scripts/enemies/heli_controller.gd:449 -> _combat.call("end_attack")
+DYNAMIC scripts/enemies/heli_controller.gd:451 -> _flight.call("request_new_maneuver", 4)
+DYNAMIC scripts/enemies/heli_controller.gd:456 -> var applied := float(_health.call("apply_damage", raw_damage, armor_pen))
+DYNAMIC scripts/enemies/heli_controller.gd:459 -> hp = float(_health.get("current_hp"))
+DYNAMIC scripts/enemies/heli_controller.gd:469 -> _flight.call("add_flinch_impulse", _flinch_roll)
+DYNAMIC scripts/enemies/heli_controller.gd:488 -> if int(_health.get("damage_stage")) <= 0:
+DYNAMIC scripts/enemies/heli_controller.gd:493 -> _damage_fx_timer = 0.085 if int(_health.get("damage_stage")) >= 2 else 0.105
+DYNAMIC scripts/enemies/heli_controller.gd:495 -> var origin: Vector3 = _combat.call("get_damage_origin", int(_health.get("damage_stage")) >= 2)
+DYNAMIC scripts/enemies/heli_controller.gd:496 -> VFX.spawn_helicopter_damage_puff(get_parent(), origin, int(_health.get("damage_stage")) >= 2)
+DYNAMIC scripts/enemies/heli_controller.gd:510 -> _combat.call("end_attack")
+DYNAMIC scripts/enemies/heli_controller.gd:515 -> sfx.call("play", "explosion", -7.0, 0.08)
+DYNAMIC scripts/enemies/heli_controller.gd:526 -> _flight.call("begin_crash")
+DYNAMIC scripts/enemies/heli_controller.gd:638 -> _flight.call("release_lane")
