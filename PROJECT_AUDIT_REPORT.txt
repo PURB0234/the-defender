@@ -6143,3 +6143,14 @@ FILE shaders/beachhead_ocean.gdshader (131 lines)
 FILE shaders/realistic_sky.gdshader (62 lines)
 
 FILE shaders/terrain.gdshader (143 lines)
+
+ASSET_REFERENCE_SCAN_CHUNK_1
+scripts/asset_loader.gd:158 -> res://assets/models/weapons/
+scripts/asset_loader.gd:159 -> res://assets/models/
+scripts/asset_loader.gd:161 -> res://assets/models/%s/
+scripts/asset_loader.gd:597 -> res://assets/textures/weapons/aa_ring_sight.png
+scripts/asset_loader.gd:630 -> res://assets/textures/weapons/gunmetal_worn.png
+scripts/asset_loader.gd:630 -> res://assets/textures/weapons/gunmetal_worn.png
+scripts/asset_loader.gd:631 -> res://assets/textures/weapons/gunmetal_normal.png
+scripts/asset_loader.gd:631 -> res://assets/textures/weapons/gunmetal_normal.png
+scripts/asset_loader.gd:754 -> res://assets/audio/%s.%s
