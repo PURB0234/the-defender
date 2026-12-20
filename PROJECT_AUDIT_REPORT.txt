@@ -4205,3 +4205,238 @@ STATE VAR/CONST TOP-LEVEL:
 7: const Flak38MeshBuilder = preload("res://scripts/weapons/flakvierling_38/viewmodel/flak38_mesh_builder.gd")
 SELURUH FUNGSI (1):
 9: static func build_weapon(parent: Node3D, weapon_id: String) -> Dictionary: — Langkah awal: var parts := {
+
+---
+FILE: scripts/weapons/dual_aa/dual_aa_ai_profile.gd
+BARIS: 32
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Data/Config
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+(none)
+SELURUH FUNGSI (3):
+6: static func is_valid_target(candidate: Variant, helicopter_controller_script: Script) -> bool: — Dual AA hanya boleh mengunci helicopter controller dengan kontrak target yang valid.
+24: static func is_in_range(gunner: Node3D, target: Node3D, helicopter_controller_script: Script) -> bool: — Langkah awal: var distance := gunner.global_position.distance_to(target.global_position)
+28: static func within_helicopter_arc(gunner: Node3D, target: Node3D) -> bool: — Langkah awal: var delta := target.global_position - gunner.global_position
+
+---
+FILE: scripts/weapons/dual_aa/dual_aa_ballistics.gd
+BARIS: 34
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Controller
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: const DUAL_AA_ARMOR_PEN: float = 1.25
+SELURUH FUNGSI (1):
+9: static func compute_target_damage(enemy: Node, base_damage: float, falloff: float, is_primary_hit: bool) -> float: — Langkah awal: if not is_instance_valid(enemy):
+
+---
+FILE: scripts/weapons/dual_aa/dual_aa_controller.gd
+BARIS: 23
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Controller
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+(none)
+SELURUH FUNGSI (2):
+6: static func update_recoil(player: Variant, delta: float) -> void: — Damage/proximity/splash tetap ditangani resolver bersama yang sudah ada.
+14: static func prepare_shot(player: Variant) -> void: — Langkah awal: var fired_left: bool = player._dual_barrel_next_left
+
+---
+FILE: scripts/weapons/dual_aa/dual_aa_mesh_builder.gd
+BARIS: 196
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Visual Builder
+PRELOAD/LOAD:
+5: const MP = preload("res://scripts/mesh_primitives.gd")
+135: sight_texture = load(sight_path) as Texture2D
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+5: const MP = preload("res://scripts/mesh_primitives.gd")
+SELURUH FUNGSI (1):
+7: static func build(parent: Node3D, parts: Dictionary) -> void: — Langkah awal: var wood := MP.make_wood(Color(1.05, 1.0, 0.95))
+
+---
+FILE: scripts/weapons/dual_aa/dual_aa_weapon_data.gd
+BARIS: 27
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Data/Config
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+(none)
+SELURUH FUNGSI (1):
+7: static func create_weapon(fire_type: int) -> Dictionary: — Nilai dipertahankan identik dengan registry weapon sebelumnya.
+
+---
+FILE: scripts/weapons/flak_88/audio/flak88_audio_controller.gd
+BARIS: 58
+EXTENDS: extends Node
+CLASS_NAME: (none)
+PERAN (heuristik): Audio
+PRELOAD/LOAD:
+7: const Flak88Config = preload("res://scripts/weapons/flak_88/config/flak88_config.gd")
+22: _bonus_fire_stream = load(p) as AudioStream
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: const Flak88Config = preload("res://scripts/weapons/flak_88/config/flak88_config.gd")
+9: static var _bonus_fire_stream: AudioStream = null
+10: static var _bonus_fire_stream_checked: bool = false
+12: var _sfx: Node = null
+13: var _fire_audio_pool: Array[AudioStreamPlayer] = []
+14: var _fire_audio_cursor: int = 0
+SELURUH FUNGSI (2):
+16: func setup(sfx_ref: Node) -> void: — Langkah awal: _sfx = sfx_ref
+46: func play_fire() -> void: — Langkah awal: if _bonus_fire_stream != null and not _fire_audio_pool.is_empty():
+
+---
+FILE: scripts/weapons/flak_88/combat/flak88_ballistics.gd
+BARIS: 184
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Controller
+PRELOAD/LOAD:
+7: const Flak88Config = preload("res://scripts/weapons/flak_88/config/flak88_config.gd")
+8: const VFX = preload("res://scripts/vfx.gd")
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: const Flak88Config = preload("res://scripts/weapons/flak_88/config/flak88_config.gd")
+8: const VFX = preload("res://scripts/vfx.gd")
+SELURUH FUNGSI (5):
+10: static func _is_same_or_related(a: Node, b: Node) -> bool: — Langkah awal: if not is_instance_valid(a) or not is_instance_valid(b):
+15: static func _get_target_hp(target: Node3D) -> float: — Langkah awal: var hp_props: Array[String] = ["hp", "health", "current_hp"]
+23: static func _call_take_damage_safe(target: Node3D, amount: float, armor_pen: float, impact_pos: Vector3) -> void: — Langkah awal: if not target.has_method("take_damage"):
+42: static func _apply_155mm_bonus_on_tank( — ==============================================================================
+93: static func resolve_projectile_explosion( — Langkah awal: tree: SceneTree,
+
+---
+FILE: scripts/weapons/flak_88/config/flak88_config.gd
+BARIS: 78
+EXTENDS: extends RefCounted
+CLASS_NAME: (none)
+PERAN (heuristik): Data/Config
+PRELOAD/LOAD:
+(none)
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+8: const AIM_SENSITIVITY := 0.0021
+9: const FIRE_INTERVAL := 1.85
+10: const FLAK88_HELI_KILL_RADIUS := 9.0
+11: const FLAK88_EFFECTIVE_SPLASH_FALLOFF := 0.34
+14: const BONUS_SHELL_NAME := "155mm BONUS"
+15: const BONUS_SHELL_ICON_PATH := "res://assets/icons/ammo/flak88_155mm_bonus.png"
+16: const BONUS_SHELL_FALLBACK_ICON_PATH := "res://assets/icons/ammo/flak88_he.png"
+17: const BONUS_FIRE_SFX_PATHS: Array[String] = [
+23: const BONUS_FIRE_SFX_DB := 0.0
+24: const BONUS_SHELL_SPEED := 780.0
+25: const BONUS_SHELL_GRAVITY := 0.22
+26: const BONUS_SPLASH_RADIUS := 10.5
+27: const BONUS_SOFT_DAMAGE := 520.0
+28: const BONUS_TANK_PEN_CHANCE := 0.90        # 90% (dalam rentang 80-100%) tembus di segala sudut!
+29: const BONUS_TANK_ONE_HIT_CHANCE := 0.32    # 32% peluang 1-hit kill (Top-Attack / Ammo Rack)
+30: const BONUS_TANK_PEN_DMG_MIN := 980.0      # 2-3 hit hancurkan M4 Sherman (2600 HP)
+31: const BONUS_TANK_PEN_DMG_MAX := 1420.0
+32: const BONUS_TANK_PARTIAL_DMG := 680.0      # Tetap memberi damage ledak tinggi meski kena pelat tebal
+33: const BONUS_TRACER_COLOR := Color(1.0, 0.72, 0.22)
+34: const BACKING_AMMO_KEY := "BONUS_155"      # Sinkron dengan stok 155mm BONUS di player_bunker.gd
+37: const PITCH_MIN_DEG := -45.0
+38: const PITCH_MAX_DEG := 76.0
+41: const TURRET_YAW_SPEED_HIP := 1.25
+42: const ELEVATION_PITCH_SPEED_HIP := 1.05
+43: const TURRET_YAW_SPEED_ADS := 0.72
+44: const ELEVATION_PITCH_SPEED_ADS := 0.58
+47: const SCOPE_FOV_BASE := 19.0
+48: const HIP_FOV_BASE := 72.0
+49: const SCOPE_ZOOM_MIN := 2.0
+50: const SCOPE_ZOOM_MAX := 15.0
+51: const SCOPE_ZOOM_DEFAULT := 4.0
+52: const SCOPE_ZOOM_STEP := 1.0
+53: const SCOPE_ZOOM_LERP_SPEED := 12.0
+54: const SCOPE_FOV_KICK := 0.90
+55: const SCOPE_EYE_PUNCH_Z := 0.14
+56: const SCOPE_RECOIL_STIFFNESS := 76.0
+57: const SCOPE_RECOIL_DAMPING := 9.0
+58: const SCOPE_PITCH_KICK_DEG_MIN := 1.15
+59: const SCOPE_PITCH_KICK_DEG_MAX := 1.65
+60: const SCOPE_YAW_KICK_DEG_MIN := 0.60
+61: const SCOPE_YAW_KICK_DEG_MAX := 1.15
+62: const SCOPE_ROLL_KICK_DEG_MIN := 0.60
+63: const SCOPE_ROLL_KICK_DEG_MAX := 1.15
+64: const SCOPE_BLAST_SHAKE_DURATION := 0.18
+67: const BARREL_SMOKE_DURATION := 3.20
+68: const BARREL_SMOKE_INTERVAL_MIN := 0.16
+69: const BARREL_SMOKE_INTERVAL_MAX := 0.26
+70: const SMOKE_WIND_DRIFT := Vector3(0.85, 1.45, -0.30)
+71: const FIRE_LIGHT_PEAK_ENERGY := 44.0
+72: const FIRE_LIGHT_DECAY_RATE := 18.0
+73: const MAX_ACTIVE_SMOKE_PUFFS := 64
+74: const MAX_ACTIVE_FIRE_PUFFS := 20
+75: const MAX_ACTIVE_LANCES := 8
+76: const MAX_ACTIVE_SHOCKWAVES := 4
+77: const MAX_ACTIVE_SPARKS := 32
+SELURUH FUNGSI (0):
+(none)
+
+---
+FILE: scripts/weapons/flak_88/ui/flak88_bonus_overlay.gd
+BARIS: 72
+EXTENDS: extends Control
+CLASS_NAME: (none)
+PERAN (heuristik): UI
+PRELOAD/LOAD:
+7: const Flak88Config = preload("res://scripts/weapons/flak_88/config/flak88_config.gd")
+23: _bonus_icon_tex = load(Flak88Config.BONUS_SHELL_ICON_PATH) as Texture2D
+25: _bonus_icon_tex = load(Flak88Config.BONUS_SHELL_FALLBACK_ICON_PATH) as Texture2D
+SIGNAL:
+(none)
+ENUM:
+(none)
+STATE VAR/CONST TOP-LEVEL:
+7: const Flak88Config = preload("res://scripts/weapons/flak_88/config/flak88_config.gd")
+9: static var _bonus_icon_tex: Texture2D = null
+11: var ammo_count: int = 0
+12: var bonus_icon: Texture2D = null
+13: var fire_cooldown: float = 0.0
+14: var fire_interval: float = Flak88Config.FIRE_INTERVAL
+15: var feedback_text: String = ""
+16: var feedback_color: Color = Color.WHITE
+17: var range_m: float = 0.0
+SELURUH FUNGSI (2):
+19: static func get_bonus_icon() -> Texture2D: — Langkah awal: if _bonus_icon_tex != null:
+28: func _draw() -> void: — Langkah awal: var font: Font = ThemeDB.fallback_font
