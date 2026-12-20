@@ -2,7 +2,7 @@ extends Node
 
 signal crash_impact(impact_pos: Vector3, hit_water: bool)
 
-const FlightLanes = preload("res://scripts/helicopter_flight_lanes.gd")
+const FlightLanes = preload("res://scripts/enemies/helicopter/helicopter_flight_lanes.gd")
 const MIN_GROUND_CLEARANCE: float = 14.0
 const BRAKE_DECELERATION: float = 11.5
 const MAX_JERK: float = 13.0

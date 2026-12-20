@@ -6,7 +6,7 @@ signal attack_salvo_finished()
 
 const ProjectileScript = preload("res://scripts/projectile.gd")
 const VFX = preload("res://scripts/vfx.gd")
-const ATGMScript = preload("res://scripts/helicopter_atgm.gd")
+const ATGMScript = preload("res://scripts/enemies/helicopter/helicopter_atgm.gd")
 
 var _heli: Node3D = null
 var _flight_component: Node = null

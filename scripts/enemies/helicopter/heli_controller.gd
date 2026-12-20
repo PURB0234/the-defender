@@ -4,8 +4,8 @@ const DEBUG_LOGS: bool = false
 
 const AssetLoader = preload("res://scripts/asset_loader.gd")
 const EnemyRegistry = preload("res://scripts/enemy.gd")
-const CombatScript = preload("res://scripts/helicopter_combat.gd")
-const FlightScript = preload("res://scripts/enemies/heli_flight_component.gd")
+const CombatScript = preload("res://scripts/enemies/helicopter/helicopter_combat.gd")
+const FlightScript = preload("res://scripts/enemies/helicopter/heli_flight_component.gd")
 const HealthScript = preload("res://scripts/components/health_armor_component.gd")
 const VFX = preload("res://scripts/vfx.gd")
 const SFXScript = preload("res://scripts/sfx_generator.gd")

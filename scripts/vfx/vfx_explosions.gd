@@ -5,7 +5,7 @@ extends RefCounted
 # ==============================================================================
 
 const GraphicsSettings = preload("res://scripts/graphics_settings.gd")
-const HeliExplosionVFXModule = preload("res://scripts/heli_explosion_vfx.gd")
+const HeliExplosionVFXModule = preload("res://scripts/vfx/heli_explosion_vfx.gd")
 const VfxCommon = preload("res://scripts/vfx/vfx_common.gd")
 const VfxMuzzle = preload("res://scripts/vfx/vfx_muzzle.gd")
 const VfxWaterImpacts = preload("res://scripts/vfx/vfx_water_and_impacts.gd")

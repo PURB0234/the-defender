@@ -5,7 +5,7 @@ extends CanvasLayer
 # [1] Flakvierling 38 | [2] Dual AA-Cannon | [3] Flak 88 | [T] Leopard 2A7A1
 # ==============================================================================
 
-const RadarScript = preload("res://scripts/radar.gd")
+const RadarScript = preload("res://scripts/hud/widgets/radar.gd")
 const Flak88AmmoData = preload("res://scripts/flak88_ammo_data.gd")
 const LeopardAmmoData = preload("res://scripts/leopard_ammo_data.gd")
 const HudStyle = preload("res://scripts/hud/hud_style.gd")

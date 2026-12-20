@@ -28,7 +28,7 @@ static func acquire(parent: Node) -> Node3D:
 			missile = candidate as Node3D
 			break
 	if missile == null:
-		missile = (load("res://scripts/helicopter_atgm.gd") as Script).new() as Node3D
+		missile = (load("res://scripts/enemies/helicopter/helicopter_atgm.gd") as Script).new() as Node3D
 		parent.add_child(missile)
 	if not missile.is_in_group("enemies"):
 		missile.add_to_group("enemies")

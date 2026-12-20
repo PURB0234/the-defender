@@ -5,8 +5,8 @@ extends CharacterBody3D
 
 const VFX = preload("res://scripts/vfx.gd")
 const AssetLoader = preload("res://scripts/asset_loader.gd")
-const EnemyMeshes = preload("res://scripts/enemy_meshes.gd")
-const HelicopterFlightLanes = preload("res://scripts/helicopter_flight_lanes.gd")
+const EnemyMeshes = preload("res://scripts/enemies/enemy_meshes.gd")
+const HelicopterFlightLanes = preload("res://scripts/enemies/helicopter/helicopter_flight_lanes.gd")
 
 static var _variant_marker_small_mesh: SphereMesh
 static var _variant_marker_large_mesh: SphereMesh

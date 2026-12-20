@@ -4,7 +4,7 @@ extends Control
 # HUD COMBAT WIDGETS — DAMAGE INDICATOR, BOSS HP BAR, COMBO & KILLFEED
 # ==============================================================================
 
-const DamageIndicatorScript = preload("res://scripts/damage_indicator.gd")
+const DamageIndicatorScript = preload("res://scripts/hud/widgets/damage_indicator.gd")
 const HudStyle = preload("res://scripts/hud/hud_style.gd")
 
 var damage_indicator: Control

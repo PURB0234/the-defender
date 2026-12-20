@@ -2,7 +2,7 @@ extends Node3D
 class_name AIBunkerGunner
 
 const EnemyRegistry = preload("res://scripts/enemy.gd")
-const HelicopterControllerScript = preload("res://scripts/enemies/heli_controller.gd")
+const HelicopterControllerScript = preload("res://scripts/enemies/helicopter/heli_controller.gd")
 const WeaponMeshes = preload("res://scripts/weapon_meshes.gd")
 const WeaponData = preload("res://scripts/weapon_data.gd")
 const AssetLoader = preload("res://scripts/asset_loader.gd")
