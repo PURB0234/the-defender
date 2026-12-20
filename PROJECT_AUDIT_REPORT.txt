@@ -6718,3 +6718,147 @@ VARIANT_INFERENCE_CANDIDATE scripts/map_layout_scene.gd:648: var weapon := _prev
 EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:729
 EMPTY_RETURN_CANDIDATE scripts/map_layout_scene.gd:732
 VARIANT_INFERENCE_CANDIDATE scripts/model_calibration.gd:97: var fit_scale := float(config.get("target_size", 1.15)) / maxf(extent, 0.001) * requested_scale
+
+PARSER_STATIC_SCAN_CHUNK_4
+VARIANT_INFERENCE_CANDIDATE scripts/player/viewmodel/player_viewmodel_builder.gd:58: var wid := str(w.get("id", ""))
+VARIANT_INFERENCE_CANDIDATE scripts/player/viewmodel/player_viewmodel_builder.gd:61: var cached_root := cached_entry.get("root") as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/player/viewmodel/player_viewmodel_builder.gd:111: var barrel_node := vm_root.find_child("Barrel_" + suffix, true, false) as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/player/viewmodel/player_viewmodel_builder.gd:112: var muzzle_node := vm_root.find_child("Muzzle_" + suffix, true, false) as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/player/viewmodel/player_viewmodel_builder.gd:172: var left_barrel := entry.get("dual_barrel_left") as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/player/viewmodel/player_viewmodel_builder.gd:173: var right_barrel := entry.get("dual_barrel_right") as Node3D
+EMPTY_RETURN_CANDIDATE scripts/player_bunker.gd:180
+EMPTY_RETURN_CANDIDATE scripts/player_bunker.gd:182
+EMPTY_RETURN_CANDIDATE scripts/player_bunker.gd:184
+EMPTY_RETURN_CANDIDATE scripts/player_bunker.gd:187
+EMPTY_RETURN_CANDIDATE scripts/player_bunker.gd:189
+EMPTY_RETURN_CANDIDATE scripts/player_bunker.gd:191
+VARIANT_INFERENCE_CANDIDATE scripts/player_bunker.gd:205: var terrain_ref := world_root.find_child("TerrainSystem", true, false) if is_instance_valid(world_root) else null
+VARIANT_INFERENCE_CANDIDATE scripts/player_bunker.gd:237: var terrain_node := world_root.find_child("TerrainSystem", true, false) if is_instance_valid(world_root) else null
+VARIANT_INFERENCE_CANDIDATE scripts/player_bunker.gd:288: var terrain_node := world_root.find_child("TerrainSystem", true, false) if is_instance_valid(world_root) else null
+EMPTY_RETURN_CANDIDATE scripts/player_bunker.gd:300
+EMPTY_RETURN_CANDIDATE scripts/player_bunker.gd:302
+EMPTY_RETURN_CANDIDATE scripts/player_bunker.gd:323
+EMPTY_RETURN_CANDIDATE scripts/player_bunker.gd:326
+EMPTY_RETURN_CANDIDATE scripts/player_bunker.gd:339
+EMPTY_RETURN_CANDIDATE scripts/player_bunker.gd:356
+EMPTY_RETURN_CANDIDATE scripts/player_bunker.gd:441
+EMPTY_RETURN_CANDIDATE scripts/player_bunker.gd:465
+VARIANT_INFERENCE_CANDIDATE scripts/player_bunker.gd:514: var previous_root := previous_entry.get("root") as Node3D
+EMPTY_RETURN_CANDIDATE scripts/player_bunker.gd:548
+EMPTY_RETURN_CANDIDATE scripts/player_bunker.gd:557
+VARIANT_INFERENCE_CANDIDATE scripts/player_bunker.gd:591: var saved_ammo := int(saved_weapon.get("ammo", -999999))
+VARIANT_INFERENCE_CANDIDATE scripts/player_bunker.gd:594: var legacy_reserve := int(saved_weapon.get("reserve_ammo", 0))
+VARIANT_INFERENCE_CANDIDATE scripts/player_bunker.gd:607: var saved_active := str(ammo_data.get("flak88_active_ammo", "BONUS_155"))
+EMPTY_RETURN_CANDIDATE scripts/player_bunker.gd:614
+VARIANT_INFERENCE_CANDIDATE scripts/player_bunker.gd:625: var current_ammo := int(weapon.get("ammo", 0))
+EMPTY_RETURN_CANDIDATE scripts/player_bunker.gd:637
+EMPTY_RETURN_CANDIDATE scripts/player_bunker.gd:640
+EMPTY_RETURN_CANDIDATE scripts/player_bunker.gd:646
+EMPTY_RETURN_CANDIDATE scripts/player_bunker.gd:689
+EMPTY_RETURN_CANDIDATE scripts/player_bunker.gd:711
+VARIANT_INFERENCE_CANDIDATE scripts/player_bunker.gd:730: var suppress_shake := bool(proj.get("suppress_explosion_shake"))
+VARIANT_INFERENCE_CANDIDATE scripts/player_bunker.gd:758: var old_root := old_entry.get("root") as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/player_bunker.gd:763: var wid := str(w.get("id", ""))
+VARIANT_INFERENCE_CANDIDATE scripts/player_bunker.gd:765: var vm_root := entry.get("root") as Node3D
+EMPTY_RETURN_CANDIDATE scripts/player_bunker.gd:767
+EMPTY_RETURN_CANDIDATE scripts/player_bunker.gd:792
+VARIANT_INFERENCE_CANDIDATE scripts/player_bunker.gd:798: var wid := str(weapon.get("id", ""))
+VARIANT_INFERENCE_CANDIDATE scripts/player_bunker.gd:802: var root := entry.get("root") as Node3D
+EMPTY_RETURN_CANDIDATE scripts/projectile.gd:195
+EMPTY_RETURN_CANDIDATE scripts/projectile.gd:235
+EMPTY_RETURN_CANDIDATE scripts/projectile.gd:250
+EMPTY_RETURN_CANDIDATE scripts/projectile.gd:253
+EMPTY_RETURN_CANDIDATE scripts/projectile.gd:269
+EMPTY_RETURN_CANDIDATE scripts/projectile.gd:279
+EMPTY_RETURN_CANDIDATE scripts/projectile.gd:294
+EMPTY_RETURN_CANDIDATE scripts/projectile.gd:322
+EMPTY_RETURN_CANDIDATE scripts/projectile.gd:345
+VARIANT_INFERENCE_CANDIDATE scripts/projectile.gd:348: var terrain_node := get_parent().find_child("TerrainSystem", true, false) if is_instance_valid(get_parent()) else null
+EMPTY_RETURN_CANDIDATE scripts/projectile.gd:356
+EMPTY_RETURN_CANDIDATE scripts/projectile.gd:359
+EMPTY_RETURN_CANDIDATE scripts/projectile.gd:477
+VARIANT_INFERENCE_CANDIDATE scripts/projectile.gd:489: var collider_node := heli.get("_collider") as CollisionShape3D
+EMPTY_RETURN_CANDIDATE scripts/projectile.gd:498
+VARIANT_INFERENCE_CANDIDATE scripts/projectile.gd:518: var terrain := get_parent().find_child("TerrainSystem", true, false) if is_instance_valid(get_parent()) else null
+EMPTY_RETURN_CANDIDATE scripts/projectile.gd:531
+VARIANT_INFERENCE_CANDIDATE scripts/projectile.gd:534: var terrain_node := get_parent().find_child("TerrainSystem", true, false) if is_instance_valid(get_parent()) else null
+EMPTY_RETURN_CANDIDATE scripts/projectile.gd:545
+EMPTY_RETURN_CANDIDATE scripts/projectile.gd:570
+EMPTY_RETURN_CANDIDATE scripts/sfx_generator.gd:197
+EMPTY_RETURN_CANDIDATE scripts/sfx_generator.gd:200
+VARIANT_INFERENCE_CANDIDATE scripts/sfx_generator.gd:279: var active_index := int(_loop_active_deck.get(sound_id, 0))
+VARIANT_INFERENCE_CANDIDATE scripts/sfx_generator.gd:284: var release_left := maxf(0.0, float(_loop_release_timers.get(sound_id, 0.0)) - delta)
+VARIANT_INFERENCE_CANDIDATE scripts/sfx_generator.gd:299: var resume_left := maxf(0.0, float(_loop_resume_timers.get(sound_id, 0.0)) - delta)
+VARIANT_INFERENCE_CANDIDATE scripts/sfx_generator.gd:342: var player := env.get("player") as AudioStreamPlayer
+EMPTY_RETURN_CANDIDATE scripts/sfx_generator.gd:394
+EMPTY_RETURN_CANDIDATE scripts/sfx_generator.gd:406
+EMPTY_RETURN_CANDIDATE scripts/sfx_generator.gd:408
+EMPTY_RETURN_CANDIDATE scripts/sfx_generator.gd:411
+VARIANT_INFERENCE_CANDIDATE scripts/sfx_generator.gd:414: var last_ms := int(_last_play_time_ms.get(sound_name, -9999))
+EMPTY_RETURN_CANDIDATE scripts/sfx_generator.gd:417
+VARIANT_INFERENCE_CANDIDATE scripts/sfx_generator.gd:422: var last_index := int(_last_variant_idx.get(sound_name, -1))
+VARIANT_INFERENCE_CANDIDATE scripts/sfx_generator.gd:438: var cursor := int(_weapon_one_shot_cursor.get(sound_name, 0)) % voices.size()
+EMPTY_RETURN_CANDIDATE scripts/sfx_generator.gd:449
+VARIANT_INFERENCE_CANDIDATE scripts/sfx_generator.gd:455: var gain_trim := float(SOUND_GAIN_DB.get(sound_name, -4.0))
+VARIANT_INFERENCE_CANDIDATE scripts/sfx_generator.gd:460: var category_jitter := float(DEFAULT_PITCH_VARIATION.get(sound_name, 0.02))
+VARIANT_INFERENCE_CANDIDATE scripts/sfx_generator.gd:463: var start_offset := float(ONE_SHOT_START_OFFSET.get(sound_name, 0.0))
+EMPTY_RETURN_CANDIDATE scripts/sfx_generator.gd:474
+EMPTY_RETURN_CANDIDATE scripts/sfx_generator.gd:492
+VARIANT_INFERENCE_CANDIDATE scripts/sfx_generator.gd:504: var was_releasing := float(_loop_release_timers.get(sound_name, 0.0)) > 0.0
+VARIANT_INFERENCE_CANDIDATE scripts/sfx_generator.gd:506: var active_index := int(_loop_active_deck.get(sound_name, 0))
+EMPTY_RETURN_CANDIDATE scripts/sfx_generator.gd:512
+EMPTY_RETURN_CANDIDATE scripts/sfx_generator.gd:514
+VARIANT_INFERENCE_CANDIDATE scripts/sfx_generator.gd:517: var base_db := clampf(-6.0 + float(SOUND_GAIN_DB.get(sound_name, -4.0)), -30.0, -3.0)
+VARIANT_INFERENCE_CANDIDATE scripts/sfx_generator.gd:521: var jitter := float(DEFAULT_PITCH_VARIATION.get(sound_name, 0.02)) * 0.5
+VARIANT_INFERENCE_CANDIDATE scripts/sfx_generator.gd:531: var pooled_sound := str(_pool_active_sounds.get(player.get_instance_id(), ""))
+EMPTY_RETURN_CANDIDATE scripts/sfx_generator.gd:559
+EMPTY_RETURN_CANDIDATE scripts/sfx_generator.gd:564
+EMPTY_RETURN_CANDIDATE scripts/supply_airdrop.gd:81
+EMPTY_RETURN_CANDIDATE scripts/terrain_system.gd:99
+EMPTY_RETURN_CANDIDATE scripts/terrain_system.gd:101
+EMPTY_RETURN_CANDIDATE scripts/terrain_system.gd:194
+EMPTY_RETURN_CANDIDATE scripts/terrain_system.gd:313
+EMPTY_RETURN_CANDIDATE scripts/terrain_system.gd:320
+VARIANT_INFERENCE_CANDIDATE scripts/terrain_system.gd:501: var road_mask := maxf(road_x, road_z) * float(_preset.get("road_enabled", 1.0))
+VARIANT_INFERENCE_CANDIDATE scripts/vehicles/landing_craft.gd:185: var slot := _model.find_child(slot_name, true, false) as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/vehicles/landing_craft.gd:286: var weapon_factor := float(HULL_DAMAGE_MULTIPLIERS.get(weapon_id, DEFAULT_HULL_DAMAGE_MULTIPLIER))
+EMPTY_RETURN_CANDIDATE scripts/vehicles/landing_craft.gd:302
+EMPTY_RETURN_CANDIDATE scripts/vehicles/landing_craft.gd:463
+EMPTY_RETURN_CANDIDATE scripts/vehicles/landing_craft.gd:467
+EMPTY_RETURN_CANDIDATE scripts/vehicles/landing_craft.gd:470
+EMPTY_RETURN_CANDIDATE scripts/vehicles/landing_craft.gd:473
+EMPTY_RETURN_CANDIDATE scripts/vehicles/landing_craft.gd:494
+EMPTY_RETURN_CANDIDATE scripts/vehicles/landing_craft.gd:522
+EMPTY_RETURN_CANDIDATE scripts/vehicles/landing_craft.gd:621
+EMPTY_RETURN_CANDIDATE scripts/vehicles/landing_craft.gd:628
+EMPTY_RETURN_CANDIDATE scripts/vehicles/lcm3_sherman_carrier.gd:245
+EMPTY_RETURN_CANDIDATE scripts/vehicles/lcm3_sherman_carrier.gd:252
+VARIANT_INFERENCE_CANDIDATE scripts/vehicles/lcm3_sherman_carrier.gd:294: var weapon_factor := float(DAMAGE_MULTIPLIERS.get(weapon_id, 0.12))
+EMPTY_RETURN_CANDIDATE scripts/vehicles/lcm3_sherman_carrier.gd:303
+EMPTY_RETURN_CANDIDATE scripts/vfx.gd:89
+EMPTY_RETURN_CANDIDATE scripts/vfx.gd:96
+VARIANT_INFERENCE_CANDIDATE scripts/vfx/vfx_common.gd:70: var terrain_node := parent.find_child("TerrainSystem", true, false)
+VARIANT_INFERENCE_CANDIDATE scripts/vfx/vfx_common.gd:73: var ground_y := float(terrain_node.call("get_terrain_height", impact_pos.x, impact_pos.z))
+VARIANT_INFERENCE_CANDIDATE scripts/vfx/vfx_common.gd:74: var has_ocean := bool(terrain_node.get("_has_ocean"))
+VARIANT_INFERENCE_CANDIDATE scripts/vfx/vfx_common.gd:75: var water_y := float(terrain_node.get("_water_level")) if has_ocean else -INF
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_common.gd:82
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_common.gd:155
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_explosions.gd:136
+VARIANT_INFERENCE_CANDIDATE scripts/vfx/vfx_explosions.gd:137: var terrain_node := parent.find_child("TerrainSystem", true, false)
+VARIANT_INFERENCE_CANDIDATE scripts/vfx/vfx_explosions.gd:138: var has_ocean := is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean"))
+VARIANT_INFERENCE_CANDIDATE scripts/vfx/vfx_explosions.gd:139: var water_level := float(terrain_node.get("_water_level")) if has_ocean else -INF
+VARIANT_INFERENCE_CANDIDATE scripts/vfx/vfx_explosions.gd:238: var terrain_node := parent.find_child("TerrainSystem", true, false) if is_instance_valid(parent) else null
+VARIANT_INFERENCE_CANDIDATE scripts/vfx/vfx_explosions.gd:239: var has_ocean := is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean"))
+VARIANT_INFERENCE_CANDIDATE scripts/vfx/vfx_explosions.gd:240: var water_level := float(terrain_node.get("_water_level")) if has_ocean else -INF
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_explosions.gd:301
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_explosions.gd:303
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_explosions.gd:383
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_explosions.gd:393
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_explosions.gd:401
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_explosions.gd:420
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_explosions.gd:425
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_explosions.gd:456
+VARIANT_INFERENCE_CANDIDATE scripts/vfx/vfx_explosions.gd:457: var terrain_node := parent.find_child("TerrainSystem", true, false)
+VARIANT_INFERENCE_CANDIDATE scripts/vfx/vfx_explosions.gd:458: var has_ocean := is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean"))
+VARIANT_INFERENCE_CANDIDATE scripts/vfx/vfx_explosions.gd:459: var water_level := float(terrain_node.get("_water_level")) if has_ocean else -INF
+EMPTY_RETURN_CANDIDATE scripts/vfx/vfx_explosions.gd:469
