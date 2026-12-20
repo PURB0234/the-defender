@@ -6012,3 +6012,63 @@ DYNAMIC scripts/vfx/vfx_explosions.gd:240 -> var water_level := float(terrain_no
 DYNAMIC scripts/vfx/vfx_explosions.gd:457 -> var terrain_node := parent.find_child("TerrainSystem", true, false)
 DYNAMIC scripts/vfx/vfx_explosions.gd:458 -> var has_ocean := is_instance_valid(terrain_node) and bool(terrain_node.get("_has_ocean"))
 DYNAMIC scripts/vfx/vfx_explosions.gd:459 -> var water_level := float(terrain_node.get("_water_level")) if has_ocean else -INF
+
+SCAN CHUNK 5 (scripts 69-85)
+SCRIPT_EDGE scripts/vfx/vfx_muzzle.gd:7 -> preload(res://scripts/graphics_settings.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/vfx/vfx_muzzle.gd:8 -> preload(res://scripts/vfx/vfx_common.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/vfx/vfx_water_and_impacts.gd:7 -> preload(res://scripts/graphics_settings.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/vfx/vfx_water_and_impacts.gd:8 -> preload(res://scripts/vfx/vfx_common.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/vfx/vfx_water_and_impacts.gd:9 -> preload(res://scripts/vfx/vfx_muzzle.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/weapon_data.gd:8 -> preload(res://scripts/weapons/flakvierling_38/config/flak38_weapon_data.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/weapon_data.gd:9 -> preload(res://scripts/weapons/dual_aa/dual_aa_weapon_data.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/weapon_meshes.gd:6 -> preload(res://scripts/weapons/dual_aa/dual_aa_mesh_builder.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/weapon_meshes.gd:7 -> preload(res://scripts/weapons/flakvierling_38/viewmodel/flak38_mesh_builder.gd) TARGET_EXISTS
+DYNAMIC scripts/weapons/dual_aa/dual_aa_ai_profile.gd:16 -> var enemy_type_value: Variant = candidate.get("enemy_type")
+DYNAMIC scripts/weapons/dual_aa/dual_aa_ai_profile.gd:19 -> if bool(candidate.get("_is_dead")):
+DYNAMIC scripts/weapons/dual_aa/dual_aa_ai_profile.gd:21 -> var hp_value: Variant = candidate.get("hp")
+DYNAMIC scripts/weapons/dual_aa/dual_aa_ballistics.gd:12 -> var enemy_type_value: Variant = enemy.get("enemy_type")
+DYNAMIC scripts/weapons/dual_aa/dual_aa_ballistics.gd:13 -> var target_max_hp_value: Variant = enemy.get("max_hp")
+DYNAMIC scripts/weapons/dual_aa/dual_aa_ballistics.gd:14 -> var target_armor_value: Variant = enemy.get("armor")
+SCRIPT_EDGE scripts/weapons/dual_aa/dual_aa_mesh_builder.gd:5 -> preload(res://scripts/mesh_primitives.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/weapons/flak_88/audio/flak88_audio_controller.gd:7 -> preload(res://scripts/weapons/flak_88/config/flak88_config.gd) TARGET_EXISTS
+DYNAMIC scripts/weapons/flak_88/audio/flak88_audio_controller.gd:56 -> if is_instance_valid(_sfx) and _sfx.has_method("play"):
+DYNAMIC scripts/weapons/flak_88/audio/flak88_audio_controller.gd:57 -> _sfx.call("play", "flak88", -1.0, 0.012)
+SCRIPT_EDGE scripts/weapons/flak_88/combat/flak88_ballistics.gd:7 -> preload(res://scripts/weapons/flak_88/config/flak88_config.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/weapons/flak_88/combat/flak88_ballistics.gd:8 -> preload(res://scripts/vfx.gd) TARGET_EXISTS
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:18 -> var val: Variant = target.get(prop)
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:24 -> if not target.has_method("take_damage"):
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:28 -> if String(m.get("name", "")) == "take_damage":
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:29 -> var args: Array = m.get("args", [])
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:33 -> 1: target.call("take_damage", amount)
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:34 -> 2: target.call("take_damage", amount, armor_pen)
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:35 -> 3: target.call("take_damage", amount, armor_pen, impact_pos)
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:36 -> 4: target.call("take_damage", amount, armor_pen, impact_pos, "flak88")
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:37 -> _: target.call("take_damage", amount, armor_pen, impact_pos)
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:50 -> var mult: float = float(player.get("damage_multiplier")) if is_instance_valid(player) else 1.0
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:68 -> if tank.has_method("apply_flak88_ballistic_damage"):
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:69 -> var dmg_res: Dictionary = tank.call("apply_flak88_ballistic_damage", final_dmg, impact_pos, mod_crit, "BONUS_155")
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:70 -> killed = bool(dmg_res.get("killed", false))
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:71 -> ammo_rack_boom = bool(dmg_res.get("ammo_rack_boom", false)) or is_one_hit
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:79 -> if is_instance_valid(sfx) and sfx.has_method("play"):
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:81 -> sfx.call("play", "ammo_rack", -1.0, 0.04)
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:83 -> sfx.call("play", "kill" if killed else "hit", -4.0, 0.05)
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:87 -> feedback_cb.call("155mm BONUS DIRECT KILL! (TOP-ATTACK DETONATION)", Color(1.0, 0.45, 0.14), 2.8)
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:89 -> feedback_cb.call("155mm BONUS PENETRATION! -%d HP" % int(round(final_dmg)), Color(0.32, 1.0, 0.48), 2.3)
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:91 -> feedback_cb.call("155mm BONUS HEAVY BLAST! -%d HP" % int(round(final_dmg)), Color(1.0, 0.80, 0.24), 2.2)
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:108 -> if is_instance_valid(sfx) and sfx.has_method("play"):
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:109 -> sfx.call("play", "explosion", -3.0, 0.10)
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:119 -> for node in tree.get_nodes_in_group(group_name):
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:127 -> var mult: float = float(player.get("damage_multiplier")) if is_instance_valid(player) else 1.0
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:137 -> if target.has_method("is_combat_targetable") and target.call("is_combat_targetable") != true:
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:143 -> var enemy_type_value: Variant = target.get("enemy_type")
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:160 -> if target.has_method("apply_flak88_hit"):
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:162 -> target.call("apply_flak88_hit", shot_token, impact_pos)
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:171 -> if target.has_method("apply_weapon_damage"):
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:172 -> target.call("apply_weapon_damage", applied_damage, armor_pen, "flak88_station", impact_pos)
+DYNAMIC scripts/weapons/flak_88/combat/flak88_ballistics.gd:175 -> elif target.has_method("take_damage"):
+PATH_CHECK scripts/weapons/flak_88/config/flak88_config.gd:18 -> res://assets/audio/flak88_155mm_bonus_fire_v4_heavy.wav NOT_FOUND_IN_TRACKED_TREE
+PATH_CHECK scripts/weapons/flak_88/config/flak88_config.gd:19 -> res://assets/audio/flak88_155mm_bonus_fire_2.wav NOT_FOUND_IN_TRACKED_TREE
+PATH_CHECK scripts/weapons/flak_88/config/flak88_config.gd:21 -> res://assets/audio/flak88_155mm_bonus_fire_v4.wav NOT_FOUND_IN_TRACKED_TREE
+SCRIPT_EDGE scripts/weapons/flak_88/ui/flak88_bonus_overlay.gd:7 -> preload(res://scripts/weapons/flak_88/config/flak88_config.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/weapons/flak_88/vfx/flak88_vfx_controller.gd:8 -> preload(res://scripts/weapons/flak_88/config/flak88_config.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/weapons/flak_88/vfx/flak88_vfx_controller.gd:9 -> preload(res://scripts/weapons/flak_88/vfx/flak88_vfx_resources.gd) TARGET_EXISTS
