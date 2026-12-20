@@ -5046,3 +5046,241 @@ DYNAMIC scripts/enemies/heli_controller.gd:510 -> _combat.call("end_attack")
 DYNAMIC scripts/enemies/heli_controller.gd:515 -> sfx.call("play", "explosion", -7.0, 0.08)
 DYNAMIC scripts/enemies/heli_controller.gd:526 -> _flight.call("begin_crash")
 DYNAMIC scripts/enemies/heli_controller.gd:638 -> _flight.call("release_lane")
+
+SCAN CHUNK 2 (scripts 18-34)
+SCRIPT_EDGE scripts/enemies/heli_flight_component.gd:5 -> preload(res://scripts/helicopter_flight_lanes.gd) TARGET_EXISTS
+DYNAMIC scripts/enemies/heli_flight_component.gd:81 -> _forward = Vector3(0.0, 0.0, 1.0) if is_instance_valid(_terrain) and bool(_terrain.get("_has_ocean")) else Vector3(0.0, 0.0, -1.0)
+DYNAMIC scripts/enemies/heli_flight_component.gd:83 -> lane_index = int(booking.get("lane", -1))
+DYNAMIC scripts/enemies/heli_flight_component.gd:84 -> progress = float(booking.get("progress", 0.0))
+DYNAMIC scripts/enemies/heli_flight_component.gd:85 -> _root.set("_heli_lane_progress", progress)
+DYNAMIC scripts/enemies/heli_flight_component.gd:239 -> _root.set("_heli_lane_progress", progress)
+DYNAMIC scripts/enemies/heli_flight_component.gd:399 -> for candidate: Node in _root.get_tree().get_nodes_in_group("helicopters"):
+DYNAMIC scripts/enemies/heli_flight_component.gd:500 -> if is_instance_valid(_terrain) and bool(_terrain.get("_has_ocean")) and _root.global_position.z > 44.0:
+DYNAMIC scripts/enemies/heli_flight_component.gd:501 -> surface_y = float(_terrain.get("_water_level"))
+DYNAMIC scripts/enemies/heli_flight_component.gd:523 -> if is_instance_valid(_terrain) and _terrain.has_method("get_terrain_height"):
+DYNAMIC scripts/enemies/heli_flight_component.gd:524 -> var ground: float = float(_terrain.call("get_terrain_height", x, z))
+DYNAMIC scripts/enemies/heli_flight_component.gd:525 -> if bool(_terrain.get("_has_ocean")) and z > 38.0:
+DYNAMIC scripts/enemies/heli_flight_component.gd:526 -> ground = maxf(ground, float(_terrain.get("_water_level")))
+SCRIPT_EDGE scripts/enemy.gd:6 -> preload(res://scripts/vfx.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/enemy.gd:7 -> preload(res://scripts/asset_loader.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/enemy.gd:8 -> preload(res://scripts/enemy_meshes.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/enemy.gd:9 -> preload(res://scripts/helicopter_flight_lanes.gd) TARGET_EXISTS
+DYNAMIC scripts/enemy.gd:221 -> if is_instance_valid(terrain) and terrain.has_method("get_terrain_height"):
+DYNAMIC scripts/enemy.gd:222 -> return float(terrain.call("get_terrain_height", x, z))
+DYNAMIC scripts/enemy.gd:226 -> if is_instance_valid(terrain) and terrain.has_method("get_terrain_normal"):
+DYNAMIC scripts/enemy.gd:227 -> var normal: Vector3 = terrain.call("get_terrain_normal", x, z)
+DYNAMIC scripts/enemy.gd:374 -> _leg_l = parts.get("leg_l") as Node3D
+DYNAMIC scripts/enemy.gd:375 -> _leg_r = parts.get("leg_r") as Node3D
+DYNAMIC scripts/enemy.gd:376 -> _arm_l = parts.get("arm_l") as Node3D
+DYNAMIC scripts/enemy.gd:377 -> _arm_r = parts.get("arm_r") as Node3D
+DYNAMIC scripts/enemy.gd:388 -> _turret_node = parts.get("turret") as Node3D
+DYNAMIC scripts/enemy.gd:391 -> _turret_node = _visual_root.find_child(turret_name, true, false) as Node3D
+DYNAMIC scripts/enemy.gd:400 -> _landing_ramp = parts.get("ramp") as Node3D
+DYNAMIC scripts/enemy.gd:401 -> _landing_gun = parts.get("gun") as Node3D
+DYNAMIC scripts/enemy.gd:409 -> for ab in parts.get("afterburners", []):
+DYNAMIC scripts/enemy.gd:412 -> for n in parts.get("nav_lights", []):
+SCRIPT_EDGE scripts/enemy_meshes.gd:7 -> preload(res://scripts/mesh_primitives.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/enemy_meshes.gd:8 -> preload(res://scripts/pbr_materials.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/environment_builder.gd:9 -> preload(res://scripts/pbr_materials.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/environment_builder.gd:10 -> preload(res://scripts/asset_loader.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/environment_builder.gd:11 -> preload(res://scripts/model_calibration.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/environment_builder.gd:12 -> preload(res://scripts/terrain_system.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/environment_builder.gd:13 -> preload(res://scripts/map_presets.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/environment_builder.gd:14 -> preload(res://scripts/world/world_bunker_builder.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/environment_builder.gd:15 -> preload(res://scripts/world/world_beachhead_builder.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/environment_builder.gd:16 -> preload(res://scripts/world/world_base_props_builder.gd) TARGET_EXISTS
+DYNAMIC scripts/environment_builder.gd:97 -> if current_map_preset.get("has_ocean", false) == true:
+DYNAMIC scripts/environment_builder.gd:108 -> var tower_root := tower_data.get("root") as Node3D
+DYNAMIC scripts/environment_builder.gd:123 -> _sky_textures["DAY"] = _load_tex(str(current_map_preset.get("sky_day", "res://assets/textures/terrain/sky_airfield_day.png")))
+DYNAMIC scripts/environment_builder.gd:140 -> env.ambient_light_energy = float(current_map_preset.get("ambient_energy", 0.40))
+DYNAMIC scripts/environment_builder.gd:142 -> env.tonemap_exposure = float(current_map_preset.get("exposure", 0.87))
+DYNAMIC scripts/environment_builder.gd:147 -> env.fog_light_color = current_map_preset.get("fog_color", Color(0.58, 0.64, 0.70))
+DYNAMIC scripts/environment_builder.gd:148 -> var has_ocean: bool = current_map_preset.get("has_ocean", false) == true
+DYNAMIC scripts/environment_builder.gd:163 -> sun.light_color = current_map_preset.get("sun_color", Color(0.98, 0.94, 0.86))
+DYNAMIC scripts/environment_builder.gd:164 -> sun.light_energy = float(current_map_preset.get("sun_energy", 1.04))
+DYNAMIC scripts/environment_builder.gd:230 -> if current_map_preset.get("has_ocean", false) == true:
+DYNAMIC scripts/environment_builder.gd:258 -> var water_y := float(preset.get("water_height", 0.0))
+DYNAMIC scripts/environment_builder.gd:266 -> var sherman_shore_z := float(terrain_ref.call("get_beachhead_shoreline_z", x)) if is_instance_valid(terrain_ref) and terrain_ref.has_method("get_beachhead_shoreline_z") else 44.0
+DYNAMIC scripts/environment_builder.gd:268 -> var sherman_y := float(terrain_ref.call("get_terrain_height", x, sherman_z)) if is_instance_valid(terrain_ref) else 0.0
+DYNAMIC scripts/environment_builder.gd:271 -> var infantry_shore_z := float(terrain_ref.call("get_beachhead_shoreline_z", x)) if is_instance_valid(terrain_ref) and terrain_ref.has_method("get_beachhead_shoreline_z") else 44.0
+DYNAMIC scripts/environment_builder.gd:273 -> var infantry_y := float(terrain_ref.call("get_terrain_height", x, infantry_z)) if is_instance_valid(terrain_ref) else 0.0
+DYNAMIC scripts/environment_builder.gd:281 -> rng.seed = int(current_map_preset.get("noise_seed", 4217)) + 5501
+DYNAMIC scripts/environment_builder.gd:307 -> if terrain != null and terrain.has_method("get_terrain_normal"):
+DYNAMIC scripts/environment_builder.gd:308 -> normal = terrain.call("get_terrain_normal", x, z)
+DYNAMIC scripts/environment_builder.gd:388 -> if terrain != null and terrain.has_method("get_terrain_normal"):
+DYNAMIC scripts/environment_builder.gd:389 -> normal = terrain.call("get_terrain_normal", x, z)
+DYNAMIC scripts/environment_builder.gd:472 -> if terrain != null and terrain.has_method("get_terrain_height"):
+DYNAMIC scripts/environment_builder.gd:473 -> return float(terrain.call("get_terrain_height", x, z))
+DYNAMIC scripts/flak88_ammo_data.gd:58 -> return int(AMMO_PRICES.get(ammo_id, 1000))
+DYNAMIC scripts/flak88_ammo_data.gd:64 -> var path: String = str(spec.get("icon_path", ""))
+SCRIPT_EDGE scripts/flak88_ammo_data.gd:69 -> load(res://assets/icons/ammo/flak88_he.png) TARGET_EXISTS
+SCRIPT_EDGE scripts/flak88_station.gd:14 -> preload(res://scripts/projectile.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/flak88_station.gd:15 -> preload(res://scripts/weapons/flak_88/config/flak88_config.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/flak88_station.gd:16 -> preload(res://scripts/weapons/flak_88/audio/flak88_audio_controller.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/flak88_station.gd:17 -> preload(res://scripts/weapons/flak_88/combat/flak88_ballistics.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/flak88_station.gd:18 -> preload(res://scripts/weapons/flak_88/ui/flak88_bonus_overlay.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/flak88_station.gd:19 -> preload(res://scripts/weapons/flak_88/ui/flak88_reticle_overlay.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/flak88_station.gd:20 -> preload(res://scripts/weapons/flak_88/ui/flak88_scope_overlay.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/flak88_station.gd:21 -> preload(res://scripts/weapons/flak_88/vfx/flak88_vfx_resources.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/flak88_station.gd:22 -> preload(res://scripts/weapons/flak_88/vfx/flak88_vfx_controller.gd) TARGET_EXISTS
+DYNAMIC scripts/flak88_station.gd:109 -> var hud_node: Node = main_node.get("hud") as Node
+DYNAMIC scripts/flak88_station.gd:111 -> var crosshair := hud_node.get("crosshair_root") as CanvasItem
+DYNAMIC scripts/flak88_station.gd:124 -> var initial_player_camera := player.get("camera") as Camera3D
+DYNAMIC scripts/flak88_station.gd:127 -> player.set("flak88_ammo_menu_open", false)
+DYNAMIC scripts/flak88_station.gd:128 -> if player.has_method("set_flak88_active_ammo"):
+DYNAMIC scripts/flak88_station.gd:129 -> player.call("set_flak88_active_ammo", Flak88Config.BACKING_AMMO_KEY)
+DYNAMIC scripts/flak88_station.gd:144 -> _ready_for_use = is_instance_valid(turret_pivot) and is_instance_valid(elevation_pivot) and is_instance_valid(muzzle_marker) and is_instance_valid(player) and is_instance_valid(player.get("camera"))
+DYNAMIC scripts/flak88_station.gd:148 -> player.connect("weapon_changed", weapon_callback)
+DYNAMIC scripts/flak88_station.gd:151 -> elif player.has_method("get_current_weapon_id") and str(player.call("get_current_weapon_id")) == "flak88_station":
+DYNAMIC scripts/flak88_station.gd:166 -> var model_root := emplacement.find_child("Flak88ModelRoot", true, false) as Node3D
+DYNAMIC scripts/flak88_station.gd:169 -> turret_pivot = model_root.find_child("Turret_Pivot", true, false) as Node3D
+DYNAMIC scripts/flak88_station.gd:170 -> elevation_pivot = model_root.find_child("Gun_Elevation_Pivot", true, false) as Node3D
+DYNAMIC scripts/flak88_station.gd:171 -> recoil_pivot = model_root.find_child("Barrel_Recoil_Pivot", true, false) as Node3D
+DYNAMIC scripts/flak88_station.gd:172 -> muzzle_marker = model_root.find_child("Muzzle_88mm", true, false) as Node3D
+DYNAMIC scripts/flak88_station.gd:173 -> sight_anchor = model_root.find_child("Aim_Sight_Camera", true, false) as Node3D
+DYNAMIC scripts/flak88_station.gd:270 -> if str(weapon.get("id", "")) == "flak88_station":
+DYNAMIC scripts/flak88_station.gd:278 -> if is_instance_valid(player) and player.get("controls_enabled") != true:
+DYNAMIC scripts/flak88_station.gd:291 -> if is_instance_valid(player) and player.get("controls_enabled") != true:
+DYNAMIC scripts/flak88_station.gd:316 -> return player.get("camera") as Camera3D if is_instance_valid(player) else null
+DYNAMIC scripts/flak88_station.gd:343 -> var controls_ok: bool = (not is_instance_valid(player)) or (player.get("controls_enabled") == true)
+DYNAMIC scripts/flak88_station.gd:418 -> player.set("flak88_scoped", _scoped)
+DYNAMIC scripts/flak88_station.gd:419 -> player.set("flak88_ammo_menu_open", false)
+DYNAMIC scripts/flak88_station.gd:496 -> player.set("yaw_rad", player_yaw)
+DYNAMIC scripts/flak88_station.gd:497 -> player.set("_aim_target_yaw", player_yaw)
+DYNAMIC scripts/flak88_station.gd:498 -> var player_yaw_pivot := player.get("yaw_pivot") as Node3D
+DYNAMIC scripts/flak88_station.gd:503 -> player.set("pitch_rad", player_pitch)
+DYNAMIC scripts/flak88_station.gd:504 -> player.set("_aim_target_pitch", player_pitch)
+DYNAMIC scripts/flak88_station.gd:505 -> var player_pitch_pivot := player.get("pitch_pivot") as Node3D
+DYNAMIC scripts/flak88_station.gd:512 -> if is_instance_valid(player) and player.get("controls_enabled") != true:
+DYNAMIC scripts/flak88_station.gd:544 -> player.set("flak88_scoped", false)
+DYNAMIC scripts/flak88_station.gd:545 -> player.set("flak88_ammo_menu_open", false)
+DYNAMIC scripts/flak88_station.gd:556 -> var player_camera := player.get("camera") as Camera3D
+DYNAMIC scripts/flak88_station.gd:572 -> player.set("flak88_scoped", _scoped)
+DYNAMIC scripts/flak88_station.gd:585 -> var player_camera := player.get("camera") as Camera3D if is_instance_valid(player) else null
+DYNAMIC scripts/flak88_station.gd:597 -> player.set("flak88_scoped", false)
+DYNAMIC scripts/flak88_station.gd:598 -> player.set("flak88_ammo_menu_open", false)
+DYNAMIC scripts/flak88_station.gd:606 -> var player_camera := player.get("camera") as Camera3D if is_instance_valid(player) else null
+DYNAMIC scripts/flak88_station.gd:613 -> if not is_instance_valid(shell_pool) or not shell_pool.has_method("eject"):
+DYNAMIC scripts/flak88_station.gd:628 -> sp.call("eject", eject_pos, eject_dir, true)
+DYNAMIC scripts/flak88_station.gd:655 -> if is_instance_valid(player) and player.has_method("add_flak88_ammo"):
+DYNAMIC scripts/flak88_station.gd:656 -> player.call("add_flak88_ammo", Flak88Config.BACKING_AMMO_KEY, 1)
+DYNAMIC scripts/flak88_station.gd:664 -> projectile.connect("exploded", shot_callback, CONNECT_ONE_SHOT)
+DYNAMIC scripts/flak88_station.gd:665 -> projectile.call(
+DYNAMIC scripts/flak88_station.gd:684 -> if projectile.has_method("configure_flak88_shell"):
+DYNAMIC scripts/flak88_station.gd:685 -> projectile.call("configure_flak88_shell", "BONUS_155", muzzle_marker.global_position)
+DYNAMIC scripts/flak88_station.gd:725 -> if is_instance_valid(player) and player.has_method("get_flak88_ammo_count"):
+DYNAMIC scripts/flak88_station.gd:726 -> return int(player.call("get_flak88_ammo_count", Flak88Config.BACKING_AMMO_KEY))
+DYNAMIC scripts/flak88_station.gd:730 -> if is_instance_valid(player) and player.has_method("consume_flak88_ammo"):
+DYNAMIC scripts/flak88_station.gd:731 -> return player.call("consume_flak88_ammo", Flak88Config.BACKING_AMMO_KEY, 1) == true
+SCRIPT_EDGE scripts/generate_sfx_audio.gd:3 -> preload(res://scripts/sfx_generator.gd) TARGET_EXISTS
+DYNAMIC scripts/generate_sfx_audio.gd:13 -> print("WAV dibuat: %d" % int(result.get("written", 0)))
+DYNAMIC scripts/generate_sfx_audio.gd:14 -> print("Dilewati: %d" % int(result.get("skipped", 0)))
+DYNAMIC scripts/generate_sfx_audio.gd:15 -> print("Error: %d" % int(result.get("errors", 0)))
+DYNAMIC scripts/generate_sfx_audio.gd:20 -> quit(1 if int(result.get("errors", 0)) > 0 else 0)
+DYNAMIC scripts/graphics_settings.gd:58 -> if target.has_method("apply_graphics_quality"):
+DYNAMIC scripts/graphics_settings.gd:59 -> target.call("apply_graphics_quality", preset)
+DYNAMIC scripts/graphics_settings.gd:61 -> for node in tree.get_nodes_in_group("performance_particles"):
+DYNAMIC scripts/heli_explosion_vfx.gd:386 -> if is_instance_valid(day_manager) and day_manager.has_method("get_phase_name"):
+DYNAMIC scripts/heli_explosion_vfx.gd:387 -> effect._lighting_mode = str(day_manager.call("get_phase_name"))
+DYNAMIC scripts/heli_explosion_vfx.gd:497 -> if float(items[i].get("life", 0.0)) >= 0.0 and float(items[i].get("life", 0.0)) < float(items[i].get("max", 999.0)):
+DYNAMIC scripts/heli_explosion_vfx.gd:511 -> var size: float = float(item.get("size", 1.0))
+DYNAMIC scripts/heli_explosion_vfx.gd:512 -> var roll: float = float(item.get("roll", 0.0))
+DYNAMIC scripts/heli_explosion_vfx.gd:521 -> var haze_factor: float = 0.82 if bool(item.get("haze", false)) else 1.0
+DYNAMIC scripts/heli_explosion_vfx.gd:683 -> if int(item.get("variant", 0)) == variant:
+DYNAMIC scripts/heli_explosion_vfx.gd:695 -> var shard_rotation: Vector3 = item.get("rot", Vector3.ZERO)
+DYNAMIC scripts/heli_explosion_vfx.gd:713 -> if is_instance_valid(bunker) and bunker.has_method("add_external_shake"):
+DYNAMIC scripts/heli_explosion_vfx.gd:714 -> bunker.call("add_external_shake", _camera_shake_amount)
+SCRIPT_EDGE scripts/helicopter_atgm.gd:3 -> preload(res://scripts/vfx.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/helicopter_atgm.gd:31 -> load(res://scripts/helicopter_atgm.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/helicopter_combat.gd:7 -> preload(res://scripts/projectile.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/helicopter_combat.gd:8 -> preload(res://scripts/vfx.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/helicopter_combat.gd:9 -> preload(res://scripts/helicopter_atgm.gd) TARGET_EXISTS
+DYNAMIC scripts/helicopter_combat.gd:46 -> return is_instance_valid(_flight_component) and bool(_flight_component.call("is_combat_firing_allowed"))
+DYNAMIC scripts/helicopter_combat.gd:51 -> var fuselage := _model.find_child("Object_5", true, false) as MeshInstance3D
+DYNAMIC scripts/helicopter_combat.gd:97 -> var right_socket := _hardpoints.get("Socket_ATGM_R") as Marker3D
+DYNAMIC scripts/helicopter_combat.gd:102 -> var object_8 := _model.find_child("Object_8", true, false) as MeshInstance3D
+DYNAMIC scripts/helicopter_combat.gd:106 -> _chin_gun_pivot = _model.find_child("AH64_APACHE_001_0", true, false) as Node3D
+DYNAMIC scripts/helicopter_combat.gd:113 -> return is_instance_valid(_hardpoints.get(point_name) as Marker3D)
+DYNAMIC scripts/helicopter_combat.gd:116 -> var marker := _hardpoints.get(point_name) as Marker3D
+DYNAMIC scripts/helicopter_combat.gd:196 -> var lock_socket := _hardpoints.get(lock_socket_name) as Marker3D
+DYNAMIC scripts/helicopter_combat.gd:262 -> projectile.call("setup", muzzle, direction, 125.0, 5.5, 0.0, 0.92, 0.015, null, Color(1.0, 0.78, 0.28), false, 0.0, false, true)
+DYNAMIC scripts/helicopter_combat.gd:263 -> projectile.set("lifetime", 2.4)
+DYNAMIC scripts/helicopter_combat.gd:264 -> projectile.set("suppress_explosion_shake", true)
+DYNAMIC scripts/helicopter_combat.gd:265 -> projectile.set("ray_collision_mask", 1)
+DYNAMIC scripts/helicopter_combat.gd:266 -> projectile.set("owner_exclude", _heli.get_rid())
+DYNAMIC scripts/helicopter_combat.gd:284 -> projectile.call("setup", muzzle, direction, 52.0, 19.0, 5.5, 0.86, 0.12, null, Color(1.0, 0.48, 0.16), false, 0.0, false)
+DYNAMIC scripts/helicopter_combat.gd:285 -> projectile.set("lifetime", 4.2)
+DYNAMIC scripts/helicopter_combat.gd:286 -> projectile.set("ray_collision_mask", 1)
+DYNAMIC scripts/helicopter_combat.gd:287 -> projectile.set("owner_exclude", _heli.get_rid())
+DYNAMIC scripts/helicopter_combat.gd:307 -> missile.call("setup", get_hardpoint_position(side_name), target_pos, 35.0, 56.0, 7.0)
+DYNAMIC scripts/helicopter_combat.gd:315 -> var old_callback: Callable = connection.get("callable")
+DYNAMIC scripts/helicopter_combat.gd:320 -> source.connect(signal_name, callback)
+DYNAMIC scripts/helicopter_combat.gd:326 -> if _heli.has_method("get_bunker_position"):
+DYNAMIC scripts/helicopter_combat.gd:327 -> bunker_pos = _heli.call("get_bunker_position")
+DYNAMIC scripts/helicopter_combat.gd:335 -> if is_instance_valid(_heli) and _heli.has_method("get_bunker_position"):
+DYNAMIC scripts/helicopter_combat.gd:336 -> bunker_pos = _heli.call("get_bunker_position")
+DYNAMIC scripts/helicopter_combat.gd:341 -> if is_instance_valid(_sfx) and _sfx.has_method("play"):
+DYNAMIC scripts/helicopter_combat.gd:342 -> _sfx.call("play", sound_id, volume_db, pitch)
+DYNAMIC scripts/helicopter_flight_lanes.gd:128 -> var history: Array = _history.get(owner_key, [])
+DYNAMIC scripts/helicopter_flight_lanes.gd:132 -> var roaming_style: int = int(_roaming_styles.get(owner_key, 1))
+DYNAMIC scripts/helicopter_flight_lanes.gd:313 -> for candidate: Node in owner.get_tree().get_nodes_in_group("helicopters"):
+DYNAMIC scripts/helicopter_flight_lanes.gd:358 -> if not is_instance_valid(terrain) or not terrain.has_method("get_terrain_height"):
+DYNAMIC scripts/helicopter_flight_lanes.gd:362 -> var ground: float = float(terrain.call("get_terrain_height", sample_x, sample_z))
+DYNAMIC scripts/helicopter_flight_lanes.gd:363 -> if terrain.get("_has_ocean") == true and sample_z > 38.0:
+DYNAMIC scripts/helicopter_flight_lanes.gd:364 -> ground = maxf(ground, float(terrain.get("_water_level")))
+SCRIPT_EDGE scripts/hud.gd:8 -> preload(res://scripts/radar.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/hud.gd:9 -> preload(res://scripts/flak88_ammo_data.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/hud.gd:10 -> preload(res://scripts/leopard_ammo_data.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/hud.gd:11 -> preload(res://scripts/hud/hud_style.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/hud.gd:12 -> preload(res://scripts/hud/shops/unit_ammo_shop_panel.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/hud.gd:13 -> preload(res://scripts/hud/menus/hud_menus_builder.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/hud.gd:14 -> preload(res://scripts/hud/widgets/hud_combat_widgets.gd) TARGET_EXISTS
+DYNAMIC scripts/hud.gd:504 -> btn.pressed.connect(func(): weapon_button_selected.emit(idx))
+DYNAMIC scripts/hud.gd:571 -> btn.mouse_entered.connect(func(): _animate_card(btn, Vector2(1.035, 1.035)))
+DYNAMIC scripts/hud.gd:572 -> btn.mouse_exited.connect(func(): _animate_card(btn, Vector2.ONE))
+DYNAMIC scripts/hud.gd:585 -> repair_btn.pressed.connect(func(): repair_bunker_requested.emit())
+DYNAMIC scripts/hud.gd:620 -> ammo_buy_btn.pressed.connect(func(): buy_ammo_requested.emit(-1))
+DYNAMIC scripts/hud.gd:635 -> ai_assist_menu_btn.pressed.connect(func(): ai_assist_toggle_requested.emit())
+DYNAMIC scripts/hud.gd:655 -> upgrade_btn.pressed.connect(func(): upgrade_requested.emit(upgrade_key))
+DYNAMIC scripts/hud.gd:680 -> _flak88_shop_panel.buy_single_requested.connect(func(aid: String, qty: int): buy_flak88_ammo_requested.emit(aid, qty))
+DYNAMIC scripts/hud.gd:681 -> _flak88_shop_panel.buy_batch_requested.connect(func(orders: Dictionary): buy_flak88_ammo_batch_requested.emit(orders))
+DYNAMIC scripts/hud.gd:703 -> _leopard_shop_panel.buy_single_requested.connect(func(aid: String, qty: int): buy_leopard_ammo_requested.emit(aid, qty))
+DYNAMIC scripts/hud.gd:704 -> _leopard_shop_panel.buy_batch_requested.connect(func(orders: Dictionary): buy_leopard_ammo_batch_requested.emit(orders))
+DYNAMIC scripts/hud.gd:743 -> var weapon_id := str(w.get("id", ""))
+DYNAMIC scripts/hud.gd:745 -> weapon_name_label.text = "[%d] %s" % [int(w.get("key", 1)), str(w.get("name", ""))]
+DYNAMIC scripts/hud.gd:758 -> weapon_strip_icons[i].modulate = Color.WHITE if i == int(w.get("key", 1)) - 1 else Color(1.0, 1.0, 1.0, 0.48)
+DYNAMIC scripts/hud.gd:763 -> _last_active_weapon_id = str(weapons[active_idx].get("id", ""))
+DYNAMIC scripts/hud.gd:766 -> var wid := str(w.get("id", ""))
+DYNAMIC scripts/hud.gd:805 -> var level := int(upgrades.get(upgrade_id, 0))
+DYNAMIC scripts/hud.gd:806 -> var cost := int(costs.get(upgrade_id, -1))
+PATH_CHECK scripts/hud/hud_style.gd:7 -> res://assets/icons/ NOT_FOUND_IN_TRACKED_TREE
+DYNAMIC scripts/hud/hud_style.gd:27 -> var file_name := str(WEAPON_ICON_FILES.get(weapon_id, ""))
+SCRIPT_EDGE scripts/hud/menus/hud_menus_builder.gd:7 -> preload(res://scripts/hud/hud_style.gd) TARGET_EXISTS
+DYNAMIC scripts/hud/menus/hud_menus_builder.gd:40 -> btn_resume.pressed.connect(callbacks["resume"] as Callable)
+DYNAMIC scripts/hud/menus/hud_menus_builder.gd:46 -> btn_main_menu.pressed.connect(callbacks["main_menu"] as Callable)
+DYNAMIC scripts/hud/menus/hud_menus_builder.gd:52 -> btn_quit.pressed.connect(callbacks["quit"] as Callable)
+DYNAMIC scripts/hud/menus/hud_menus_builder.gd:66 -> quality_option.item_selected.connect(func(index: int): quality_cb.call(quality_option.get_item_text(index)))
+DYNAMIC scripts/hud/menus/hud_menus_builder.gd:72 -> btn_restart.pressed.connect(callbacks["restart"] as Callable)
+DYNAMIC scripts/hud/menus/hud_menus_builder.gd:107 -> btn_retry.pressed.connect(callbacks["restart"] as Callable)
+DYNAMIC scripts/hud/menus/hud_menus_builder.gd:113 -> btn_main_menu.pressed.connect(callbacks["game_over_main_menu"] as Callable)
+SCRIPT_EDGE scripts/hud/shops/unit_ammo_shop_panel.gd:7 -> preload(res://scripts/hud/hud_style.gd) TARGET_EXISTS
+DYNAMIC scripts/hud/shops/unit_ammo_shop_panel.gd:22 -> var order_src: Array = config.get("ammo_order", [])
+DYNAMIC scripts/hud/shops/unit_ammo_shop_panel.gd:37 -> title.add_theme_font_size_override("font_size", int(config.get("title_font_size", 15)))
+DYNAMIC scripts/hud/shops/unit_ammo_shop_panel.gd:48 -> var icon_px: int = int(config.get("icon_size", 32))
+DYNAMIC scripts/hud/shops/unit_ammo_shop_panel.gd:49 -> var slider_max: int = int(config.get("slider_max", 200))
+DYNAMIC scripts/hud/shops/unit_ammo_shop_panel.gd:50 -> var default_qty: int = int(config.get("default_qty", 100))
+DYNAMIC scripts/hud/shops/unit_ammo_shop_panel.gd:53 -> var spec: Dictionary = _ammo_data_script.call("get_spec", ammo_id)
+DYNAMIC scripts/hud/shops/unit_ammo_shop_panel.gd:54 -> var unit_price: int = int(_ammo_data_script.call("get_unit_price", ammo_id))
+DYNAMIC scripts/hud/shops/unit_ammo_shop_panel.gd:67 -> var icon_tex: Texture2D = _ammo_data_script.call("get_icon", ammo_id) as Texture2D
+DYNAMIC scripts/hud/shops/unit_ammo_shop_panel.gd:77 -> badge.text = str(config.get("fallback_badge", ammo_id))
+DYNAMIC scripts/hud/shops/unit_ammo_shop_panel.gd:129 -> slider.value_changed.connect(func(_val: float): _update_totals())
+DYNAMIC scripts/hud/shops/unit_ammo_shop_panel.gd:130 -> buy_btn.pressed.connect(func():
+DYNAMIC scripts/hud/shops/unit_ammo_shop_panel.gd:160 -> _buy_all_btn.pressed.connect(func():
+DYNAMIC scripts/hud/shops/unit_ammo_shop_panel.gd:182 -> var spec: Dictionary = _ammo_data_script.call("get_spec", ammo_id)
+DYNAMIC scripts/hud/shops/unit_ammo_shop_panel.gd:183 -> var count: int = int(stock.get(ammo_id, 0))
+DYNAMIC scripts/hud/shops/unit_ammo_shop_panel.gd:197 -> var unit_price: int = int(_ammo_data_script.call("get_unit_price", ammo_id))
+SCRIPT_EDGE scripts/hud/widgets/hud_combat_widgets.gd:7 -> preload(res://scripts/damage_indicator.gd) TARGET_EXISTS
+SCRIPT_EDGE scripts/hud/widgets/hud_combat_widgets.gd:8 -> preload(res://scripts/hud/hud_style.gd) TARGET_EXISTS
+DYNAMIC scripts/hud/widgets/hud_combat_widgets.gd:93 -> if is_instance_valid(damage_indicator) and damage_indicator.has_method("register_hit"):
+DYNAMIC scripts/hud/widgets/hud_combat_widgets.gd:94 -> damage_indicator.call("register_hit", source_world_pos)
+DYNAMIC scripts/hud/widgets/hud_combat_widgets.gd:98 -> damage_indicator.set("player_yaw", yaw_rad)
