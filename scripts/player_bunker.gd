@@ -11,6 +11,8 @@ const VFX = preload("res://scripts/vfx.gd")
 const Flak88AmmoData = preload("res://scripts/flak88_ammo_data.gd")
 const PlayerBallistics = preload("res://scripts/player/combat/player_ballistics.gd")
 const PlayerViewmodelBuilder = preload("res://scripts/player/viewmodel/player_viewmodel_builder.gd")
+const Flak38Controller = preload("res://scripts/weapons/flakvierling_38/flak38_controller.gd")
+const DualAAController = preload("res://scripts/weapons/dual_aa/dual_aa_controller.gd")
 
 signal weapon_changed(weapon: Dictionary, index: int)
 signal ammo_changed(weapon: Dictionary)
@@ -439,41 +441,11 @@ func _physics_process(delta: float) -> void:
 	weapon_mount.rotation.y = _visual_lag_yaw if current_weapon_id == "flakvierling_38" else 0.0
 
 	if current_weapon_id == "flakvierling_38":
-		var ads_damping: float = lerpf(1.0, 0.2, dual_ads_curve)
-		_flak_sway = _flak_sway.lerp(_flak_sway_target, 1.0 - exp(-17.0 * delta))
-		_flak_sway_target = _flak_sway_target.lerp(Vector3.ZERO, 1.0 - exp(-8.0 * delta))
-		_flak_sway.x = clampf(_flak_sway.x, deg_to_rad(-2.2), deg_to_rad(2.2))
-		_flak_sway.y = clampf(_flak_sway.y, deg_to_rad(-2.2), deg_to_rad(2.2))
-		_flak_sway.z = clampf(_flak_sway.z, deg_to_rad(-1.5), deg_to_rad(1.5))
-		for i in range(_flak_barrels.size()):
-			var barrel_accel: float = -260.0 * _flak_recoil_offsets[i] - 22.0 * _flak_barrel_velocities[i]
-			_flak_barrel_velocities[i] += barrel_accel * delta
-			_flak_recoil_offsets[i] += _flak_barrel_velocities[i] * delta
-			if absf(_flak_recoil_offsets[i]) < 0.0005 and absf(_flak_barrel_velocities[i]) < 0.005:
-				_flak_recoil_offsets[i] = 0.0
-				_flak_barrel_velocities[i] = 0.0
-			if is_instance_valid(_flak_barrels[i]):
-				_flak_barrels[i].position = _flak_barrel_base_positions[i] + Vector3(0.0, 0.0, _flak_recoil_offsets[i])
-		if is_instance_valid(_flak_vm_root):
-			_flak_vm_root.position = _flak_vm_base_position
-			_flak_vm_root.rotation = _flak_vm_base_rotation + Vector3(
-				_visual_lag_pitch + _flak_sway.x * ads_damping,
-				_visual_lag_yaw + _flak_sway.y * ads_damping,
-				_flak_sway.z * ads_damping
-			)
+		Flak38Controller.update_recoil_and_sway(self, delta, dual_ads_curve)
 	else:
-		_flak_sway = _flak_sway.lerp(Vector3.ZERO, 1.0 - exp(-16.0 * delta))
-		_flak_sway_target = Vector3.ZERO
-		if is_instance_valid(_flak_vm_root):
-			_flak_vm_root.position = _flak_vm_base_position
-			_flak_vm_root.rotation = _flak_vm_base_rotation
+		Flak38Controller.settle_sway(self, delta)
 
-	_dual_left_recoil = lerpf(_dual_left_recoil, 0.0, clampf(delta * 13.5, 0.0, 1.0))
-	_dual_right_recoil = lerpf(_dual_right_recoil, 0.0, clampf(delta * 13.5, 0.0, 1.0))
-	if is_instance_valid(_dual_barrel_left):
-		_dual_barrel_left.position = _dual_barrel_left_base_pos + _dual_barrel_recoil_axis * _dual_left_recoil
-	if is_instance_valid(_dual_barrel_right):
-		_dual_barrel_right.position = _dual_barrel_right_base_pos + _dual_barrel_recoil_axis * _dual_right_recoil
+	DualAAController.update_recoil(self, delta)
 
 	_external_shake_strength = lerpf(_external_shake_strength, 0.0, delta * 5.5)
 	_shake_strength = 0.0
@@ -718,23 +690,9 @@ func _try_fire() -> void:
 	if int(w["ammo"]) > 0:
 		w["ammo"] = int(w["ammo"]) - 1
 	if wid == "dual_autocannon":
-		var fired_left: bool = _dual_barrel_next_left
-		var selected_muzzle_pos: Vector3 = _muzzle_left_pos if fired_left else _muzzle_right_pos
-		muzzle_point.global_position = weapon_mount.to_global(selected_muzzle_pos)
-		if fired_left:
-			_dual_left_recoil = _dual_barrel_kick_amount
-		else:
-			_dual_right_recoil = _dual_barrel_kick_amount
-		_dual_barrel_next_left = not _dual_barrel_next_left
-	elif wid == "flakvierling_38" and not _flak_barrels.is_empty() and _flak_muzzles.size() == _flak_barrels.size():
-		var flak_index := _flak_barrel_next_index % _flak_barrels.size()
-		_flak_last_fired_index = flak_index
-		_flak_recoil_offsets[flak_index] = 0.17
-		_flak_barrel_velocities[flak_index] = 0.0
-		_flak_barrels[flak_index].position = _flak_barrel_base_positions[flak_index] + Vector3(0.0, 0.0, 0.17)
-		var active_muzzle: Node3D = _flak_muzzles[flak_index]
-		muzzle_point.global_position = active_muzzle.global_position
-		_flak_barrel_next_index = (_flak_barrel_next_index + 1) % _flak_barrels.size()
+		DualAAController.prepare_shot(self)
+	elif wid == "flakvierling_38":
+		Flak38Controller.prepare_shot(self)
 
 	_fire_cooldown = float(w["fire_rate"])
 	_dynamic_spread = minf(_dynamic_spread + float(w["spread"]) * 150.0 + float(w["recoil"]) * 32.0, 28.0)
