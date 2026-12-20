@@ -6322,3 +6322,154 @@ scripts/weapons/flakvierling_38/vfx/flak38_muzzle_flash_controller.gd
 scripts/weapons/flakvierling_38/viewmodel/flak38_viewmodel_binding.gd
 
 4.4 Catatan risiko: root scripts dan modul tematik tetap berdampingan. Kehadiran modul baru bukan bukti file root aman dihapus; referensi preload/load dan attachment scene harus diputus terlebih dahulu.
+
+PARSER_STATIC_SCAN_CHUNK_1
+EMPTY_RETURN_CANDIDATE _karantina_hapus/scripts/mortar_targeting.gd:109
+EMPTY_RETURN_CANDIDATE _karantina_hapus/scripts/mortar_targeting.gd:172
+VARIANT_INFERENCE_CANDIDATE scripts/ai_bunker_gunner.gd:135: var barrel := _weapon_root.find_child("Barrel_" + suffix, true, false) as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/ai_bunker_gunner.gd:136: var muzzle := _weapon_root.find_child("Muzzle_" + suffix, true, false) as Node3D
+EMPTY_RETURN_CANDIDATE scripts/ai_bunker_gunner.gd:174
+EMPTY_RETURN_CANDIDATE scripts/ai_bunker_gunner.gd:229
+EMPTY_RETURN_CANDIDATE scripts/ai_bunker_gunner.gd:236
+EMPTY_RETURN_CANDIDATE scripts/ai_bunker_gunner.gd:244
+EMPTY_RETURN_CANDIDATE scripts/ai_bunker_gunner.gd:255
+EMPTY_RETURN_CANDIDATE scripts/ai_bunker_gunner.gd:260
+EMPTY_RETURN_CANDIDATE scripts/ai_bunker_gunner.gd:348
+VARIANT_INFERENCE_CANDIDATE scripts/ai_bunker_gunner.gd:358: var effective_projectile_speed := projectile_speed if role == "dual_aa" else float(_weapon_config.get("projectile_speed", 310.0))
+EMPTY_RETURN_CANDIDATE scripts/ai_bunker_gunner.gd:387
+EMPTY_RETURN_CANDIDATE scripts/ai_bunker_gunner.gd:412
+EMPTY_RETURN_CANDIDATE scripts/ai_bunker_gunner.gd:415
+EMPTY_RETURN_CANDIDATE scripts/ai_bunker_gunner.gd:417
+VARIANT_INFERENCE_CANDIDATE scripts/ai_bunker_gunner.gd:436: var damage_value := float(_weapon_config.get("damage", 165.0 if is_dual else 260.0)) * damage_scale
+EMPTY_RETURN_CANDIDATE scripts/ai_bunker_gunner.gd:442
+EMPTY_RETURN_CANDIDATE scripts/ai_bunker_gunner.gd:465
+VARIANT_INFERENCE_CANDIDATE scripts/ai_bunker_gunner.gd:468: var tower_collision := projectile_parent.find_child("TowerCollision", true, false) as StaticBody3D
+EMPTY_RETURN_CANDIDATE scripts/ai_bunker_gunner.gd:502
+VARIANT_INFERENCE_CANDIDATE scripts/asset_loader.gd:118: var run_hint := str(config.get("run_anim", "run"))
+VARIANT_INFERENCE_CANDIDATE scripts/asset_loader.gd:133: var cached := _packed_scene_cache.get(path) as PackedScene
+VARIANT_INFERENCE_CANDIDATE scripts/asset_loader.gd:137: var cached_mtime := int(_packed_scene_mtime_cache.get(path, -1))
+VARIANT_INFERENCE_CANDIDATE scripts/asset_loader.gd:205: var elevation_pivot := root.find_child("Elevation_Pivot", true, false) as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/asset_loader.gd:206: var pedestal_group := root.find_child("Pedestal_Group", true, false) as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/asset_loader.gd:207: var deck_group := root.find_child("Turret_Deck_Group", true, false) as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/asset_loader.gd:208: var gunner_mesh := root.find_child("Gunner_Operator_Mesh", true, false) as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/asset_loader.gd:209: var stray_rotor := root.find_child("MainRotor_Pivot", true, false)
+EMPTY_RETURN_CANDIDATE scripts/asset_loader.gd:236
+VARIANT_INFERENCE_CANDIDATE scripts/asset_loader.gd:237: var pedestal_group := model_root.find_child("Pedestal_Group", true, false) as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/asset_loader.gd:238: var deck_group := model_root.find_child("Turret_Deck_Group", true, false) as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/asset_loader.gd:239: var gunner_mesh := model_root.find_child("Gunner_Operator_Mesh", true, false) as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/asset_loader.gd:240: var elevation_pivot := model_root.find_child("Elevation_Pivot", true, false) as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/asset_loader.gd:241: var stray_rotor := model_root.find_child("MainRotor_Pivot", true, false)
+VARIANT_INFERENCE_CANDIDATE scripts/asset_loader.gd:264: var cached_mesh := _weapon_mesh_cache.get(cache_key) as ArrayMesh
+EMPTY_RETURN_CANDIDATE scripts/asset_loader.gd:442
+EMPTY_RETURN_CANDIDATE scripts/asset_loader.gd:462
+EMPTY_RETURN_CANDIDATE scripts/asset_loader.gd:501
+EMPTY_RETURN_CANDIDATE scripts/asset_loader.gd:548
+EMPTY_RETURN_CANDIDATE scripts/asset_loader.gd:553
+EMPTY_RETURN_CANDIDATE scripts/asset_loader.gd:596
+VARIANT_INFERENCE_CANDIDATE scripts/asset_loader.gd:644: var enhanced_material := _enhanced_material_cache.get(cache_key) as BaseMaterial3D
+VARIANT_INFERENCE_CANDIDATE scripts/asset_loader.gd:667: var fallback_material := _enhanced_material_cache.get(cache_key) as StandardMaterial3D
+EMPTY_RETURN_CANDIDATE scripts/asset_loader.gd:690
+EMPTY_RETURN_CANDIDATE scripts/asset_loader.gd:693
+VARIANT_INFERENCE_CANDIDATE scripts/asset_loader.gd:730: var found := child.find_child("MuzzlePoint", true, false)
+VARIANT_INFERENCE_CANDIDATE scripts/asset_loader.gd:737: var found := child.find_child("MuzzlePoint", true, false)
+VARIANT_INFERENCE_CANDIDATE scripts/asset_loader.gd:746: var found := root.find_child(marker_name, true, false)
+EMPTY_RETURN_CANDIDATE scripts/combat/projectile_visuals.gd:391
+EMPTY_RETURN_CANDIDATE scripts/components/health_armor_component.gd:48
+EMPTY_RETURN_CANDIDATE scripts/components/health_armor_component.gd:57
+EMPTY_RETURN_CANDIDATE scripts/core/engagement_director.gd:22
+EMPTY_RETURN_CANDIDATE scripts/core/engagement_director.gd:29
+EMPTY_RETURN_CANDIDATE scripts/core/engagement_director.gd:41
+EMPTY_RETURN_CANDIDATE scripts/core/engagement_director.gd:45
+VARIANT_INFERENCE_CANDIDATE scripts/core/engagement_director.gd:84: var cursor := posmod(int(_cursors.get(category_name, 0)), group_size)
+VARIANT_INFERENCE_CANDIDATE scripts/core/map_layout_loader.gd:29: var layout_path := str(preset.get("layout_scene", ""))
+EMPTY_RETURN_CANDIDATE scripts/core/map_layout_loader.gd:77
+VARIANT_INFERENCE_CANDIDATE scripts/core/shop_economy.gd:17: var cost := int(w.get("cost_ammo", 0))
+EMPTY_RETURN_CANDIDATE scripts/core/wave_ticket_tracker.gd:25
+EMPTY_RETURN_CANDIDATE scripts/core/wave_ticket_tracker.gd:28
+EMPTY_RETURN_CANDIDATE scripts/core/wave_ticket_tracker.gd:43
+EMPTY_RETURN_CANDIDATE scripts/core/wave_ticket_tracker.gd:46
+EMPTY_RETURN_CANDIDATE scripts/core/wave_ticket_tracker.gd:74
+EMPTY_RETURN_CANDIDATE scripts/core/wave_ticket_tracker.gd:77
+EMPTY_RETURN_CANDIDATE scripts/core/wave_ticket_tracker.gd:81
+EMPTY_RETURN_CANDIDATE scripts/damage_indicator.gd:27
+EMPTY_RETURN_CANDIDATE scripts/damage_indicator.gd:36
+EMPTY_RETURN_CANDIDATE scripts/day_night_manager.gd:53
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:25
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:28
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:36
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:39
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:47
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:50
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:56
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:59
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:65
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:68
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:74
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:77
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:85
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:88
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:95
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:98
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:105
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:108
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:138
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:151
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:153
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:161
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:167
+VARIANT_INFERENCE_CANDIDATE scripts/editor_map_preview.gd:192: var custom_props := layout_data.get("custom_props") as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/editor_map_preview.gd:204: var terrain := builder.get("terrain") as Node3D
+VARIANT_INFERENCE_CANDIDATE scripts/editor_map_preview.gd:229: var layout_path := str(preset.get("layout_scene", ""))
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:266
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:268
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:276
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:278
+VARIANT_INFERENCE_CANDIDATE scripts/editor_map_preview.gd:295: var terrain := builder.get("terrain") as Node3D if is_instance_valid(builder) else null
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:297
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:302
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:330
+VARIANT_INFERENCE_CANDIDATE scripts/editor_map_preview.gd:333: var weapon_id := str(weapon.get("id", ""))
+VARIANT_INFERENCE_CANDIDATE scripts/editor_map_preview.gd:348: var sight := model_root.find_child("AASightPoint", true, false) as Node3D
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:384
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:386
+EMPTY_RETURN_CANDIDATE scripts/editor_map_preview.gd:440
+VARIANT_INFERENCE_CANDIDATE scripts/editor_map_preview.gd:441: var ground_y := float(terrain.call("get_terrain_height", _preview_dual_xz.x, _preview_dual_xz.y))
+VARIANT_INFERENCE_CANDIDATE scripts/editor_map_preview.gd:442: var tower := builder.find_child("DualAABunkerTower", true, false) as Node3D
+EMPTY_RETURN_CANDIDATE scripts/enemies/enemy_visuals_builder.gd:77
+EMPTY_RETURN_CANDIDATE scripts/enemies/enemy_visuals_builder.gd:79
+EMPTY_RETURN_CANDIDATE scripts/enemies/enemy_visuals_builder.gd:117
+EMPTY_RETURN_CANDIDATE scripts/enemies/enemy_visuals_builder.gd:179
+EMPTY_RETURN_CANDIDATE scripts/enemies/enemy_visuals_builder.gd:185
+EMPTY_RETURN_CANDIDATE scripts/enemies/enemy_visuals_builder.gd:198
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:176
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:187
+VARIANT_INFERENCE_CANDIDATE scripts/enemies/heli_controller.gd:193: var fuselage := _visual_model.find_child("Object_5", true, false) as MeshInstance3D
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:203
+VARIANT_INFERENCE_CANDIDATE scripts/enemies/heli_controller.gd:205: var mesh_node := _visual_model.find_child(node_name, true, false) as MeshInstance3D
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:221
+VARIANT_INFERENCE_CANDIDATE scripts/enemies/heli_controller.gd:222: var main_blades := _visual_model.find_child("Object_10", true, false) as MeshInstance3D
+VARIANT_INFERENCE_CANDIDATE scripts/enemies/heli_controller.gd:223: var main_hub := _visual_model.find_child("Object_11", true, false) as MeshInstance3D
+VARIANT_INFERENCE_CANDIDATE scripts/enemies/heli_controller.gd:224: var tail_blades := _visual_model.find_child("Object_13", true, false) as MeshInstance3D
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:265
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:289
+VARIANT_INFERENCE_CANDIDATE scripts/enemies/heli_controller.gd:290: var fuselage := _visual_model.find_child("Object_5", true, false) as MeshInstance3D
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:293
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:297
+VARIANT_INFERENCE_CANDIDATE scripts/enemies/heli_controller.gd:302: var chin_mesh := _visual_model.find_child("Object_8", true, false) as MeshInstance3D
+VARIANT_INFERENCE_CANDIDATE scripts/enemies/heli_controller.gd:314: var cached := cache.get(mesh_id) as Shape3D
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:328
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:330
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:341
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:347
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:413
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:431
+VARIANT_INFERENCE_CANDIDATE scripts/enemies/heli_controller.gd:456: var applied := float(_health.call("apply_damage", raw_damage, armor_pen))
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:489
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:492
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:500
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:523
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:531
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:539
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:568
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:591
+EMPTY_RETURN_CANDIDATE scripts/enemies/heli_controller.gd:613
