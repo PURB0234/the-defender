@@ -6154,3 +6154,15 @@ scripts/asset_loader.gd:630 -> res://assets/textures/weapons/gunmetal_worn.png
 scripts/asset_loader.gd:631 -> res://assets/textures/weapons/gunmetal_normal.png
 scripts/asset_loader.gd:631 -> res://assets/textures/weapons/gunmetal_normal.png
 scripts/asset_loader.gd:754 -> res://assets/audio/%s.%s
+
+ASSET_REFERENCE_SCAN_CHUNK_2
+scripts/environment_builder.gd:123 -> res://assets/textures/terrain/sky_airfield_day.png
+scripts/environment_builder.gd:124 -> res://assets/textures/terrain/sky_clouds_dusk.png
+scripts/environment_builder.gd:125 -> res://assets/textures/terrain/sky_clouds_night.png
+scripts/environment_builder.gd:289 -> res://assets/textures/terrain/boulder_rock_albedo.png
+scripts/environment_builder.gd:291 -> res://assets/textures/terrain/boulder_rock_normal.png
+scripts/environment_builder.gd:353 -> res://assets/textures/terrain/foliage_tuft_albedo.png
+scripts/flak88_ammo_data.gd:40 -> res://assets/icons/ammo/flak88_155mm_bonus.png
+scripts/flak88_ammo_data.gd:68 -> res://assets/icons/ammo/flak88_he.png
+scripts/flak88_ammo_data.gd:69 -> res://assets/icons/ammo/flak88_he.png
+scripts/hud/hud_style.gd:7 -> res://assets/icons/
