@@ -4,7 +4,7 @@ extends Control
 # 8.8 CM FLAK 36 — SINGLE-SHELL HUD OVERLAY (155MM BONUS + RANGEFINDER + RELOAD)
 # ==============================================================================
 
-const Flak88Config = preload("res://scripts/flak_88/config/flak88_config.gd")
+const Flak88Config = preload("res://scripts/weapons/flak_88/config/flak88_config.gd")
 
 static var _bonus_icon_tex: Texture2D = null
 
