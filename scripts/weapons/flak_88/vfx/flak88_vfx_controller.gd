@@ -5,8 +5,8 @@ extends Node3D
 # Mengelola 5 MultiMeshInstance3D (api, bola api, asap/debu tanah, shockwave, bara).
 # ==============================================================================
 
-const Flak88Config = preload("res://scripts/flak_88/config/flak88_config.gd")
-const Flak88VfxResources = preload("res://scripts/flak_88/vfx/flak88_vfx_resources.gd")
+const Flak88Config = preload("res://scripts/weapons/flak_88/config/flak88_config.gd")
+const Flak88VfxResources = preload("res://scripts/weapons/flak_88/vfx/flak88_vfx_resources.gd")
 
 var world_root: Node3D = null
 var muzzle_marker: Node3D = null
